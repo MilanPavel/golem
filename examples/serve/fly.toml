@@ -1,0 +1,34 @@
+# golem on Fly.io. Not run in CI: it follows Fly's documented fly.toml format and is not deployed from here.
+#
+# The commands to deploy it are in the guide, under "Fly.io".
+#
+# The guide: docs/guide/serve.md
+app = "my-golem"
+primary_region = "ams"
+
+[build]
+  dockerfile = "Dockerfile"
+
+# The state: databases, logs, keys. One volume holds one machine's state, so run one machine.
+[[mounts]]
+  source = "golem_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"   # a stopped machine cannot finish a run
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "30s"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1

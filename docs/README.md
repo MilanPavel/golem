@@ -26,6 +26,7 @@ For someone who wants to use golem today.
 | Skills | [guide/skills.md](guide/skills.md) | |
 | Routines | [guide/routines.md](guide/routines.md) | |
 | The web UI | [guide/web.md](guide/web.md) | |
+| Serve your agent: your agent behind your app, with Compose and Fly | [guide/serve.md](guide/serve.md) | |
 | Settings: every key in `config.toml` | [guide/settings.md](guide/settings.md) | |
 
 ## How golem works
@@ -76,7 +77,7 @@ For someone who wants to change golem.
 | Serve mode: the agent behind your app | [vision/serve-mode.md](vision/serve-mode.md) | |
 | Core features | [vision/core.md](vision/core.md) | |
 | Security | [vision/security.md](vision/security.md) | |
-| Serve API (planned, not built): the contract of serve mode | [api/serve.md](api/serve.md) | [#2015](https://github.com/MilanPavel/golem/issues/2015) |
+| Serve API: the contract of serve mode | [api/serve.md](api/serve.md) | |
 | The roadmap | [roadmap.md](roadmap.md) | |
 | Decisions (ADRs), by topic | [adr/README.md](adr/README.md) | [#295](https://github.com/MilanPavel/golem/issues/295) |
 

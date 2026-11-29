@@ -55,9 +55,10 @@ def _operations(spec: dict[str, Any]) -> Iterator[tuple[str, str, dict[str, Any]
                 yield path, method, item[method]
 
 
-def test_it_is_openapi_3_1_and_says_it_is_planned(spec: dict[str, Any]) -> None:
+def test_it_is_openapi_3_1_and_no_longer_says_it_is_planned(spec: dict[str, Any]) -> None:
     assert str(spec["openapi"]).startswith("3.1")
-    assert "not implemented yet" in spec["info"]["description"].lower()
+    description = spec["info"]["description"].lower()
+    assert "planned" not in description and "not implemented" not in description
 
 
 def test_every_ref_resolves(spec: dict[str, Any]) -> None:

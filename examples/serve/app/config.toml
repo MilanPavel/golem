@@ -1,0 +1,21 @@
+# The app's settings. golem reads this file at start and never writes it.
+# region config
+default_model = "anthropic/claude-sonnet-4-5"
+
+[providers.anthropic]
+api_key_env = "ANTHROPIC_API_KEY"   # the name of the variable. The key itself is never in this file
+
+[serve]
+ask = "app"                 # a review waits for your app's user. The default, "deny", answers "reject" at once
+keep_events_days = 30       # how long the events of a finished run are kept in full
+keep_days = 90              # a finished run, and all that belongs to it, is removed after 90 days
+metrics = true              # turns on GET /metrics (it needs a key)
+
+# region limits
+[serve.limits]
+requests_per_minute = 600   # per key
+runs_at_once = 4            # per user
+user_usd_per_day = 2.00     # per user, per UTC day
+key_usd_per_day = 50.00     # per key, per UTC day
+# endregion limits
+# endregion config

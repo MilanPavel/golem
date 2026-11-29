@@ -1,19 +1,24 @@
-# golem next to a stub app, on a private network. No port is published: only the app reaches golem.
+# golem next to a stub app, on a private network. Only your own machine (127.0.0.1) can reach it
+# from outside Docker; inside the network the app calls http://golem:8080.
 #
-#   mkdir -p app && printf 'default_model = "anthropic/claude-sonnet-4-5"\n' > app/config.toml
-#   ANTHROPIC_API_KEY=... docker compose up
+#   export ANTHROPIC_API_KEY=...
+#   docker compose up -d
 #
-# golem answers on http://golem:8080 inside the network. Replace `app` with your own container.
+# Replace `app` with your own container. The guide: docs/guide/serve.md
 services:
   golem:
     image: ghcr.io/milanpavel/golem:latest
+    ports:
+      - "127.0.0.1:8080:8080"  # for curl from this machine. Remove it when only your app calls golem
     volumes:
-      - ./app:/app:ro          # what the app is: config.toml, skills, agents. Read-only.
+      - ./app:/app:ro          # what the app is: config.toml, skills, agents, workflows. Read-only.
       - golem-data:/data       # what golem keeps: databases, logs, tokens.
     environment:
-      ANTHROPIC_API_KEY:       # taken from your shell; the key is never written to a file
+      ANTHROPIC_API_KEY:           # taken from your shell; the key is never written to a file
+      GOLEM_SECRET_WEBHOOK_APP:    # the webhook signing secret, only when config.toml has [serve.webhooks]
     networks: [private]
     restart: unless-stopped
+    stop_grace_period: 50s     # drain_seconds (25) plus up to 20 seconds for the daemon to stop
 
   app:
     image: busybox:1.37
@@ -30,4 +35,4 @@ volumes:
 
 networks:
   private:
-    internal: false   # the golem container may reach the model's API; nothing is published to the host
+    internal: false   # the golem container may reach the model's API

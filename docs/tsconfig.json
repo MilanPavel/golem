@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": [".vitepress/*.ts", ".vitepress/*.mts", ".vitepress/theme/*.ts"]
+  "include": [".vitepress/*.ts", ".vitepress/*.mts", ".vitepress/theme/*.ts", "../examples/serve/clients/*.ts"]
 }
