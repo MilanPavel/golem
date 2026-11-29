@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { logLine, parseDrainSeconds, parseListen, parseServeArgs, parseServeMetrics, serveEnv } from "./serve.ts";
+import { logLine, measureDaemonArgs, parseDrainSeconds, parseListen, parseServeArgs, parseServeMetrics, serveEnv } from "./serve.ts";
 
 const MAIN = path.join(path.dirname(fileURLToPath(import.meta.url)), "main.ts");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "gs-"));
@@ -28,6 +28,17 @@ test("golem serve keys create, list and revoke", () => {
   assert.deepEqual(parseServeArgs(["keys", "list"]), { keys: "list" });
   assert.deepEqual(parseServeArgs(["keys", "revoke", "key_ab12"]), { keys: "revoke", key: "key_ab12" });
   for (const bad of [["keys"], ["keys", "create"], ["keys", "create", "--name"], ["keys", "list", "x"], ["keys", "revoke"], ["keys", "revoke", "--x"]]) {
+    assert.equal(parseServeArgs(bad), null, bad.join(" "));
+  }
+});
+
+test("golem serve measure takes its options and nothing else", () => {
+  assert.deepEqual(parseServeArgs(["measure"]), { measure: { sets: [], json: false } });
+  const full = parseServeArgs(["measure", "--set", "a", "--set", "b", "--min-score", "0.8", "--max-usd", "2.5", "--json", "--home", "/tmp/x"]);
+  assert.deepEqual(full, { measure: { sets: ["a", "b"], minScore: 0.8, maxUsd: 2.5, json: true, home: "/tmp/x" } });
+  const command = full as { measure: Parameters<typeof measureDaemonArgs>[0] };
+  assert.deepEqual(measureDaemonArgs(command.measure), ["serve-measure", "--set", "a", "--set", "b", "--min-score", "0.8", "--max-usd", "2.5", "--json", "--home", "/tmp/x"]);
+  for (const bad of [["measure", "--min-score", "2"], ["measure", "--min-score"], ["measure", "--max-usd", "x"], ["measure", "--set"], ["measure", "--set", "--json"], ["measure", "x"]]) {
     assert.equal(parseServeArgs(bad), null, bad.join(" "));
   }
 });

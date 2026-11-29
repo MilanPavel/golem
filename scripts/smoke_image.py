@@ -9,6 +9,8 @@ The stub model is the one of ``smoke_dist.py``, served from this machine. The co
 * ``golem ask`` inside the container, through the socket, answers ``smoke-ok``,
 * a run of the example workflow, started over HTTP with a key from ``golem serve keys create``,
   is followed to its end and gives its output,
+* ``golem serve measure`` runs a small set against the stub, on a state folder of its own,
+  and exits 0,
 * ``docker diff`` shows nothing changed outside ``/data`` and ``/run/golem``,
 * ``docker stop`` ends it with exit code 0 (SIGTERM reaches golem),
 * and it prints the image size and the idle memory.
@@ -16,6 +18,7 @@ The stub model is the one of ``smoke_dist.py``, served from this machine. The co
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -102,6 +105,27 @@ def check_run() -> bool:
     return True
 
 
+def check_measure() -> bool:
+    """The deploy gate: one set with one case, run by a daemon of its own under /data."""
+    done = docker(
+        "exec", NAME, "golem", "serve", "measure", "--home", "/data/measure-smoke", "--json",
+        check=False, timeout=180,
+    )  # fmt: skip
+    try:
+        report = json.loads(done.stdout)
+    except ValueError:
+        report = {}
+    if done.returncode != 0 or report.get("verdict") != "pass":
+        print(
+            f"golem serve measure: exit {done.returncode}, {done.stdout!r} {done.stderr!r}",
+            file=sys.stderr,
+        )
+        print(logs(), file=sys.stderr)
+        return False
+    print("serve measure ok")
+    return True
+
+
 def check_diff() -> bool:
     lines = [line for line in docker("diff", NAME).stdout.splitlines() if line.strip()]
     print(f"docker diff: {len(lines)} changed paths")
@@ -159,6 +183,19 @@ def main() -> int:
     shipped = app / "workflows" / EXAMPLE_WORKFLOW.name
     shipped.write_text(EXAMPLE_WORKFLOW.read_text(encoding="utf-8"), encoding="utf-8")
     shipped.chmod(0o644)
+    (app / "agents").mkdir()
+    (app / "agents").chmod(0o755)
+    (app / "agents" / "echo.md").write_text(
+        "---\ndescription: Answers ping.\n---\nAnswer in one short line.\n", encoding="utf-8"
+    )
+    (app / "measure").mkdir()
+    (app / "measure" / "smoke.toml").write_text(
+        f'description = "the image gate"\n\n[[case]]\nname = "answers"\nagent = "echo"\n'
+        f'ask = "ping"\ncontains = ["{REPLY}"]\n',
+        encoding="utf-8",
+    )
+    for path in (app / "agents" / "echo.md", app / "measure", app / "measure" / "smoke.toml"):
+        path.chmod(0o755 if path.is_dir() else 0o644)
     docker("rm", "-f", NAME, check=False)
     docker("volume", "rm", "-f", VOLUME, check=False)
     ok = False
@@ -172,7 +209,7 @@ def main() -> int:
             "-p", "127.0.0.1:8080:8080",
             image,
         )  # fmt: skip
-        ok = wait_healthy() and check_chat() and check_run() and check_diff()
+        ok = wait_healthy() and check_chat() and check_run() and check_measure() and check_diff()
         if ok:
             report(image)
             stopped = docker("stop", "-t", "15", NAME, check=False)

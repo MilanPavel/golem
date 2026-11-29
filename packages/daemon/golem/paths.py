@@ -92,6 +92,11 @@ class GolemPaths:
         return self.app_root / "workflows"
 
     @property
+    def measure_dir(self) -> Path:
+        """One ``NAME.toml`` for each Measure set of the app (``golem serve measure``)."""
+        return self.app_root / "measure"
+
+    @property
     def flows_dir(self) -> Path:
         return self.app_root / "flows"
 
