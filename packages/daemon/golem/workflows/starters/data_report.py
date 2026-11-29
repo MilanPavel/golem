@@ -30,6 +30,7 @@ def keeps_rows_local(sources: str, source: str) -> bool:
 
 @workflow(
     title="Data report",
+    inputs={"source": str, "queries": str, "path": str},
     description="Runs saved queries with no model, then one model step writes a short report.",
 )
 async def data_report(run: Run, source: str, queries: str, path: str = "") -> str:

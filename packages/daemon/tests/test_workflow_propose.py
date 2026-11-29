@@ -213,3 +213,12 @@ def test_the_api_reference_lists_the_run_methods() -> None:
     text = api_reference()
     for name in ("run.step(", "run.agent(", "run.llm(", "run.notify("):
         assert name in text
+
+
+def test_the_api_reference_shows_the_real_signatures() -> None:
+    text = api_reference()
+    assert (
+        "run.step(name, fn, *args, key=None, retries=0, backoff=0.0, item=None, of=None,"
+        " **kwargs)" in text
+    )
+    assert "run.tool(name, /, key=None, **args)" in text

@@ -171,3 +171,38 @@ def test_trigger_is_not_used_and_says_so_on_its_line() -> None:
 def test_check_never_imports_the_file() -> None:
     code = "raise SystemExit(3)\n" + _flow('await run.notify("x")')
     assert check(code) == []
+
+
+def test_a_parameter_that_is_not_a_declared_input_is_an_error_on_its_line() -> None:
+    code = (
+        f"{HEAD}@workflow()\nasync def flow(run: Run, folder: str = '.', n: int = 1):\n"
+        "    await run.notify('x')\n"
+    )
+    found = [p for p in check(code) if p.severity == "error"]
+    assert [p.line for p in found] == [5, 5]
+    assert found[0].message == (
+        "folder is a parameter of flow but not a declared input, so starting the workflow"
+        ' with folder would be refused. Declare it in @workflow(inputs={"folder": str})'
+    )
+    assert found[1].fix == '"n": int'
+
+
+def test_declared_inputs_and_a_plain_workflow_have_no_input_problem() -> None:
+    declared = (
+        f'{HEAD}@workflow(inputs={{"folder": str}})\nasync def flow(run: Run, folder: str):\n'
+        "    await run.notify(folder)\n"
+    )
+    assert check(declared) == []
+    assert check(_flow('await run.notify("x")')) == []
+
+
+def test_args_or_kwargs_on_a_step_are_an_error_on_their_line() -> None:
+    code = _flow(
+        'await run.step("List", len, args=[1], key="files")\n'
+        'await run.step("Two", len, kwargs={"a": 1})\n'
+        'await run.step("Fine", len, [1])'
+    )
+    found = [p for p in check(code) if p.severity == "error"]
+    assert [p.line for p in found] == [6, 7]
+    assert found[0].message.startswith("run.step has no args=: it would reach the function")
+    assert "kwargs=" in found[1].message

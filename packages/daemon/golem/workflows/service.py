@@ -467,9 +467,8 @@ class WorkflowService:
         except CreateError as exc:
             raise ProposeError(str(exc)) from exc
         folder_text = None if folder is None else str(folder)
-        agents: Mapping[str, str] = (
-            {} if self.check_env.agents is None else self.check_env.agents(folder_text)
-        )
+        offered = self.check_env.startable_agents or self.check_env.agents
+        agents: Mapping[str, str] = {} if offered is None else offered(folder_text)
         return await draft(
             llm=self._llm,
             folder=folder_text,
