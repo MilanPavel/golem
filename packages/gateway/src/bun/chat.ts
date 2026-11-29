@@ -25,6 +25,11 @@ export interface ChatRequest {
   stream: boolean;
   includeUsage: boolean;
   principal: string;
+  temperature?: number;
+  topP?: number;
+  /** The smaller of `max_tokens` and `max_completion_tokens`, when one is given. */
+  maxTokens?: number;
+  stop?: string[];
 }
 
 export interface Refusal {
@@ -106,7 +111,7 @@ export function parseChatRequest(body: unknown): Parsed {
     if (!unset(body[field])) return unsupported(field);
   }
 
-  // Accepted, checked for their shape, and not applied: the daemon has no per-call model options yet.
+  // Checked for their shape here; the daemon applies them to the model call, or refuses one the model cannot take.
   const temperature = body["temperature"];
   if (!unset(temperature) && !(typeof temperature === "number" && temperature >= 0 && temperature <= 2)) return bad("`temperature` must be a number from 0 to 2");
   const topP = body["top_p"];
@@ -132,7 +137,14 @@ export function parseChatRequest(body: unknown): Parsed {
   if (principal === undefined) return no(400, "user_required", "User required", "send the end user in `safety_identifier`, or in `user`");
   if (typeof principal !== "string" || !PRINCIPAL.test(principal)) return bad("`safety_identifier` and `user` must be 1 to 128 characters, none of them a control character");
 
-  return { ok: true, request: { model, messages, stream: stream === true, includeUsage: include === true, principal } };
+  const limits = (["max_tokens", "max_completion_tokens"] as const).map((f) => body[f]).filter((v): v is number => typeof v === "number");
+  const request: ChatRequest = { model, messages, stream: stream === true, includeUsage: include === true, principal };
+  if (typeof temperature === "number") request.temperature = temperature;
+  if (typeof topP === "number") request.topP = topP;
+  if (limits.length > 0) request.maxTokens = Math.min(...limits);
+  if (typeof stop === "string") request.stop = [stop];
+  else if (Array.isArray(stop) && stop.length > 0) request.stop = stop as string[];
+  return { ok: true, request };
 }
 
 interface Result {
@@ -159,6 +171,10 @@ export function refusalOf(error: unknown): Refusal {
   if (error instanceof RpcError) {
     const reason = isObject(error.data) ? error.data["reason"] : undefined;
     if (error.code === INVALID_PARAMS && reason === "model_not_found") return { status: 404, code: "model_not_found", title: "Model not found", detail: "there is no agent with this name; see GET /v1/models" };
+    if (error.code === INVALID_PARAMS && reason === "unsupported_parameter") {
+      const field = isObject(error.data) && typeof error.data["field"] === "string" ? error.data["field"] : "a parameter";
+      return { status: 400, code: "unsupported_parameter", title: "Unsupported parameter", detail: `\`${field}\`: the model of this agent cannot take it` };
+    }
     if (error.code === INVALID_PARAMS && reason === "last_not_user") return { status: 400, code: "invalid_request", title: "Invalid request", detail: "the last message must have role `user`" };
     if (error.code === MODEL_NOT_CONFIGURED || reason === "run_failed" || reason === "cancelled") {
       return { status: 502, code: "upstream_error", title: "The model did not answer", detail: "the model of the agent failed or is not set up" };
@@ -192,6 +208,10 @@ export function chatCompletions(): V1Handler {
 
     const params: Record<string, unknown> = { model: chat.model, principal: chat.principal, messages: chat.messages.map((m) => ({ role: m.role, text: m.text })) };
     if (ctx.traceparent !== null) params["traceparent"] = ctx.traceparent;
+    if (chat.temperature !== undefined) params["temperature"] = chat.temperature;
+    if (chat.topP !== undefined) params["top_p"] = chat.topP;
+    if (chat.maxTokens !== undefined) params["max_tokens"] = chat.maxTokens;
+    if (chat.stop !== undefined) params["stop"] = chat.stop;
     const abort = new AbortController();
     if (req.signal.aborted) abort.abort();
     else req.signal.addEventListener("abort", () => abort.abort(), { once: true });

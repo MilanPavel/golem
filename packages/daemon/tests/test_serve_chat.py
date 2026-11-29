@@ -10,9 +10,13 @@ from typing import cast
 
 import pytest
 from fakes import GatedChatModel, ToolCallingChatModel
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from pydantic import Field
 from test_modes import serve_home
 from test_server import RpcClient, error_code, rpc_result, start_daemon, stop_daemon
 
+from golem.config import GolemSettings
 from golem.models.router import ModelRouter
 from golem.modes import APP_METHODS, REFUSED_FOR_APP
 from golem.server.dispatcher import INVALID_PARAMS, SESSION_NOT_FOUND
@@ -152,6 +156,152 @@ async def test_a_model_that_stops_on_its_limit_finishes_with_length(short_home: 
     finally:
         await owner.close()
         await stop_daemon(app, task)
+
+
+class CallRecordingModel(ToolCallingChatModel):
+    """Keeps what each call was given besides the messages, and cuts its reply at ``max_tokens``."""
+
+    requests: list[dict[str, object]] = Field(default_factory=list[dict[str, object]])
+
+    def _generate(  # type: ignore[override]
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: object = None,
+        **kwargs: object,
+    ) -> ChatResult:
+        del run_manager
+        self.requests.append({"stop": stop, **kwargs})
+        text = str(self.replies.pop(0))
+        limit = kwargs.get("max_tokens")
+        words = text.split()
+        meta: dict[str, object] = {}
+        if isinstance(limit, int) and len(words) > limit:
+            text = " ".join(words[:limit])
+            meta = {"finish_reason": "length"}
+        message = AIMessage(content=text, response_metadata=meta)
+        return ChatResult(generations=[ChatGeneration(message=message)])
+
+
+async def test_the_call_options_reach_the_model_and_the_smaller_limit_wins(
+    short_home: Path,
+) -> None:
+    serve_home(short_home)
+    folder = short_home / "agents"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "capped.md").write_text(
+        "---\ndescription: Capped.\nmodel: cheapest\ntools: read_file\n"
+        "max-tokens: 3\n---\nBe brief.\n",
+        encoding="utf-8",
+    )
+    _agent(short_home, "coach")
+    model = CallRecordingModel(replies=["one two three four five", "a b c", "x y z", "plain"])
+    app, task = await start_daemon(short_home, router=ModelRouter(model=model))
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        peer = await _app(app.paths.socket_path, owner)
+        every = {"temperature": 0.0, "top_p": 0.5, "max_tokens": 2, "stop": ["END", "STOP"]}
+        first = rpc_result(
+            await peer.call("serve.chat.run", {**_chat([("user", "hi")]), **every}, timeout=10)
+        )
+        # Each field is in the request, and the limit cut the answer.
+        assert model.requests[0] == {
+            "stop": ["END", "STOP"],
+            "temperature": 0.0,
+            "top_p": 0.5,
+            "max_tokens": 2,
+        }
+        assert first["text"] == "one two"
+        assert first["finish_reason"] == "length"
+
+        # The agent's own max-tokens is a ceiling: 3 beats the caller's 100.
+        capped = rpc_result(
+            await peer.call(
+                "serve.chat.run",
+                {**_chat([("user", "hi")], model="capped"), "max_tokens": 100},
+                timeout=10,
+            )
+        )
+        assert model.requests[1]["max_tokens"] == 3
+        assert capped["finish_reason"] == "stop"
+        # And the caller's smaller one wins over the agent's.
+        await peer.call(
+            "serve.chat.run",
+            {**_chat([("user", "hi")], model="capped"), "max_tokens": 2},
+            timeout=10,
+        )
+        assert model.requests[2]["max_tokens"] == 2
+
+        # A call that sets nothing sends nothing.
+        rpc_result(await peer.call("serve.chat.run", _chat([("user", "hi")]), timeout=10))
+        assert model.requests[3] == {"stop": None}
+        await peer.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_call_option_the_model_cannot_take_is_refused_with_its_field(
+    short_home: Path,
+) -> None:
+    serve_home(short_home)
+    _agent(short_home, "coach")
+    router = ModelRouter(GolemSettings(default_model="anthropic/claude-test"))
+    app, task = await start_daemon(short_home, router=router)
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        peer = await _app(app.paths.socket_path, owner)
+        reply = await peer.call(
+            "serve.chat.run",
+            {**_chat([("user", "hi")]), "temperature": 0.2, "top_p": 0.5},
+            timeout=10,
+        )
+        assert error_code(reply) == INVALID_PARAMS
+        data = cast(dict[str, object], reply["error"])["data"]
+        assert data == {"reason": "unsupported_parameter", "field": "top_p"}
+        await peer.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
+
+
+def test_a_model_that_cannot_take_an_option_says_which() -> None:
+    claude = ModelRouter(GolemSettings(default_model="anthropic/claude-test"))
+    profile = claude.profile_name
+    assert claude.unsupported_call_option(profile, ["temperature", "stop"]) is None
+    refused = claude.unsupported_call_option(profile, ["temperature", "top_p"])
+    assert refused is not None and refused[0] == "top_p"
+    reasoning = ModelRouter(GolemSettings(default_model="openai/o3-mini"))
+    refused = reasoning.unsupported_call_option(reasoning.profile_name, ["max_tokens", "stop"])
+    assert refused is not None and refused[0] == "stop"
+    assert reasoning.unsupported_call_option(reasoning.profile_name, ["max_tokens"]) is None
+    double = ModelRouter(model=ToolCallingChatModel(replies=[]))
+    assert double.unsupported_call_option(double.profile_name, ["temperature", "top_p"]) is None
+
+
+def test_a_hosted_model_gets_the_options_on_the_call_and_ollama_only_the_stop() -> None:
+    options: dict[str, float | str] = {
+        "temperature": 0.1,
+        "top_p": 0.9,
+        "num_predict": 40,
+        "stop": '["END"]',
+    }
+    openai = ModelRouter(GolemSettings(default_model="openai/gpt-4o"))
+    assert openai.call_kwargs(openai.profile_name, options) == {
+        "stop": ["END"],
+        "temperature": 0.1,
+        "top_p": 0.9,
+        "max_tokens": 40,
+    }
+    local = ModelRouter(GolemSettings(default_model="ollama/m"))
+    assert local.call_kwargs(local.profile_name, options) == {"stop": ["END"]}
+    assert local.ollama_options("m", options) == {
+        "temperature": 0.1,
+        "top_p": 0.9,
+        "num_predict": 40,
+    }
 
 
 async def test_every_refusal_is_a_plain_error(short_home: Path) -> None:

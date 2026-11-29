@@ -176,7 +176,7 @@ curl "$GOLEM/v1/chat/completions" \
 
 A `traceparent` header on the request is stored with the session and shown by its trace. The call is stateless: each request starts a short session of that user, seeded with `messages`, and runs the last one, which must be a `user` message. The agent keeps its own instructions, and a `system` message of yours is added to them. Add `"stream": true` for server-sent chunks that end with `data: [DONE]`; they carry the assistant's text only, and a client that hangs up cancels the turn.
 
-Supported: `model`, `messages` (text only), `stream`, `stream_options.include_usage`, `metadata`, `safety_identifier` and `user`. `temperature`, `top_p`, `max_tokens`, `max_completion_tokens` and `stop` are accepted and not applied in version 1. `tools`, `functions`, image and audio parts, `n` above 1 and a `response_format` other than text are refused with `400` and the field's name: the client does not run tools in version 1. Fields golem does not know are ignored.
+Supported: `model`, `messages` (text only), `stream`, `stream_options.include_usage`, `metadata`, `safety_identifier` and `user`. `temperature`, `top_p`, `max_tokens` (or `max_completion_tokens`) and `stop` (up to 4 strings) are applied to the model call. The agent's own `max-tokens` is a ceiling: the smaller one wins, and `finish_reason` is `length` when the limit cut the answer. A setting the model of the agent cannot take (for example `top_p` together with `temperature` on a Claude model, or `temperature` on an OpenAI reasoning model) is refused with `400` and `unsupported_parameter`, naming the field. `tools`, `functions`, image and audio parts, `n` above 1 and a `response_format` other than text are refused with `400` and the field's name: the client does not run tools in version 1. Fields golem does not know are ignored.
 
 ## Errors
 
@@ -429,7 +429,6 @@ What golem does not do yet, in one place. The contract changes only by adding, s
 | Who answers a review | `ask = "deny"` and `ask = "app"` only. `ask = "owner"` (a queue for your own team) is refused by `golem serve check` |
 | Model text in the run stream | Not sent. A step's result is the unit. Use chat when you want the text as it comes |
 | Tools the client runs in chat | `tools` and `functions` are refused with `400` (`tools_not_supported`). A tool is never a review in a run either |
-| Chat settings | `temperature`, `top_p`, `max_tokens`, `max_completion_tokens` and `stop` are accepted and not applied |
 | Chat inputs | Text only. Image and audio parts, `n` above 1, and a `response_format` other than text are refused with `400` |
 | Chat history | Each call is stateless. Send the messages you want the agent to see |
 | Other OpenAI calls | Only `GET /v1/models` and `POST /v1/chat/completions`. There is no `/v1/responses` |

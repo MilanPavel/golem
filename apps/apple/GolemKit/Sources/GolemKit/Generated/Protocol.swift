@@ -27676,22 +27676,34 @@ public enum ServeChatMessageRole: String, Codable {
 /// connection that closes before the answer cancels the turn. An app connection only.
 // MARK: - ServeChatRunParams
 public struct ServeChatRunParams: Codable {
+    public let maxTokens: Int?
     public let messages: [MessageElement]
     public let model: String
     public let principal: String?
+    public let stop: [String]?
+    public let temperature: Double?
+    public let topP: Double?
     public let traceparent: String?
 
     public enum CodingKeys: String, CodingKey {
+        case maxTokens = "max_tokens"
         case messages = "messages"
         case model = "model"
         case principal = "principal"
+        case stop = "stop"
+        case temperature = "temperature"
+        case topP = "top_p"
         case traceparent = "traceparent"
     }
 
-    public init(messages: [MessageElement], model: String, principal: String?, traceparent: String?) {
+    public init(maxTokens: Int?, messages: [MessageElement], model: String, principal: String?, stop: [String]?, temperature: Double?, topP: Double?, traceparent: String?) {
+        self.maxTokens = maxTokens
         self.messages = messages
         self.model = model
         self.principal = principal
+        self.stop = stop
+        self.temperature = temperature
+        self.topP = topP
         self.traceparent = traceparent
     }
 }

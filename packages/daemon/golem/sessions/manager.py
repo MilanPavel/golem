@@ -699,8 +699,12 @@ class SessionManager:
         principal: str,
         origin: str,
         traceparent: str | None = None,
+        options: Mapping[str, float | str] | None = None,
     ) -> str:
         """A short session of an app's agent, seeded with ``history``: ``serve.chat.run``.
+
+        ``options`` are the caller's per-call model options (``temperature``, ``top_p``,
+        ``num_predict`` and ``stop``), held as the session's options.
 
         The session is a plain session (no lead) that runs as the agent: the body of its file
         is the system prompt, with ``extra`` (the caller's own ``system`` messages) added after
@@ -735,6 +739,7 @@ class SessionManager:
                 prompt=prompt,
                 permission_mode="careful",
                 route="pinned",
+                options=dict(options or {}),
             )
             await self._announce(session)
             if history:

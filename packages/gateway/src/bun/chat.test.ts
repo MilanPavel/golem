@@ -258,6 +258,32 @@ test("unknown fields, null options, metadata and the supported parameters are ac
   expect(res.status).toBe(200);
 });
 
+test("temperature, top_p, max_tokens and stop go to the daemon, the smaller limit wins and a string stop is a list", async () => {
+  const f = fake(async () => OK);
+  await post(start(f.daemon), { ...REQUEST, temperature: 0, top_p: 0.5, max_tokens: 50, max_completion_tokens: 20, stop: "END" });
+  const params = f.calls[0]?.params as Record<string, unknown>;
+  expect(params["temperature"]).toBe(0);
+  expect(params["top_p"]).toBe(0.5);
+  expect(params["max_tokens"]).toBe(20);
+  expect(params["stop"]).toEqual(["END"]);
+  const plain = fake(async () => OK);
+  await post(start(plain.daemon), REQUEST);
+  expect(Object.keys(plain.calls[0]?.params as Record<string, unknown>)).not.toEqual(expect.arrayContaining(["temperature"]));
+});
+
+test("a parameter the model cannot take is 400 unsupported_parameter naming the field", async () => {
+  const f = fake(async () => {
+    throw new RpcError(-32602, "top_p: no", { reason: "unsupported_parameter", field: "top_p" });
+  });
+  for (const stream of [false, true]) {
+    const res = await post(start(f.daemon), { ...REQUEST, top_p: 0.5, stream });
+    expect(res.status).toBe(400);
+    const problem = (await res.json()) as Record<string, unknown>;
+    expect(problem["code"]).toBe("unsupported_parameter");
+    expect(String(problem["detail"])).toContain("top_p");
+  }
+});
+
 test("parseChatRequest takes the principal from safety_identifier first", () => {
   const r = parseChatRequest({ ...REQUEST, safety_identifier: "ana" });
   expect(r.ok && r.request.principal).toBe("ana");

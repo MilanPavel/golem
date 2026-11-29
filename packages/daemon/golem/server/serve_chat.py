@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 from typing import Literal
 
-from golem.models.router import ModelConfigError
+from golem.models.router import STOP_OPTION, ModelConfigError
 from golem.serve_limits import LimitRefused
 from golem.server.agents_edit import agent_infos
 from golem.server.dispatcher import (
@@ -126,6 +127,45 @@ def _history(
     return turns, last.text, "\n\n".join(t for t in system if t != "")
 
 
+def _call_options(
+    ctx: RequestContext, params: ServeChatRunParams, agent_max_tokens: int | None
+) -> dict[str, float | str]:
+    """The caller's ``temperature``, ``top_p``, ``max_tokens`` and ``stop`` as session options.
+
+    The smaller of the caller's ``max_tokens`` and the agent's own ``max-tokens`` is the limit
+    of each model call. A field this model cannot take is refused, naming the field.
+    """
+    given = {
+        "temperature": params.temperature,
+        "top_p": params.top_p,
+        "max_tokens": params.max_tokens,
+        "stop": params.stop,
+    }
+    names = [name for name, value in given.items() if value is not None]
+    sessions = ctx.state.sessions
+    if names and sessions is not None:
+        router = sessions.router
+        refused = router.unsupported_call_option(router.profile_name, names)
+        if refused is not None:
+            field, why = refused
+            raise RpcCallError(
+                INVALID_PARAMS,
+                f"{field}: {why}",
+                {"reason": "unsupported_parameter", "field": field},
+            )
+    options: dict[str, float | str] = {}
+    if params.temperature is not None:
+        options["temperature"] = params.temperature
+    if params.top_p is not None:
+        options["top_p"] = params.top_p
+    limits = [n for n in (params.max_tokens, agent_max_tokens) if n is not None]
+    if params.max_tokens is not None and limits:
+        options["num_predict"] = min(limits)
+    if params.stop:
+        options[STOP_OPTION] = json.dumps(params.stop)
+    return options
+
+
 async def serve_chat_run(ctx: RequestContext, params: ServeChatRunParams) -> ServeChatRunResult:
     """The turn, under the limits of ``[serve.limits]``: a place among the runs at once, taken
     before anything is made and given back when the turn ends, and the money limits, checked
@@ -178,6 +218,7 @@ async def _chat_turn(ctx: RequestContext, params: ServeChatRunParams) -> ServeCh
         )
     info, agent = found
     turns, text, extra = _history(params)
+    options = _call_options(ctx, params, agent.limits.max_tokens)
     origin = f"app:{ctx.connection.app}"
     try:
         session_id = await sessions.start_agent_chat(
@@ -188,6 +229,7 @@ async def _chat_turn(ctx: RequestContext, params: ServeChatRunParams) -> ServeCh
             principal=principal,
             origin=origin,
             traceparent=params.traceparent,
+            options=options,
         )
     except ModelConfigError as exc:
         raise RpcCallError(MODEL_NOT_CONFIGURED, str(exc)) from exc
