@@ -9,10 +9,11 @@ because only ``approval.respond`` does.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import re
 import socket
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -85,9 +86,9 @@ async def _follow(url: str, ctx: ToolContext) -> ToolResult:
         verify=tls_context(),
     ) as client:
         for _ in range(MAX_REDIRECTS + 1):
-            await _guard(url, allow_private=settings.allow_private, ctx=ctx)
+            addresses = await _guard(url, allow_private=settings.allow_private, ctx=ctx)
             try:
-                async with client.stream("GET", url) as response:
+                async with pinned_stream(client, "GET", url, addresses) as response:
                     if response.is_redirect and "location" in response.headers:
                         target = _checked(urljoin(url, response.headers["location"]))
                         if urlsplit(target).hostname != host:
@@ -187,9 +188,9 @@ def _checked(raw: str, schemes: tuple[str, ...] = ("http", "https")) -> str:
     return url
 
 
-async def _guard(url: str, *, allow_private: bool, ctx: ToolContext) -> None:
+async def _guard(url: str, *, allow_private: bool, ctx: ToolContext) -> list[str]:
     """Refuse a host with any loopback, private, link-local, or reserved address."""
-    await guard_public(url, allow_private=allow_private, resolve=ctx.network.resolve)
+    return await guard_public(url, allow_private=allow_private, resolve=ctx.network.resolve)
 
 
 async def guard_public(
@@ -197,22 +198,70 @@ async def guard_public(
     *,
     allow_private: bool,
     resolve: Callable[[str], Awaitable[list[str]]] | None = None,
-) -> None:
-    """The rule of :func:`_guard` for a caller that has no tool context, such as a download."""
-    if allow_private:
-        return
+) -> list[str]:
+    """The rule of :func:`_guard` for a caller that has no tool context, such as a download.
+
+    Returns the addresses it checked. The caller must connect to one of them (see
+    :func:`pinned_stream`), because a second lookup could answer differently.
+    """
     host = urlsplit(url).hostname or ""
     resolve = resolve or _resolve
     try:
         addresses = await resolve(host)
     except OSError as exc:
         raise ToolError(f"cannot resolve {host}: {exc}") from exc
+    if not addresses:
+        raise ToolError(f"cannot resolve {host}: no address")
+    if allow_private:
+        return addresses
     for address in addresses:
         ip = _unwrapped(ipaddress.ip_address(address.split("%")[0]))
         if not ip.is_global or ip.is_multicast or getattr(ip, "is_site_local", False):
             raise ToolError(
                 f"{host} is a private address ({ip}); set [web] allow_private = true to allow it"
             )
+    return addresses
+
+
+@contextlib.asynccontextmanager
+async def pinned_stream(
+    client: httpx.AsyncClient,
+    method: str,
+    url: str,
+    addresses: list[str],
+    *,
+    headers: Mapping[str, str] | None = None,
+) -> AsyncGenerator[httpx.Response]:
+    """Stream a request that connects to one of ``addresses``, never to a fresh lookup.
+
+    The URL's host becomes the IP (IPv6 in brackets). The ``Host`` header and the TLS server
+    name stay the original host, so virtual hosting works and the certificate is checked
+    against the name, not the IP. The next address is tried only when a connection fails.
+    """
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    authority = f"[{host}]" if ":" in host else host
+    if parts.port is not None:
+        authority = f"{authority}:{parts.port}"
+    last: httpx.ConnectError | httpx.ConnectTimeout | None = None
+    for address in addresses:
+        request = client.build_request(
+            method, url, headers=headers, extensions={"sni_hostname": host}
+        )
+        request.url = request.url.copy_with(host=address.split("%")[0])
+        request.headers["Host"] = authority
+        try:
+            response = await client.send(request, stream=True)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            last = exc
+            continue
+        try:
+            yield response
+        finally:
+            await response.aclose()
+        return
+    assert last is not None
+    raise last
 
 
 def _unwrapped(
@@ -270,4 +319,5 @@ __all__ = [
     "WebFetchArgs",
     "guard_public",
     "host_subject",
+    "pinned_stream",
 ]
