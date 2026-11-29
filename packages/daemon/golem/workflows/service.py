@@ -923,7 +923,14 @@ class WorkflowService:
     async def cancel(self, run_id: str) -> bool:
         task = self._tasks.get(run_id)
         if task is None or task.done():
-            return False
+            # No task: a run that waits (for a review, or after a restart) or has not begun holds
+            # none, so end it here, the way a cancelled running run ends.
+            run = await self.runs.get_run(run_id)
+            if run is None or run.status not in ("pending", "waiting"):
+                return False
+            await self.runs.close_reviews(run_id, _now())
+            await self.engine.mark_cancelled(run_id)
+            return True
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         return True
