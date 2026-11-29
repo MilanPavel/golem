@@ -196,6 +196,23 @@ class Usage:
         )
         return 0.0 if row is None else float(row[0])
 
+    async def spent_by_principal(self, principal: str, *, day: str | None = None) -> float:
+        """USD paid for one principal's sessions (a helper counts under its lead), over one local
+        ``day`` or all time. A run of a workflow counts through its headless session, which has
+        the run's principal. Empty ``principal`` is "you"."""
+        where, params = ["c.cost_usd > 0"], list[object]()
+        if day is not None:
+            where.append("c.day = ?")
+            params.append(day)
+        row = await self._database.fetch_one(
+            "SELECT COALESCE(SUM(c.cost_usd), 0) FROM model_calls c WHERE"
+            f" {' AND '.join(where)} AND COALESCE((SELECT h.root_session_id FROM sessions h"
+            " WHERE h.session_id = c.session_id), c.session_id)"
+            " IN (SELECT p.session_id FROM sessions p WHERE p.principal = ?)",
+            (*params, principal),
+        )
+        return 0.0 if row is None else float(row[0])
+
     async def summary(
         self,
         *,

@@ -2,6 +2,7 @@
 
 export type Cwd = string | null;
 export type Limit = number;
+export type Principal = string | null;
 export type Watch = boolean;
 
 /**
@@ -17,5 +18,6 @@ export type Watch = boolean;
 export interface SessionListParams {
   cwd?: Cwd;
   limit?: Limit;
+  principal?: Principal;
   watch?: Watch;
 }

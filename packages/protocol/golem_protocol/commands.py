@@ -5,7 +5,7 @@
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, model_validator
 
 from golem_protocol.events import (
     HELPER_BRIEF_MAX_CHARS,
@@ -20,6 +20,17 @@ from golem_protocol.events import (
     SkillSource,
     WaitReason,
 )
+
+Principal = Annotated[
+    str, StringConstraints(min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
+"""Who a run or session belongs to: the app's own id for a person, opaque to golem.
+
+1 to 128 characters, none of them a control character. A connection that speaks for an app key
+(``connection.identify_app``) must send one on every method that names or makes a run or a
+session; another principal's id then answers as an unknown one. The owner's own connection may
+send one to see only that person's things, or none to see everything. The empty string stored
+for a row means "you" (personal mode) and is never sent."""
 
 
 class HelloParams(BaseModel):
@@ -143,6 +154,8 @@ class SessionCreateParams(BaseModel):
     branch: str | None = Field(default=None, min_length=1)
     create_branch: bool = False
     plan_first: bool | None = None
+    principal: Principal | None = None
+    """Who the session belongs to. Required from an app connection; see :data:`Principal`."""
 
 
 class SessionCreateResult(BaseModel):
@@ -164,6 +177,8 @@ class SessionAttachParams(BaseModel):
 
     session_id: str = Field(min_length=1)
     after_seq: int = Field(default=0, ge=0)
+    principal: Principal | None = None
+    """Whose session this is. Required from an app connection; see :data:`Principal`."""
 
 
 class SessionAttachResult(BaseModel):
@@ -205,6 +220,8 @@ class SessionListParams(BaseModel):
     limit: int = Field(default=50, ge=1, le=500)
     watch: bool = False
     cwd: str | None = Field(default=None, min_length=1)
+    principal: Principal | None = None
+    """List only this person's sessions. Required from an app connection; see :data:`Principal`."""
 
     @model_validator(mode="after")
     def _cwd_without_watch(self) -> Self:
@@ -7033,6 +7050,9 @@ class WorkflowStartParams(BaseModel):
             raise ValueError("a run started again takes its workflow and inputs from from_run")
         return self
 
+    principal: Principal | None = None
+    """Whose run this is. Required from an app connection; see :data:`Principal`."""
+
 
 class WorkflowStartResult(BaseModel):
     """The run ``workflow.start`` made."""
@@ -7163,6 +7183,8 @@ class WorkflowStatusParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     workflow_run_id: str = Field(min_length=1)
+    principal: Principal | None = None
+    """Whose run this is. Required from an app connection; see :data:`Principal`."""
 
 
 class WorkflowReviewInfo(BaseModel):
@@ -7204,6 +7226,8 @@ class WorkflowReadOutputParams(BaseModel):
 
     workflow_run_id: str = Field(min_length=1)
     index: int = Field(ge=0)
+    principal: Principal | None = None
+    """Whose run this is. Required from an app connection; see :data:`Principal`."""
 
 
 class WorkflowReadOutputResult(BaseModel):
@@ -7224,6 +7248,8 @@ class WorkflowCancelParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     workflow_run_id: str = Field(min_length=1)
+    principal: Principal | None = None
+    """Whose run this is. Required from an app connection; see :data:`Principal`."""
 
 
 class WorkflowCancelResult(BaseModel):
@@ -7243,6 +7269,8 @@ class WorkflowResumeParams(BaseModel):
     workflow_run_id: str = Field(min_length=1)
     model: str | None = None
     """One run's choice of model from now on; null keeps the one the run had."""
+    principal: Principal | None = None
+    """Whose run this is. Required from an app connection; see :data:`Principal`."""
 
 
 class WorkflowResumeResult(BaseModel):
@@ -7271,6 +7299,8 @@ class WorkflowReviewAnswerParams(BaseModel):
     key: str = Field(min_length=1)
     verdict: WorkflowReviewVerdict
     text: str | None = None
+    principal: Principal | None = None
+    """Whose run this is. Required from an app connection; see :data:`Principal`."""
 
 
 class WorkflowReviewAnswerResult(BaseModel):

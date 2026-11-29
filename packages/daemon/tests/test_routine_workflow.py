@@ -52,7 +52,9 @@ class Rig:
         (folder / "pr_digest.py").write_text(DIGEST, encoding="utf-8")
         self.sessions = 0
 
-        async def create_session(origin: str, cwd: str | None, title: str) -> str:
+        async def create_session(
+            origin: str, cwd: str | None, title: str, principal: str = ""
+        ) -> str:
             self.sessions += 1
             return f"s_wf{self.sessions}"
 

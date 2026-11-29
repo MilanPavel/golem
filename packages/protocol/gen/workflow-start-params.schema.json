@@ -58,6 +58,21 @@
       "default": null,
       "title": "Model"
     },
+    "principal": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Principal"
+    },
     "trigger": {
       "default": "manual",
       "enum": [

@@ -1,0 +1,289 @@
+"""Step 21.8: a run and a session belong to someone, and the daemon keeps them apart."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterator
+from pathlib import Path
+from typing import cast
+
+import pytest
+from fakes import ToolCallingChatModel
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from test_modes import serve_home
+from test_server import RpcClient, error_code, rpc_result, start_daemon, stop_daemon
+from test_workflows_server import TWO_STEPS
+from test_workflows_server import _until as _until  # pyright: ignore[reportPrivateUsage]
+from test_workflows_server import _write as _write  # pyright: ignore[reportPrivateUsage]
+
+from golem.graphs.chat import open_chat
+from golem.models.router import ModelRouter
+from golem.modes import APP_METHODS
+from golem.server.app import DaemonApp
+from golem.server.dispatcher import INVALID_PARAMS, RequestContext, RpcCallError, principal_of
+from golem.sessions.bus import EventBus
+from golem.sessions.log import SessionLog
+from golem.sessions.manager import SessionManager, SessionNotFoundError
+from golem.store.database import Database
+from golem.store.events import EventLog
+from golem.store.migrations import MIGRATIONS
+from golem.store.records import RunRecords, SessionRecords
+from golem.store.workflow_runs import WorkflowRuns
+from golem.tools.registry import ToolRegistry
+
+HELLO = {"protocol_major": 2, "protocol_minor": 0, "client": "t"}
+
+# The methods of the app list that name a run, with the extra params each needs.
+RUN_METHODS: dict[str, dict[str, object]] = {
+    "workflow.status": {},
+    "workflow.read_output": {"index": 0},
+    "workflow.cancel": {},
+    "workflow.resume": {},
+    "workflow.review.answer": {"key": "k", "verdict": "approve"},
+    "workflow.start": {"from_key": "second"},
+}
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
+    monkeypatch.delenv("GOLEM_MODE", raising=False)
+    monkeypatch.delenv("GOLEM_APP_KEY", raising=False)
+    monkeypatch.setenv("GOLEM_SECRETS_DIR", str(tmp_path / "no-secrets"))
+    yield
+
+
+def _params(method: str, run_id: str, principal: str | None) -> dict[str, object]:
+    body: dict[str, object] = dict(RUN_METHODS[method])
+    body["from_run" if method == "workflow.start" else "workflow_run_id"] = run_id
+    if principal is not None:
+        body["principal"] = principal
+    return body
+
+
+def _message(reply: dict[str, object]) -> str:
+    return str(cast(dict[str, object], reply["error"])["message"])
+
+
+class _AsPrincipal:
+    """Adds a principal to every call, so the shared ``_until`` poller can read an app's run."""
+
+    def __init__(self, peer: RpcClient, principal: str) -> None:
+        self._peer = peer
+        self._principal = principal
+
+    async def call(self, method: str, params: dict[str, object]) -> dict[str, object]:
+        return await self._peer.call(method, {**params, "principal": self._principal})
+
+
+async def _app_client(app: DaemonApp, owner: RpcClient, name: str) -> RpcClient:
+    made = rpc_result(await owner.call("serve.key.create", {"name": name}))
+    info = cast(dict[str, object], made["info"])
+    peer = await RpcClient.connect(app.paths.socket_path)
+    assert "error" not in await peer.call("connection.identify_app", {"key_id": info["id"]})
+    await peer.call("hello", HELLO)
+    return peer
+
+
+def test_every_app_method_that_names_a_run_is_covered() -> None:
+    named = {m for m in APP_METHODS if m.startswith("workflow.")}
+    assert named == set(RUN_METHODS)
+
+
+async def test_another_principals_run_is_not_found_for_every_app_method(
+    short_home: Path,
+) -> None:
+    serve_home(short_home)
+    path = _write(short_home / "workflows", "adder.py", TWO_STEPS)
+    app, task = await start_daemon(short_home)
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        await owner.call("workflow.list", {}, timeout=20)
+        peer = await _app_client(app, owner, "newmonday")
+        started = rpc_result(
+            await peer.call(
+                "workflow.start", {"id": f"{path}::adder", "principal": "u1", "inputs": {}}
+            )
+        )
+        run_id = str(started["workflow_run_id"])
+        await _until(_AsPrincipal(peer, "u1"), run_id, "done")  # type: ignore[arg-type]
+
+        for method in RUN_METHODS:
+            other = await peer.call(method, _params(method, run_id, "u2"))
+            unknown = await peer.call(method, _params(method, "wr_nonesuch", "u2"))
+            assert error_code(other) == INVALID_PARAMS, method
+            # the same answer as an id that does not exist, apart from the id itself
+            assert _message(other).replace(run_id, "X") == _message(unknown).replace(
+                "wr_nonesuch", "X"
+            ), method
+            missing = await peer.call(method, _params(method, run_id, None))
+            assert error_code(missing) == INVALID_PARAMS, method
+            assert _message(missing) == "principal is required", method
+
+        # the run is untouched and its own principal still reads it
+        own = rpc_result(
+            await peer.call("workflow.status", _params("workflow.status", run_id, "u1"))
+        )
+        assert cast(dict[str, object], own["run"])["status"] == "done"
+        await peer.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
+
+
+async def test_the_owner_sees_everything_or_filters(short_home: Path) -> None:
+    serve_home(short_home)
+    path = _write(short_home / "workflows", "adder.py", TWO_STEPS)
+    app, task = await start_daemon(short_home)
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        await owner.call("workflow.list", {}, timeout=20)
+        mine = rpc_result(
+            await owner.call("workflow.start", {"id": f"{path}::adder", "inputs": {}})
+        )
+        theirs = rpc_result(
+            await owner.call(
+                "workflow.start", {"id": f"{path}::adder", "inputs": {}, "principal": "u1"}
+            )
+        )
+        for run in (mine, theirs):
+            await _until(owner, str(run["workflow_run_id"]), "done")
+            ok = await owner.call("workflow.status", {"workflow_run_id": run["workflow_run_id"]})
+            assert "error" not in ok
+        filtered = await owner.call(
+            "workflow.status", {"workflow_run_id": mine["workflow_run_id"], "principal": "u1"}
+        )
+        assert error_code(filtered) == INVALID_PARAMS
+        rows = sqlite3.connect(app.paths.database_file).execute(
+            "SELECT principal FROM workflow_runs"
+        )
+        assert sorted(r[0] for r in rows) == ["", "u1"]
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_principal_is_checked_for_its_shape(short_home: Path) -> None:
+    serve_home(short_home)
+    app, task = await start_daemon(short_home)
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        for bad in ("", "x" * 129, "a\nb", "a\x00b"):
+            reply = await owner.call(
+                "workflow.status", {"workflow_run_id": "wr_x", "principal": bad}
+            )
+            assert error_code(reply) == INVALID_PARAMS, repr(bad)
+            assert _message(reply) == "invalid params"
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
+
+
+async def test_an_app_connection_gets_no_broadcast(short_home: Path) -> None:
+    serve_home(short_home)
+    path = _write(short_home / "workflows", "adder.py", TWO_STEPS)
+    app, task = await start_daemon(short_home)
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        await owner.call("workflow.list", {}, timeout=20)
+        peer = await _app_client(app, owner, "newmonday")
+        started = rpc_result(
+            await owner.call("workflow.start", {"id": f"{path}::adder", "inputs": {}})
+        )
+        await _until(owner, str(started["workflow_run_id"]), "done")
+        await owner.take_events()
+        await peer.take_events()
+        assert any(str(n["method"]).startswith("workflow.") for n in owner.notices)
+        assert peer.notices == [] and peer.events == [] and peer.summaries == []
+        await peer.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
+
+
+class _Conn:
+    def __init__(self, app: str | None) -> None:
+        self.app = app
+
+
+def test_the_session_path_asks_an_app_for_its_principal() -> None:
+    """``session.create`` is not on the app list yet, but its handler goes through this check."""
+    ctx = RequestContext(state=cast(object, None), connection=cast(object, _Conn("key_x")))  # type: ignore[arg-type]
+    with pytest.raises(RpcCallError):
+        principal_of(ctx, None)
+    assert principal_of(ctx, "u1") == "u1"
+    owner = RequestContext(state=cast(object, None), connection=cast(object, _Conn(None)))  # type: ignore[arg-type]
+    assert principal_of(owner, None) is None
+
+
+class _Sink:
+    def deliver(self, event: object) -> None:
+        del event
+
+
+async def test_a_session_is_found_only_by_its_principal(database: Database, tmp_path: Path) -> None:
+    model = ToolCallingChatModel(replies=["ok"])
+    async with AsyncSqliteSaver.from_conn_string(str(tmp_path / "checkpoints.db")) as saver:
+        await saver.setup()
+        runtime = open_chat(ModelRouter(model=model), saver, ToolRegistry([]), None, None)
+        records = SessionRecords(database)
+        manager = SessionManager(
+            runtime,
+            SessionLog(EventLog(database), EventBus(), records),
+            records,
+            RunRecords(database),
+        )
+        mine = await manager.create(None, cwd=str(tmp_path))
+        one = await manager.create(None, cwd=str(tmp_path), principal="u1")
+        two = await manager.create(None, cwd=str(tmp_path), principal="u2")
+
+        for who, other in (("u1", two), ("u2", one), ("u1", mine)):
+            assert await records.get(other, who) is None
+            assert await records.activity(other, who) is None
+            with pytest.raises(SessionNotFoundError):
+                await manager.ensure_owned(other, who)
+            with pytest.raises(SessionNotFoundError):
+                await manager.attach(other, 0, _Sink(), who)
+        await manager.ensure_owned(one, "u1")
+        await manager.attach(one, 0, _Sink(), "u1")
+        found = await records.get(one, "u1")
+        assert found is not None and found.principal == "u1"
+        owned = await records.get(mine)
+        assert owned is not None and owned.principal == ""
+
+        async def listed(principal: str | None) -> set[str]:
+            return {a.session.session_id for a in await manager.recent(50, None, principal)}
+
+        assert await listed("u1") == {one}
+        assert await listed("u2") == {two}
+        assert await listed(None) == {mine, one, two}
+
+
+async def test_the_migration_gives_every_old_row_the_empty_principal(tmp_path: Path) -> None:
+    path = tmp_path / "golem.db"
+    previous = len(MIGRATIONS) - 1
+    with sqlite3.connect(path) as raw:
+        for statements in MIGRATIONS[:previous]:
+            for statement in statements:
+                raw.execute(statement)
+        raw.execute(f"PRAGMA user_version = {previous}")
+        raw.execute(
+            "INSERT INTO sessions (session_id, model_profile, created_at, updated_at)"
+            " VALUES ('s_old', 'p', 't', 't')"
+        )
+        raw.execute(
+            "INSERT INTO workflow_runs (workflow_run_id, workflow_id, name, path, status,"
+            " trigger, created_at) VALUES ('wr_old', 'w', 'n', '/p', 'done', 'manual', 't')"
+        )
+    async with Database.open(path) as database:
+        assert await database.user_version() == len(MIGRATIONS)
+        old = await WorkflowRuns(database).get_run("wr_old")
+        assert old is not None and old.principal == ""
+        session = await SessionRecords(database).get("s_old")
+        assert session is not None and session.principal == ""
+        # an old row is "you": an app principal does not see it
+        assert await WorkflowRuns(database).get_run("wr_old", "u1") is None
+        assert await SessionRecords(database).get("s_old", "u1") is None

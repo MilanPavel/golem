@@ -319,7 +319,7 @@ async def test_a_big_output_makes_the_runs_session_and_a_small_one_does_not(
 ) -> None:
     made: list[tuple[str, str | None, str]] = []
 
-    async def create(origin: str, cwd: str | None, title: str) -> str:
+    async def create(origin: str, cwd: str | None, title: str, principal: str = "") -> str:
         made.append((origin, cwd, title))
         return "s_lazy"
 

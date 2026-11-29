@@ -115,6 +115,9 @@ class SessionCreatedData(BaseModel):
     route: RouteMode | None = None
     parent: SessionParent | None = None
     agent: AgentSnapshot | None = None
+    principal: str | None = Field(default=None, min_length=1, max_length=128)
+    """Whose session this is, as an app named it (ADR-064). Null is "you". An older daemon leaves
+    it out."""
 
 
 class MessageStartedData(BaseModel):

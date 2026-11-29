@@ -384,6 +384,8 @@ class _LiveSession:
     cwd: str | None = None
     origin: str = "user"
     """Who started the session. It never changes."""
+    principal: str = ""
+    """Whose session it is, as an app named them (ADR-064). Empty is "you". It never changes."""
     parent: SessionParent | None = None
     """The lead and the ``delegate`` call of a helper session, from its ``session.created``."""
     agent: AgentSnapshot | None = None
@@ -636,8 +638,11 @@ class SessionManager:
         cwd: str | None = None,
         origin: str | None = None,
         plan_first: bool | None = None,
+        principal: str = "",
     ) -> str:
         """Store a new session and its ``session.created``. Nobody is attached yet.
+
+        ``principal`` is whose session it is (an app's id for a person); empty is "you".
 
         ``cwd`` is the folder its file tools work in. None gives it no file tools.
         ``origin`` is ``cli``, ``routine:<name>`` and so on, None for ``user``. Only
@@ -667,6 +672,7 @@ class SessionManager:
                 schema_version=SCHEMA_VERSION,
                 cwd=cwd,
                 origin="user" if origin is None else origin,
+                principal=principal,
                 route=route,
             )
             await self._announce(session)
@@ -727,6 +733,7 @@ class SessionManager:
                 mcp_servers=set(source.mcp_servers),
                 skills=list(source.skills),
                 route=route,
+                principal=source.principal,
             )
             if not await self._runtime.fork(
                 session_id, fork.session_id, at_message_id=at_message_id
@@ -761,12 +768,33 @@ class SessionManager:
             self._sessions[fork.session_id] = fork
             return fork.session_id
 
-    async def attach(self, session_id: str, after_seq: int, target: EventTarget) -> int:
+    async def ensure_owned(self, session_id: str, principal: str | None) -> None:
+        """The one check of whose a session is. Raises :class:`SessionNotFoundError`, as for an
+        unknown id, when ``principal`` is given and the session is another person's. None is the
+        owner's view and checks nothing."""
+        if principal is None:
+            return
+        live = self._sessions.get(session_id)
+        if live is not None:
+            if live.principal != principal:
+                raise SessionNotFoundError(session_id)
+            return
+        if await self._records.get(session_id, principal) is None:
+            raise SessionNotFoundError(session_id)
+
+    async def attach(
+        self,
+        session_id: str,
+        after_seq: int,
+        target: EventTarget,
+        principal: str | None = None,
+    ) -> int:
         """Replay events after ``after_seq`` to ``target``, then stream live ones.
 
-        Returns the newest ``seq``. Raises :class:`SessionNotFoundError` or
-        :class:`SchemaMismatchError`.
+        Returns the newest ``seq``. Raises :class:`SessionNotFoundError` (also for another
+        ``principal``'s session) or :class:`SchemaMismatchError`.
         """
+        await self.ensure_owned(session_id, principal)
         async with self._lock:
             await self._resolve(session_id)
         return await self._events.attach(session_id, after_seq, target)
@@ -779,9 +807,12 @@ class SessionManager:
         """Forget ``target`` everywhere, as a watcher too. Called when its connection closes."""
         self._events.detach_all(target)
 
-    async def recent(self, limit: int, cwd: str | None = None) -> list[SessionActivity]:
-        """Sessions with the newest activity first; with ``cwd``, only those in that folder."""
-        return await self._records.recent(limit, cwd)
+    async def recent(
+        self, limit: int, cwd: str | None = None, principal: str | None = None
+    ) -> list[SessionActivity]:
+        """Sessions with the newest activity first; with ``cwd``, only those in that folder, and
+        with ``principal``, only that person's."""
+        return await self._records.recent(limit, cwd, principal)
 
     async def watch(self, limit: int, target: SummaryTarget) -> list[SessionActivity]:
         """Like :meth:`recent`, and ``target`` gets each later change as a summary."""
@@ -4512,6 +4543,7 @@ class SessionManager:
             title=None if record is None else record.title,
             cwd=None if record is None else record.cwd,
             origin="user" if record is None else record.origin,
+            principal="" if record is None else record.principal,
             allowed_tools=set() if record is None else set(record.allowed_tools),
             mcp_servers=set() if record is None else set(record.mcp_servers),
             skills=[] if record is None else list(record.skills),
@@ -4601,6 +4633,7 @@ class SessionManager:
                 forked_from=forked_from,
                 cwd=session.cwd,
                 origin=None if session.origin == "user" else session.origin,
+                principal=session.principal or None,
                 route=session.route,
                 parent=session.parent,
                 agent=session.agent,

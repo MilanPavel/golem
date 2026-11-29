@@ -53,8 +53,8 @@ async def project(tx: Transaction, event: ChatEvent) -> None:
         await tx.execute(
             "INSERT INTO sessions (session_id, model_profile, created_at, updated_at,"
             " forked_from_session_id, forked_from_message_id, cwd, origin, route,"
-            " parent_session_id, root_session_id, parent_call_id, helper_index, agent)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " parent_session_id, root_session_id, parent_call_id, helper_index, agent, principal)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 event.session_id,
                 event.data.model_profile,
@@ -66,6 +66,7 @@ async def project(tx: Transaction, event: ChatEvent) -> None:
                 None if event.data.origin in (None, "user") else event.data.origin,
                 event.data.route or "pinned",
                 *_helper_columns(event),
+                event.data.principal or "",
             ),
         )
         return

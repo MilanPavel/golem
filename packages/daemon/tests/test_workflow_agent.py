@@ -138,8 +138,10 @@ class World:
         self.sent: list[BaseModel] = []
 
     def service(self, notify: Any = None) -> WorkflowService:
-        async def create(origin: str, cwd: str | None, title: str) -> str:
-            session_id = await self.manager.create(None, cwd=cwd, origin=origin)
+        async def create(origin: str, cwd: str | None, title: str, principal: str = "") -> str:
+            session_id = await self.manager.create(
+                None, cwd=cwd, origin=origin, principal=principal
+            )
             await self.manager.rename(session_id, title)
             return session_id
 

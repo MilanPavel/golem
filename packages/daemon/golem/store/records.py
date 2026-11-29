@@ -19,7 +19,7 @@ _ACTIVITY = (
     " s.cwd, s.allowed_tools, s.mcp_servers, s.skills, s.options, s.permission_mode, s.checks,"
     " s.route,"
     " s.plan_first, s.paid_ok,"
-    " s.forked_from_session_id, s.origin,"
+    " s.forked_from_session_id, s.origin, s.principal,"
     " s.parent_session_id, s.parent_call_id, s.helper_index, s.agent, s.trimmed_at,"
     " EXISTS (SELECT 1 FROM runs r"
     "  WHERE r.session_id = s.session_id"
@@ -85,6 +85,8 @@ class SessionRecord:
     """The user agreed to paid models for this session, from ``session.updated``."""
     origin: str = "user"
     """Who started the session: ``user``, ``cli``, ``routine:<name>``. Never changes."""
+    principal: str = ""
+    """Whose session it is, as an app named them. Empty is "you". Never changes (ADR-064)."""
     parent_session_id: str | None = None
     """The lead of a helper session, None for any other."""
     parent_call_id: str | None = None
@@ -142,15 +144,17 @@ class SessionRecords:
         )
         return None if row is None else int(row["input"])
 
-    async def get(self, session_id: str) -> SessionRecord | None:
+    async def get(self, session_id: str, principal: str | None = None) -> SessionRecord | None:
+        """One session. With ``principal``, only when it is that person's: another's answers None
+        as an unknown id does. None for ``principal`` is the owner's view of every session."""
         row = await self._database.fetch_one(
             "SELECT session_id, model_profile, title, created_at, updated_at, closed_at, cwd,"
             " allowed_tools, mcp_servers, skills, options, permission_mode, checks, route,"
             " plan_first, paid_ok,"
-            " forked_from_session_id, origin,"
+            " forked_from_session_id, origin, principal,"
             " parent_session_id, parent_call_id, helper_index, agent, trimmed_at"
-            " FROM sessions WHERE session_id = ?",
-            (session_id,),
+            " FROM sessions WHERE session_id = ? AND (? IS NULL OR principal = ?)",
+            (session_id, principal, principal),
         )
         return None if row is None else _session(row)
 
@@ -214,7 +218,7 @@ class SessionRecords:
             "SELECT session_id, model_profile, title, created_at, updated_at, closed_at, cwd,"
             " allowed_tools, mcp_servers, skills, options, permission_mode, checks, route,"
             " plan_first, paid_ok,"
-            " forked_from_session_id, origin,"
+            " forked_from_session_id, origin, principal,"
             " parent_session_id, parent_call_id, helper_index, agent, trimmed_at"
             " FROM sessions WHERE parent_session_id = ? AND parent_call_id = ?"
             " AND helper_index = ?",
@@ -231,7 +235,7 @@ class SessionRecords:
             "SELECT session_id, model_profile, title, created_at, updated_at, closed_at, cwd,"
             " allowed_tools, mcp_servers, skills, options, permission_mode, checks, route,"
             " plan_first, paid_ok,"
-            " forked_from_session_id, origin,"
+            " forked_from_session_id, origin, principal,"
             " parent_session_id, parent_call_id, helper_index, agent, trimmed_at"
             " FROM sessions WHERE parent_session_id = ? AND parent_call_id = ?"
             " ORDER BY helper_index",
@@ -325,23 +329,32 @@ class SessionRecords:
             for row in rows
         ]
 
-    async def activity(self, session_id: str) -> SessionActivity | None:
-        """One session's row, whether a run is open, and its newest ``seq``."""
-        row = await self._database.fetch_one(f"{_ACTIVITY} WHERE s.session_id = ?", (session_id,))
+    async def activity(
+        self, session_id: str, principal: str | None = None
+    ) -> SessionActivity | None:
+        """One session's row, whether a run is open, and its newest ``seq``. ``principal`` as in
+        :meth:`get`."""
+        row = await self._database.fetch_one(
+            f"{_ACTIVITY} WHERE s.session_id = ? AND (? IS NULL OR s.principal = ?)",
+            (session_id, principal, principal),
+        )
         return None if row is None else _activity(row)
 
-    async def recent(self, limit: int, cwd: str | None = None) -> list[SessionActivity]:
+    async def recent(
+        self, limit: int, cwd: str | None = None, principal: str | None = None
+    ) -> list[SessionActivity]:
         """Open sessions with the newest activity first. Closed ones stay in the log.
 
         With ``cwd``, only the sessions in that folder. The headless session of a workflow run
-        (origin ``workflow:*``) is never listed; it opens by its id.
+        (origin ``workflow:*``) is never listed; it opens by its id. With ``principal``, only that
+        person's sessions; None lists every one.
         """
         rows = await self._database.fetch_all(
             f"{_ACTIVITY} WHERE s.closed_at IS NULL AND s.parent_session_id IS NULL"
             " AND COALESCE(s.origin, 'user') NOT LIKE 'workflow:%'"
-            " AND (? IS NULL OR s.cwd = ?)"
+            " AND (? IS NULL OR s.cwd = ?) AND (? IS NULL OR s.principal = ?)"
             " ORDER BY s.updated_at DESC, s.session_id DESC LIMIT ?",
-            (cwd, cwd, limit),
+            (cwd, cwd, principal, principal, limit),
         )
         return [_activity(row) for row in rows]
 
@@ -510,6 +523,7 @@ def _session(row: sqlite3.Row) -> SessionRecord:
         plan_first=bool(row["plan_first"]),
         paid_ok=bool(row["paid_ok"]),
         origin=row["origin"] or "user",
+        principal=row["principal"],
         parent_session_id=row["parent_session_id"],
         parent_call_id=row["parent_call_id"],
         helper_index=row["helper_index"],

@@ -842,15 +842,22 @@ class DaemonApp:
     def _broadcast_owner(self, notification: BaseModel) -> None:
         """Like :meth:`_broadcast`, but a paired phone's connection does not get it."""
         for connection in list(self._connections):
-            if not connection.welcomed or connection.closed or connection.device is not None:
+            if (
+                not connection.welcomed
+                or connection.closed
+                or connection.device is not None
+                or connection.app is not None
+            ):
                 continue
             with contextlib.suppress(ConnectionResetError):
                 connection.enqueue(notification)
 
     def _broadcast(self, notification: BaseModel) -> None:
-        """Queue ``notification`` on every connection that said hello."""
+        """Queue ``notification`` on every connection that said hello, except an app's: a
+        broadcast tells of every person's runs, and an app connection gets responses only
+        (ADR-064; a per-run subscription comes with step 21.9)."""
         for connection in list(self._connections):
-            if not connection.welcomed or connection.closed:
+            if not connection.welcomed or connection.closed or connection.app is not None:
                 continue
             with contextlib.suppress(ConnectionResetError):
                 connection.enqueue(notification)
@@ -985,11 +992,14 @@ class DaemonApp:
             log.error("client task failed", exc_info=exc)
 
 
-def _workflow_session(sessions: SessionManager) -> Callable[[str, str | None, str], Awaitable[str]]:
-    """Makes the headless session of a workflow run, with its title."""
+def _workflow_session(
+    sessions: SessionManager,
+) -> Callable[[str, str | None, str, str], Awaitable[str]]:
+    """Makes the headless session of a workflow run, with its title. It belongs to the run's
+    principal."""
 
-    async def create(origin: str, cwd: str | None, title: str) -> str:
-        session_id = await sessions.create(None, cwd=cwd, origin=origin)
+    async def create(origin: str, cwd: str | None, title: str, principal: str) -> str:
+        session_id = await sessions.create(None, cwd=cwd, origin=origin, principal=principal)
         await sessions.rename(session_id, title)
         return session_id
 

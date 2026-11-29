@@ -508,4 +508,12 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         )
         """,
     ),
+    (
+        # Serve mode: who a session and a workflow run belong to (ADR-064). The app's own id for a
+        # person, opaque; the empty string is "you" and is what every earlier row gets.
+        "ALTER TABLE sessions ADD COLUMN principal TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE workflow_runs ADD COLUMN principal TEXT NOT NULL DEFAULT ''",
+        "CREATE INDEX sessions_principal ON sessions (principal) WHERE principal != ''",
+        "CREATE INDEX workflow_runs_principal ON workflow_runs (principal) WHERE principal != ''",
+    ),
 )
