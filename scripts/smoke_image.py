@@ -35,9 +35,13 @@ ALLOWED = ("/data", "/run/golem")
 def docker(
     *args: str, check: bool = True, timeout: float = 120
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["docker", *args], capture_output=True, text=True, timeout=timeout, check=check
-    )
+    try:
+        return subprocess.run(
+            ["docker", *args], capture_output=True, text=True, timeout=timeout, check=check
+        )
+    except subprocess.CalledProcessError as exc:
+        print(f"docker {' '.join(args)} failed: {exc.stderr}", file=sys.stderr)
+        raise
 
 
 def logs() -> str:
