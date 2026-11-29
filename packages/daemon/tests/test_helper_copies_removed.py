@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from test_helper_restart import SETUPS, _Setup  # pyright: ignore
+from test_helper_restart import ONE, _Setup  # pyright: ignore
 from test_helper_worker_copy import _Daemon, _git, _home, _settled, lead  # pyright: ignore
 from test_helper_worker_diff import WORKERS, _configured, _daemon, _fake  # pyright: ignore
 
@@ -46,7 +46,7 @@ async def _ready(
     return daemon, session, owned
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_closing_the_lead_removes_the_copies_of_its_helpers(
     setup: _Setup,
     database: Database,
@@ -65,7 +65,7 @@ async def test_closing_the_lead_removes_the_copies_of_its_helpers(
     assert len(_worktrees(lead)) == 1
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_a_helper_closed_on_its_own_keeps_its_copy_so_its_diff_can_be_applied(
     setup: _Setup,
     database: Database,
@@ -85,7 +85,7 @@ async def test_a_helper_closed_on_its_own_keeps_its_copy_so_its_diff_can_be_appl
     assert all(p.is_dir() for p in owned.values())
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_the_startup_sweep_after_a_crash_removes_orphans_and_keeps_pending_diffs(
     setup: _Setup,
     database: Database,
@@ -114,7 +114,7 @@ async def test_the_startup_sweep_after_a_crash_removes_orphans_and_keeps_pending
     assert sorted(p.name for p in copies.list_copies()) == names[2:]
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_the_startup_sweep_removes_every_copy_of_a_lead_that_is_closed(
     setup: _Setup,
     database: Database,

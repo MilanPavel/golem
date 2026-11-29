@@ -1,8 +1,8 @@
 """Apply a worker's diff through the change set (ADR-059, step 15.10.6).
 
 No model: scripted replies. The checks run through a fake runner, so no test needs the shell
-sandbox. Retry starts a model, so every test runs with local models only and with cloud models
-only.
+sandbox. Retry picks a stronger model, which depends on the routing, so it runs with local models
+only and with cloud models only; the other tests do not reach the routing and run once.
 """
 
 # pyright: reportPrivateUsage=false
@@ -18,7 +18,7 @@ import pytest
 import test_helper_worker_copy as base
 from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatResult
-from test_helper_restart import SETUPS, _Setup  # pyright: ignore
+from test_helper_restart import ONE, SETUPS, _Setup  # pyright: ignore
 from test_helper_worker_copy import _Daemon, _git, _home, _settled, lead  # pyright: ignore
 from test_helper_worker_diff import WORKERS, _configured, _daemon, _fake  # pyright: ignore
 
@@ -105,7 +105,7 @@ def _types(events: list[ChatEvent]) -> list[str]:
     return [e.type for e in events]
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_applying_one_of_five_diffs_changes_the_project_and_one_undo_restores_it(
     setup: _Setup,
     database: Database,
@@ -150,7 +150,7 @@ async def test_applying_one_of_five_diffs_changes_the_project_and_one_undo_resto
     assert _git(lead, "status", "--porcelain") == ""
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_a_diff_that_touches_a_file_the_first_changed_is_a_conflict_and_writes_nothing(
     setup: _Setup,
     database: Database,
@@ -183,7 +183,7 @@ async def test_a_diff_that_touches_a_file_the_first_changed_is_a_conflict_and_wr
     assert _types(await daemon.stored(session)).count("helper.applied") == 1
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_created_modified_and_deleted_files_apply_and_undo(
     setup: _Setup,
     database: Database,
@@ -227,7 +227,7 @@ async def test_created_modified_and_deleted_files_apply_and_undo(
     assert not (lead / "sub" / "new.sh").exists()
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_a_file_the_lead_has_changed_since_the_copy_is_a_conflict(
     setup: _Setup,
     database: Database,
@@ -253,7 +253,7 @@ async def test_a_file_the_lead_has_changed_since_the_copy_is_a_conflict(
     assert not (lead / "z.txt").exists()
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_discard_removes_the_copy_and_says_so(
     setup: _Setup,
     database: Database,
@@ -283,7 +283,7 @@ async def test_discard_removes_the_copy_and_says_so(
         await tool.apply(session, one)
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_apply_after_a_restart_finds_the_copy_in_the_record(
     setup: _Setup,
     database: Database,
@@ -307,7 +307,7 @@ async def test_apply_after_a_restart_finds_the_copy_in_the_record(
     assert await after.records.copy_of(helper) is None
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_a_helper_of_another_lead_is_refused(
     setup: _Setup,
     database: Database,

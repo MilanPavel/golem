@@ -1,8 +1,8 @@
 """The reviewer gets the lead's diff as an artifact it can read (ADR-059, step 15.9.1, #1357).
 
 An agent file with ``gets: diff`` makes golem write the lead's change set as an artifact of the
-helper and name it in the brief. One test each for a setup with local models only and one with
-cloud models only, and the cases with no change and with a bad ``gets``.
+helper and name it in the brief. The routing does not reach the diff, so each test runs once, and
+so do the cases with no change and with a bad ``gets``.
 """
 
 # pyright: reportPrivateUsage=false
@@ -19,7 +19,7 @@ from fakes import ToolCallingChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatResult
 from langgraph.checkpoint.memory import InMemorySaver
-from test_helper_restart import SETUPS, _Router, _Setup, _tier  # pyright: ignore
+from test_helper_restart import ONE, _Router, _Setup, _tier  # pyright: ignore
 
 from golem.agents.parse import parse_agent
 from golem.coding.changes import ChangeStore, session_diff
@@ -143,7 +143,7 @@ def _brief(own: list[ChatEvent]) -> str:
     return users[0].data.text
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_the_reviewer_brief_names_the_diff_artifact_and_read_artifact_returns_it(
     setup: _Setup, database: Database, project: Path, tmp_path: Path, _settled: list[_Daemon]
 ) -> None:
@@ -171,7 +171,7 @@ async def test_the_reviewer_brief_names_the_diff_artifact_and_read_artifact_retu
     assert any(text.startswith(real) for text in tool_results)
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_no_change_means_no_artifact_and_the_brief_says_so(
     setup: _Setup, database: Database, project: Path, tmp_path: Path, _settled: list[_Daemon]
 ) -> None:
