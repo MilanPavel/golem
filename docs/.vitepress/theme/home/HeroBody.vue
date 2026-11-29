@@ -59,10 +59,10 @@ onUnmounted(() => clearTimeout(timer));
         </div>
         <div class="cap r">$ golem serve<small>one container · any model endpoint</small></div>
       </div>
-      <h1>
+      <component :is="tab ? 'h1' : 'div'" class="hh">
         <span class="l">Your own AI agent,<br /><em>on your computer.</em></span>
         <span class="r">The same agent,<br /><b>behind your apps.</b></span>
-      </h1>
+      </component>
       <p class="sub">
         golem lives on your computer. It writes code, runs workflows and routines while you are away, and asks before
         anything that matters. You choose the models: open-source ones on your own hardware, hosted frontier ones, or
@@ -76,7 +76,7 @@ onUnmounted(() => clearTimeout(timer));
         $ {{ BREW }} <span>{{ copied ? "copied" : "copy" }}</span>
       </button>
       <div class="plat">
-        macOS and Linux today · more platforms to come ·
+        macOS today · Linux for servers and for trying · more to come ·
         <a :href="withBase('/guide/introduction')" :tabindex="tab ? undefined : -1">read the docs</a>
       </div>
     </div>

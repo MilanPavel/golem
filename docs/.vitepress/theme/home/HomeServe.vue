@@ -179,7 +179,7 @@ const bind = (id: string) => (el: unknown) => {
         computer: no Keychain, no personal chats, no files of yours. The people who talk to it are your app's users.
       </p>
 
-      <div class="flow">
+      <div class="flow" tabindex="0" role="region" aria-label="Diagram: how an app uses golem serve. It scrolls sideways on a small screen.">
         <svg
           ref="svg"
           viewBox="0 0 1120 410"
@@ -261,36 +261,37 @@ const bind = (id: string) => (el: unknown) => {
 
       <div class="serve">
         <div class="box" data-n="the API">
-          <pre><span class="c"># agents/support.md is in your app's repository</span>
+          <pre><span class="c"># workflows/find_jobs.py is in your app's repository</span>
 <span class="p">$</span> <span class="k">golem serve</span>
 <span class="p">  ready on :8080 · /healthz · /readyz</span>
 
-<span class="p">$</span> <span class="k">curl</span> $GOLEM/v1/chat/completions \
+<span class="p">$</span> <span class="k">curl</span> $GOLEM/v1/workflows/find_jobs/runs \
     -H <span class="s">"Authorization: Bearer $KEY"</span> \
-    -d <span class="s">'{"model": "support",
-         "user": "customer-42",
-         "messages": [...]}'</span></pre>
+    -H <span class="s">"Idempotency-Key: dana-2026-12-01"</span> \
+    -H <span class="s">"Content-Type: application/json"</span> \
+    -d <span class="s">'{"input": {}, "user": "dana"}'</span></pre>
         </div>
         <div class="cards">
           <div>
-            <h4>Workflows are your business logic</h4>
+            <h3>Workflows are your business logic</h3>
             <p>
-              A workflow is a plain Python function. Every step is saved, so a crash or a deploy never repeats work,
-              and never charges a card twice.
+              A workflow is a plain Python function. Every step is saved, so a crash or a deploy does not repeat
+              a step that has finished.
             </p>
           </div>
           <div>
-            <h4>Change the model, not the app</h4>
+            <h3>Change the model, not the app</h3>
             <p>A model is just a URL. Move from a hosted model to your own GPU with one setting.</p>
           </div>
           <div>
-            <h4>One simple API</h4>
+            <h3>One simple API</h3>
             <p>Your app calls golem the way it calls any chat API. Or it starts a workflow and follows its progress.</p>
           </div>
           <div>
-            <h4>Safe with nobody watching</h4>
+            <h3>Safe with nobody watching</h3>
             <p>
-              You decide what the agent may do alone. Anything risky, like a refund, waits for your team to approve.
+              You decide what the agent may do alone. Anything risky, like a refund, waits for a person in your app to
+              approve it. Until you turn that on, it is refused.
             </p>
           </div>
         </div>

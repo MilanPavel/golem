@@ -5,7 +5,7 @@
 <h1 align="center">golem</h1>
 
 <p align="center">
-  <b>Your own AI agent, living on your Mac.</b><br>
+  <b>Your own AI agent, on your computer.</b><br>
   Local models first. Hosted ones when the task needs them. Your data stays home.
 </p>
 

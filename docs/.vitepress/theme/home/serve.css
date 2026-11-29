@@ -13,7 +13,7 @@
   grid-template-columns: 1fr 1fr;
   gap: 30px 28px;
 }
-.gh .cards h4 {
+.gh .cards h3 {
   margin: 0;
   font: 700 23px/1.05 var(--disp);
   text-transform: uppercase;
@@ -43,6 +43,7 @@
   color: #e9fbef;
 }
 .gh .runby p {
+  margin: 14px 0 0;
   color: var(--mut);
   font-size: 14.5px;
   max-width: 58ch;

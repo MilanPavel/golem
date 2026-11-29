@@ -18,7 +18,7 @@
 .gh .split .clay .in {
   margin-left: auto;
 }
-.gh .split h3 {
+.gh .split .in h2 {
   margin: 16px 0 0;
   padding: 0;
   border: 0;
@@ -26,12 +26,12 @@
   line-height: 1.05;
   letter-spacing: normal;
 }
-.gh .split .clay h3 {
+.gh .split .clay .in h2 {
   font-family: var(--serif);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
-.gh .split .code h3 {
+.gh .split .code .in h2 {
   font: 700 clamp(32px, 3.5vw, 50px) / 0.95 var(--disp);
   text-transform: uppercase;
   color: #e9fbef;

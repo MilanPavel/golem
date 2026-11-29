@@ -45,7 +45,7 @@
 .gh .rt-c.hit {
   background: #f3dfbf;
 }
-.gh .rt-c h4 {
+.gh .rt-c h3 {
   margin: 0;
   font: 600 25px/1.15 var(--serif);
 }
@@ -108,7 +108,7 @@
   gap: 28px;
   margin-top: 54px;
 }
-.gh .rules h4 {
+.gh .rules h3 {
   margin: 0;
   font: 600 19px/1.25 var(--serif);
 }
