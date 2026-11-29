@@ -1,0 +1,25 @@
+{
+  "additionalProperties": false,
+  "description": "One message of a ``serve.chat.run`` history. Text only.",
+  "properties": {
+    "role": {
+      "enum": [
+        "system",
+        "user",
+        "assistant"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "text": {
+      "title": "Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "role",
+    "text"
+  ],
+  "title": "ServeChatMessage",
+  "type": "object"
+}

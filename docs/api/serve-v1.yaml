@@ -321,23 +321,49 @@ paths:
       tags: [chat]
       summary: Chat with an agent, in the OpenAI shape.
       description: |
-        `model` names an agent (see `GET /v1/models`). The end user goes in `safety_identifier`,
-        or in `user`. When both are given, `safety_identifier` wins. A request with neither is
-        refused with code `user_required`.
+        `model` names an agent (see `GET /v1/models`; an unknown name is `404` `model_not_found`).
+        The call is stateless, as the OpenAI shape is. golem starts a short session owned by the
+        end user, seeded with `messages`, and runs the last message, which must have role `user`.
+        The session is kept for the trace and the usage, and marked with the origin
+        `app:<key id>`. The agent's own instructions stay. A `system` message of the request is
+        added to them as extra context (under the line "From the app that calls you"), never in
+        place of them. The agent's own tools run inside golem under the serve rules (no shell or
+        file writing, an ask is denied); the answer carries the assistant's text only.
+
+        The end user goes in `safety_identifier`, or in `user`. When both are given,
+        `safety_identifier` wins. It is 1 to 128 characters, none of them a control character.
+        A request with neither is refused with code `user_required`.
 
         Supported: `model`, `messages` (roles `system`, `user` and `assistant`; text content as
-        a string or as `text` parts), `stream`, `stream_options.include_usage`, `temperature`,
-        `top_p`, `max_tokens`, `max_completion_tokens`, `stop`, `safety_identifier`, `user`.
+        a string or as `text` parts), `stream`, `stream_options.include_usage`, `metadata`,
+        `safety_identifier` and `user`.
+
+        Accepted and checked, but not applied in version 1: `temperature`, `top_p`, `max_tokens`,
+        `max_completion_tokens` and `stop`. The daemon has no per-call model options yet, so the
+        model runs with the agent's own settings. They are not refused, because SDKs send them
+        by habit; a later version applies them, by adding to this contract only.
 
         Refused with `400`: `tools`, `tool_choice`, `functions`, `function_call` and
-        `parallel_tool_calls` (code `tools_not_supported`: the client does not run tools in
-        version 1); messages with role `tool` or `function`; image, audio and file parts;
-        `n` other than 1; `logprobs`; `response_format` other than `text`; `modalities`,
-        `audio`, `prediction` (code `unsupported_parameter`). golem does not drop a field it
-        does not support, so a client never thinks it was honored.
+        `parallel_tool_calls`, and `tool_calls` or `function_call` inside a message (code
+        `tools_not_supported`: the client does not run tools in version 1); messages with role
+        `tool` or `function`; image, audio and file parts; `n` other than 1; `logprobs`,
+        `top_logprobs`; `response_format` other than `text`; `modalities` other than `["text"]`,
+        `audio`, `prediction` (code `unsupported_parameter`). The detail names the field, such
+        as `messages[2].content[0]`. A field that is not listed anywhere in this document is
+        ignored, as OpenAI's own servers do for the fields of newer versions, so a client keeps
+        working when its SDK is newer than golem.
+
+        `usage` comes from the tokens the session recorded for the turn. `finish_reason` is
+        `length` when the model stopped on its output limit, else `stop`.
 
         With `stream: true` the answer is `text/event-stream`: `data:` lines of
-        `ChatCompletionChunk`, then `data: [DONE]`.
+        `ChatCompletionChunk` (the first has `delta.role`, then `delta.content` pieces, then one
+        with `finish_reason`, then, with `include_usage`, one with no `choices` and the `usage`),
+        then `data: [DONE]`. Tool activity and thinking are not shown. An error before the first
+        text is a problem document with its status, as for a request that is not streamed. An
+        error after the stream started is one `data:` line with an OpenAI-style
+        `{"error": {"message", "type", "code"}}` object, and the stream closes with no `[DONE]`.
+        A client that closes the connection cancels the turn.
       parameters:
         - $ref: "#/components/parameters/Traceparent"
       requestBody:
@@ -1053,9 +1079,8 @@ components:
       type: object
       required: [model, messages]
       description: |
-        The supported subset of OpenAI Chat Completions. A field not listed here is refused
-        with `400`, not dropped. See the operation for the list of refusals.
-      additionalProperties: false
+        The supported subset of OpenAI Chat Completions. A field that is not listed here is
+        ignored. A field the operation lists as refused is refused with `400`.
       properties:
         model:
           type: string
@@ -1101,6 +1126,11 @@ components:
         user:
           type: string
           description: The end user, in the older OpenAI field.
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+          description: Accepted and not used.
     ChatCompletionUsage:
       type: object
       required: [prompt_tokens, completion_tokens, total_tokens]

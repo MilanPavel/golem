@@ -6,6 +6,7 @@
 
 import { connectRpc, RpcError, type Rpc } from "../daemon-rpc.ts";
 import { problem, type ProblemCode } from "../problem.ts";
+import { chatCompletions } from "./chat.ts";
 import type { ServeContext, ServeRoute } from "./serve.ts";
 import { unixDaemon } from "./unix-daemon.ts";
 
@@ -21,6 +22,11 @@ export interface AppDaemon {
   check(key: string): Promise<AppIdentity | null>;
   /** One call as the app of key `keyId`: its own connection, identified before anything else. */
   call(keyId: string, method: string, params: Record<string, unknown>): Promise<unknown>;
+  /**
+   * A call that takes as long as the daemon needs and sends notifications while it runs
+   * (`serve.chat.run`). Aborting `signal` closes the connection, which cancels the work.
+   */
+  stream?(keyId: string, method: string, params: Record<string, unknown>, onNotify: (method: string, params: Record<string, unknown>) => void, signal: AbortSignal): Promise<unknown>;
 }
 
 /** What a handler of `/v1` gets. */
@@ -127,7 +133,7 @@ export function v1Routes(opts: V1Options): ServeRoute {
   const cacheMs = opts.cacheMs ?? DEFAULT_KEY_CACHE_MS;
   const now = opts.now ?? Date.now;
   const created = Math.floor(now() / 1000);
-  const handlers: Record<string, V1Handler> = { "GET /v1/models": listModels(created), ...opts.routes };
+  const handlers: Record<string, V1Handler> = { "GET /v1/models": listModels(created), "POST /v1/chat/completions": chatCompletions(), ...opts.routes };
   const known = new Set(Object.keys(handlers).map((k) => k.slice(k.indexOf(" ") + 1)));
   const good = new Map<string, { app: AppIdentity; until: number }>();
 
@@ -191,11 +197,12 @@ export function v1Routes(opts: V1Options): ServeRoute {
 
 const CALL_TIMEOUT_MS = 10_000;
 
-async function withRpc<T>(socketPath: string, use: (rpc: Rpc) => Promise<T>): Promise<T> {
-  const opening = connectRpc(unixDaemon(socketPath), { notify: () => undefined, down: () => undefined });
+async function withRpc<T>(socketPath: string, use: (rpc: Rpc) => Promise<T>, notify: (method: string, params: Record<string, unknown>) => void = () => undefined): Promise<T> {
+  const opening = connectRpc(unixDaemon(socketPath), { notify, down: () => undefined });
   const timer = setTimeout(() => opening.cancel(), CALL_TIMEOUT_MS);
   try {
     const rpc = await opening.ready;
+    clearTimeout(timer); // the limit is for connecting; a call has its own
     try {
       return await use(rpc);
     } finally {
@@ -224,5 +231,21 @@ export function unixAppDaemon(socketPath: string): AppDaemon {
         await rpc.call("connection.identify_app", { key_id: keyId });
         return rpc.call(method, params);
       }),
+    stream: (keyId, method, params, onNotify, signal) =>
+      withRpc(
+        socketPath,
+        async (rpc) => {
+          if (signal.aborted) throw new Error("aborted");
+          const stop = (): void => rpc.close();
+          signal.addEventListener("abort", stop, { once: true });
+          try {
+            await rpc.call("connection.identify_app", { key_id: keyId });
+            return await rpc.call(method, params, { timeoutMs: null });
+          } finally {
+            signal.removeEventListener("abort", stop);
+          }
+        },
+        onNotify,
+      ),
   };
 }

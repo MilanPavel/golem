@@ -20,7 +20,13 @@ from golem.graphs.chat import open_chat
 from golem.models.router import ModelRouter
 from golem.modes import APP_METHODS
 from golem.server.app import DaemonApp
-from golem.server.dispatcher import INVALID_PARAMS, RequestContext, RpcCallError, principal_of
+from golem.server.dispatcher import (
+    INVALID_PARAMS,
+    SESSION_NOT_FOUND,
+    RequestContext,
+    RpcCallError,
+    principal_of,
+)
 from golem.sessions.bus import EventBus
 from golem.sessions.log import SessionLog
 from golem.sessions.manager import SessionManager, SessionNotFoundError
@@ -287,3 +293,43 @@ async def test_the_migration_gives_every_old_row_the_empty_principal(tmp_path: P
         # an old row is "you": an app principal does not see it
         assert await WorkflowRuns(database).get_run("wr_old", "u1") is None
         assert await SessionRecords(database).get("s_old", "u1") is None
+
+
+async def test_a_chat_completion_makes_a_session_of_its_own_principal(short_home: Path) -> None:
+    """``serve.chat.run`` is the one chat method of the app list: it names no session, so the
+    session it makes is the principal's, and the other principal's lookups answer not found."""
+    serve_home(short_home)
+    agents = short_home / "agents"
+    agents.mkdir(parents=True, exist_ok=True)
+    (agents / "coach.md").write_text(
+        "---\ndescription: Coaches.\nmodel: cheapest\ntools: read_file\n---\nCoach.\n",
+        encoding="utf-8",
+    )
+    model = ToolCallingChatModel(replies=["one", "two"])
+    app, task = await start_daemon(short_home, router=ModelRouter(model=model))
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        peer = await _app_client(app, owner, "newmonday")
+        params = {"model": "coach", "messages": [{"role": "user", "text": "hi"}]}
+        made: dict[str, str] = {}
+        for who in ("u1", "u2"):
+            ran = rpc_result(
+                await peer.call("serve.chat.run", {**params, "principal": who}, timeout=10)
+            )
+            made[who] = str(ran["session_id"])
+        missing = await peer.call("serve.chat.run", params)
+        assert error_code(missing) == INVALID_PARAMS
+        assert _message(missing) == "principal is required"
+        for who, other in (("u1", "u2"), ("u2", "u1")):
+            seen = rpc_result(await owner.call("session.list", {"limit": 10, "principal": who}))
+            listed = [s["session_id"] for s in cast(list[dict[str, str]], seen["sessions"])]
+            assert listed == [made[who]]
+            blocked = await owner.call(
+                "session.attach", {"session_id": made[who], "after_seq": 0, "principal": other}
+            )
+            assert error_code(blocked) == SESSION_NOT_FOUND
+        await peer.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)

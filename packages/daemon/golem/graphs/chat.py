@@ -796,6 +796,36 @@ class ChatRuntime:
                 return True
         return False
 
+    async def seed(
+        self,
+        session_id: str,
+        history: Sequence[tuple[Literal["user", "assistant"], str]],
+        *,
+        model_profile: str,
+        schema_version: int,
+    ) -> None:
+        """Start ``session_id`` with ``history`` as if those turns had been run (serve chat).
+
+        Nothing runs and no model is called. The first turn then finds a checkpoint, so the
+        fields a first turn would write are written here.
+        """
+        messages: list[HumanMessage | AIMessage] = [
+            HumanMessage(content=text, id=new_id("m"))
+            if role == "user"
+            else AIMessage(content=text, id=new_id("m"))
+            for role, text in history
+        ]
+        await self._graph.aupdate_state(
+            self._config(session_id),
+            {
+                "messages": messages,
+                "session_id": session_id,
+                "model_profile": model_profile,
+                "schema_version": schema_version,
+            },
+            as_node="call_model",
+        )
+
     def _config(self, session_id: str) -> RunnableConfig:
         return {"configurable": {"thread_id": session_id}}
 

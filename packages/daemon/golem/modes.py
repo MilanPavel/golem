@@ -271,6 +271,7 @@ SERVE_METHODS = frozenset(
         "session.set_plan",
         "session.set_route",
         "session.set_skills",
+        "serve.chat.run",
         "serve.key.check",
         "serve.key.create",
         "serve.key.list",
@@ -307,6 +308,7 @@ APP_METHODS = frozenset(
         "daemon.status",
         "hello",
         "ping",
+        "serve.chat.run",
         "workflow.cancel",
         "workflow.read_output",
         "workflow.resume",
@@ -318,7 +320,8 @@ APP_METHODS = frozenset(
 """The RPC methods a connection that speaks for an app key may call (ADR-064, step 21.7).
 
 The daemon enforces it, so a line an app identity sends straight on the socket gets the same
-answer as one through the gateway. A chat method is added by the step that serves chat.
+answer as one through the gateway. ``serve.chat.run`` is the one chat method: it makes, seeds and
+runs its own session, so an app never names a session.
 ``session.create`` is not here: a session with a ``branch`` would switch the folder's git branch
 (#2012). The key methods (``serve.key.*``) and ``connection.identify_app`` are not here either:
 only the owner's own connection makes keys, and an app identity is one way."""

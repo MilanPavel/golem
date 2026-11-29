@@ -204,6 +204,7 @@ from golem.server.routines import (
     run_list,
 )
 from golem.server.routing_edit import routing_get, routing_set
+from golem.server.serve_chat import serve_chat_run
 from golem.server.serve_rpc import (
     connection_identify_app,
     serve_key_check,
@@ -516,6 +517,7 @@ from golem_protocol.commands import (
     RunListParams,
     RuntimeInstallCancelParams,
     RuntimeInstallParams,
+    ServeChatRunParams,
     ServeKeyCheckParams,
     ServeKeyCreateParams,
     ServeKeyListParams,
@@ -2771,4 +2773,5 @@ def standard_methods() -> dict[str, Method]:
             "serve.key.revoke", ServeKeyRevokeParams, True, serve_key_revoke
         ),
         "serve.key.check": Method("serve.key.check", ServeKeyCheckParams, True, serve_key_check),
+        "serve.chat.run": Method("serve.chat.run", ServeChatRunParams, True, serve_chat_run),
     }

@@ -235,6 +235,7 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "serve.key.list": "local",
     "serve.key.revoke": "local",
     "serve.key.check": "local",
+    "serve.chat.run": "local",
 }
 
 BROWSER_METHODS: Final[frozenset[str]] = frozenset(

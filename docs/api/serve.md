@@ -145,7 +145,9 @@ curl "$GOLEM/v1/chat/completions" \
   -d '{"model": "support", "messages": [{"role": "user", "content": "Where is my order?"}], "safety_identifier": "u_8f2c"}'
 ```
 
-Supported: `model`, `messages` (text only), `stream`, `stream_options.include_usage`, `temperature`, `top_p`, `max_tokens`, `max_completion_tokens`, `stop`, `safety_identifier` and `user`. Anything else is refused with `400`, never ignored. That includes `tools`: the client does not run tools in version 1.
+The call is stateless: each request starts a short session of that user, seeded with `messages`, and runs the last one, which must be a `user` message. The agent keeps its own instructions, and a `system` message of yours is added to them. Add `"stream": true` for server-sent chunks that end with `data: [DONE]`; they carry the assistant's text only, and a client that hangs up cancels the turn.
+
+Supported: `model`, `messages` (text only), `stream`, `stream_options.include_usage`, `metadata`, `safety_identifier` and `user`. `temperature`, `top_p`, `max_tokens`, `max_completion_tokens` and `stop` are accepted and not applied in version 1. `tools`, `functions`, image and audio parts, `n` above 1 and a `response_format` other than text are refused with `400` and the field's name: the client does not run tools in version 1. Fields golem does not know are ignored.
 
 ## Errors
 
@@ -177,7 +179,7 @@ The `code` values are fixed. New ones are only added.
 | `run_not_waiting` | 409 | The run is not `input-required`. |
 | `answers_incomplete` | 422 | An open interrupt has no answer. |
 | `answer_invalid` | 422 | An unknown id, an unknown verdict, or an `edit` without `text`. |
-| `user_required` | 422 | A chat request with no `safety_identifier` or `user`. |
+| `user_required` | 400 | A chat request with no `safety_identifier` or `user`. |
 | `tools_not_supported` | 400 | The request has `tools` or the like. |
 | `unsupported_parameter` | 400 | A chat field that version 1 does not do. |
 | `payload_too_large` | 413 | The body is too big. |

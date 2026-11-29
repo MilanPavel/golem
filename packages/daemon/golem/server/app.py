@@ -895,6 +895,7 @@ class DaemonApp:
             log.exception("client loop failed")
         finally:
             log.info("client disconnected")
+            connection.gone.set()
             if self.state.sessions is not None:
                 self.state.sessions.detach_all(connection)
             try:
