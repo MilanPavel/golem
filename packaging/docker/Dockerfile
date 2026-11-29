@@ -34,7 +34,7 @@ RUN apt-get update \
 RUN --mount=type=bind,source=golem-${TARGETARCH}.tar.gz,target=/tmp/golem.tar.gz \
     tar -xzf /tmp/golem.tar.gz -C /opt/golem --strip-components=1
 
-COPY entrypoint.sh /usr/local/bin/golem-entrypoint
+COPY --chmod=755 entrypoint.sh /usr/local/bin/golem-entrypoint
 
 ENV PATH=/opt/golem/bin:$PATH \
     HOME=/data \
