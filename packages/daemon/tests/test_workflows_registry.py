@@ -158,6 +158,21 @@ def test_opened_folder_lists_only_files_with_a_workflow(tmp_path: Path) -> None:
     assert not any(e.path.name == "script.py" for e in reg.entries())
 
 
+def test_an_opened_workflows_folder_of_a_trusted_project_lists_its_files(tmp_path: Path) -> None:
+    project = tmp_path / "proj"
+    opened = project / "workflows"
+    opened.mkdir(parents=True)
+    (opened / "a.py").write_text(OK)
+    reg = WorkflowRegistry(
+        user_dir=tmp_path / "home" / "workflows",
+        projects=lambda: [project],
+        trusted=lambda p: p in (project, opened),
+        opened=lambda: [opened],
+    )
+    reg.refresh()
+    assert [(e.name, e.project, e.state) for e in reg.entries()] == [("digest", opened, "ok")]
+
+
 def test_opened_folder_skips_a_huge_file(tmp_path: Path) -> None:
     opened = tmp_path / "ext"
     opened.mkdir()
