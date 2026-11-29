@@ -10,12 +10,23 @@ import "@fontsource-variable/geist-mono";
 import "@fontsource-variable/literata";
 import "@fontsource-variable/literata/wght-italic.css";
 import "@fontsource/silkscreen";
+// The home page's code headlines: narrow capitals.
+import "@fontsource/barlow-condensed/500.css";
+import "@fontsource/barlow-condensed/600.css";
+import "@fontsource/barlow-condensed/700.css";
 
 import "virtual:golem-tokens.css";
 import "./custom.css";
+import "./home/home.css";
 
 import { h } from "vue";
 import GolemMermaid from "./GolemMermaid.vue";
+import HomeHero from "./home/HomeHero.vue";
+import HomeModels from "./home/HomeModels.vue";
+import HomeServe from "./home/HomeServe.vue";
+import HomeStandards from "./home/HomeStandards.vue";
+import HomeStart from "./home/HomeStart.vue";
+import HomeYou from "./home/HomeYou.vue";
 import HomeDemo from "./HomeDemo.vue";
 import HomeLegend from "./HomeLegend.vue";
 import HomeWhy from "./HomeWhy.vue";
@@ -39,6 +50,12 @@ export default {
     app.component("HomeLegend", HomeLegend);
     app.component("HomeWhy", HomeWhy);
     app.component("HomeDemo", HomeDemo);
+    app.component("HomeHero", HomeHero);
+    app.component("HomeYou", HomeYou);
+    app.component("HomeModels", HomeModels);
+    app.component("HomeServe", HomeServe);
+    app.component("HomeStandards", HomeStandards);
+    app.component("HomeStart", HomeStart);
     app.component("SystemMap", SystemMap);
   },
 } satisfies Theme;

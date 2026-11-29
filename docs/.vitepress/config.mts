@@ -10,12 +10,15 @@ import { NOT_PAGES, REPO_URL, bundleHtmlAssets, linksFrom, siteHref } from "./li
 import { golemContainers } from "./containers.ts";
 import { faviconHref, markCss } from "./golem.ts";
 import { checkTokens, parseTokens, tokensCss } from "./tokens.ts";
+import { latestVersion } from "./version.ts";
 
 const SITE_BASE = "/golem/";
 const docsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // The static gallery (`pnpm --filter @golem/web build:gallery`), published at /gallery/.
 const galleryDir = path.resolve(docsDir, "../packages/web/dist-gallery");
-const tokensFile = path.resolve(docsDir, "../packages/web/src/styles/tokens.css");
+// The release the home page's download button names (version.ts).
+const golemVersion = latestVersion(fs.readFileSync(path.resolve(docsDir, "../CHANGELOG.md"), "utf8")) ?? "";
+const tokensFile =path.resolve(docsDir, "../packages/web/src/styles/tokens.css");
 
 const GALLERY_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -220,7 +223,7 @@ const sidebar: DefaultTheme.Sidebar = [
 
 export default defineConfig({
   title: "golem",
-  description: "Your own AI agent, living on your Mac.",
+  description: "Your own AI agent, on your computer.",
   base: SITE_BASE,
   cleanUrls: true,
   lastUpdated: true,
@@ -313,6 +316,7 @@ export default defineConfig({
   // docs/images is served as is, so the README's images have stable URLs with no copy.
   // Mermaid is one large chunk, loaded only on pages that have a diagram.
   vite: {
+    define: { __GOLEM_VERSION__: JSON.stringify(golemVersion) },
     publicDir: path.join(docsDir, "images"),
     build: { chunkSizeWarningLimit: 3000 },
     plugins: [golemTokens(), galleryDev()],
