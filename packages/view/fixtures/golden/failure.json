@@ -10,6 +10,7 @@
         "model_provider": null,
         "origin": null,
         "parent": null,
+        "principal": null,
         "route": "pinned"
       },
       "run_id": null,
@@ -165,6 +166,7 @@
         "model_provider": null,
         "origin": null,
         "parent": null,
+        "principal": null,
         "route": "pinned"
       },
       "run_id": null,

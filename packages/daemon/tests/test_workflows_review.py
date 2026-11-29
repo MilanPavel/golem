@@ -313,7 +313,9 @@ async def test_workflow_status_carries_the_whole_draft_of_an_open_review(
     body = ONE.replace('"Dear Ann, hello"', repr(long_draft))
     run_id = await waiting_run(tmp_path, store, body, Sent())
     svc = service(tmp_path, store)
-    ctx = SimpleNamespace(state=SimpleNamespace(workflows=svc))
+    ctx = SimpleNamespace(
+        state=SimpleNamespace(workflows=svc), connection=SimpleNamespace(app=None)
+    )
     result = await workflow_status(cast(Any, ctx), WorkflowStatusParams(workflow_run_id=run_id))
     assert len(long_draft) > 200
     assert [(r.key, r.ask, r.draft, r.answered) for r in result.reviews] == [

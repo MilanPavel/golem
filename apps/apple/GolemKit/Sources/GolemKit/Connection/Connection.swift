@@ -389,7 +389,7 @@ public actor Connection {
             }
             for (sessionID, afterSeq) in attachments.entries() {
                 guard token == sessionToken else { return }
-                let params = try JSONEncoder().encode(SessionAttachParams(afterSeq: afterSeq, sessionID: sessionID))
+                let params = try JSONEncoder().encode(SessionAttachParams(afterSeq: afterSeq, principal: nil, sessionID: sessionID))
                 do {
                     _ = try await request("session.attach", params: params, timeout: nil)
                 } catch ConnectionError.rpc(let code, _) where code == Self.sessionNotFound {
@@ -461,7 +461,7 @@ public actor Connection {
 
     /// The Mac's sessions.
     public func listSessions() async throws -> [SessionElement] {
-        let params = SessionListParams(cwd: nil, limit: nil, watch: true)
+        let params = SessionListParams(cwd: nil, limit: nil, principal: nil, watch: true)
         return try await call("session.list", params, as: SessionListResult.self).sessions
     }
 
@@ -477,7 +477,7 @@ public actor Connection {
         let followed = attachments.seen(sessionID) != nil
         attachments.track(sessionID, afterSeq: afterSeq)
         do {
-            let params = SessionAttachParams(afterSeq: attachments.seen(sessionID), sessionID: sessionID)
+            let params = SessionAttachParams(afterSeq: attachments.seen(sessionID), principal: nil, sessionID: sessionID)
             return try await call("session.attach", params, as: SessionAttachResult.self)
         } catch {
             if !followed { attachments.untrack(sessionID) }
