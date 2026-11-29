@@ -2,6 +2,10 @@
 
 A step-by-step guide for a new user. It takes about five minutes, plus the model download if you choose a local model.
 
+## Linux
+
+Each release also has `golem-<version>-linux-x64.tar.gz` and `golem-<version>-linux-arm64.tar.gz`, with the same layout as the Mac archive: `bin/golem` and `libexec/golem-daemon/`. Unpack one and run `bin/golem`. They are for servers and for trying golem; there is no Linux install guide yet. Not there yet: no systemd service unit (start the daemon yourself with `golem daemon start`), no Homebrew formula for Linux, and no sandbox, so every shell command asks first.
+
 ## What you need
 
 - A Mac with Apple Silicon (M1 or newer). Check with  > About This Mac: the chip should say Apple M-something.
