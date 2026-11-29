@@ -137,3 +137,36 @@ def test_a_frozen_binary_answers_python_dash_i_dash_c(
     assert capsys.readouterr().out.strip() == "['-c', 'a', 'b']"
     monkeypatch.setattr(sys, "argv", ["golem-daemon", "serve"])
     assert run_python_code() is False
+
+
+def test_opened_folder_lists_only_files_with_a_workflow(tmp_path: Path) -> None:
+    opened = tmp_path / "ext"
+    (opened / "workflows").mkdir(parents=True)
+    (opened / "a.py").write_text(OK)
+    (opened / "workflows" / "b.py").write_text(OK.replace("digest", "second"))
+    (opened / "script.py").write_text("raise SystemExit('ran')\n")
+    reg = WorkflowRegistry(
+        user_dir=tmp_path / "home" / "workflows",
+        projects=lambda: [],
+        trusted=lambda p: p == opened,
+        opened=lambda: [opened],
+    )
+    reg.refresh()
+    found = {e.name: e for e in reg.entries()}
+    assert sorted(found) == ["digest", "second"]
+    assert all(e.project == opened and e.state == "ok" for e in found.values())
+    assert not any(e.path.name == "script.py" for e in reg.entries())
+
+
+def test_opened_folder_skips_a_huge_file(tmp_path: Path) -> None:
+    opened = tmp_path / "ext"
+    opened.mkdir()
+    (opened / "big.py").write_text(OK + "#" * 1_100_000)
+    reg = WorkflowRegistry(
+        user_dir=tmp_path / "h",
+        projects=lambda: [],
+        trusted=lambda _p: True,
+        opened=lambda: [opened],
+    )
+    reg.refresh()
+    assert reg.entries() == []

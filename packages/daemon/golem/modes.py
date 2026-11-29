@@ -102,6 +102,8 @@ EDIT_METHODS = frozenset(
         "workflow.create",
         "workflow.edit_step",
         "workflow.add_starter",
+        "workflow.open_folder",
+        "workflow.close_folder",
         "routine.update",
         "routine.remove",
         "routing.set",

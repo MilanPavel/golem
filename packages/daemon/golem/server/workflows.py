@@ -19,6 +19,7 @@ from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any, cast
 
+from golem.folders import FolderError, checked_folder
 from golem.serve_limits import LimitRefused, Slot
 from golem.server.dispatcher import (
     INTERNAL_ERROR,
@@ -64,6 +65,7 @@ from golem_protocol.commands import (
     WorkflowCancelResult,
     WorkflowCheckParams,
     WorkflowCheckResult,
+    WorkflowCloseFolderParams,
     WorkflowCreateParams,
     WorkflowCreateResult,
     WorkflowDraftParams,
@@ -79,6 +81,8 @@ from golem_protocol.commands import (
     WorkflowListParams,
     WorkflowListResult,
     WorkflowModelInfo,
+    WorkflowOpenedFolder,
+    WorkflowOpenFolderParams,
     WorkflowOutlineStep,
     WorkflowProblem,
     WorkflowProposeParams,
@@ -192,12 +196,54 @@ async def _target(
     )
 
 
-async def workflow_list(ctx: RequestContext, params: WorkflowListParams) -> WorkflowListResult:
-    service = _service(ctx)
-    folders = _folders(params.folders)
+def _opened_info(folder: Path) -> WorkflowOpenedFolder:
+    try:
+        folder.resolve(strict=True)
+        isdir = folder.is_dir()
+        if isdir:
+            next(folder.iterdir(), None)
+    except OSError as exc:
+        return WorkflowOpenedFolder(path=str(folder), error=f"{folder} cannot be read: {exc}")
+    if not isdir:
+        return WorkflowOpenedFolder(path=str(folder), error=f"There is no folder at {folder}.")
+    return WorkflowOpenedFolder(path=str(folder))
+
+
+async def _list(service: WorkflowService, folders: list[Path]) -> WorkflowListResult:
     entries = await service.refresh(folders)
-    shown = [e for e in entries if e.project is None or e.project in folders]
-    return WorkflowListResult(workflows=[_info(e) for e in shown])
+    opened = service.opened_folders()
+    shown = [e for e in entries if e.project is None or e.project in folders or e.project in opened]
+    return WorkflowListResult(
+        workflows=[_info(e) for e in shown],
+        opened=[await asyncio.to_thread(_opened_info, f) for f in opened],
+    )
+
+
+async def workflow_list(ctx: RequestContext, params: WorkflowListParams) -> WorkflowListResult:
+    return await _list(_service(ctx), _folders(params.folders))
+
+
+async def workflow_open_folder(
+    ctx: RequestContext, params: WorkflowOpenFolderParams
+) -> WorkflowListResult:
+    """Remember a folder from disk, and answer with the list."""
+    service = _service(ctx)
+    try:
+        folder = Path(checked_folder(params.path, Path.home()))
+    except FolderError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    await service.open_folder(folder)
+    return await _list(service, [])
+
+
+async def workflow_close_folder(
+    ctx: RequestContext, params: WorkflowCloseFolderParams
+) -> WorkflowListResult:
+    """Forget an opened folder, and answer with the list. The files stay."""
+    service = _service(ctx)
+    folder = _folders([params.path])[0]
+    await service.close_folder(folder)
+    return await _list(service, [])
 
 
 def _outline_all(

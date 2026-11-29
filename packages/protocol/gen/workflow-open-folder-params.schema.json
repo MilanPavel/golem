@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "``workflow.open_folder``. Remember ``path`` (an absolute folder under the home folder) so\nthe Python files in it, and in its ``workflows`` folder, that define a workflow are listed.\nThe result is the list: the user's workflows and the opened folders'. Files are not touched.",
+  "properties": {
+    "path": {
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "title": "WorkflowOpenFolderParams",
+  "type": "object"
+}

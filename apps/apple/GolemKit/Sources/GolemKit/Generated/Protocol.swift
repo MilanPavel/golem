@@ -35644,6 +35644,20 @@ public struct WorkflowCheckResultWorkflowModelInfo: Codable {
     }
 }
 
+/// ``workflow.close_folder``. Forget the opened folder ``path``. Files are not touched.
+// MARK: - WorkflowCloseFolderParams
+public struct WorkflowCloseFolderParams: Codable {
+    public let path: String
+
+    public enum CodingKeys: String, CodingKey {
+        case path = "path"
+    }
+
+    public init(path: String) {
+        self.path = path
+    }
+}
+
 /// ``workflow.create``. Write a new workflow file called ``name`` and load it.
 ///
 /// ``name`` is what the person typed ("Weekly invoices"): the file and the function are its
@@ -37033,17 +37047,39 @@ public struct WorkflowListParams: Codable {
     }
 }
 
-/// The workflows, user ones first, each group in file order.
+/// The workflows, user ones first, each group in file order, and the opened folders.
 // MARK: - WorkflowListResult
 public struct WorkflowListResult: Codable {
+    public let opened: [OpenedElement]?
     public let workflows: [WorkflowElement]
 
     public enum CodingKeys: String, CodingKey {
+        case opened = "opened"
         case workflows = "workflows"
     }
 
-    public init(workflows: [WorkflowElement]) {
+    public init(opened: [OpenedElement]?, workflows: [WorkflowElement]) {
+        self.opened = opened
         self.workflows = workflows
+    }
+}
+
+/// A folder the person opened from disk. ``error`` says why it cannot be read now (it is
+/// gone,
+/// or it is not a folder); the folder stays in the list with that reason.
+// MARK: - OpenedElement
+public struct OpenedElement: Codable {
+    public let error: String?
+    public let path: String
+
+    public enum CodingKeys: String, CodingKey {
+        case error = "error"
+        case path = "path"
+    }
+
+    public init(error: String?, path: String) {
+        self.error = error
+        self.path = path
     }
 }
 
@@ -37195,6 +37231,43 @@ public struct WorkflowModelInfo: Codable {
         self.note = note
         self.now = now
         self.ready = ready
+    }
+}
+
+/// ``workflow.open_folder``. Remember ``path`` (an absolute folder under the home folder) so
+/// the Python files in it, and in its ``workflows`` folder, that define a workflow are
+/// listed.
+/// The result is the list: the user's workflows and the opened folders'. Files are not
+/// touched.
+// MARK: - WorkflowOpenFolderParams
+public struct WorkflowOpenFolderParams: Codable {
+    public let path: String
+
+    public enum CodingKeys: String, CodingKey {
+        case path = "path"
+    }
+
+    public init(path: String) {
+        self.path = path
+    }
+}
+
+/// A folder the person opened from disk. ``error`` says why it cannot be read now (it is
+/// gone,
+/// or it is not a folder); the folder stays in the list with that reason.
+// MARK: - WorkflowOpenedFolder
+public struct WorkflowOpenedFolder: Codable {
+    public let error: String?
+    public let path: String
+
+    public enum CodingKeys: String, CodingKey {
+        case error = "error"
+        case path = "path"
+    }
+
+    public init(error: String?, path: String) {
+        self.error = error
+        self.path = path
     }
 }
 

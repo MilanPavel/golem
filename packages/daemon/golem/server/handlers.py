@@ -228,12 +228,14 @@ from golem.server.workflows import (
     workflow_add_starter,
     workflow_cancel,
     workflow_check,
+    workflow_close_folder,
     workflow_create,
     workflow_draft,
     workflow_edit_step,
     workflow_events,
     workflow_get,
     workflow_list,
+    workflow_open_folder,
     workflow_propose,
     workflow_read_output,
     workflow_resume,
@@ -587,12 +589,14 @@ from golem_protocol.commands import (
     WorkflowAddStarterParams,
     WorkflowCancelParams,
     WorkflowCheckParams,
+    WorkflowCloseFolderParams,
     WorkflowCreateParams,
     WorkflowDraftParams,
     WorkflowEditStepParams,
     WorkflowEventsParams,
     WorkflowGetParams,
     WorkflowListParams,
+    WorkflowOpenFolderParams,
     WorkflowProposeParams,
     WorkflowReadOutputParams,
     WorkflowResumeParams,
@@ -2626,6 +2630,12 @@ def standard_methods() -> dict[str, Method]:
         ),
         "workflow.add_starter": Method(
             "workflow.add_starter", WorkflowAddStarterParams, True, workflow_add_starter
+        ),
+        "workflow.open_folder": Method(
+            "workflow.open_folder", WorkflowOpenFolderParams, True, workflow_open_folder
+        ),
+        "workflow.close_folder": Method(
+            "workflow.close_folder", WorkflowCloseFolderParams, True, workflow_close_folder
         ),
         "workflow.start": Method("workflow.start", WorkflowStartParams, True, workflow_start),
         "workflow.status": Method("workflow.status", WorkflowStatusParams, True, workflow_status),

@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "``workflow.close_folder``. Forget the opened folder ``path``. Files are not touched.",
+  "properties": {
+    "path": {
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "title": "WorkflowCloseFolderParams",
+  "type": "object"
+}

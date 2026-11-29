@@ -988,6 +988,10 @@ export interface GolemClient {
   listWorkflowStarters(): Promise<WorkflowStartersResult>;
   /** `workflow.add_starter`: write a starter as a workflow file, in `folder` (a trusted project) or the user's folder. Rejects with the daemon's reason: an untrusted folder, an existing file, an unknown id. With `routine` it also makes the starter's routine; the result's `routine_problem` says why that part failed while the workflow was still added. */
   addWorkflowStarter(id: string, folder?: string, routine?: boolean): Promise<WorkflowAddStarterResult>;
+  /** `workflow.open_folder`: remember a folder from disk; its Python files that define a workflow are listed. Rejects with the daemon's reason (outside home, private, not a folder). Answers with the list. */
+  openWorkflowFolder(path: string): Promise<WorkflowListResult>;
+  /** `workflow.close_folder`: forget an opened folder. The files are not touched. Answers with the list. */
+  closeWorkflowFolder(path: string): Promise<WorkflowListResult>;
   /** `workflow.get`: one workflow with its outline steps and, for a trusted one, the text of its file. */
   getWorkflow(id: string): Promise<WorkflowGetResult>;
   /** `workflow.check`: the problems of the saved file, or of `code` when given (with the outline of that text). It imports nothing and asks no model. */
@@ -3311,6 +3315,22 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       const result = await call("workflow.add_starter", { id, ...(folder === undefined ? {} : { folder }), ...(routine === true ? { routine: true } : {}) });
       if (!isWorkflowAddStarterResult(result)) {
         throw new Error("invalid workflow.add_starter result");
+      }
+      return result;
+    },
+    async openWorkflowFolder(path: string): Promise<WorkflowListResult> {
+      await ready;
+      const result = await call("workflow.open_folder", { path });
+      if (!isWorkflowListResult(result)) {
+        throw new Error("invalid workflow.open_folder result");
+      }
+      return result;
+    },
+    async closeWorkflowFolder(path: string): Promise<WorkflowListResult> {
+      await ready;
+      const result = await call("workflow.close_folder", { path });
+      if (!isWorkflowListResult(result)) {
+        throw new Error("invalid workflow.close_folder result");
       }
       return result;
     },

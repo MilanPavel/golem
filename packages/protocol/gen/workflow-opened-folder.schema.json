@@ -1,0 +1,28 @@
+{
+  "additionalProperties": false,
+  "description": "A folder the person opened from disk. ``error`` says why it cannot be read now (it is gone,\nor it is not a folder); the folder stays in the list with that reason.",
+  "properties": {
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "path": {
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "title": "WorkflowOpenedFolder",
+  "type": "object"
+}
