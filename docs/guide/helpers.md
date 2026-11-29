@@ -56,13 +56,14 @@ golem also gives the lead two nudges, each once per message of yours, and only w
 
 ## The agents that come with golem
 
-An **agent** is a type of helper. golem ships four. Settings › Agents lists them, with the model each uses now and why, and how often each ran in the last 30 days. `/agents` in the terminal does the same.
+An **agent** is a type of helper. golem ships five. Settings › Agents lists them, with the model each uses now and why, and how often each ran in the last 30 days. `/agents` in the terminal does the same.
 
 | Agent | For | Tools | Model it wishes for | Asks you |
 |---|---|---|---|---|
 | `explorer` | Reading and searching many files, and returning the paths and lines that matter | Read only | Cheapest | Never |
 | `reviewer` | Reading your change with fresh eyes before you call it done. It is handed the lead's diff (`gets: diff`) | Read only | Stronger | Never |
 | `advisor` | One hard question, answered from the brief alone | None | Stronger | Never |
+| `analyst` | A data question that needs several queries. It runs them in its own window and returns the answer with its numbers | Data sources, read only | Cheapest | Never |
 | `worker` | One change of several that do not depend on each other, in its own copy of the folder ([below](#workers-and-their-copies)) | Read, write, shell | Cheapest | Yes |
 
 Each agent says what it wishes for, not a fixed model, so it works on any setup. See [the three setups](#the-three-setups). You change the wish of a bundled agent in Settings › Agents or with `w` in `/agents`. golem writes `[agents.<name>] model` for you.
@@ -92,7 +93,7 @@ Where files live, highest first:
 |---|---|
 | `.golem/agents/` in the project | Read only when you have trusted the project, because a file picks tools and a prompt |
 | `~/.golem/agents/` | Yours, on this machine. Folders in `[agents] extra_dirs` come after it |
-| Bundled | The four above. A file of the same name in either place above replaces it |
+| Bundled | The five above. A file of the same name in either place above replaces it |
 
 Save a change and the next helper uses it, with no restart. A helper already running keeps the file it started with. A file with a problem never hides a working one of the same name, and Settings › Agents shows the problem with its line.
 

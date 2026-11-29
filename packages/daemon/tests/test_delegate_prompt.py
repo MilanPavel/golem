@@ -82,7 +82,7 @@ def test_local_only_offers_the_window_reason_and_the_explorer_never_a_paid_line(
     text = build(32_768, "local", Prices())
     assert text is not None
     assert "by default" in text
-    assert names(text) == ["explorer"]
+    assert names(text) == ["analyst", "explorer"]
     for paid in ("stronger", "cheaper", "at once"):
         assert paid not in text
 
@@ -90,7 +90,7 @@ def test_local_only_offers_the_window_reason_and_the_explorer_never_a_paid_line(
 def test_a_local_lead_with_a_stronger_model_ready_is_offered_the_hard_question() -> None:
     # Local lead, paid advisor: the one paid reason a local lead gets. Never at once or cheaper.
     text = build(32_768, "local", Prices(0.0, 0.0, 5.0))
-    assert names(text) == ["advisor", "explorer", "reviewer"]
+    assert names(text) == ["advisor", "analyst", "explorer", "reviewer"]
     assert "stronger" in (text or "")
     for other in ("cheaper", "at once"):
         assert other not in (text or "")
@@ -99,13 +99,13 @@ def test_a_local_lead_with_a_stronger_model_ready_is_offered_the_hard_question()
 def test_cloud_only_budget_lead_gets_every_reason_and_type_by_price() -> None:
     text = build(128_000, "budget", Prices(lead=0.5, cheaper=0.1, stronger=5.0))
     assert text is not None
-    assert names(text) == ["advisor", "explorer", "reviewer", "worker"]
+    assert names(text) == ["advisor", "analyst", "explorer", "reviewer", "worker"]
     assert "stronger model" in text and "cheaper model" in text and "at once" in text
 
 
 def test_cloud_only_frontier_lead_has_no_stronger_model_to_offer() -> None:
     text = build(200_000, "frontier", Prices(lead=6.0, cheaper=0.5, stronger=None))
-    assert names(text) == ["explorer", "worker"]
+    assert names(text) == ["analyst", "explorer", "worker"]
     assert "cheaper model" in (text or "") and "stronger" not in (text or "")
 
 
@@ -116,7 +116,7 @@ def test_a_cloud_lead_that_is_not_dearer_than_three_times_gets_no_cheaper_line()
 
 def test_an_unknown_tier_counts_as_hosted_and_unknown_prices_offer_no_paid_model() -> None:
     text = build(128_000, None)
-    assert names(text) == ["explorer", "worker"]
+    assert names(text) == ["analyst", "explorer", "worker"]
 
 
 @pytest.mark.parametrize(
@@ -127,7 +127,7 @@ def test_a_local_lead_is_told_at_64k_and_below_only(window: int, shown: bool) ->
 
 
 def test_a_cloud_lead_with_a_large_window_is_still_told() -> None:
-    assert names(build(1_000_000, "frontier", Prices())) == ["explorer", "worker"]
+    assert names(build(1_000_000, "frontier", Prices())) == ["analyst", "explorer", "worker"]
 
 
 @pytest.mark.parametrize(
@@ -180,7 +180,7 @@ def test_a_user_agent_with_a_line_and_a_paid_wish_is_hidden_from_a_local_lead(
 
 
 def test_every_bundled_type_has_its_own_short_line() -> None:
-    assert [a.name for a in AGENTS] == ["advisor", "explorer", "reviewer", "worker"]
+    assert [a.name for a in AGENTS] == ["advisor", "analyst", "explorer", "reviewer", "worker"]
     assert all(a.line and a.errors == () for a in AGENTS)
 
 
@@ -204,7 +204,7 @@ def test_the_text_is_short() -> None:
     long = build(200_000, "budget", Prices(lead=0.5, cheaper=0.1, stronger=5.0))
     assert long is not None and len(long) < 800
     small = build(32_768, "local")
-    assert small is not None and len(small) < 260
+    assert small is not None and len(small) < 360
 
 
 LOCAL_TEXT = build(32_768, "local", Prices()) or ""

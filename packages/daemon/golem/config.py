@@ -762,7 +762,7 @@ class AdvisorSettings(AgentModelSettings):
     max_per_message: int = Field(default=1, ge=1, le=10)
 
 
-BUNDLED_TYPES = ("explorer", "worker", "reviewer", "advisor")
+BUNDLED_TYPES = ("explorer", "worker", "reviewer", "advisor", "analyst")
 """The agent types that ship with golem: the names ``[agents.<name>]`` may set."""
 
 DEFAULT_MAX_PER_BATCH = 3
@@ -837,6 +837,7 @@ class AgentSettings(BaseModel):
     worker: AgentModelSettings = Field(default_factory=AgentModelSettings)
     reviewer: AgentModelSettings = Field(default_factory=AgentModelSettings)
     advisor: AdvisorSettings = Field(default_factory=AdvisorSettings)
+    analyst: AgentModelSettings = Field(default_factory=AgentModelSettings)
 
     @model_validator(mode="after")
     def _one_batch_limit(self) -> Self:

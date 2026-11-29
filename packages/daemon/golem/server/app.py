@@ -420,7 +420,16 @@ class DaemonApp:
                             pinned_section(self.state.skills),
                             index_section(self.state.skills),
                             memory_section(),
-                            data_section(data),
+                            data_section(
+                                data,
+                                lambda root: (
+                                    state.agents is not None
+                                    and any(
+                                        agent.name == "analyst"
+                                        for agent in state.agents.view(root).usable()
+                                    )
+                                ),
+                            ),
                             mcp_section(mcp),
                             delegate_prompt(
                                 lambda root: (

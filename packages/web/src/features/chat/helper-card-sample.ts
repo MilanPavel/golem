@@ -25,8 +25,8 @@ function state(index: number, value: "queued" | "running" | "waiting", reason?: 
   return { ...base, ts: T, seq: next(), type: "helper.state", data: { call_id: "d1", index, state: value, ...(reason === undefined ? {} : { reason }), ...more } } as ChatEvent;
 }
 
-function step(index: number, id: string, name: string, done: boolean): ChatEvent {
-  return { ...base, ts: T, seq: next(), type: "helper.step", data: { call_id: "d1", index, step_id: id, name, args: { path: "a.py" }, status: done ? "done" : "running", calls: 1, ...(done ? { summary: "3 lines" } : {}) } };
+function step(index: number, id: string, name: string, done: boolean, args: Record<string, unknown> = { path: "a.py" }, summary = "3 lines"): ChatEvent {
+  return { ...base, ts: T, seq: next(), type: "helper.step", data: { call_id: "d1", index, step_id: id, name, args, status: done ? "done" : "running", calls: 1, ...(done ? { summary } : {}) } };
 }
 
 function ended(index: number, cost: number): ChatEvent {
@@ -96,6 +96,21 @@ export function cloudBatchChat(): ChatState {
     started(1, "docs", "anthropic/claude-haiku", "cheapest that reads well"),
     state(1, "running"),
     ended(1, 0.03),
+  ]);
+}
+
+/** One analyst helper that ran data queries: each folded step shows its SQL and its row count. */
+export function analystChat(): ChatState {
+  const query = (id: string, sql: string, summary: string): ChatEvent => step(0, id, "data_query", true, { source: "shop", sql }, summary);
+  return chatOf([
+    ...lead(),
+    started(0, "analyst", "ollama/qwen3:27b", "fits your machine"),
+    state(0, "running"),
+    step(0, "k1", "data_describe", true, { source: "shop" }, "2 tables"),
+    query("k2", "select month, sum(total) from orders group by month", "2 rows"),
+    query("k3", "select customer, sum(total) from orders where month = 10 group by customer", "14 rows"),
+    query("k4", "select count(*) from orders where customer in (3, 8, 11)", "1 row"),
+    ended(0, 0),
   ]);
 }
 

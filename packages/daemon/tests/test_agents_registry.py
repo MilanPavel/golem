@@ -115,7 +115,13 @@ def test_a_user_agent_hides_the_bundled_one_of_the_same_name(tmp_path: Path) -> 
     view = layout.registry(bundled=bundled_agents_dir()).view(None)
 
     assert view.get("explorer").description == "Mine."  # type: ignore[union-attr]
-    assert sorted(a.name for a in view.usable()) == ["advisor", "explorer", "reviewer", "worker"]
+    assert sorted(a.name for a in view.usable()) == [
+        "advisor",
+        "analyst",
+        "explorer",
+        "reviewer",
+        "worker",
+    ]
     assert sum(1 for e in view.listed if e.agent.name == "explorer") == 2
 
 
