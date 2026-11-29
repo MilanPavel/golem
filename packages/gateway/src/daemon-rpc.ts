@@ -36,8 +36,13 @@ export class RpcError extends Error {
   }
 }
 
+/** What a call may change: `timeoutMs` null waits as long as the daemon takes (a chat turn). */
+export interface CallOptions {
+  timeoutMs?: number | null;
+}
+
 export interface Rpc {
-  call(method: string, params: Record<string, unknown>): Promise<unknown>;
+  call(method: string, params: Record<string, unknown>, options?: CallOptions): Promise<unknown>;
   close(): void;
 }
 
@@ -61,7 +66,7 @@ export function connectRpc(open: OpenDaemon, hooks: RpcHooks): Opening {
   let cancel = (): void => undefined;
   const ready = new Promise<Rpc>((resolve, reject) => {
     const splitter = createLineSplitter();
-    const pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
+    const pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> | null }>();
     let next = 0;
     let ready = false;
     let ended = false;
@@ -72,7 +77,7 @@ export function connectRpc(open: OpenDaemon, hooks: RpcHooks): Opening {
       ended = true;
       socket?.destroy();
       for (const [, p] of pending) {
-        clearTimeout(p.timer);
+        if (p.timer !== null) clearTimeout(p.timer);
         p.reject(new Error("the daemon connection ended"));
       }
       pending.clear();
@@ -80,17 +85,21 @@ export function connectRpc(open: OpenDaemon, hooks: RpcHooks): Opening {
       else reject(new Error("the daemon is not reachable"));
     }
 
-    function call(method: string, params: Record<string, unknown>): Promise<unknown> {
+    function call(method: string, params: Record<string, unknown>, options?: CallOptions): Promise<unknown> {
       return new Promise((res, rej) => {
         if (ended || socket === null) {
           rej(new Error("the daemon connection ended"));
           return;
         }
         const id = `gw:rpc:${next++}`;
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          rej(new Error(`${method} timed out`));
-        }, CALL_TIMEOUT_MS);
+        const limit = options?.timeoutMs === undefined ? CALL_TIMEOUT_MS : options.timeoutMs;
+        const timer =
+          limit === null
+            ? null
+            : setTimeout(() => {
+                pending.delete(id);
+                rej(new Error(`${method} timed out`));
+              }, limit);
         pending.set(id, { resolve: res, reject: rej, timer });
         socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
       });
@@ -110,7 +119,7 @@ export function connectRpc(open: OpenDaemon, hooks: RpcHooks): Opening {
         const p = pending.get(id);
         pending.delete(id);
         if (p === undefined) return;
-        clearTimeout(p.timer);
+        if (p.timer !== null) clearTimeout(p.timer);
         const error = message["error"];
         if (typeof error === "object" && error !== null) {
           const e = error as Record<string, unknown>;
@@ -133,7 +142,7 @@ export function connectRpc(open: OpenDaemon, hooks: RpcHooks): Opening {
                 ended = true;
                 socket?.destroy();
                 for (const [, p] of pending) {
-                  clearTimeout(p.timer);
+                  if (p.timer !== null) clearTimeout(p.timer);
                   p.reject(new Error("the daemon connection ended"));
                 }
                 pending.clear();

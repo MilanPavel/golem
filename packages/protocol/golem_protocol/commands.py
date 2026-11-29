@@ -2795,6 +2795,56 @@ class ServeKeyCheckResult(BaseModel):
     kind: str | None = None
 
 
+class ServeChatMessage(BaseModel):
+    """One message of a ``serve.chat.run`` history. Text only."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    role: Literal["system", "user", "assistant"]
+    text: str
+
+
+class ServeChatRunParams(BaseModel):
+    """``serve.chat.run``: one stateless chat completion of an app's agent (ADR-064, step 21.11).
+
+    ``model`` is the name of an agent of the app. ``messages`` is the history the caller sent: the
+    last one is the user message the turn runs, the ones before it seed a new session, and each
+    ``system`` message is added to the agent's own instructions, never replacing them. The method
+    makes a session owned by ``principal`` (origin ``app:<key id>``), runs the turn, and answers
+    when it ends. While it runs, the text the assistant writes goes to this connection only as
+    ``event`` notifications of type ``message.delta``; tool activity and thinking do not. A
+    connection that closes before the answer cancels the turn. An app connection only.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    model: str = Field(min_length=1)
+    messages: list[ServeChatMessage] = Field(min_length=1)
+    principal: Principal | None = None
+    """Required from an app connection; see :data:`Principal`."""
+
+
+class ServeChatUsage(BaseModel):
+    """Tokens the turn used, from the model calls the session recorded for it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    prompt_tokens: int = Field(ge=0)
+    completion_tokens: int = Field(ge=0)
+
+
+class ServeChatRunResult(BaseModel):
+    """``text`` is everything the assistant wrote, as the deltas said it. ``finish_reason`` is
+    ``length`` when the model stopped on its output limit, else ``stop``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    session_id: str
+    text: str
+    finish_reason: Literal["stop", "length"]
+    usage: ServeChatUsage
+
+
 class DeviceChanged(BaseModel):
     """The registry, the open pairings, or ``[relay] url`` changed. Call ``device.sync`` again."""
 
@@ -8612,6 +8662,10 @@ __all__ = [
     "RuntimeInstallParams",
     "RuntimeInstallResult",
     "RuntimeName",
+    "ServeChatMessage",
+    "ServeChatRunParams",
+    "ServeChatRunResult",
+    "ServeChatUsage",
     "ServeKeyCheckParams",
     "ServeKeyCheckResult",
     "ServeKeyCreateParams",

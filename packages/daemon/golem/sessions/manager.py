@@ -687,6 +687,62 @@ class SessionManager:
             self._sessions[session.session_id] = session
             return session.session_id
 
+    async def start_agent_chat(
+        self,
+        agent: Agent,
+        source: AgentOrigin,
+        history: Sequence[tuple[Literal["user", "assistant"], str]],
+        *,
+        extra: str,
+        principal: str,
+        origin: str,
+    ) -> str:
+        """A short session of an app's agent, seeded with ``history``: ``serve.chat.run``.
+
+        The session is a plain session (no lead) that runs as the agent: the body of its file
+        is the system prompt, with ``extra`` (the caller's own ``system`` messages) added after
+        it, and its tools are the ones its file lists that this daemon offers, minus
+        ``delegate``. It uses the daemon's default model, pinned, and a permission mode that
+        never asks. ``history`` goes into the checkpoint with no model call, so the next
+        ``send`` runs the last user message on top of it. Nobody is attached yet.
+
+        Raises :class:`~golem.models.router.ModelConfigError` when there is no model, and
+        :class:`~golem.tools.registry.ToolError` when the agent cannot run here.
+        """
+        reason = unavailable_reason(agent, self._is_read_only, None)
+        if reason is not None:
+            raise ToolError(reason)
+        profile = self._runtime.router.profile_name
+        self._runtime.router.chat_model(profile)
+        offered = set(self._runtime.tools.scoped(ToolScope(root=None)).names)
+        tools = [name for name in agent.tools if name in offered and name != "delegate"]
+        snapshot = snapshot_of(agent, source, tools, self._runtime.router.agent_settings())
+        prompt = (
+            agent.body if extra == "" else f"{agent.body}\n\nFrom the app that calls you:\n{extra}"
+        )
+        async with self._lock:
+            session = _LiveSession(
+                session_id=new_id("s"),
+                model_profile=profile,
+                schema_version=SCHEMA_VERSION,
+                origin=origin,
+                principal=principal,
+                agent=snapshot,
+                prompt=prompt,
+                permission_mode="careful",
+                route="pinned",
+            )
+            await self._announce(session)
+            if history:
+                await self._runtime.seed(
+                    session.session_id,
+                    history,
+                    model_profile=profile,
+                    schema_version=SCHEMA_VERSION,
+                )
+            self._sessions[session.session_id] = session
+            return session.session_id
+
     async def fork(self, session_id: str, at_message_id: str | None = None) -> str:
         """A new session with ``session_id``'s history up to ``at_message_id``.
 

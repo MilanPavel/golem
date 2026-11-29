@@ -133,6 +133,8 @@ export function startServeListener(opts: ServeListenerOptions): ServeListener {
   const server = Bun.serve({
     hostname: opts.host,
     port: opts.port,
+    // A chat turn that is not streamed sends nothing until the model is done, which can take minutes.
+    idleTimeout: 0,
     async fetch(req) {
       const id = requestId(req.headers);
       const started = Date.now();

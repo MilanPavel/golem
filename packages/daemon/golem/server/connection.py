@@ -51,6 +51,8 @@ class ClientConnection:
         self._max_pending = max_pending
         self._queue: asyncio.Queue[bytes] = asyncio.Queue()
         self._closed = False
+        self.gone = asyncio.Event()
+        """Set when the peer is gone or the connection is closed. A long call watches it."""
         self._pump = asyncio.create_task(self._write_loop(), name="golem-client-writer")
 
     @property
@@ -99,12 +101,14 @@ class ClientConnection:
     def abort(self) -> None:
         """Close now. Queued frames are dropped."""
         self._closed = True
+        self.gone.set()
         self._pump.cancel()
         self._writer.transport.abort()
 
     def close(self) -> None:
         """Stop the writer. Frames still queued are dropped."""
         self._closed = True
+        self.gone.set()
         self._pump.cancel()
 
     async def _write_loop(self) -> None:
@@ -119,6 +123,7 @@ class ClientConnection:
         except (ConnectionError, OSError):
             log.debug("client went away while writing")
             self._closed = True
+            self.gone.set()
             _drop_queued(self._queue)
 
 
