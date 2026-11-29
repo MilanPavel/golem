@@ -9,7 +9,7 @@
 
 import { RpcError } from "../daemon-rpc.ts";
 import { problem, type ProblemCode } from "../problem.ts";
-import { API_STATES, isEnding, isTerminal, sseFrame, termsOf, toApiEvent, toRun, type ApiState, type LoggedEvent } from "./runs-map.ts";
+import { API_STATES, isEnding, isTerminal, sseFrame, stateFrame, termsOf, toApiEvent, toRun, type ApiState, type LoggedEvent } from "./runs-map.ts";
 import type { ServeContext } from "./serve.ts";
 import type { AppDaemon, AppSession, V1Handler, V1Request } from "./v1.ts";
 
@@ -120,6 +120,7 @@ function startRun(): V1Handler {
       return fail(400, "invalid_request", "Invalid request", "`Idempotency-Key` is 1 to 255 characters.", ctx);
     }
     const start: Record<string, unknown> = { name, inputs: input, principal: user, metadata, trigger: "manual" };
+    if (ctx.traceparent !== null) start["traceparent"] = ctx.traceparent;
     if (key !== null) {
       start["idempotency_key"] = key;
       start["request_digest"] = await sha256Hex(canonicalJson({ name, input, user, metadata }));
@@ -133,7 +134,7 @@ function startRun(): V1Handler {
         if (code === "workflow_not_found") return fail(404, "workflow_not_found", "Workflow not found", `There is no workflow called ${name}.`, ctx);
         if (code === "input_invalid") {
           const field = typeof error.data["field"] === "string" ? error.data["field"] : "input";
-          return fail(422, "input_invalid", "Input is not valid", `The input \`${field}\` does not fit what the workflow declares.`, ctx);
+          return fail(422, "input_invalid", "Input is not valid", `The input \`${field}\` does not fit what the workflow declares: ${error.message}`, ctx, undefined, { field });
         }
         if (code === "idempotency_conflict") {
           return fail(409, "idempotency_conflict", "Idempotency key reused", "This Idempotency-Key was used with a different body.", ctx);
@@ -168,21 +169,25 @@ function getRun(): V1Handler {
   };
 }
 
-/** `POST /v1/runs/:id/cancel`: idempotent, and answers the run once it has ended (or after a short wait). */
+/**
+ * `POST /v1/runs/:id/cancel`: idempotent, and answers the run once it has ended (or after a short wait), with
+ * `canceled_by_this_call`: true when this call stopped a run that was going, false when the run had already ended
+ * (or was stopped by someone else first). Always `200`, never a `409`: a caller that retries gets the same answer shape.
+ */
 function cancelRun(): V1Handler {
   return async ({ req, ctx, app, daemon, params }) => {
     const who = userOf(req, ctx);
     if ("error" in who) return who.error;
     const id = params["id"] ?? "";
     try {
-      await daemon.call(app.id, "workflow.cancel", { workflow_run_id: id, principal: who.user });
+      const stopped = (await daemon.call(app.id, "workflow.cancel", { workflow_run_id: id, principal: who.user })) as { cancelled?: unknown };
       const deadline = Date.now() + CANCEL_WAIT_MS;
       let status = await readStatus(daemon, app.id, id, who.user);
       while (!isTerminal(toRun(status, who.user)["status"] as ApiState) && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, CANCEL_POLL_MS));
         status = await readStatus(daemon, app.id, id, who.user);
       }
-      return jsonRun(toRun(status, who.user));
+      return jsonRun({ ...toRun(status, who.user), canceled_by_this_call: stopped.cancelled === true });
     } catch (error) {
       const missing = asNotFound(error, ctx);
       if (missing !== null) return missing;
@@ -273,17 +278,20 @@ function listRuns(): V1Handler {
   };
 }
 
-/** The sequence number a client says it has: `Last-Event-ID`, else `starting_after`; or the problem to answer. */
-function resumePoint(req: Request, ctx: ServeContext): { after: number } | { error: Response } {
+/**
+ * The sequence number a client says it has: `Last-Event-ID`, else `starting_after`; or the problem to answer.
+ * `given` is false for a fresh connection (neither is sent): it gets the state first, and never a `410`.
+ */
+function resumePoint(req: Request, ctx: ServeContext): { after: number; given: boolean } | { error: Response } {
   const header = req.headers.get("last-event-id");
   const query = new URL(req.url).searchParams.get("starting_after");
   const text = header !== null && header !== "" ? header : query;
-  if (text === null || text === "") return { after: 0 };
+  if (text === null || text === "") return { after: 0, given: false };
   const n = Number(text);
   if (!/^\d+$/.test(text) || !Number.isSafeInteger(n)) {
     return { error: fail(400, "invalid_request", "Invalid request", "`Last-Event-ID` and `starting_after` are whole numbers, 0 or more.", ctx) };
   }
-  return { after: n };
+  return { after: n, given: true };
 }
 
 interface EventsPage {
@@ -363,13 +371,28 @@ function streamEvents(opts: RunsOptions): V1Handler {
     // The first page is read before the answer starts, so an unknown run is a 404 and a gap is a 410.
     const pages: LoggedEvent[][] = [];
     let ended = false;
+    let state: ApiState | null = null;
     try {
+      if (!from.given) {
+        // A fresh connection starts with the run's state, so a caller never needs a `GET` before it follows.
+        const got = (await opened.call("workflow.status", { workflow_run_id: id, principal: who.user })) as { run?: unknown; reviews?: unknown[]; steps?: unknown[] };
+        if (!isRecord(got.run)) throw new Error("the daemon sent no run");
+        state = toRun({ run: got.run, ...(Array.isArray(got.reviews) ? { reviews: got.reviews } : {}) }, who.user)["status"] as ApiState;
+      }
       let after = from.after;
       for (let first = true; ; first = false) {
         const page = (await opened.call("workflow.events", { workflow_run_id: id, principal: who.user, after_seq: after, limit: PAGE, subscribe: true })) as EventsPage;
-        if (first && typeof page.first_seq === "number" && page.first_seq > 0 && from.after + 1 < page.first_seq) {
+        if (first && from.given && typeof page.first_seq === "number" && page.first_seq > 0 && from.after + 1 < page.first_seq) {
           opened.close();
-          return fail(410, "events_expired", "Events are no longer kept", `The events before ${page.first_seq} of this run are gone. Read the run with GET /v1/runs/{id}.`, ctx);
+          return fail(
+            410,
+            "events_expired",
+            "Events are no longer kept",
+            `The events before ${page.first_seq} of this run are gone. Connect again without Last-Event-ID and starting_after: you get the run's state and the events that are kept.`,
+            ctx,
+            undefined,
+            { first_seq: page.first_seq },
+          );
         }
         const events = (page.events ?? []).map(asLogged).filter((e): e is LoggedEvent => e !== null);
         pages.push(events);
@@ -395,6 +418,7 @@ function streamEvents(opts: RunsOptions): V1Handler {
     const body = new ReadableStream<Uint8Array>({
       start(c) {
         controller = c;
+        if (state !== null) c.enqueue(encoder.encode(stateFrame(state)));
         for (const page of pages) emit(page);
         if (!closed) {
           ready = true;

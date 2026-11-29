@@ -129,6 +129,7 @@ export type Status4 = 'ok' | 'failed' | 'cancelled' | 'denied' | 'running';
 export type Runs = TraceRunSpan[];
 export type SessionId = string;
 export type Title = string | null;
+export type Traceparent = string | null;
 
 /**
  * Runs of a session, oldest first.
@@ -142,6 +143,7 @@ export interface TraceGetResult {
   runs: Runs;
   session_id: SessionId;
   title?: Title;
+  traceparent?: Traceparent;
 }
 /**
  * One ``context.changed`` of the session, for the trace.

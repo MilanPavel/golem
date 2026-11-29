@@ -249,6 +249,18 @@
       "default": null,
       "title": "Title"
     },
+    "traceparent": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Traceparent"
+    },
     "trigger": {
       "title": "Trigger",
       "type": "string"

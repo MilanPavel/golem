@@ -25,7 +25,9 @@ In serve mode golem runs in a container behind your app. Your app's backend call
 | Retries | `Idempotency-Key` on a request that starts a run. |
 | Errors | `application/problem+json` with `code` and `request_id`. Branch on `code`. |
 | Limits | `429` with `Retry-After`. |
-| Tracing | `X-Request-Id` on every response. A `traceparent` you send is kept. |
+| Tracing | `X-Request-Id` on every response. A valid `traceparent` you send is echoed, stored with the run (or the chat session) and shown in its trace. |
+
+What the app folder holds, and how to start the container, is on [What goes in /app](../ops/app-folder.md).
 
 The examples use `$GOLEM` for the address (such as `http://golem.internal:7480`) and `$KEY` for a key.
 
@@ -64,6 +66,8 @@ X-Request-Id: req_a81
  "interrupts": [], "usage": {"cost_usd": 0}, "metadata": {}}
 ```
 
+The `input` is checked before anything is written. An input the workflow does not take, one of the wrong type, or a required one that is missing or `null` is `422` with `code` `input_invalid`, and the problem has `field`: the name of the input. A workflow says which inputs are required with `@workflow(required=[...])` ([the workflow guide](../guide/workflows.md#required-inputs)); the others may be left out.
+
 Send the same request again with the same `Idempotency-Key` and you get the same run, with `200`. The same key with another body is `409`. `usage` has the cost golem recorded. It has no token counts, because golem does not keep them for workflow steps.
 
 ## 2. Follow it
@@ -74,13 +78,16 @@ Poll the run:
 curl "$GOLEM/v1/runs/run_7Hq2Kd9x?user=u_8f2c" -H "Authorization: Bearer $KEY"
 ```
 
-Or follow its events. `-N` keeps curl from buffering:
+Or follow its events. `-N` keeps curl from buffering. You do not need a `GET` first: a new connection starts with the run's state.
 
 ```sh
 curl -N "$GOLEM/v1/runs/run_7Hq2Kd9x/events?user=u_8f2c" -H "Authorization: Bearer $KEY"
 ```
 
 ```text
+event: run.status
+data: {"status": "working"}
+
 id: 1
 event: run.status
 data: {"status": "working"}
@@ -102,6 +109,8 @@ event: run.status
 data: {"status": "input-required"}
 ```
 
+The first `run.status` has no `id:` and is not stored: it is the state of the run when you connected (`submitted`, `working`, `input-required` or a final one), sent only on a connection that gives no position. The events with an `id:` follow, from the first, so the state may appear twice. Because the state event has no `id:`, it never moves `Last-Event-ID`: a client that drops before it has seen a stored event connects again with no position and gets the state again, and a client that has seen one resumes after that event's own id. `step.started` means the step is running. `step.finished` has the step's final state in `status`: `done`, `failed`, `skipped` or `in_doubt`. A step has no other event, so a step that has started and not finished is running.
+
 A review is announced by `run.interrupt`, which carries the whole interrupt, so you can show it without a second `GET`. The `run.status` that moves the run to `input-required` comes after the `run.interrupt` of every open review. When a run fails, `run.error` comes first and the final `run.status` with `failed` after it. The stream stays open while the run waits, and ends after the final event. If the connection drops, ask again from where you were:
 
 ```sh
@@ -109,7 +118,13 @@ curl -N "$GOLEM/v1/runs/run_7Hq2Kd9x/events?user=u_8f2c" \
   -H "Authorization: Bearer $KEY" -H "Last-Event-ID: 5"
 ```
 
-`?starting_after=5` does the same. The events are `run.status`, `step.started`, `step.finished`, `run.interrupt`, `run.output` and `run.error`. Model text is not in this stream in version 1.
+`?starting_after=5` does the same. Any position, `0` included, is a resume: send none to start fresh. The events are `run.status`, `step.started`, `step.finished`, `run.interrupt`, `run.output` and `run.error`. Model text is not in this stream in version 1.
+
+### Events that expire
+
+golem keeps the stored events of a run that has ended for `[serve] keep_events_days` (30 unless the app sets another; `0` keeps them for ever). After that the daemon trims the run to the events that end it (`run.error`, if any, and the final `run.status`), in the background, once an hour. A run that has not ended is never trimmed. The numbers do not change: what is left starts at a number above 1.
+
+A resume that asks for events before the first one that is kept is `410` with `code` `events_expired`, and the problem has `first_seq`. Do this: connect again with no `Last-Event-ID` and no `starting_after`. You get the run's state, then what is kept. A resume from the number just before `first_seq` (or later) is not a gap and works.
 
 ## 3. Answer a review
 
@@ -143,7 +158,11 @@ When the run is `completed`, `GET /v1/runs/{id}` has its `output`.
 curl -X POST "$GOLEM/v1/runs/run_7Hq2Kd9x/cancel?user=u_8f2c" -H "Authorization: Bearer $KEY"
 ```
 
-It is safe to call twice. A run that has ended is returned as it is.
+It is safe to call twice, and always answers `200` with the run and one more field, `canceled_by_this_call`: `true` when this call stopped a run that was going, `false` when the run had already ended (or another call stopped it first). So a caller can tell "I stopped it" from "it had ended" without a second `GET`. golem does not answer `409` for a run that has ended. The answer waits a few seconds for a stopped run to reach `canceled`.
+
+```json
+{"id": "run_7Hq2Kd9x", "status": "canceled", "canceled_by_this_call": true, "...": "the rest of the run"}
+```
 
 ## Chat
 
@@ -156,7 +175,7 @@ curl "$GOLEM/v1/chat/completions" \
   -d '{"model": "support", "messages": [{"role": "user", "content": "Where is my order?"}], "safety_identifier": "u_8f2c"}'
 ```
 
-The call is stateless: each request starts a short session of that user, seeded with `messages`, and runs the last one, which must be a `user` message. The agent keeps its own instructions, and a `system` message of yours is added to them. Add `"stream": true` for server-sent chunks that end with `data: [DONE]`; they carry the assistant's text only, and a client that hangs up cancels the turn.
+A `traceparent` header on the request is stored with the session and shown by its trace. The call is stateless: each request starts a short session of that user, seeded with `messages`, and runs the last one, which must be a `user` message. The agent keeps its own instructions, and a `system` message of yours is added to them. Add `"stream": true` for server-sent chunks that end with `data: [DONE]`; they carry the assistant's text only, and a client that hangs up cancels the turn.
 
 Supported: `model`, `messages` (text only), `stream`, `stream_options.include_usage`, `metadata`, `safety_identifier` and `user`. `temperature`, `top_p`, `max_tokens`, `max_completion_tokens` and `stop` are accepted and not applied in version 1. `tools`, `functions`, image and audio parts, `n` above 1 and a `response_format` other than text are refused with `400` and the field's name: the client does not run tools in version 1. Fields golem does not know are ignored.
 
@@ -184,7 +203,7 @@ The `code` values are fixed. New ones are only added.
 | `not_found` | 404 | No such run, or it is not yours. |
 | `workflow_not_found` | 404 | The app has no such workflow. |
 | `model_not_found` | 404 | The app has no such agent. |
-| `input_invalid` | 422 | `input` does not fit the workflow's inputs. |
+| `input_invalid` | 422 | `input` does not fit the workflow's inputs: an unknown one, the wrong type, or a required one missing. `field` names it. |
 | `idempotency_conflict` | 409 | The key was used with another body. |
 | `idempotency_in_progress` | 409 | The first request with this key is still being handled. |
 | `run_not_waiting` | 409 | The run is not `input-required`, or an answer to it was already taken. |
@@ -195,7 +214,7 @@ The `code` values are fixed. New ones are only added.
 | `unsupported_parameter` | 400 | A chat field that version 1 does not do. |
 | `payload_too_large` | 413 | The body is too big. |
 | `unsupported_media_type` | 415 | The body is not JSON. |
-| `events_expired` | 410 | The events asked for are no longer kept. |
+| `events_expired` | 410 | The events asked for are no longer kept. `first_seq` is the first one that is. Connect again with no position. |
 | `rate_limited` | 429 | A limit is reached. See `Retry-After`. |
 | `budget_exceeded` | 429 | The key's or user's budget is spent. |
 | `upstream_error` | 502 | A model endpoint failed. |

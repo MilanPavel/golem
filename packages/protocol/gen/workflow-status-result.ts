@@ -26,6 +26,7 @@ export type Status = 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'ca
 export type StepsExpected = number | null;
 export type Summary1 = string | null;
 export type Title1 = string | null;
+export type Traceparent = string | null;
 export type Trigger = string;
 export type UpdatedAt = string | null;
 export type UsualMs = number | null;
@@ -109,6 +110,7 @@ export interface WorkflowRunInfo {
   steps_expected?: StepsExpected;
   summary?: Summary1;
   title?: Title1;
+  traceparent?: Traceparent;
   trigger: Trigger;
   updated_at?: UpdatedAt;
   usual_ms?: UsualMs;

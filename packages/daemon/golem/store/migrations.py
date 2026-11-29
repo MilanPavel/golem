@@ -543,4 +543,8 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """,
         "CREATE INDEX idempotency_keys_created ON idempotency_keys (created_at)",
     ),
+    (
+        # Serve mode: the W3C traceparent an app sent with a run (step 21.18).
+        "ALTER TABLE workflow_runs ADD COLUMN traceparent TEXT",
+    ),
 )

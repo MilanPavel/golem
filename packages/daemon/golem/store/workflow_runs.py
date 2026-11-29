@@ -79,6 +79,8 @@ class WorkflowRunRecord:
     """1 when the file had changed above the step a run started again from, 0 when not."""
     metadata_json: str | None = None
     """What an app sent with the run, as a JSON object of strings."""
+    traceparent: str | None = None
+    """The W3C ``traceparent`` an app sent with the run."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +173,7 @@ class WorkflowRuns:
         file_changed: bool | None = None,
         principal: str = "",
         metadata_json: str | None = None,
+        traceparent: str | None = None,
         idempotency: tuple[str, str, str] | None = None,
     ) -> str:
         """Write a ``pending`` run of ``principal`` ("" is you). Returns its id.
@@ -203,8 +206,9 @@ class WorkflowRuns:
             await tx.execute(
                 "INSERT INTO workflow_runs (workflow_run_id, workflow_id, name, path, project,"
                 " status, inputs_json, trigger, created_at, source_hash, model, from_run_id,"
-                " from_key, source_text, file_changed, principal, metadata_json) VALUES"
-                " (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " from_key, source_text, file_changed, principal, metadata_json,"
+                " traceparent) VALUES"
+                " (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run_id,
                     workflow_id,
@@ -222,6 +226,7 @@ class WorkflowRuns:
                     None if file_changed is None else int(file_changed),
                     principal,
                     metadata_json,
+                    traceparent,
                 ),
             )
         return run_id

@@ -919,12 +919,15 @@ class ServeSettings(BaseModel):
     ``drain_seconds`` is how long a stop (SIGTERM) lets running requests and streams finish
     before the process exits. ``ask`` says who answers an ask: ``deny`` (nobody, at once),
     ``app`` (the app's own user), ``owner`` (not in version 1; ``golem serve check`` refuses it).
+    ``keep_events_days`` is how long the stored events of a run that has ended are kept in full:
+    after that the daemon trims them to the run's end events. 0 keeps them for ever.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     drain_seconds: int = Field(default=25, ge=0, le=3600)
     ask: ServeAsk = "deny"
+    keep_events_days: int = Field(default=30, ge=0, le=36500)
 
 
 MCP_SECRET = re.compile(rf"{PREFIX_PATTERN}(mcp/[A-Za-z0-9][A-Za-z0-9._-]*)")

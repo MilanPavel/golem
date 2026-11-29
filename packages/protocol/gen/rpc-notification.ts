@@ -76,6 +76,7 @@ export type Index = number;
 export type SessionId1 = string;
 export type Principal = string | null;
 export type Route = ('pinned' | 'local' | 'auto') | null;
+export type Traceparent = string | null;
 export type RunId = null;
 export type Seq = number;
 export type SessionId2 = string;
@@ -1045,6 +1046,7 @@ export interface SessionCreatedData {
   parent?: SessionParent | null;
   principal?: Principal;
   route?: Route;
+  traceparent?: Traceparent;
 }
 /**
  * The agent type a helper session started with, as its file read at that moment.

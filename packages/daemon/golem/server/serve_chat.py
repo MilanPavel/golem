@@ -150,7 +150,13 @@ async def serve_chat_run(ctx: RequestContext, params: ServeChatRunParams) -> Ser
     origin = f"app:{ctx.connection.app}"
     try:
         session_id = await sessions.start_agent_chat(
-            agent, info.origin, turns, extra=extra, principal=principal, origin=origin
+            agent,
+            info.origin,
+            turns,
+            extra=extra,
+            principal=principal,
+            origin=origin,
+            traceparent=params.traceparent,
         )
     except ModelConfigError as exc:
         raise RpcCallError(MODEL_NOT_CONFIGURED, str(exc)) from exc

@@ -4598,6 +4598,20 @@
           ],
           "default": null,
           "title": "Route"
+        },
+        "traceparent": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Traceparent"
         }
       },
       "required": [

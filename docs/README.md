@@ -62,7 +62,7 @@ For someone who wants to change golem.
 | The monorepo | [monorepo.md](monorepo.md) | |
 | Hacking: set up, run, ship | [contributing/hacking.md](contributing/hacking.md) | |
 | Contributing | [contributing/index.md](contributing/index.md), which includes [CONTRIBUTING.md](../CONTRIBUTING.md) | |
-| Building, releasing, and running | [ops/build.md](ops/build.md), [ops/release.md](ops/release.md), [ops/run.md](ops/run.md), split into pages | [#296](https://github.com/MilanPavel/golem/issues/296) |
+| Building, releasing, and running | [ops/build.md](ops/build.md), [ops/release.md](ops/release.md), [ops/run.md](ops/run.md), [ops/app-folder.md](ops/app-folder.md), split into pages | [#296](https://github.com/MilanPavel/golem/issues/296) |
 | Design: the design system, and the gallery of every screen | [design/index.md](design/index.md). The gallery at `/gallery/` is built from `packages/web`. | |
 
 ## Project

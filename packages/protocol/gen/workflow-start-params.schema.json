@@ -122,6 +122,20 @@
       "default": null,
       "title": "Request Digest"
     },
+    "traceparent": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Traceparent"
+    },
     "trigger": {
       "default": "manual",
       "enum": [

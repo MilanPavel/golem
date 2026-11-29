@@ -182,7 +182,8 @@ export function chatCompletions(): V1Handler {
     const chat = parsed.request;
     if (daemon.stream === undefined) return failure({ status: 503, code: "not_ready", title: "Not ready", detail: "the daemon does not answer" }, ctx.requestId);
 
-    const params = { model: chat.model, principal: chat.principal, messages: chat.messages.map((m) => ({ role: m.role, text: m.text })) };
+    const params: Record<string, unknown> = { model: chat.model, principal: chat.principal, messages: chat.messages.map((m) => ({ role: m.role, text: m.text })) };
+    if (ctx.traceparent !== null) params["traceparent"] = ctx.traceparent;
     const abort = new AbortController();
     if (req.signal.aborted) abort.abort();
     else req.signal.addEventListener("abort", () => abort.abort(), { once: true });

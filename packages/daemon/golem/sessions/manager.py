@@ -386,6 +386,8 @@ class _LiveSession:
     """Who started the session. It never changes."""
     principal: str = ""
     """Whose session it is, as an app named them (ADR-064). Empty is "you". It never changes."""
+    traceparent: str | None = None
+    """The W3C ``traceparent`` an app sent with the chat that made the session."""
     parent: SessionParent | None = None
     """The lead and the ``delegate`` call of a helper session, from its ``session.created``."""
     agent: AgentSnapshot | None = None
@@ -696,6 +698,7 @@ class SessionManager:
         extra: str,
         principal: str,
         origin: str,
+        traceparent: str | None = None,
     ) -> str:
         """A short session of an app's agent, seeded with ``history``: ``serve.chat.run``.
 
@@ -727,6 +730,7 @@ class SessionManager:
                 schema_version=SCHEMA_VERSION,
                 origin=origin,
                 principal=principal,
+                traceparent=traceparent,
                 agent=snapshot,
                 prompt=prompt,
                 permission_mode="careful",
@@ -1126,6 +1130,13 @@ class SessionManager:
             call: [await self._events.stored(h) for h in ids]
             for call, ids in helper_ids(events).items()
         }
+
+    async def traceparent_of(self, session_id: str) -> str | None:
+        """The W3C ``traceparent`` an app sent when it made the session, or None."""
+        for event in await self._events.stored(session_id):
+            if event.type == "session.created":
+                return getattr(event.data, "traceparent", None)
+        return None
 
     async def trace_context_events(self, session_id: str) -> list[TraceContextEvent]:
         """The session's ``context.changed`` events, for the trace.
@@ -4690,6 +4701,7 @@ class SessionManager:
                 cwd=session.cwd,
                 origin=None if session.origin == "user" else session.origin,
                 principal=session.principal or None,
+                traceparent=session.traceparent,
                 route=session.route,
                 parent=session.parent,
                 agent=session.agent,

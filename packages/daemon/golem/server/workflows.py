@@ -48,7 +48,7 @@ from golem.workflows.service import (
     SaveError,
     StartError,
     WorkflowService,
-    input_problem,
+    input_issue,
 )
 from golem.workflows.starter import STARTERS, StarterError
 from golem.workflows.starter import get as get_starter
@@ -145,7 +145,11 @@ def _info(entry: WorkflowEntry) -> WorkflowEntryInfo:
         state=entry.state,
         error=entry.error,
         trigger=_trigger(entry),
-        inputs=[] if spec is None else [WorkflowInputInfo(name=n, type=t) for n, t in spec.inputs],
+        inputs=[]
+        if spec is None
+        else [
+            WorkflowInputInfo(name=n, type=t, required=n in spec.required) for n, t in spec.inputs
+        ],
         description="" if spec is None else spec.description,
         title=None if spec is None else spec.title,
         model=None if spec is None else spec.model,
@@ -530,6 +534,9 @@ async def workflow_start(ctx: RequestContext, params: WorkflowStartParams) -> Wo
         last = (entry.error or "it cannot be loaded").strip().splitlines()[-1:]
         raise RpcCallError(INVALID_PARAMS, f"{entry.name} is broken: {''.join(last)}")
     inputs = _coerce(entry, params.inputs)
+    for key in () if entry.spec is None else entry.spec.required:
+        if inputs.get(key) is None:
+            raise RpcCallError(INVALID_PARAMS, f"input {key!r} of {entry.name} is required")
     run_id, _ = await service.start_run(
         entry, inputs, params.trigger, params.model, principal=principal or ""
     )
@@ -543,11 +550,7 @@ def _with_code(code: str, message: str, **more: object) -> RpcCallError:
 
 def _bad_input(entry: WorkflowEntry, inputs: dict[str, Any]) -> tuple[str, str] | None:
     """The first input that does not fit what the workflow declares: its name and what is wrong."""
-    for key, value in inputs.items():
-        problem = input_problem(entry, {key: value})
-        if problem is not None:
-            return key, problem
-    return None
+    return input_issue(entry, inputs)
 
 
 async def _start_named(
@@ -578,6 +581,7 @@ async def _start_named(
             principal=principal,
             metadata=params.metadata,
             idempotency=idempotency,
+            traceparent=params.traceparent,
         )
     except IdempotentReplayError as replay:
         return WorkflowStartResult(workflow_run_id=replay.run_id, replayed=True)
@@ -642,6 +646,7 @@ async def _run_info(service: WorkflowService, run: WorkflowRunRecord) -> Workflo
             ),
             "metadata": json.loads(run.metadata_json) if run.metadata_json else {},
             "cost_usd": await service.runs.cost_of(run.workflow_run_id),
+            "traceparent": run.traceparent,
         }
     )
 

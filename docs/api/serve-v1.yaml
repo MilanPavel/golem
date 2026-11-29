@@ -59,9 +59,13 @@ paths:
         replay. `idempotency_in_progress` is therefore not answered today.
 
         `user` is required (`user_required`, `400`). The `input` is checked against the inputs
-        the workflow declares before anything is written: a wrong type or an input the workflow does
-        not take is `422` with code `input_invalid`, and `detail` names the field. A workflow the
-        app does not have is `404` with code `workflow_not_found`.
+        the workflow declares before anything is written: a wrong type, an input the workflow does
+        not take, or a required input that is missing (or `null`) is `422` with code `input_invalid`.
+        The problem has `field`, the name of the input, and `detail` names it too. A workflow says
+        which inputs are required with `@workflow(required=[...])`; an input it does not name may be
+        left out. A workflow the app does not have is `404` with code `workflow_not_found`.
+
+        A valid `traceparent` header is stored with the run and shown in the run's trace.
       parameters:
         - $ref: "#/components/parameters/WorkflowName"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -206,19 +210,35 @@ paths:
       tags: [runs]
       summary: Follow a run as server-sent events.
       description: |
-        Each event has `id:` (its sequence number in the run, starting at 1), `event:` (its
+        Each stored event has `id:` (its sequence number in the run, starting at 1), `event:` (its
         type) and `data:` (JSON, the `data` of `RunEvent`). A stream starts at the first event,
-        or after `Last-Event-ID`, or after `starting_after`. The stream ends after the terminal
-        event (`run.status` with `completed`, `failed` or `canceled`). A run that waits on an
-        interrupt keeps the stream open.
+        or after `Last-Event-ID`, or after `starting_after` (any position, `0` included, is a
+        resume). The stream ends after the terminal event (`run.status` with `completed`, `failed`
+        or `canceled`). A run that waits on an interrupt keeps the stream open.
+
+        A fresh connection (neither `Last-Event-ID` nor `starting_after`) starts with one
+        synthetic `run.status` event that has the run's current state, `submitted` included. It
+        has no `id:` line and is not stored, so it never moves a client's `Last-Event-ID`: a
+        client that drops before it has seen a stored event connects again with no position and
+        gets the state again, and a client that has seen one resumes after that event's own id.
+        The stored events follow from the first, so the same state may come twice. A caller needs
+        no `GET` before it follows.
+
+        `step.started` says the step is running; `step.finished` has the step's final state in
+        `status` (`done`, `failed`, `skipped` or `in_doubt`). There is no other step event.
 
         A comment line (`: keepalive`) is sent every 15 seconds.
 
         The `user` is required, as on `GET /v1/runs/{id}`. A client that goes away closes the stream
         and nothing else: the run goes on. A stream whose daemon connection ends is closed too, and
-        the client asks again with `Last-Event-ID`. There is no `submitted` event: the first one is
-        `run.status` with `working`. `410` (`events_expired`) answers a `starting_after` before the
-        oldest event the daemon still keeps for the run.
+        the client asks again with `Last-Event-ID`.
+
+        Events expire. The daemon trims a run that has ended, after `[serve] keep_events_days`
+        (default 30, `0` keeps them for ever), to the events that end it. `410` (`events_expired`)
+        answers a resume (`Last-Event-ID` or `starting_after`) that is before the first event still
+        kept; the problem has `first_seq`, the number of that event. The caller connects again with
+        no position and gets the state and what is kept. A resume from `first_seq - 1` or later is
+        no gap and works.
 
         ```
         id: 4
@@ -263,22 +283,25 @@ paths:
       tags: [runs]
       summary: Cancel a run.
       description: |
-        Idempotent. A run that has ended is returned as it is, with `200`. A run that is cancelled ends
-        as `canceled`; the answer waits a few seconds for that, so it is usually the ended run. The
-        `user` is required, as on `GET /v1/runs/{id}`.
+        Idempotent, and always `200` with the run, never `409`. The answer has `canceled_by_this_call`:
+        `true` when this call stopped a run that was going, `false` when the run had already ended
+        or another call stopped it first. A caller can tell "I stopped it" from "it had ended"
+        without a second `GET`. A run that is cancelled ends as `canceled`; the answer waits a few
+        seconds for that, so it is usually the ended run. The `user` is required, as on
+        `GET /v1/runs/{id}`.
       parameters:
         - $ref: "#/components/parameters/RunId"
         - $ref: "#/components/parameters/UserQuery"
       responses:
         "200":
-          description: The run, after the cancel.
+          description: The run, after the cancel, with `canceled_by_this_call`.
           headers:
             X-Request-Id:
               $ref: "#/components/headers/XRequestId"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Run"
+                $ref: "#/components/schemas/CancelResult"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -581,7 +604,10 @@ components:
       name: traceparent
       in: header
       required: false
-      description: W3C Trace Context. golem keeps it and passes it on.
+      description: |
+        W3C Trace Context. golem echoes it on the response, stores it with the run (a start) or with
+        the session (a chat completion), and shows it in the trace. A value that is not a valid
+        `traceparent` is ignored.
       schema:
         type: string
         examples: ["00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"]
@@ -945,6 +971,19 @@ components:
           additionalProperties:
             type: string
 
+    CancelResult:
+      description: The run after `POST /v1/runs/{id}/cancel`, and whether this call stopped it.
+      allOf:
+        - $ref: "#/components/schemas/Run"
+        - type: object
+          required: [canceled_by_this_call]
+          properties:
+            canceled_by_this_call:
+              type: boolean
+              description: |
+                True when this call stopped a run that was going. False when the run had already
+                ended, or another call stopped it first.
+
     RunList:
       type: object
       required: [data]
@@ -1039,15 +1078,20 @@ components:
         carries `EventStepStarted`, `step.finished` carries `EventStepFinished`, `run.interrupt`
         carries `Interrupt` and `run.output` carries `RunOutputItem`.
 
+        `step.started` means the step is running. `step.finished` has the step's final state in
+        `status`. There is no other step event.
+
         Order: a `run.interrupt` is sent for every open review before the `run.status` that moves
         the run to `input-required`, so a follower can show the review from the stream alone. A
         failed run sends `run.error` first, then `run.status` with `failed`.
-      required: [id, event, data]
+      required: [event, data]
       properties:
         id:
           type: integer
           minimum: 1
-          description: The sequence number in the run.
+          description: |
+            The sequence number in the run. The synthetic `run.status` a fresh connection starts
+            with has no `id`: it is not stored and does not move `Last-Event-ID`.
         event:
           type: string
           enum: [run.status, step.started, step.finished, run.interrupt, run.output, run.error]
@@ -1097,6 +1141,13 @@ components:
           items:
             type: string
           description: With `answers_incomplete`, the ids of the open interrupts the call left out.
+        field:
+          type: string
+          description: With `input_invalid`, the name of the input that is wrong or missing.
+        first_seq:
+          type: integer
+          minimum: 1
+          description: With `events_expired`, the number of the first event still kept.
         type:
           type: string
           format: uri

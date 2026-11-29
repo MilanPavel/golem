@@ -22,6 +22,7 @@ export type Index = number;
 export type SessionId1 = string;
 export type Principal = string | null;
 export type Route = ('pinned' | 'local' | 'auto') | null;
+export type Traceparent = string | null;
 
 /**
  * Profile stored for a new session.
@@ -49,6 +50,7 @@ export interface SessionCreatedData {
   parent?: SessionParent | null;
   principal?: Principal;
   route?: Route;
+  traceparent?: Traceparent;
 }
 /**
  * The agent type a helper session started with, as its file read at that moment.
