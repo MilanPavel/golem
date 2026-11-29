@@ -23,6 +23,7 @@ export type ProblemCode =
   | "payload_too_large"
   | "unsupported_media_type"
   | "rate_limited"
+  | "budget_exceeded"
   | "draining"
   | "not_ready"
   | "internal_error";

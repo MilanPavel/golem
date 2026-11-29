@@ -35,11 +35,19 @@ api_key_env = "ANTHROPIC_API_KEY"        # the variable the key is read from. Th
 ask = "deny"            # "deny": a review is answered "reject" at once. "app": the app's user answers it
 drain_seconds = 25      # after SIGTERM, how long open requests and streams may finish
 keep_events_days = 30   # how long a run's stored events are kept after it ends. 0 keeps them for ever
+
+[serve.limits]          # all optional; what is shown is the default, and the two money limits have none
+requests_per_minute = 600   # per key, kept by the gateway
+streams_at_once = 64        # open event and chat streams per key, kept by the gateway
+runs_at_once = 4            # per user, runs and chat turns that are executing
+runs_at_once_total = 32     # the whole deployment
+# user_usd_per_day = 2.00   # per user, per UTC day
+# key_usd_per_day = 200.00  # per key, per UTC day
 ```
 
 - **The default model** is the model every agent and workflow uses unless its own file names another. A model is reached by an endpoint, so a provider with no endpoint (a local `ollama` with no `base_url`) is a problem for `golem serve check`: serve mode starts no local model server.
 - **A provider** has `api_key_env`, the name of an environment variable. A key written in the file is refused, and the file does not load.
-- **`[serve]`** is read from your file only. `ask` is `"app"` when the app's own user should answer a review ([the API](../api/serve.md#3-answer-a-review)). `keep_events_days` is [how long events live](../api/serve.md#events-that-expire).
+- **`[serve]`** is read from your file only. `ask` is `"app"` when the app's own user should answer a review ([the API](../api/serve.md#3-answer-a-review)). `keep_events_days` is [how long events live](../api/serve.md#events-that-expire). **`[serve.limits]`** keeps one user or one leaked key from running up the bill or starving the others: a caller over a limit gets `429` with `Retry-After` ([Limits](../api/serve.md#limits), [the table](../guide/settings.md#serve-limits)). `golem serve check` reports values that make no sense.
 
 ## Agents, workflows and skills
 

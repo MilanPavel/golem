@@ -69,6 +69,20 @@ class BudgetSpent(ModelUnreachable):
         super().__init__(message, provider=None, hint=hint, code="budget_spent")
 
 
+class BudgetExceeded(BudgetSpent):
+    """A call was not made because a serve limit on money is reached (``[serve.limits]``).
+
+    ``limit`` is ``user_usd_per_day`` or ``key_usd_per_day``. It is a :class:`BudgetSpent` for
+    everything that already handles one (the run fails with ``budget_spent``); its name is what
+    a workflow run's error text starts with, so the API can answer ``budget_exceeded``.
+    """
+
+    def __init__(self, message: str, *, limit: str, retry_after: int) -> None:
+        super().__init__(message, hint="Try again after midnight UTC.")
+        self.limit = limit
+        self.retry_after = retry_after
+
+
 Failure = Literal["unreachable", "rate_limited", "server_error", "auth", "no_credit", "other"]
 """How a call to a provider failed, as :func:`failure_of` reads it."""
 

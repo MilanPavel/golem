@@ -148,6 +148,35 @@ def test_ask_owner_is_not_in_version_1(tmp_path: Path) -> None:
     assert 'ask = "owner"' in line
 
 
+LIMITS = "\n[serve.limits]\n"
+
+
+def test_limits_that_are_sound_pass(tmp_path: Path) -> None:
+    config = (
+        GOOD_CONFIG + LIMITS + "runs_at_once = 2\nuser_usd_per_day = 1.0\nkey_usd_per_day = 5.0\n"
+    )
+    assert check_app(app(tmp_path, config)) == []
+
+
+def test_a_count_or_an_amount_of_zero_or_less_is_a_line_each(tmp_path: Path) -> None:
+    config = GOOD_CONFIG + LIMITS + "runs_at_once = 0\nstreams_at_once = -1\nkey_usd_per_day = 0\n"
+    lines = check_app(app(tmp_path, config))
+    assert len(lines) == 3
+    assert all(line.startswith("config.toml: serve.limits.") for line in lines)
+
+
+def test_runs_at_once_above_the_total_is_a_line(tmp_path: Path) -> None:
+    config = GOOD_CONFIG + LIMITS + "runs_at_once = 10\nruns_at_once_total = 5\n"
+    [line] = check_app(app(tmp_path, config))
+    assert "runs_at_once (10)" in line and "runs_at_once_total (5)" in line
+
+
+def test_a_user_limit_above_the_key_limit_is_a_line(tmp_path: Path) -> None:
+    config = GOOD_CONFIG + LIMITS + "user_usd_per_day = 9.0\nkey_usd_per_day = 5.0\n"
+    [line] = check_app(app(tmp_path, config))
+    assert "user_usd_per_day (9.0)" in line and "key_usd_per_day (5.0)" in line
+
+
 def test_the_command_prints_one_line_for_each_problem_and_exits_1(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

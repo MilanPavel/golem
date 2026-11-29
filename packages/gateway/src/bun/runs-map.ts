@@ -87,6 +87,17 @@ const finished =
     },
   });
 
+/**
+ * The `error` of a failed run. A step stopped by a money limit of `[serve.limits]` leaves an error text that holds the
+ * daemon's `BudgetExceeded: <why>`: that run's code is `budget_exceeded`, any other is `workflow_failed`.
+ */
+export function runError(text: string | null): { code: string; message: string } {
+  const message = text ?? "the workflow failed";
+  const marker = "BudgetExceeded: ";
+  const at = message.indexOf(marker);
+  return at < 0 ? { code: "workflow_failed", message } : { code: "budget_exceeded", message: message.slice(at + marker.length) };
+}
+
 /** golem's event names (the notifications the daemon logs, and `workflow.run.error` after a failed run) to the API's. `null`: not sent. */
 export const EVENT_MAP: Record<string, Mapper | null> = {
   "workflow.run.started": status(() => "working"),
@@ -98,7 +109,7 @@ export const EVENT_MAP: Record<string, Mapper | null> = {
   "workflow.run.error": (e) => ({
     id: e.seq,
     event: "run.error",
-    data: { code: "workflow_failed", message: str(e.params["error"]) ?? "the workflow failed" },
+    data: runError(str(e.params["error"])),
   }),
   "workflow.step.started": (e) => ({
     id: e.seq,
@@ -217,7 +228,7 @@ export function toRun(
     };
   }
   if (state === "failed") {
-    out["error"] = { code: "workflow_failed", message: str(run["error"]) ?? "the workflow failed" };
+    out["error"] = runError(str(run["error"]));
   }
   return out;
 }

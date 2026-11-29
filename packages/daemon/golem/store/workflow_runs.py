@@ -81,6 +81,8 @@ class WorkflowRunRecord:
     """What an app sent with the run, as a JSON object of strings."""
     traceparent: str | None = None
     """The W3C ``traceparent`` an app sent with the run."""
+    app_key_id: str | None = None
+    """The id of the app key that started the run, None for a run you started."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,8 +177,11 @@ class WorkflowRuns:
         metadata_json: str | None = None,
         traceparent: str | None = None,
         idempotency: tuple[str, str, str] | None = None,
+        app_key_id: str | None = None,
     ) -> str:
         """Write a ``pending`` run of ``principal`` ("" is you). Returns its id.
+
+        ``app_key_id`` is the key of the app that started it (what a key spends is summed by it).
 
         ``idempotency`` is ``(app key id, key, digest)``. The key is looked up and the run and
         the key are written in one transaction, so two starts with one key never make two runs.
@@ -207,8 +212,8 @@ class WorkflowRuns:
                 "INSERT INTO workflow_runs (workflow_run_id, workflow_id, name, path, project,"
                 " status, inputs_json, trigger, created_at, source_hash, model, from_run_id,"
                 " from_key, source_text, file_changed, principal, metadata_json,"
-                " traceparent) VALUES"
-                " (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " traceparent, app_key_id) VALUES"
+                " (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run_id,
                     workflow_id,
@@ -227,9 +232,17 @@ class WorkflowRuns:
                     principal,
                     metadata_json,
                     traceparent,
+                    app_key_id,
                 ),
             )
         return run_id
+
+    async def has_idempotency_key(self, app_key_id: str, key: str) -> bool:
+        """Whether ``key`` of this app key already made a run (a start with it is a replay)."""
+        row = await self._database.fetch_one(
+            "SELECT 1 FROM idempotency_keys WHERE app_key_id = ? AND key = ?", (app_key_id, key)
+        )
+        return row is not None
 
     async def copy_steps(self, run_id: str, steps: list[WorkflowStepRecord]) -> None:
         """Write ``steps`` (of another run) into ``run_id`` as they are, marked as taken over.

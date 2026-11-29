@@ -37,6 +37,8 @@ tags:
     description: OpenAI chat completions. An agent is a model.
   - name: models
     description: The agents of the app.
+  - name: usage
+    description: What a user or the key has spent today, and the limits.
   - name: users
     description: Data held about one user.
   - name: health
@@ -495,6 +497,64 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /v1/usage:
+    get:
+      operationId: getUsage
+      tags: [usage]
+      summary: What a user, or the key, has spent today (UTC), and what the limits leave.
+      description: |
+        With `user`, the figures are that user's: the cost golem recorded for the user's runs and chats
+        since 00:00 UTC. Without `user`, they are the key's: everything started through this key. A key
+        never reads another key's figures. `limits` lists the limits that apply, by the name of their
+        setting under `[serve.limits]`; a money limit that is not set is left out, and so is
+        `remaining_usd`. Use it to show "you have used 80%".
+      parameters:
+        - name: user
+          in: query
+          required: false
+          description: The app's own id for the person. Left out, the answer is for the key. At most 128 characters, none a control character.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      responses:
+        "200":
+          description: Today's cost and the limits.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageToday"
+              examples:
+                user:
+                  summary: One user, with a daily limit of 2 dollars
+                  value:
+                    user: u_8f2c
+                    day: "2026-12-01"
+                    cost_usd: 1.6
+                    limits:
+                      runs_at_once: 4
+                      runs_at_once_total: 32
+                      user_usd_per_day: 2
+                    remaining_usd: 0.4
+                key:
+                  summary: The key, with no money limit
+                  value:
+                    day: "2026-12-01"
+                    cost_usd: 31.2
+                    limits:
+                      requests_per_minute: 600
+                      streams_at_once: 64
+                      runs_at_once_total: 32
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /v1/users/{user}:
     delete:
       operationId: deleteUser
@@ -732,7 +792,14 @@ components:
             code: answers_incomplete
             request_id: req_05
     TooManyRequests:
-      description: A limit or a budget is reached.
+      description: |
+        A limit or a budget is reached. `Retry-After` is a whole number of seconds, at least 1, and
+        `limit` in the problem names the setting of `[serve.limits]` that was reached. `code` is
+        `rate_limited` for `requests_per_minute` (per key, kept by the gateway), `streams_at_once` (open
+        event and chat streams, per key), `runs_at_once` (per user) and `runs_at_once_total` (the whole
+        deployment); it is `budget_exceeded` for `user_usd_per_day` and `key_usd_per_day`, and then
+        `Retry-After` is the time to the next midnight UTC. A call that only repeats an earlier start
+        (the same `Idempotency-Key`) is never refused. `/healthz` and `/readyz` are not limited.
       headers:
         X-Request-Id:
           $ref: "#/components/headers/XRequestId"
@@ -748,6 +815,7 @@ components:
             status: 429
             detail: Try again in 3 seconds.
             code: rate_limited
+            limit: runs_at_once
             request_id: req_06
     BadGateway:
       description: A model endpoint failed or did not answer.
@@ -857,6 +925,32 @@ components:
             type: string
             maxLength: 512
 
+    UsageToday:
+      type: object
+      description: What one user, or the key, has spent today (UTC) and the limits that apply.
+      required: [day, cost_usd, limits]
+      properties:
+        user:
+          type: string
+          description: The user asked about. Absent when the answer is for the key.
+        day:
+          type: string
+          format: date
+          description: The UTC date the figures are for.
+        cost_usd:
+          type: number
+          minimum: 0
+          description: The cost golem recorded for model calls on that day.
+        limits:
+          type: object
+          description: The limits that apply, by the name of their setting. Money limits that are not set are left out.
+          additionalProperties:
+            type: number
+        remaining_usd:
+          type: number
+          minimum: 0
+          description: What the money limit leaves for the day. Absent without a money limit.
+
     Usage:
       type: object
       description: |
@@ -931,7 +1025,10 @@ components:
       properties:
         code:
           type: string
-          description: A stable string. `workflow_failed` when the workflow's own code raised.
+          description: |
+            A stable string. `workflow_failed` when the workflow's own code raised. `budget_exceeded`
+            when a step was stopped before its model call because the user's or the key's money limit
+            for the day was reached; the run is `failed` and the steps before it kept their results.
         message:
           type: string
 
@@ -1136,6 +1233,16 @@ components:
       description: RFC 9457 problem details, with `code` and `request_id`.
       required: [type, title, status, detail, code, request_id]
       properties:
+        limit:
+          type: string
+          enum:
+            - requests_per_minute
+            - streams_at_once
+            - runs_at_once
+            - runs_at_once_total
+            - user_usd_per_day
+            - key_usd_per_day
+          description: With `rate_limited` and `budget_exceeded`, the setting of `[serve.limits]` that was reached.
         missing:
           type: array
           items:

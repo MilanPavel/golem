@@ -32,6 +32,8 @@ class Capabilities:
     """The routines' scheduler and file watcher."""
     wait_for_ask: bool
     """An ``ask`` waits for a person. When false it is denied at once."""
+    unlimited: bool
+    """No ``[serve.limits]``: nobody is counted or held to a daily amount. True only for you."""
 
 
 PERSONAL = Capabilities(
@@ -43,6 +45,7 @@ PERSONAL = Capabilities(
     devices=True,
     triggers=True,
     wait_for_ask=True,
+    unlimited=True,
 )
 
 SERVE = Capabilities(
@@ -54,6 +57,7 @@ SERVE = Capabilities(
     devices=False,
     triggers=False,
     wait_for_ask=False,
+    unlimited=False,
 )
 
 MODES: dict[Mode, Capabilities] = {"personal": PERSONAL, "serve": SERVE}
@@ -276,6 +280,7 @@ SERVE_METHODS = frozenset(
         "serve.key.create",
         "serve.key.list",
         "serve.key.revoke",
+        "serve.usage",
         "setup.status",
         "skill.list",
         "skill.read",
@@ -312,6 +317,7 @@ APP_METHODS = frozenset(
         "hello",
         "ping",
         "serve.chat.run",
+        "serve.usage",
         "workflow.cancel",
         "workflow.events",
         "workflow.read_output",

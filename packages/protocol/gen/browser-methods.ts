@@ -217,6 +217,7 @@ export const LOCAL_ONLY_METHODS: ReadonlySet<string> = new Set([
   "serve.key.create",
   "serve.key.list",
   "serve.key.revoke",
+  "serve.usage",
   "skill.create_protected",
   "skill.write_protected",
 ]);

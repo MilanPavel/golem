@@ -11,12 +11,15 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import contextlib
 import hashlib
 import json
 import statistics
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any, cast
 
+from golem.serve_limits import LimitRefused, Slot
 from golem.server.dispatcher import (
     INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -25,6 +28,7 @@ from golem.server.dispatcher import (
     principal_of,
 )
 from golem.server.routines import routine_update
+from golem.server.serve_rpc import limit_refusal
 from golem.store.workflow_runs import (
     IdempotencyConflictError,
     IdempotentReplayError,
@@ -553,6 +557,50 @@ def _bad_input(entry: WorkflowEntry, inputs: dict[str, Any]) -> tuple[str, str] 
     return input_issue(entry, inputs)
 
 
+_KEY_LOCKS: dict[tuple[str, str], tuple[asyncio.Lock, int]] = {}
+
+
+@contextlib.asynccontextmanager
+async def _same_key(idempotency: tuple[str, str, str] | None) -> AsyncGenerator[None]:
+    """Starts that carry the same ``Idempotency-Key`` go one at a time, so the second finds the
+    first one's run and is a replay (which no limit refuses), however fast the retries race."""
+    if idempotency is None:
+        yield
+        return
+    name = idempotency[:2]
+    lock, users = _KEY_LOCKS.get(name, (asyncio.Lock(), 0))
+    _KEY_LOCKS[name] = (lock, users + 1)
+    try:
+        async with lock:
+            yield
+    finally:
+        lock, users = _KEY_LOCKS[name]
+        if users <= 1:
+            del _KEY_LOCKS[name]
+        else:
+            _KEY_LOCKS[name] = (lock, users - 1)
+
+
+async def _take_slot(
+    ctx: RequestContext,
+    service: WorkflowService,
+    principal: str,
+    idempotency: tuple[str, str, str] | None,
+) -> Slot | None:
+    """The place of a new run among the runs at once, after the money check; None when this
+    daemon keeps no limits. A start that only replays an earlier run is never refused."""
+    limits = service.limits
+    if limits is None or not principal:
+        return None
+    if idempotency is not None and await service.runs.has_idempotency_key(*idempotency[:2]):
+        return None
+    try:
+        await limits.check_start(principal, ctx.connection.app)
+        return limits.reserve(principal)
+    except LimitRefused as refused:
+        raise limit_refusal(refused) from refused
+
+
 async def _start_named(
     ctx: RequestContext, service: WorkflowService, params: WorkflowStartParams, principal: str
 ) -> WorkflowStartResult:
@@ -572,23 +620,27 @@ async def _start_named(
         if params.idempotency_key is None or params.request_digest is None
         else (ctx.connection.app or "", params.idempotency_key, params.request_digest)
     )
-    try:
-        run_id, _ = await service.start_run(
-            entry,
-            params.inputs,
-            params.trigger,
-            params.model,
-            principal=principal,
-            metadata=params.metadata,
-            idempotency=idempotency,
-            traceparent=params.traceparent,
-        )
-    except IdempotentReplayError as replay:
-        return WorkflowStartResult(workflow_run_id=replay.run_id, replayed=True)
-    except IdempotencyConflictError as exc:
-        raise _with_code(
-            "idempotency_conflict", "the key was used before with another request"
-        ) from exc
+    async with _same_key(idempotency):
+        slot = await _take_slot(ctx, service, principal, idempotency)
+        try:
+            run_id, _ = await service.start_run(
+                entry,
+                params.inputs,
+                params.trigger,
+                params.model,
+                principal=principal,
+                metadata=params.metadata,
+                idempotency=idempotency,
+                traceparent=params.traceparent,
+                app_key_id=ctx.connection.app,
+                slot=slot,
+            )
+        except IdempotentReplayError as replay:
+            return WorkflowStartResult(workflow_run_id=replay.run_id, replayed=True)
+        except IdempotencyConflictError as exc:
+            raise _with_code(
+                "idempotency_conflict", "the key was used before with another request"
+            ) from exc
     return WorkflowStartResult(workflow_run_id=run_id)
 
 

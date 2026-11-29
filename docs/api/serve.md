@@ -1,12 +1,12 @@
 ---
 title: Serve API
-description: The HTTP API of golem in serve mode, version 1. Runs, review, chat and models are built; deleting a user and the limits are planned.
+description: The HTTP API of golem in serve mode, version 1. Runs, review, chat, models, usage and the limits are built; deleting a user is planned.
 ---
 
 # Serve API
 
 ::: warning Partly built.
-`golem serve` answers `GET /v1/models`, chat completions, and the runs calls: start a run, read it, list runs, follow its events, answer a review (`resume`) and cancel it. Deleting a user (`DELETE /v1/users/{user}`) and the limits (`429`) are not built yet; the [Phase 21](https://github.com/MilanPavel/golem/issues/2010) tickets build them against this contract.
+`golem serve` answers `GET /v1/models`, chat completions, and the runs calls: start a run, read it, list runs, follow its events, answer a review (`resume`) and cancel it. `GET /v1/usage` and the limits (`429`) are built too. Deleting a user (`DELETE /v1/users/{user}`) is not built yet; the [Phase 21](https://github.com/MilanPavel/golem/issues/2010) tickets build them against this contract.
 :::
 
 In serve mode golem runs in a container behind your app. Your app's backend calls this API, on a private network, with a key. It starts workflow runs for your own users, follows them, and answers the review questions they raise. It can also chat with an agent in the OpenAI shape.
@@ -24,7 +24,7 @@ In serve mode golem runs in a container behind your app. Your app's backend call
 | Who a run is for | `user`: your own id for a person. It is in the body of a start, and in the `user` query parameter of every other runs call. A run of another user is `404`, never `403`. |
 | Retries | `Idempotency-Key` on a request that starts a run. |
 | Errors | `application/problem+json` with `code` and `request_id`. Branch on `code`. |
-| Limits | `429` with `Retry-After`. |
+| Limits | `429` with `Retry-After` and the name of the limit. See [Limits](#limits). |
 | Tracing | `X-Request-Id` on every response. A valid `traceparent` you send is echoed, stored with the run (or the chat session) and shown in its trace. |
 
 What the app folder holds, and how to start the container, is on [What goes in /app](../ops/app-folder.md).
@@ -222,11 +222,57 @@ The `code` values are fixed. New ones are only added.
 | `not_ready` | 503 | golem has not loaded the app yet. |
 | `internal_error` | 500 | A bug. Quote `request_id`. |
 
+## Limits
+
+One user, or one leaked key, cannot run up the bill or starve the others. You set the limits in the app's `config.toml` under `[serve.limits]` ([the table of settings](../guide/settings.md#serve-limits)). A caller that passes one gets `429` and a problem whose `limit` says which:
+
+```json
+{
+  "type": "urn:golem:problem:rate_limited",
+  "title": "Too many requests",
+  "status": 429,
+  "detail": "The limit runs_at_once is reached. Try again in 3 seconds.",
+  "code": "rate_limited",
+  "limit": "runs_at_once",
+  "request_id": "req_a8f"
+}
+```
+
+| `limit` | `code` | Per | Kept by |
+|---|---|---|---|
+| `requests_per_minute` | `rate_limited` | key | the gateway |
+| `streams_at_once` | `rate_limited` | key | the gateway |
+| `runs_at_once` | `rate_limited` | user | the daemon |
+| `runs_at_once_total` | `rate_limited` | the deployment | the daemon |
+| `user_usd_per_day` | `budget_exceeded` | user, per UTC day | the daemon |
+| `key_usd_per_day` | `budget_exceeded` | key, per UTC day | the daemon |
+
+- `Retry-After` is a whole number of seconds, at least 1. For `budget_exceeded` it is the time to the next midnight UTC. Wait that long, or show the person "come back tomorrow".
+- The gateway counts requests and open streams in memory, for one replica. `GET /healthz` and `GET /readyz` are never limited.
+- Runs at once count the runs and chat turns that are executing. A run that waits for a review (`input-required`) does not count, and answering it makes it count again. A start that repeats an earlier one (the same `Idempotency-Key`) is never refused.
+- Money comes from the cost golem records for each model call. It is checked before a run or a chat turn starts (`429 budget_exceeded`) and again before every model call inside it. A run that reaches the limit in the middle ends `failed`, its `error.code` is `budget_exceeded`, and the steps before it keep their results. A call that costs nothing (a local model) is never stopped. A call can pass the limit by its own cost: the cost is known only when it ends.
+- "Per key" is everything started through that key. A user's spend counts across all keys.
+
+`GET /v1/usage?user=u_8f2c` answers how much that user has used today (UTC) and what is left. Without `user` it answers for the key:
+
+```json
+{
+  "user": "u_8f2c",
+  "day": "2026-12-01",
+  "cost_usd": 1.6,
+  "limits": { "runs_at_once": 4, "runs_at_once_total": 32, "user_usd_per_day": 2 },
+  "remaining_usd": 0.4
+}
+```
+
+`limits` names the settings that apply; a money limit you did not set is left out, and so is `remaining_usd`. Show "you have used 80%" from `cost_usd` and `user_usd_per_day`.
+
 ## Other calls
 
 | Call | Meaning |
 |---|---|
 | `GET /v1/runs?user=&status=&after=&limit=` | List one user's runs, newest first. `user` is required. Pass `next` as `after` for the next page. |
 | `GET /v1/models` | The agents of the app. |
+| `GET /v1/usage?user=` | What one user, or the key without `user`, has spent today (UTC) and the limits. See [Limits](#limits). |
 | `DELETE /v1/users/{user}` | Delete everything held about one user. |
 | `GET /healthz`, `GET /readyz` | No key needed. |

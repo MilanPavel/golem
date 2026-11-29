@@ -37,6 +37,7 @@ from golem.routine_scheduler import RoutineScheduler
 from golem.routine_watcher import FileWatcher
 from golem.routines import local_zone
 from golem.secrets import SecretStore
+from golem.serve_limits import ServeLimits
 from golem.sessions.agent_usage import AgentUsage
 from golem.sessions.drafts import ModelDrafts
 from golem.sessions.manager import SessionManager
@@ -76,6 +77,9 @@ class DaemonState:
     """The device registry, once the database is open."""
     app_keys: AppKeyStore | None = None
     """The keys of the app (``golem serve keys``), once the database is open."""
+    serve_limits: ServeLimits | None = None
+    """The counts and money limits of ``[serve.limits]``, in a serve deployment once the database
+    is open."""
     pairing: PairingManager | None = None
     """The open phone pairing, if any. Made with the registry."""
     models: ModelDiscovery | None = None

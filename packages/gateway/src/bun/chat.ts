@@ -6,6 +6,7 @@
 
 import { RpcError } from "../daemon-rpc.ts";
 import { problem, type ProblemCode } from "../problem.ts";
+import { daemonLimit } from "./limits.ts";
 import type { V1Handler, V1Request } from "./v1.ts";
 
 /** The daemon's error codes that matter here (`golem/server/dispatcher.py`). */
@@ -30,6 +31,8 @@ export interface Refusal {
   code: ProblemCode;
   title: string;
   detail: string;
+  retryAfter?: number;
+  extra?: Record<string, unknown>;
 }
 
 type Parsed = { ok: true; request: ChatRequest } | { ok: false; refusal: Refusal };
@@ -150,6 +153,8 @@ function resultOf(raw: unknown): Result {
 
 /** What a failed call is, as a problem. The daemon's own words are never passed on. */
 export function refusalOf(error: unknown): Refusal {
+  const limited = daemonLimit(error);
+  if (limited !== null) return limited;
   if (error instanceof RpcError) {
     const reason = isObject(error.data) ? error.data["reason"] : undefined;
     if (error.code === INVALID_PARAMS && reason === "model_not_found") return { status: 404, code: "model_not_found", title: "Model not found", detail: "there is no agent with this name; see GET /v1/models" };

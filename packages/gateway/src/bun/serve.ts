@@ -8,6 +8,7 @@ import { unixDaemon } from "./unix-daemon.ts";
 
 export { callDaemon, unixAppDaemon, v1Routes } from "./v1.ts";
 export type { AppDaemon, AppIdentity, V1Options } from "./v1.ts";
+export { KeyLimits, parseKeyLimits } from "./limits.ts";
 
 /** What a request is told about itself. */
 export interface ServeContext {

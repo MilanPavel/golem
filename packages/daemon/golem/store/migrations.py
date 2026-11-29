@@ -547,4 +547,11 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         # Serve mode: the W3C traceparent an app sent with a run (step 21.18).
         "ALTER TABLE workflow_runs ADD COLUMN traceparent TEXT",
     ),
+    (
+        # Serve mode: the key of the app that started a run, so what a key spent in a day is the
+        # sum over its runs and chats (step 21.12). Empty for a run you started yourself.
+        "ALTER TABLE workflow_runs ADD COLUMN app_key_id TEXT",
+        "CREATE INDEX workflow_runs_app_key ON workflow_runs (app_key_id)"
+        " WHERE app_key_id IS NOT NULL",
+    ),
 )

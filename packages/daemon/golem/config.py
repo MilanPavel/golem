@@ -913,6 +913,26 @@ class WebSettings(BaseModel):
 ServeAsk = Literal["deny", "app", "owner"]
 
 
+class ServeLimits(BaseModel):
+    """``[serve.limits]``. What one key and one user of the app may use (ADR-064, step 21.12).
+
+    ``requests_per_minute`` and ``streams_at_once`` (open event and chat streams) are per key and
+    kept by the gateway. ``runs_at_once`` is per user and ``runs_at_once_total`` for the whole
+    deployment, counted over runs and chat turns that are executing (a run that waits for a
+    review does not count). ``user_usd_per_day`` and ``key_usd_per_day`` are money per UTC day;
+    unset means no limit. Personal mode ignores the section.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    requests_per_minute: int = Field(default=600, gt=0)
+    runs_at_once: int = Field(default=4, gt=0)
+    runs_at_once_total: int = Field(default=32, gt=0)
+    streams_at_once: int = Field(default=64, gt=0)
+    user_usd_per_day: float | None = Field(default=None, gt=0)
+    key_usd_per_day: float | None = Field(default=None, gt=0)
+
+
 class ServeSettings(BaseModel):
     """``[serve]``. How a ``golem serve`` deployment behaves (ADR-064).
 
@@ -921,6 +941,7 @@ class ServeSettings(BaseModel):
     ``app`` (the app's own user), ``owner`` (not in version 1; ``golem serve check`` refuses it).
     ``keep_events_days`` is how long the stored events of a run that has ended are kept in full:
     after that the daemon trims them to the run's end events. 0 keeps them for ever.
+    ``limits`` is ``[serve.limits]``.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -928,6 +949,7 @@ class ServeSettings(BaseModel):
     drain_seconds: int = Field(default=25, ge=0, le=3600)
     ask: ServeAsk = "deny"
     keep_events_days: int = Field(default=30, ge=0, le=36500)
+    limits: ServeLimits = Field(default_factory=ServeLimits)
 
 
 MCP_SECRET = re.compile(rf"{PREFIX_PATTERN}(mcp/[A-Za-z0-9][A-Za-z0-9._-]*)")

@@ -339,3 +339,46 @@ async def test_a_chat_completion_makes_a_session_of_its_own_principal(short_home
     finally:
         await owner.close()
         await stop_daemon(app, task)
+
+
+async def test_usage_is_one_principals_own_and_the_key_sees_only_its_own_key(
+    short_home: Path,
+) -> None:
+    """``serve.usage`` is the one app method that may leave the principal out: then it reads the
+    key. With a principal it reads that person's spend only, and never another key's."""
+    serve_home(short_home)
+    app, task = await start_daemon(short_home)
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        usage = app.state.usage
+        assert usage is not None
+        async with usage._database.transaction() as tx:  # pyright: ignore[reportPrivateUsage]
+            for session_id, who in (("s_1", "u1"), ("s_2", "u2")):
+                await tx.execute(
+                    "INSERT INTO sessions (session_id, model_profile, created_at, updated_at,"
+                    " principal, origin) VALUES (?, 'm', '2026-12-01', '2026-12-01', ?,"
+                    " 'app:other')",
+                    (session_id, who),
+                )
+        for session_id, cost in (("s_1", 1.0), ("s_2", 2.0)):
+            await usage.record_role_call(
+                session_id=session_id,
+                role="titles",
+                provider="p",
+                model="m",
+                tier="budget",
+                usage=None,
+                cost_usd=cost,
+            )
+        peer = await _app_client(app, owner, "newmonday")
+        for who, spent in (("u1", 1.0), ("u2", 2.0)):
+            got = rpc_result(await peer.call("serve.usage", {"principal": who}))
+            assert (got["user"], got["cost_usd"]) == (who, spent)
+        # those sessions came through another key: this key has spent nothing
+        assert rpc_result(await peer.call("serve.usage", {}))["cost_usd"] == 0.0
+        assert error_code(await peer.call("serve.usage", {"principal": ""})) == INVALID_PARAMS
+        await peer.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
