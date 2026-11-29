@@ -54,3 +54,26 @@ def test_reconfigure_replaces_handlers(tmp_path: Path) -> None:
     _flush()
     lines = [line for line in paths.log_file.read_text(encoding="utf-8").splitlines() if line]
     assert len(lines) == 1
+
+
+def test_serve_logs_are_json_lines_on_stdout(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "home"
+    configure_logging(
+        load_settings(home=home, project_dir=tmp_path), resolve_paths(home), json_stdout=True
+    )
+    try:
+        raise RuntimeError("secret text")
+    except RuntimeError:
+        logging.getLogger("golem").error("it broke", extra={"request_id": "req_1"}, exc_info=True)
+    _flush()
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    line = json.loads(captured.out)
+    assert line["level"] == "error"
+    assert line["msg"] == "it broke"
+    assert line["request_id"] == "req_1"
+    assert line["error"] == "RuntimeError"
+    assert "secret text" not in captured.out
+    assert "T" in line["ts"]

@@ -85,6 +85,8 @@ When it opens the browser, `golem` prints `Chat in the terminal: golem tui`. Wit
 
 `golem web serve [--port N]` runs the same server with no browser, no token in its output, and no service question. It is meant for a background job.
 
+`golem serve` runs a served golem in the foreground: the daemon in serve mode and a listener on `GOLEM_LISTEN` (default `0.0.0.0:8080`) with `/healthz` and `/readyz`, JSON logs on stdout, and a drain on SIGTERM. `golem serve check` checks the app folder (`GOLEM_APP`) and prints one line for each problem. See [running golem](../ops/run.md).
+
 If golem's page is already running, a second `golem` reuses it. With the web job installed, `golem` opens the page and returns the prompt. With no daemon, `golem` first asks to start golem's service.
 
 ## In the chat

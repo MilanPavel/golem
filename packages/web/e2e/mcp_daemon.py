@@ -34,7 +34,7 @@ class MemorySecrets(KeychainSecrets):
 
 def run() -> int:
     app.KeychainSecrets = MemorySecrets  # type: ignore[misc,assignment]
-    return main(["serve"])
+    return main(["run"])
 
 
 if __name__ == "__main__":

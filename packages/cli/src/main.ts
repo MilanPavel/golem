@@ -67,6 +67,7 @@ import { DEFAULT_WEB_PORT, parseWebArgs, parseWebJobArgs, type WebArgs } from ".
 import { DEFAULT_WEB_DEPS, launchDeps, runWeb, runWebLogout } from "./web-command.ts";
 import { chooseTarget, readOpenIn } from "./open-target.ts";
 import { noBrowser, routeDefault, TUI_HINT } from "./dispatch.ts";
+import { parseServeArgs, runServe, runServeCheck } from "./serve.ts";
 import { findLiveQuietly, type WebDeps } from "./web-live.ts";
 import {
   installWebJob,
@@ -114,7 +115,8 @@ const USAGE =
   "       golem workflow [list] | golem workflow starters | golem workflow add <starter> [--folder PATH] [--routine] | golem workflow check <name|id> | golem workflow run <name|id> [--input k=v]… [--model NAME] | golem workflow status <workflow_run_id> | golem workflow resume <workflow_run_id> [--model NAME] | golem workflow answer <workflow_run_id> [--key K] [--edit TEXT | --reject]\n" +
   "       golem coding bench <profile-or-model> [--task <name>]\n" +
   "       golem web [--port N] [--no-open] [--json] (the same as golem) | golem web serve [--port N]\n" +
-  "       golem web install [--port N] | golem web uninstall | golem web logout";
+  "       golem web install [--port N] | golem web uninstall | golem web logout\n" +
+  "       golem serve (GOLEM_LISTEN, default 0.0.0.0:8080) | golem serve check";
 
 // exitCode, not exit(): exit() drops output a pipe has not read yet.
 process.exitCode = await run(process.argv.slice(2));
@@ -262,6 +264,14 @@ async function run(args: string[]): Promise<number> {
   }
   if (command === "open") {
     return runOpen(rest);
+  }
+  if (command === "serve") {
+    const parsed = parseServeArgs(rest);
+    if (parsed !== null) {
+      const daemon = locateOrSay();
+      if (daemon === null) return 1;
+      return parsed === "check" ? runServeCheck(daemon) : runServe(daemon);
+    }
   }
   if (command === "web" && rest.length === 1 && rest[0] === "logout") {
     return runWebLogout();
@@ -1466,7 +1476,7 @@ function locateOrSay(): DaemonCommand | null {
  * is kept only for a crash before it answers, and read all along so it never blocks.
  */
 function serveForThisWindow(located: DaemonCommand): SessionDaemon {
-  const child = spawn(located.command, [...located.args, "serve"], { stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(located.command, [...located.args, "run"], { stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk: string) => {

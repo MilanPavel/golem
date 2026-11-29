@@ -121,7 +121,7 @@ async def main() -> int:
     (home / "config.toml").write_text(f'default_model = "{args.model}"\n{extra}\n', "utf-8")
     env = {**os.environ, "GOLEM_HOME": str(home), "HOME": str(user)}
     daemon = subprocess.Popen(
-        [sys.executable, "-m", "golem.cli", "serve"], env=env, stderr=subprocess.DEVNULL
+        [sys.executable, "-m", "golem.cli", "run"], env=env, stderr=subprocess.DEVNULL
     )
     failed = 0
     try:

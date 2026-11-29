@@ -57,7 +57,7 @@ The open problems are the same in every agent:
 
 golem takes the fourth way: one daemon per user, behind a Unix socket, started by launchd ([ADR-001](../adr/001-process-split.md)).
 
-- **One process.** `golem-daemon serve` in a release, or `python -m golem serve` in a checkout. Every session, run, model call, tool, and MCP server lives in it, as asyncio tasks on one event loop.
+- **One process.** `golem-daemon run` in a release, or `python -m golem run` in a checkout. Every session, run, model call, tool, and MCP server lives in it, as asyncio tasks on one event loop.
 - **One socket.** Clients connect to `~/.golem/run/golem.sock`. Its mode is `0600`, so only your user can open it, and that permission is the login. No network port is opened.
 - **One lock.** A `flock` on `run/golem.pid` decides which daemon owns the socket ([ADR-004](../adr/004-pid-lock.md)).
 - **One owner of its life.** launchd starts it at login, and again 2 seconds after it exits (`KeepAlive`, `ThrottleInterval 2`). The first time `golem tui` finds no daemon and no launch agent, the setup window asks whether to install one, or to run a daemon only while the window is open ([ADR-036](../adr/036-setup-window-asks-for-the-service.md)).
@@ -80,10 +80,10 @@ $ lsof -a -p 10406 -i       # internet sockets: none
 $ lsof -a -p 10406 -U | grep golem
 python3.1 10406 … unix … ~/.golem/run/golem.sock
 
-$ golem-daemon serve         # the same home, again
+$ golem-daemon run         # the same home, again
 daemon already running (pid 10406)
 another golem daemon holds the lock (pid 10406, .venv/bin/python
--m golem serve). Next: stop it with kill 10406
+-m golem run). Next: stop it with kill 10406
 (exit 1)
 
 $ golem status
@@ -103,7 +103,7 @@ $ ls -l ~/.golem/run
 srw------- -  golem.sock     # left behind
 .rw------- 105 last-error
 
-$ golem-daemon serve         # the next start
+$ golem-daemon run         # the next start
 19:56:44 INFO listening on ~/.golem/run/golem.sock
 
 $ rm ~/.golem/run/golem.sock # at 19:56:48

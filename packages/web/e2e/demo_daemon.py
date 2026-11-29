@@ -122,7 +122,7 @@ def _tool_context(*args: Any, **kwargs: Any) -> ToolContext:
 
 def run() -> int:
     tools_node.ToolContext = _tool_context  # type: ignore[misc,assignment]
-    return main(["serve"])
+    return main(["run"])
 
 
 if __name__ == "__main__":

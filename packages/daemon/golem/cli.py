@@ -1,6 +1,8 @@
 """``python -m golem`` command line.
 
-``serve`` runs the daemon. ``daemon install|start|stop|restart|uninstall`` talk to launchd.
+``run`` runs the daemon (``serve`` still works, for a service installed before the rename).
+``serve-check`` checks an app folder for ``golem serve check``, and starts nothing.
+``daemon install|start|stop|restart|uninstall`` talk to launchd.
 ``daemon logs`` prints ``logs/golem.jsonl``. ``doctor`` prints the install
 checks as JSON for ``golem doctor``. ``skills check <path>`` validates skills
 without a daemon. ``coding bench <model>`` measures how often a model's edits apply.
@@ -49,8 +51,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    serve = sub.add_parser("serve", help="run the daemon in the foreground")
-    serve.set_defaults(func=_serve)
+    run = sub.add_parser("run", help="run the daemon in the foreground")
+    run.set_defaults(func=_run)
+
+    # The old name of `run`, kept for one release: an installed launchd job still names it.
+    old = sub.add_parser("serve")
+    old.set_defaults(func=_run)
+
+    app_check = sub.add_parser("serve-check")  # hidden: `golem serve check` calls it
+    app_check.set_defaults(func=_serve_check)
 
     worker = sub.add_parser("data-worker")  # hidden: the daemon starts it, see golem.data.client
     worker.set_defaults(func=_data_worker)
@@ -192,10 +201,22 @@ def _data_worker(_args: argparse.Namespace) -> int:
     return worker_main()
 
 
-def _serve(_args: argparse.Namespace) -> int:
+def _run(_args: argparse.Namespace) -> int:
     from golem.server.app import serve_forever
 
     return asyncio.run(serve_forever())
+
+
+def _serve_check(_args: argparse.Namespace) -> int:
+    """Print one line for each problem in the app folder. Exit 1 when there is one."""
+    from golem.serve_check import check_app
+
+    problems = check_app(resolve_paths())
+    for line in problems:
+        print(line)
+    if not problems:
+        print("ok")
+    return 1 if problems else 0
 
 
 def _install(_args: argparse.Namespace) -> int:

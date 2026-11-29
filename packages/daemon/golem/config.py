@@ -910,6 +910,23 @@ class WebSettings(BaseModel):
     search: Literal["duckduckgo", "off"] = "duckduckgo"
 
 
+ServeAsk = Literal["deny", "app", "owner"]
+
+
+class ServeSettings(BaseModel):
+    """``[serve]``. How a ``golem serve`` deployment behaves (ADR-064).
+
+    ``drain_seconds`` is how long a stop (SIGTERM) lets running requests and streams finish
+    before the process exits. ``ask`` says who answers an ask: ``deny`` (nobody, at once),
+    ``app`` (the app's own user), ``owner`` (not in version 1; ``golem serve check`` refuses it).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    drain_seconds: int = Field(default=25, ge=0, le=3600)
+    ask: ServeAsk = "deny"
+
+
 MCP_SECRET = re.compile(rf"{PREFIX_PATTERN}(mcp/[A-Za-z0-9][A-Za-z0-9._-]*)")
 """A secret an MCP setting names. Only ``mcp/…``: a server never gets a model provider's key."""
 
@@ -1184,6 +1201,7 @@ PROTECTED_SETTINGS = frozenset(
         "permissions",
         "coding",
         "relay",
+        "serve",
     }
 )
 """Top-level settings the browser's ``config.raw.set`` may not change (ADR-037).
@@ -1305,6 +1323,7 @@ class GolemSettings(BaseSettings):
     data: DataSettings = Field(default_factory=DataSettings)
     agents: AgentSettings = Field(default_factory=AgentSettings)
     notifications: NotificationSettings = Field(default_factory=NotificationSettings)
+    serve: ServeSettings = Field(default_factory=ServeSettings)
     chat: ChatSettings = Field(default_factory=ChatSettings)
     model_menu: ModelMenuSettings = Field(default_factory=ModelMenuSettings)
     routine: list[RoutineSettings] = Field(default_factory=list[RoutineSettings])

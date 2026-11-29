@@ -1104,13 +1104,13 @@ async def play_until_dead(
 
 
 def serve_command(*, frozen: bool, executable: str | None = None) -> list[str]:
-    """The command that starts a golem daemon: ``python -m golem.cli serve`` from a checkout.
+    """The command that starts a golem daemon: ``python -m golem.cli run`` from a checkout.
 
     In the PyInstaller build ``sys.executable`` is the daemon binary itself, which has no ``-m``;
-    its entry point (``golem/__main__.py``) reads ``serve`` as its first argument.
+    its entry point (``golem/__main__.py``) reads ``run`` as its first argument.
     """
     program = executable or sys.executable
-    return [program, "serve"] if frozen else [program, "-m", "golem.cli", "serve"]
+    return [program, "run"] if frozen else [program, "-m", "golem.cli", "run"]
 
 
 class LiveDriver:

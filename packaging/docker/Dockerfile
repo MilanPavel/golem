@@ -48,7 +48,7 @@ WORKDIR /data
 VOLUME /data
 EXPOSE 8080
 
-# The gateway answers /healthz only for Host 127.0.0.1:<port>, so the check sends that Host.
+# `golem serve` answers /healthz for any Host.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${GOLEM_PORT}; printf 'GET /healthz HTTP/1.0\\r\\nHost: 127.0.0.1:%s\\r\\n\\r\\n' \"$GOLEM_PORT\" >&3; head -n 1 <&3 | grep -q ' 200 '"]
 

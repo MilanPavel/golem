@@ -33,7 +33,7 @@ from golem.graphs.instructions_prompt import instructions_section
 from golem.graphs.prompt import PLAN, SystemPrompt
 from golem.graphs.summarise import Summariser
 from golem.lock import DaemonAlreadyRunning, DaemonLock
-from golem.logging import configure_logging
+from golem.logging import LOG_FORMAT_ENV, configure_logging
 from golem.mcp import McpSupervisor
 from golem.mcp.prompt import mcp_section
 from golem.memory.section import memory_section
@@ -69,7 +69,7 @@ from golem.notify import (
     default_poster,
 )
 from golem.pairing import PairingManager
-from golem.paths import GolemPaths, resolve_paths
+from golem.paths import GolemPaths, bind_paths, resolve_paths
 from golem.permissions.policy import Policy
 from golem.routine_query import DataQueryRoutines
 from golem.routine_scheduler import RoutineScheduler
@@ -263,6 +263,7 @@ class DaemonApp:
             keychain.on_wait = lambda name, waiting: self._from_thread(
                 loop, self._keychain_waited, name, waiting
             )
+        bind_paths(self.paths)  # the definition-write guard follows this daemon's own folders
         try:
             settings = load_settings(home=self.paths.home, project_dir=self.paths.home)
             router = self._router or ModelRouter(settings, home=self.paths.home)
@@ -718,6 +719,7 @@ class DaemonApp:
                         loop.remove_signal_handler(sig)
                     self._unlink_socket()
         finally:
+            bind_paths(None)
             if keychain is not None:
                 keychain.on_wait = None
             if self.state.mcp is not None:
@@ -1158,7 +1160,7 @@ async def serve_forever() -> int:
     paths = resolve_paths()
     # The daemon is per user. Project config is a client concern.
     settings = load_settings(home=paths.home, project_dir=paths.home)
-    configure_logging(settings, paths)
+    configure_logging(settings, paths, json_stdout=os.environ.get(LOG_FORMAT_ENV) == "json")
     paths.ensure_layout()
     caps = capabilities(settings)
     secrets = secret_store(caps)

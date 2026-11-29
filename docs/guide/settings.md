@@ -384,6 +384,15 @@ A redirect to another host is not followed. The model gets the new URL and asks 
 
 `web_search` sends the query to DuckDuckGo, a third party, and needs no key or account. Searches start at least 5 seconds apart. DuckDuckGo may still refuse a burst, and the model is then told to wait a minute. Restart the daemon after you change `search`.
 
+### `[serve]`
+
+For `golem serve` ([ADR-064](../adr/064-serve-mode.md)). Only your own file sets these.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `drain_seconds` | `25` | After SIGTERM, how long open requests and streams may finish before golem stops. 0 to 3600 |
+| `ask` | `"deny"` | Who answers an ask: `"deny"` (nobody, at once) or `"app"` (the app's own user). `"owner"` is not in version 1, and `golem serve check` refuses it |
+
 ### `[skills]`
 
 Only your own file sets these ([Skills](./skills.md)).

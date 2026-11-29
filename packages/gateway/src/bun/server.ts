@@ -16,10 +16,10 @@ import {
   withSecurityHeaders,
 } from "../core.ts";
 import type { Bridge, SessionStore } from "../core.ts";
-import type { DaemonHandlers, DaemonSocket, OpenDaemon } from "../daemon-rpc.ts";
 import type { Log } from "../device-session.ts";
 import { startRelayLink } from "../relay.ts";
 import type { RelayLink, RelayLinkOptions, RelayState } from "../relay.ts";
+import { unixDaemon } from "./unix-daemon.ts";
 
 export interface GatewayOptions {
   port: number;
@@ -59,35 +59,6 @@ interface SocketData {
 }
 
 const DEFAULT_MAX_SOCKETS = 16;
-
-/** Open a connection to the daemon's Unix socket for the relay link. */
-function unixDaemon(socketPath: string): OpenDaemon {
-  return (handlers: DaemonHandlers): DaemonSocket => {
-    let socket: Socket;
-    let failed = false;
-    try {
-      socket = createConnection(socketPath);
-    } catch {
-      // Some bad paths throw at once instead of emitting "error".
-      failed = true;
-      socket = new Socket();
-      queueMicrotask(() => handlers.error());
-    }
-    socket.on("connect", () => handlers.open());
-    socket.on("data", (chunk) => handlers.data(chunk));
-    socket.on("close", () => {
-      if (!failed) handlers.close();
-    });
-    socket.on("error", () => handlers.error());
-    return {
-      write: (line) => void socket.write(line),
-      backlog: () => socket.writableLength,
-      destroy: () => void socket.destroy(),
-      pause: () => void socket.pause(),
-      resume: () => void socket.resume(),
-    };
-  };
-}
 
 function text(status: number, body: string, headers: Record<string, string> = {}): Response {
   return new Response(body, {

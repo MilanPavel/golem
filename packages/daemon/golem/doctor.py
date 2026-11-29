@@ -112,7 +112,7 @@ class MacPlatform:
         return launchd.job_loaded()
 
     def this_program(self) -> list[str]:
-        return launchd.serve_command()
+        return launchd.run_command()
 
     def free_bytes(self, path: Path) -> int:
         return shutil.disk_usage(path).free
