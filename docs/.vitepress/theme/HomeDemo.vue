@@ -19,7 +19,7 @@ const demos = [
   {
     id: "inbox",
     label: "Routines",
-    alt: "In the browser, a PDF lands in a watched folder and a routine starts by itself. It stops to ask to write a file, the Inbox in the sidebar shows 1, you allow it there, and Runs shows it finished next to a scheduled routine.",
+    alt: "In the browser, a PDF lands in a watched folder and a routine starts by itself. It stops to ask to write a file, the Inbox in the sidebar shows 1, you allow it there, and Runs lists it finished next to a scheduled routine. Opening it shows the row it added to the file.",
   },
   {
     id: "tui",

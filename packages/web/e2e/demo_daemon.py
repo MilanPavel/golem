@@ -100,9 +100,11 @@ def _article(title: str, paragraphs: list[str]) -> str:
 
 
 def _handler(request: httpx.Request) -> httpx.Response:
-    if request.url.host == "html.duckduckgo.com":
+    # A fetch connects to the address it resolved, so the host is in the Host header, not the URL.
+    host = request.headers.get("host", request.url.host)
+    if host == "html.duckduckgo.com":
         return httpx.Response(200, html=_search_page())
-    page = PAGES.get(str(request.url))
+    page = PAGES.get(f"{request.url.scheme}://{host}{request.url.raw_path.decode()}")
     if page is None:
         return httpx.Response(404, html="<html><body>Not found</body></html>")
     return httpx.Response(200, html=_article(*page))

@@ -18,7 +18,7 @@ import type { FakeModel } from "./fake-model.ts";
 import { REPO, startDaemon, type Daemon } from "./harness.ts";
 
 /** The version every recording shows, for the TUI and for the daemon: the latest release. */
-export const DEMO_VERSION = "0.16.0";
+export const DEMO_VERSION = "0.21.0";
 
 /**
  * Starts the daemon reporting DEMO_VERSION. It reads its version from golem/_build.py once, at

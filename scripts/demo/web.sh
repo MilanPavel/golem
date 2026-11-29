@@ -1,5 +1,5 @@
 #!/bin/sh
-# Records the three web UI demos (search, code, inbox): builds the page, runs e2e/demo.record.ts,
+# Records the web UI demos (search, code, inbox, workflows, helpers, data, skills, mcp): builds the page, runs e2e/demo*.record.ts,
 # which takes sharp frames of the real web UI against the scripted model, and encodes each clip
 # for the docs. The code clip needs cargo. Name clips to record only those: sh scripts/demo/web.sh code
 set -eu
@@ -7,7 +7,7 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 cd "$root/packages/web"
 frames="$root/scripts/demo/out/web-frames"
-clips=${*:-search code inbox}
+clips=${*:-search code inbox workflows helpers data skills mcp}
 
 pnpm exec vite build >/dev/null
 for clip in $clips; do

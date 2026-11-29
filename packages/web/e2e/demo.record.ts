@@ -1,14 +1,10 @@
 // Records the three web UI demos: search, code and inbox. Run them with `just demo-web`, which
 // encodes the frames of each one for the docs.
 //
-// Playwright's own video is soft at small text sizes, and Chrome's headless screencast stays at
-// CSS pixels. So this takes screenshots in a loop instead: sharp PNGs at twice the pixel
-// density, each with its time. The frames and an ffmpeg concat list of a clip land in
-// DEMO_FRAMES/<clip>. The pauses are for the viewer.
+// The frame loop and the shared steps are in demo-capture.ts.
 
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
-import type { Page } from "@playwright/test";
 
 import {
   BRIEF_ROUTINE,
@@ -30,73 +26,12 @@ import {
   startDemoDaemon,
   writeRustProject,
 } from "./demo-scenario.ts";
+import { ask, capture, openSession, projectIn } from "./demo-capture.ts";
 import { startFakeModel } from "./fake-model.ts";
 import { expect, test } from "./fixtures.ts";
-import { startGateway, startSecondClient, writeConfig, type Rig } from "./harness.ts";
-import { railConnected } from "./stack.ts";
-
-const FRAMES = process.env.DEMO_FRAMES ?? path.resolve("test-results/demo/frames");
-
-/** Starts taking frames. The returned function stops, and writes the frames and the concat list. */
-async function capture(page: Page, name: string): Promise<() => Promise<void>> {
-  const dir = path.join(FRAMES, name);
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
-  const cdp = await page.context().newCDPSession(page);
-  const frames: { data: string; at: number }[] = [];
-  // Without a clip, Chrome returns CSS pixels; scale 2 renders at twice the density.
-  const { width, height } = page.viewportSize() ?? { width: 1200, height: 720 };
-  const clip = { x: 0, y: 0, width, height, scale: 2 };
-  let running = true;
-  const loop = (async () => {
-    while (running) {
-      const at = performance.now() / 1000;
-      const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip });
-      frames.push({ data, at });
-    }
-  })();
-  return async () => {
-    running = false;
-    await loop;
-    const end = performance.now() / 1000;
-    const lines = ["ffconcat version 1.0"];
-    frames.forEach((frame, i) => {
-      const file = `f${String(i).padStart(5, "0")}.png`;
-      writeFileSync(path.join(dir, file), Buffer.from(frame.data, "base64"));
-      const next = frames[i + 1]?.at ?? end;
-      lines.push(`file ${file}`, `duration ${Math.max(next - frame.at, 0.001).toFixed(3)}`);
-    });
-    // The concat demuxer needs the last file twice for its duration to count.
-    lines.push(`file f${String(frames.length - 1).padStart(5, "0")}.png`);
-    writeFileSync(path.join(dir, "frames.txt"), `${lines.join("\n")}\n`);
-  };
-}
+import { startGateway, startSecondClient, writeConfig } from "./harness.ts";
 
 test.use({ viewport: { width: 1200, height: 720 }, colorScheme: "light" });
-
-/** The folder a clip's sessions live in, named as it shows in the header. */
-function projectIn(rig: Rig, name: string): string {
-  return path.join(realpathSync(rig.home()), name);
-}
-
-/** Opens the session's page with the details drawer closed, unless the clip wants it. */
-async function openSession(page: Page, url: string, id: string, options: { details: boolean }): Promise<void> {
-  await page.goto(url);
-  await expect(railConnected(page)).toBeVisible();
-  await page.goto(new URL(`/s/${id}`, url).href);
-  await expect(railConnected(page)).toBeVisible();
-  const hide = page.locator("header").getByRole("button", { name: "Hide details" });
-  if (!options.details && (await hide.isVisible())) await hide.click();
-  await page.waitForTimeout(300);
-}
-
-async function ask(page: Page, text: string): Promise<void> {
-  const composer = page.getByRole("textbox", { name: "Message" });
-  await composer.click();
-  await composer.pressSequentially(text, { delay: 38 });
-  await page.waitForTimeout(500);
-  await composer.press("Enter");
-}
 
 test("record the search demo", async ({ page, rig }) => {
   const model = rig.own(await startFakeModel());
@@ -191,6 +126,10 @@ test("record the inbox demo", async ({ page, rig }) => {
   await page.getByRole("link", { name: /Open Runs/ }).click();
   await expect(page.getByText(RECEIPTS_ROUTINE).first()).toBeVisible();
   await expect(page.getByText(BRIEF_ROUTINE).first()).toBeVisible();
+  await page.waitForTimeout(2000);
+  // The finished run opens as its session: the answer, and what it did.
+  await page.getByRole("main").getByText(/Added 1 row to receipts\.csv/).first().click();
+  await expect(page.getByRole("article", { name: "golem" }).last()).toContainText("receipts.csv");
   await page.waitForTimeout(3500);
   await stop();
 });

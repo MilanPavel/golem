@@ -182,7 +182,7 @@ docs-build:
 demo-tui:
     sh scripts/demo/tui.sh
 
-# Record the three web UI demos into docs/images/demo-{search,code,inbox}.*: the real web UI and daemon, a scripted model. Needs cargo. Name clips to record only those.
+# Record the web UI demos into docs/images/demo-{search,code,inbox,workflows,helpers,data,skills,mcp}.*: the real web UI and daemon, a scripted model. Needs cargo. Name clips to record only those.
 demo-web *clips:
     sh scripts/demo/web.sh {{clips}}
 
