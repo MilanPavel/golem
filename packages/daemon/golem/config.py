@@ -1171,6 +1171,7 @@ class RoutineSettings(BaseModel):
 
 PROTECTED_SETTINGS = frozenset(
     {
+        "mode",
         "providers",
         "model_provider",
         "model_name",
