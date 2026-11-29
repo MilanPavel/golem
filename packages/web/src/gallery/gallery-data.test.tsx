@@ -28,6 +28,19 @@ test("the gallery's Data section draws the panel, each tab of a source, and the 
     expect(region("Add dialog, kind").getByRole("radio", { name: /Files or a folder/ })).toBeTruthy();
     expect(region("Add dialog, database, could not connect").getByRole("alert").textContent).toContain("password authentication failed");
     expect(region("Add dialog, privacy, files").getByText("suggested")).toBeTruthy();
+    expect(within(screen.getByRole("complementary", { name: `Data, downloading, ${theme}` })).getByRole("progressbar", { name: "Download of bike_trips" }).getAttribute("aria-valuetext")).toBe("92 of 184 MB");
+    expect(within(screen.getByRole("complementary", { name: `Data, downloading, ${theme}` })).getByRole("button", { name: "Cancel the download of bike_trips" })).toBeTruthy();
+    expect(region("Source, URL, downloaded").getByText(/^⤓ Downloaded today 06:00 · 184 MB · refreshes every day$/)).toBeTruthy();
+    expect(region("Source, URL, downloaded").getByRole("button", { name: /Refresh now/ })).toBeTruthy();
+    expect(region("Source, URL, refresh failed").getByText("Refresh failed at 06:00: 404 Not Found. Showing the copy from yesterday 06:00.").getAttribute("role")).toBe("status");
+    expect(region("Source, URL, downloading").getByRole("progressbar", { name: "Download of bike_trips" })).toBeTruthy();
+    expect(region("Source, URL, downloading").getByRole("button", { name: "Cancel the download of bike_trips" })).toBeTruthy();
+    expect(region("Source, URL, refreshing").getByRole("progressbar", { name: "Download of bike_trips" })).toBeTruthy();
+    expect(region("Source, URL, settings").getByRole("radio", { name: "Every day" }).getAttribute("aria-checked")).toBe("true");
+    expect(region("Add dialog, URL, checked").getByText("Parquet · 184 MB · data.example.org")).toBeTruthy();
+    expect(region("Add dialog, URL, refused").getByRole("alert").textContent).toContain("Only https");
+    expect(region("Add dialog, privacy, URL").getByRole("button", { name: "Download and add" })).toBeTruthy();
+    expect(region("Add dialog, privacy, URL").getByRole("radio", { name: "Every day" }).getAttribute("aria-checked")).toBe("true");
     expect(region("Add dialog, privacy, database, add failed").getByRole("alert").textContent).toContain("password authentication failed");
     unmount();
   }

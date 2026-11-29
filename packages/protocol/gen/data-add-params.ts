@@ -5,6 +5,7 @@ export type Location = string;
 export type Name = string;
 export type Password = string | null;
 export type Privacy = 'open' | 'local' | 'schema';
+export type Refresh = ('manual' | 'daily' | 'weekly') | null;
 export type Scope = 'user' | 'project';
 export type SessionId = string | null;
 export type Watch = boolean;
@@ -18,6 +19,7 @@ export interface DataAddParams {
   name: Name;
   password?: Password;
   privacy: Privacy;
+  refresh?: Refresh;
   scope: Scope;
   session_id?: SessionId;
   watch?: Watch;

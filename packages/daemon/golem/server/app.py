@@ -20,6 +20,7 @@ from golem.agents.registry import AgentRegistry
 from golem.coding.changes import ChangeStore
 from golem.config import DelegateSettings, MemorySettings, ModelPrice, load_settings
 from golem.data.client import DataWorker
+from golem.data.download import parse_size
 from golem.data.section import data_section
 from golem.data.sources import DataSources
 from golem.evals.job import EvalJobs, EvalParts
@@ -348,8 +349,13 @@ class DaemonApp:
                 self.state.policy = policy
                 self.state.tools = default_registry(mcp, policy.web())
                 data = DataSources(
-                    DataWorker(settings.data, self.paths), self.paths, trusted=policy.trusted
+                    DataWorker(settings.data, self.paths),
+                    self.paths,
+                    trusted=policy.trusted,
+                    web=policy.web,
+                    max_download=parse_size(settings.data.max_download),
                 )
+                data.start_refreshing()
                 data.changed = lambda name, reason: self._broadcast(
                     DataChangedNotification(
                         params=DataChanged(source=name, reason=reason)  # type: ignore[arg-type]

@@ -21,6 +21,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from golem.config import DataPrivacyLevel
+from golem.data.download import date_time_text, plain_url
 from golem.data.notes import CUT_NOTE
 from golem.data.privacy import may_use_rows
 from golem.data.queries import shown_sql
@@ -165,7 +166,19 @@ def source_line(info: SourceInfo) -> str:
         line += " · untrusted: not opened"
     elif info.status == "error":
         line += f" · error: {info.error}"
+    elif info.status == "reading":
+        line += " · downloading: not readable yet"
     return line
+
+
+def download_line(info: SourceInfo) -> str | None:
+    """Where a url source's rows come from and how old they are, so the model can say so."""
+    if info.kind != "url":
+        return None
+    address = plain_url(info.location)
+    if info.downloaded_at is None:
+        return f"rows: still downloading ({address})"
+    return f"rows from a download of {date_time_text(info.downloaded_at)} ({address})"
 
 
 def render_table(columns: list[str], rows: list[list[Any]]) -> str:
@@ -253,6 +266,9 @@ def _saved_lines(found: Description, source: str) -> list[str]:
 
 def _describe_text(found: Description, source: str, *, stats: Detail, samples: bool) -> str:
     lines = [source_line(found.source)]
+    age = download_line(found.source)
+    if age is not None:
+        lines.append(age)
     for table in found.tables:
         lines += ["", *describe_table(table, stats=stats)]
     if found.notes:

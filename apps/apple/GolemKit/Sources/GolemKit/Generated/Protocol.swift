@@ -4597,6 +4597,7 @@ public struct DataAddParams: Codable {
     public let name: String
     public let password: String?
     public let privacy: SuggestedPrivacyEnum
+    public let refresh: Refresh?
     public let scope: Scope
     public let sessionID: String?
     public let watch: Bool?
@@ -4607,17 +4608,19 @@ public struct DataAddParams: Codable {
         case name = "name"
         case password = "password"
         case privacy = "privacy"
+        case refresh = "refresh"
         case scope = "scope"
         case sessionID = "session_id"
         case watch = "watch"
     }
 
-    public init(kind: KindKind?, location: String, name: String, password: String?, privacy: SuggestedPrivacyEnum, scope: Scope, sessionID: String?, watch: Bool?) {
+    public init(kind: KindKind?, location: String, name: String, password: String?, privacy: SuggestedPrivacyEnum, refresh: Refresh?, scope: Scope, sessionID: String?, watch: Bool?) {
         self.kind = kind
         self.location = location
         self.name = name
         self.password = password
         self.privacy = privacy
+        self.refresh = refresh
         self.scope = scope
         self.sessionID = sessionID
         self.watch = watch
@@ -4640,6 +4643,12 @@ public enum SuggestedPrivacyEnum: String, Codable {
     case schema = "schema"
 }
 
+public enum Refresh: String, Codable {
+    case daily = "daily"
+    case manual = "manual"
+    case weekly = "weekly"
+}
+
 /// The new source.
 // MARK: - DataAddResult
 public struct DataAddResult: Codable {
@@ -4657,6 +4666,10 @@ public struct DataAddResult: Codable {
 /// One data source. ``location`` is for display and never holds a password.
 // MARK: - DataAddResultSource
 public struct DataAddResultSource: Codable {
+    public let downloadBytes: Int?
+    public let downloadDone: Int?
+    public let downloadTotal: Int?
+    public let downloadedAt: String?
     public let error: String?
     public let inKeychain: Bool?
     public let kind: KindKind
@@ -4667,6 +4680,7 @@ public struct DataAddResultSource: Codable {
     public let privacy: SuggestedPrivacyEnum
     public let privacyReason: String?
     public let project: String?
+    public let refresh: Refresh?
     public let rows: Int?
     public let scope: SourceScope
     public let status: SourceStatus
@@ -4676,6 +4690,10 @@ public struct DataAddResultSource: Codable {
     public let watch: Bool?
 
     public enum CodingKeys: String, CodingKey {
+        case downloadBytes = "download_bytes"
+        case downloadDone = "download_done"
+        case downloadTotal = "download_total"
+        case downloadedAt = "downloaded_at"
         case error = "error"
         case inKeychain = "in_keychain"
         case kind = "kind"
@@ -4686,6 +4704,7 @@ public struct DataAddResultSource: Codable {
         case privacy = "privacy"
         case privacyReason = "privacy_reason"
         case project = "project"
+        case refresh = "refresh"
         case rows = "rows"
         case scope = "scope"
         case status = "status"
@@ -4695,7 +4714,11 @@ public struct DataAddResultSource: Codable {
         case watch = "watch"
     }
 
-    public init(error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+        self.downloadBytes = downloadBytes
+        self.downloadDone = downloadDone
+        self.downloadTotal = downloadTotal
+        self.downloadedAt = downloadedAt
         self.error = error
         self.inKeychain = inKeychain
         self.kind = kind
@@ -4706,6 +4729,7 @@ public struct DataAddResultSource: Codable {
         self.privacy = privacy
         self.privacyReason = privacyReason
         self.project = project
+        self.refresh = refresh
         self.rows = rows
         self.scope = scope
         self.status = status
@@ -5117,6 +5141,7 @@ public enum DataChangedReason: String, Codable {
     case added = "added"
     case files = "files"
     case notes = "notes"
+    case progress = "progress"
     case queries = "queries"
     case removed = "removed"
     case updated = "updated"
@@ -5339,6 +5364,10 @@ public struct QueryElement: Codable {
 /// One data source. ``location`` is for display and never holds a password.
 // MARK: - DataDescribeResultSource
 public struct DataDescribeResultSource: Codable {
+    public let downloadBytes: Int?
+    public let downloadDone: Int?
+    public let downloadTotal: Int?
+    public let downloadedAt: String?
     public let error: String?
     public let inKeychain: Bool?
     public let kind: KindKind
@@ -5349,6 +5378,7 @@ public struct DataDescribeResultSource: Codable {
     public let privacy: SuggestedPrivacyEnum
     public let privacyReason: String?
     public let project: String?
+    public let refresh: Refresh?
     public let rows: Int?
     public let scope: SourceScope
     public let status: SourceStatus
@@ -5358,6 +5388,10 @@ public struct DataDescribeResultSource: Codable {
     public let watch: Bool?
 
     public enum CodingKeys: String, CodingKey {
+        case downloadBytes = "download_bytes"
+        case downloadDone = "download_done"
+        case downloadTotal = "download_total"
+        case downloadedAt = "downloaded_at"
         case error = "error"
         case inKeychain = "in_keychain"
         case kind = "kind"
@@ -5368,6 +5402,7 @@ public struct DataDescribeResultSource: Codable {
         case privacy = "privacy"
         case privacyReason = "privacy_reason"
         case project = "project"
+        case refresh = "refresh"
         case rows = "rows"
         case scope = "scope"
         case status = "status"
@@ -5377,7 +5412,11 @@ public struct DataDescribeResultSource: Codable {
         case watch = "watch"
     }
 
-    public init(error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+        self.downloadBytes = downloadBytes
+        self.downloadDone = downloadDone
+        self.downloadTotal = downloadTotal
+        self.downloadedAt = downloadedAt
         self.error = error
         self.inKeychain = inKeychain
         self.kind = kind
@@ -5388,6 +5427,7 @@ public struct DataDescribeResultSource: Codable {
         self.privacy = privacy
         self.privacyReason = privacyReason
         self.project = project
+        self.refresh = refresh
         self.rows = rows
         self.scope = scope
         self.status = status
@@ -5447,6 +5487,34 @@ public struct PurpleDataColumn: Codable {
         self.name = name
         self.nullFraction = nullFraction
         self.type = type
+    }
+}
+
+/// ``data.download.cancel``. Stop the download of a url source. Its last copy stays.
+// MARK: - DataDownloadCancelParams
+public struct DataDownloadCancelParams: Codable {
+    public let project: String?
+    public let sessionID: String?
+    public let source: String
+
+    public enum CodingKeys: String, CodingKey {
+        case project = "project"
+        case sessionID = "session_id"
+        case source = "source"
+    }
+
+    public init(project: String?, sessionID: String?, source: String) {
+        self.project = project
+        self.sessionID = sessionID
+        self.source = source
+    }
+}
+
+/// Empty.
+// MARK: - DataDownloadCancelResult
+public struct DataDownloadCancelResult: Codable {
+
+    public init() {
     }
 }
 
@@ -5707,6 +5775,10 @@ public struct DataListResult: Codable {
 /// One data source. ``location`` is for display and never holds a password.
 // MARK: - SourceElement
 public struct SourceElement: Codable {
+    public let downloadBytes: Int?
+    public let downloadDone: Int?
+    public let downloadTotal: Int?
+    public let downloadedAt: String?
     public let error: String?
     public let inKeychain: Bool?
     public let kind: KindKind
@@ -5717,6 +5789,7 @@ public struct SourceElement: Codable {
     public let privacy: SuggestedPrivacyEnum
     public let privacyReason: String?
     public let project: String?
+    public let refresh: Refresh?
     public let rows: Int?
     public let scope: SourceScope
     public let status: SourceStatus
@@ -5726,6 +5799,10 @@ public struct SourceElement: Codable {
     public let watch: Bool?
 
     public enum CodingKeys: String, CodingKey {
+        case downloadBytes = "download_bytes"
+        case downloadDone = "download_done"
+        case downloadTotal = "download_total"
+        case downloadedAt = "downloaded_at"
         case error = "error"
         case inKeychain = "in_keychain"
         case kind = "kind"
@@ -5736,6 +5813,7 @@ public struct SourceElement: Codable {
         case privacy = "privacy"
         case privacyReason = "privacy_reason"
         case project = "project"
+        case refresh = "refresh"
         case rows = "rows"
         case scope = "scope"
         case status = "status"
@@ -5745,7 +5823,11 @@ public struct SourceElement: Codable {
         case watch = "watch"
     }
 
-    public init(error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+        self.downloadBytes = downloadBytes
+        self.downloadDone = downloadDone
+        self.downloadTotal = downloadTotal
+        self.downloadedAt = downloadedAt
         self.error = error
         self.inKeychain = inKeychain
         self.kind = kind
@@ -5756,6 +5838,7 @@ public struct SourceElement: Codable {
         self.privacy = privacy
         self.privacyReason = privacyReason
         self.project = project
+        self.refresh = refresh
         self.rows = rows
         self.scope = scope
         self.status = status
@@ -6143,6 +6226,34 @@ public struct DataQueryParams: Codable {
     }
 }
 
+/// ``data.refresh``. Download a url source now. It returns at once; ``data.changed`` follows.
+// MARK: - DataRefreshParams
+public struct DataRefreshParams: Codable {
+    public let project: String?
+    public let sessionID: String?
+    public let source: String
+
+    public enum CodingKeys: String, CodingKey {
+        case project = "project"
+        case sessionID = "session_id"
+        case source = "source"
+    }
+
+    public init(project: String?, sessionID: String?, source: String) {
+        self.project = project
+        self.sessionID = sessionID
+        self.source = source
+    }
+}
+
+/// Empty.
+// MARK: - DataRefreshResult
+public struct DataRefreshResult: Codable {
+
+    public init() {
+    }
+}
+
 /// ``data.remove``.
 // MARK: - DataRemoveParams
 public struct DataRemoveParams: Codable {
@@ -6293,6 +6404,10 @@ public struct DataSavedQuery: Codable {
 /// One data source. ``location`` is for display and never holds a password.
 // MARK: - DataSource
 public struct DataSource: Codable {
+    public let downloadBytes: Int?
+    public let downloadDone: Int?
+    public let downloadTotal: Int?
+    public let downloadedAt: String?
     public let error: String?
     public let inKeychain: Bool?
     public let kind: KindKind
@@ -6303,6 +6418,7 @@ public struct DataSource: Codable {
     public let privacy: SuggestedPrivacyEnum
     public let privacyReason: String?
     public let project: String?
+    public let refresh: Refresh?
     public let rows: Int?
     public let scope: SourceScope
     public let status: SourceStatus
@@ -6312,6 +6428,10 @@ public struct DataSource: Codable {
     public let watch: Bool?
 
     public enum CodingKeys: String, CodingKey {
+        case downloadBytes = "download_bytes"
+        case downloadDone = "download_done"
+        case downloadTotal = "download_total"
+        case downloadedAt = "downloaded_at"
         case error = "error"
         case inKeychain = "in_keychain"
         case kind = "kind"
@@ -6322,6 +6442,7 @@ public struct DataSource: Codable {
         case privacy = "privacy"
         case privacyReason = "privacy_reason"
         case project = "project"
+        case refresh = "refresh"
         case rows = "rows"
         case scope = "scope"
         case status = "status"
@@ -6331,7 +6452,11 @@ public struct DataSource: Codable {
         case watch = "watch"
     }
 
-    public init(error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+        self.downloadBytes = downloadBytes
+        self.downloadDone = downloadDone
+        self.downloadTotal = downloadTotal
+        self.downloadedAt = downloadedAt
         self.error = error
         self.inKeychain = inKeychain
         self.kind = kind
@@ -6342,6 +6467,7 @@ public struct DataSource: Codable {
         self.privacy = privacy
         self.privacyReason = privacyReason
         self.project = project
+        self.refresh = refresh
         self.rows = rows
         self.scope = scope
         self.status = status
@@ -6429,6 +6555,7 @@ public struct DataUpdateParams: Codable {
     public let name: String
     public let password: String?
     public let privacy: SuggestedPrivacyEnum?
+    public let refresh: Refresh?
     public let sessionID: String?
     public let timeoutS: Double?
     public let watch: Bool?
@@ -6439,17 +6566,19 @@ public struct DataUpdateParams: Codable {
         case name = "name"
         case password = "password"
         case privacy = "privacy"
+        case refresh = "refresh"
         case sessionID = "session_id"
         case timeoutS = "timeout_s"
         case watch = "watch"
     }
 
-    public init(exclude: [String]?, include: [String]?, name: String, password: String?, privacy: SuggestedPrivacyEnum?, sessionID: String?, timeoutS: Double?, watch: Bool?) {
+    public init(exclude: [String]?, include: [String]?, name: String, password: String?, privacy: SuggestedPrivacyEnum?, refresh: Refresh?, sessionID: String?, timeoutS: Double?, watch: Bool?) {
         self.exclude = exclude
         self.include = include
         self.name = name
         self.password = password
         self.privacy = privacy
+        self.refresh = refresh
         self.sessionID = sessionID
         self.timeoutS = timeoutS
         self.watch = watch
@@ -6473,6 +6602,10 @@ public struct DataUpdateResult: Codable {
 /// One data source. ``location`` is for display and never holds a password.
 // MARK: - DataUpdateResultSource
 public struct DataUpdateResultSource: Codable {
+    public let downloadBytes: Int?
+    public let downloadDone: Int?
+    public let downloadTotal: Int?
+    public let downloadedAt: String?
     public let error: String?
     public let inKeychain: Bool?
     public let kind: KindKind
@@ -6483,6 +6616,7 @@ public struct DataUpdateResultSource: Codable {
     public let privacy: SuggestedPrivacyEnum
     public let privacyReason: String?
     public let project: String?
+    public let refresh: Refresh?
     public let rows: Int?
     public let scope: SourceScope
     public let status: SourceStatus
@@ -6492,6 +6626,10 @@ public struct DataUpdateResultSource: Codable {
     public let watch: Bool?
 
     public enum CodingKeys: String, CodingKey {
+        case downloadBytes = "download_bytes"
+        case downloadDone = "download_done"
+        case downloadTotal = "download_total"
+        case downloadedAt = "downloaded_at"
         case error = "error"
         case inKeychain = "in_keychain"
         case kind = "kind"
@@ -6502,6 +6640,7 @@ public struct DataUpdateResultSource: Codable {
         case privacy = "privacy"
         case privacyReason = "privacy_reason"
         case project = "project"
+        case refresh = "refresh"
         case rows = "rows"
         case scope = "scope"
         case status = "status"
@@ -6511,7 +6650,11 @@ public struct DataUpdateResultSource: Codable {
         case watch = "watch"
     }
 
-    public init(error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+        self.downloadBytes = downloadBytes
+        self.downloadDone = downloadDone
+        self.downloadTotal = downloadTotal
+        self.downloadedAt = downloadedAt
         self.error = error
         self.inKeychain = inKeychain
         self.kind = kind
@@ -6522,6 +6665,7 @@ public struct DataUpdateResultSource: Codable {
         self.privacy = privacy
         self.privacyReason = privacyReason
         self.project = project
+        self.refresh = refresh
         self.rows = rows
         self.scope = scope
         self.status = status
@@ -6529,6 +6673,40 @@ public struct DataUpdateResultSource: Codable {
         self.timeoutS = timeoutS
         self.warning = warning
         self.watch = watch
+    }
+}
+
+/// ``data.url.check``. Read the headers of an address, and download nothing.
+// MARK: - DataURLCheckParams
+public struct DataURLCheckParams: Codable {
+    public let url: String
+
+    public enum CodingKeys: String, CodingKey {
+        case url = "url"
+    }
+
+    public init(url: String) {
+        self.url = url
+    }
+}
+
+/// What the address is: ``csv``, ``tsv``, ``json``, ``jsonl``, ``parquet`` or ``zip``.
+// MARK: - DataURLCheckResult
+public struct DataURLCheckResult: Codable {
+    public let host: String
+    public let kind: String
+    public let size: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case host = "host"
+        case kind = "kind"
+        case size = "size"
+    }
+
+    public init(host: String, kind: String, size: Int?) {
+        self.host = host
+        self.kind = kind
+        self.size = size
     }
 }
 

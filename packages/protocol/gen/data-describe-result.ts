@@ -9,6 +9,10 @@ export type LastRunAt = string | null;
 export type Name = string;
 export type Sql = string;
 export type Queries = DataSavedQuery[];
+export type DownloadBytes = number | null;
+export type DownloadDone = number | null;
+export type DownloadTotal = number | null;
+export type DownloadedAt = string | null;
 export type Error = string | null;
 export type InKeychain = boolean;
 export type Kind = 'builtin' | 'files' | 'sqlite' | 'duckdb' | 'postgres' | 'mysql' | 'url';
@@ -19,6 +23,7 @@ export type NotesPath = string | null;
 export type Privacy = 'open' | 'local' | 'schema';
 export type PrivacyReason = string | null;
 export type Project = string | null;
+export type Refresh = ('manual' | 'daily' | 'weekly') | null;
 export type Rows = number | null;
 export type Scope = 'builtin' | 'user' | 'project';
 export type Status = 'ready' | 'reading' | 'untrusted' | 'error';
@@ -73,6 +78,10 @@ export interface Sample {
  * via the `definition` "DataSource".
  */
 export interface DataSource {
+  download_bytes?: DownloadBytes;
+  download_done?: DownloadDone;
+  download_total?: DownloadTotal;
+  downloaded_at?: DownloadedAt;
   error?: Error;
   in_keychain?: InKeychain;
   kind: Kind;
@@ -83,6 +92,7 @@ export interface DataSource {
   privacy: Privacy;
   privacy_reason?: PrivacyReason;
   project?: Project;
+  refresh?: Refresh;
   rows?: Rows;
   scope: Scope;
   status: Status;

@@ -2,7 +2,7 @@
 
 export type Jsonrpc = '2.0';
 export type Method = 'data.changed';
-export type Reason = 'added' | 'updated' | 'removed' | 'files' | 'notes' | 'queries';
+export type Reason = 'added' | 'updated' | 'removed' | 'files' | 'notes' | 'queries' | 'progress';
 export type Source = string | null;
 
 /**

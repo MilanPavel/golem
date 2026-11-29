@@ -12,7 +12,7 @@ import asyncio
 import ipaddress
 import re
 import socket
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -173,11 +173,13 @@ async def _reason(url: str, response: httpx.Response) -> str:
     return text if len(text) <= REASON_CHARS else f"{text[: REASON_CHARS - 1]}…"
 
 
-def _checked(raw: str) -> str:
+def _checked(raw: str, schemes: tuple[str, ...] = ("http", "https")) -> str:
+    """``raw`` as a URL ``web_fetch`` may ask for. ``schemes`` narrows what it takes."""
     url = raw.strip()
     parts = urlsplit(url)
-    if parts.scheme not in ("http", "https"):
-        raise ToolError(f"only http and https URLs can be fetched, not {parts.scheme or url!r}")
+    if parts.scheme not in schemes:
+        allowed = " and ".join(schemes)
+        raise ToolError(f"only {allowed} URLs can be fetched, not {parts.scheme or url!r}")
     if not parts.hostname:
         raise ToolError(f"{url} has no host")
     if parts.username or parts.password:
@@ -187,10 +189,20 @@ def _checked(raw: str) -> str:
 
 async def _guard(url: str, *, allow_private: bool, ctx: ToolContext) -> None:
     """Refuse a host with any loopback, private, link-local, or reserved address."""
+    await guard_public(url, allow_private=allow_private, resolve=ctx.network.resolve)
+
+
+async def guard_public(
+    url: str,
+    *,
+    allow_private: bool,
+    resolve: Callable[[str], Awaitable[list[str]]] | None = None,
+) -> None:
+    """The rule of :func:`_guard` for a caller that has no tool context, such as a download."""
     if allow_private:
         return
     host = urlsplit(url).hostname or ""
-    resolve = ctx.network.resolve or _resolve
+    resolve = resolve or _resolve
     try:
         addresses = await resolve(host)
     except OSError as exc:
@@ -256,5 +268,6 @@ __all__ = [
     "USER_AGENT",
     "WEB_FETCH",
     "WebFetchArgs",
+    "guard_public",
     "host_subject",
 ]

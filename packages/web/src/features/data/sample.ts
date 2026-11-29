@@ -1,4 +1,4 @@
-import type { DataDescribeResult, DataInspectResult, DataListResult, DataSource } from "../../store/data.ts";
+import type { DataDescribeResult, DataInspectResult, DataListResult, DataSource, DataUrlCheckResult } from "../../store/data.ts";
 
 /** Sources for the gallery and the tests. */
 export const SAMPLE_FOLDER = "/Users/you/work/shop-api";
@@ -243,3 +243,82 @@ export const SAMPLE_INSPECT_PG_WRITABLE: DataInspectResult = {
   tables: [...SAMPLE_INSPECT_PG.tables, { name: "audit.events", rows: 1200000, columns: [{ name: "id", type: "BIGINT" }] }],
   warning: "This login can change data. golem only reads, but a read-only login is safer. To make one: CREATE ROLE golem_ro LOGIN PASSWORD '...'; GRANT SELECT ON ALL TABLES IN SCHEMA public TO golem_ro;",
 };
+
+/** A time on a day, today or before, in the viewer's own time zone, as the daemon would write it. */
+function localTime(daysAgo: number, hour: number): string {
+  const at = new Date();
+  at.setDate(at.getDate() - daysAgo);
+  at.setHours(hour, 0, 0, 0);
+  return at.toISOString();
+}
+
+const BIKES = "https://data.example.org/bikes/trips-2025.parquet";
+
+/** A file on the web, downloaded this morning, refreshed every day. */
+export const SAMPLE_BIKES: DataSource = {
+  name: "bike_trips",
+  kind: "url",
+  scope: "user",
+  location: BIKES,
+  privacy: "open",
+  status: "ready",
+  tables: 1,
+  rows: 4812330,
+  refresh: "daily",
+  downloaded_at: localTime(0, 6),
+  download_bytes: 184_000_000,
+};
+
+/** The same source after a refresh failed: the last good copy is still read. */
+export const SAMPLE_BIKES_FAILED: DataSource = {
+  ...SAMPLE_BIKES,
+  downloaded_at: localTime(1, 6),
+  warning: "Refresh failed at 06:00: 404 Not Found. Showing the copy from yesterday 06:00.",
+};
+
+/** The same source on its first download: nothing to read yet, half of it here. */
+export const SAMPLE_BIKES_DOWNLOADING: DataSource = {
+  name: "bike_trips",
+  kind: "url",
+  scope: "user",
+  location: BIKES,
+  privacy: "open",
+  status: "reading",
+  refresh: "daily",
+  download_done: 92_000_000,
+  download_total: 184_000_000,
+};
+
+/** A refresh of a source that has a copy: it is read as before while the new one comes. */
+export const SAMPLE_BIKES_REFRESHING: DataSource = { ...SAMPLE_BIKES, download_done: 61_000_000, download_total: 184_000_000 };
+
+export const SAMPLE_DOWNLOADING_LIST: DataListResult = { sources: [SAMPLE_BIKES_DOWNLOADING, SAMPLE_BANK, SAMPLE_BUILTIN] };
+
+export const SAMPLE_BIKES_DESCRIBED: DataDescribeResult = {
+  source: SAMPLE_BIKES,
+  tables: [
+    {
+      name: "trips",
+      rows: 4812330,
+      columns: [
+        { name: "started_at", type: "TIMESTAMP", min: "2025-01-01 00:02:11", max: "2025-12-31 23:58:40" },
+        { name: "duration_s", type: "BIGINT", min: "60", max: "86340" },
+        { name: "start_station", type: "VARCHAR", distinct: 912 },
+        { name: "member", type: "BOOLEAN" },
+      ],
+    },
+  ],
+  sample: {
+    trips: [
+      ["2025-12-31 23:58:40", 412, "Main St", true],
+      ["2025-12-31 23:41:09", 903, "Harbour", false],
+    ],
+  },
+  notes: null,
+  queries: [],
+};
+
+/** What Check found for the address of a Parquet file. */
+export const SAMPLE_URL_CHECK: DataUrlCheckResult = { kind: "parquet", size: 184_000_000, host: "data.example.org" };
+
+export const SAMPLE_URL_ADDRESS = BIKES;

@@ -75,6 +75,9 @@ import type { DataAddResult } from "../../protocol/gen/data-add-result.ts";
 import type { DataChanged } from "../../protocol/gen/data-changed.ts";
 import type { DataExportParams } from "../../protocol/gen/data-export-params.ts";
 import type { DataExportResult } from "../../protocol/gen/data-export-result.ts";
+import type { DataDownloadCancelResult } from "../../protocol/gen/data-download-cancel-result.ts";
+import type { DataRefreshResult } from "../../protocol/gen/data-refresh-result.ts";
+import type { DataUrlCheckResult } from "../../protocol/gen/data-url-check-result.ts";
 import type { DataExtensionInstallResult } from "../../protocol/gen/data-extension-install-result.ts";
 import type { DataCancelResult } from "../../protocol/gen/data-cancel-result.ts";
 import type { DataBrowseParams } from "../../protocol/gen/data-browse-params.ts";
@@ -338,7 +341,10 @@ import {
   isDataChanged,
   isDataCancelResult,
   isDataExportResult,
+  isDataDownloadCancelResult,
   isDataExtensionInstallResult,
+  isDataRefreshResult,
+  isDataUrlCheckResult,
   isDataDescribeResult,
   isDataInspectResult,
   isDataListResult,
@@ -1012,6 +1018,12 @@ export interface GolemClient {
   cancelData(resultId: string): Promise<DataCancelResult>;
   /** `data.extension.install`: download the Excel or SQLite add-on once. Only when the person asks. */
   installDataExtension(name: "excel" | "sqlite" | "postgres" | "mysql"): Promise<DataExtensionInstallResult>;
+  /** `data.url.check`: read the headers of an address, so its type, size and host show before anything is downloaded. A refusal throws with the reason as the message. */
+  checkDataUrl(url: string): Promise<DataUrlCheckResult>;
+  /** `data.refresh`: download a url source now. It returns at once; `data.changed` (reason `progress`, then `updated`) follows. */
+  refreshData(source: string, project?: string): Promise<DataRefreshResult>;
+  /** `data.download.cancel`: stop the download of a url source. Its last copy stays. */
+  cancelDataDownload(source: string, project?: string): Promise<DataDownloadCancelResult>;
   /** `data.inspect`: look at a location before it is added. Nothing is saved. */
   inspectData(location: string): Promise<DataInspectResult>;
   /** `data.inspect` of a Postgres or MySQL database. The password is used for this one connection and is not stored. */
@@ -3513,6 +3525,30 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       const result = await call("data.extension.install", { name });
       if (!isDataExtensionInstallResult(result)) {
         throw new Error("invalid data.extension.install result");
+      }
+      return result;
+    },
+    async checkDataUrl(url: string): Promise<DataUrlCheckResult> {
+      await ready;
+      const result = await call("data.url.check", { url });
+      if (!isDataUrlCheckResult(result)) {
+        throw new Error("invalid data.url.check result");
+      }
+      return result;
+    },
+    async refreshData(source: string, project?: string): Promise<DataRefreshResult> {
+      await ready;
+      const result = await call("data.refresh", project === undefined ? { source } : { source, project });
+      if (!isDataRefreshResult(result)) {
+        throw new Error("invalid data.refresh result");
+      }
+      return result;
+    },
+    async cancelDataDownload(source: string, project?: string): Promise<DataDownloadCancelResult> {
+      await ready;
+      const result = await call("data.download.cancel", project === undefined ? { source } : { source, project });
+      if (!isDataDownloadCancelResult(result)) {
+        throw new Error("invalid data.download.cancel result");
       }
       return result;
     },

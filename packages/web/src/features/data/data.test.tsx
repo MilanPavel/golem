@@ -13,6 +13,11 @@ import { DataPanel } from "./data-panel.tsx";
 import {
   SAMPLE_BANK,
   SAMPLE_BANK_DESCRIBED,
+  SAMPLE_BIKES,
+  SAMPLE_BIKES_DESCRIBED,
+  SAMPLE_BIKES_DOWNLOADING,
+  SAMPLE_BIKES_FAILED,
+  SAMPLE_BIKES_REFRESHING,
   SAMPLE_BUILTIN,
   SAMPLE_BUILTIN_DESCRIBED,
   SAMPLE_DATA_LIST,
@@ -20,7 +25,9 @@ import {
   SAMPLE_INSPECT_FILES,
   SAMPLE_INSPECT_PG,
   SAMPLE_PROD_DESCRIBED,
+  SAMPLE_DOWNLOADING_LIST,
   SAMPLE_SHOP_PROD,
+  SAMPLE_URL_CHECK,
 } from "./sample.ts";
 import { SourcePage, type SourcePageProps } from "./source-page.tsx";
 import { profileOfTable } from "./table-sample.ts";
@@ -518,4 +525,96 @@ test("adding a source through the panel calls data.add with the scope and opens 
   await user.click(within(dialog).getByRole("button", { name: "Add source" }));
   await waitFor(() => expect(location.pathname).toBe("/data/bank"));
   expect(fake.raw.addData).toHaveBeenCalledWith({ name: "bank", location: "~/Documents/bank/*.csv", kind: "files", privacy: "local", scope: "user", watch: true });
+});
+
+test("From a URL: Check shows the type, the size and the host, and the add sends the address, the choice of refresh and no watch", async () => {
+  const user = userEvent.setup();
+  const onCheckUrl = vi.fn().mockResolvedValue(SAMPLE_URL_CHECK);
+  const onAdd = vi.fn().mockResolvedValue({ ...SAMPLE_BIKES, status: "reading" });
+  const props = form({ onCheckUrl, onAdd });
+  await user.click(screen.getByRole("radio", { name: /A URL/ }));
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.type(screen.getByRole("textbox", { name: "Address" }), "https://data.example.org/bikes/trips-2025.parquet");
+  await user.click(screen.getByRole("button", { name: "Check" }));
+  expect(await screen.findByText("Parquet · 184 MB · data.example.org")).toBeTruthy();
+  expect(onCheckUrl).toHaveBeenCalledWith("https://data.example.org/bikes/trips-2025.parquet");
+  expect(props.onInspect).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect((screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("trips_2025");
+  expect(screen.getByRole("radio", { name: "Only when I press Refresh" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByText(/It's saved to ~\/\.golem\/data\/downloads\/trips_2025\//)).toBeTruthy();
+  await user.click(screen.getByRole("radio", { name: "Every day" }));
+  await user.click(screen.getByRole("button", { name: "Download and add" }));
+  expect(onAdd).toHaveBeenCalledWith({ name: "trips_2025", location: "https://data.example.org/bikes/trips-2025.parquet", kind: "url", privacy: "local", scope: "user", refresh: "daily" });
+  await waitFor(() => expect(props.onAdded).toHaveBeenCalled());
+});
+
+test("From a URL: a refused address says why in deny, and the person can still go on", async () => {
+  const user = userEvent.setup();
+  const onCheckUrl = vi.fn().mockRejectedValue(new Error("Only https URLs can be fetched, not 'http'."));
+  const onAdd = vi.fn().mockRejectedValue(new Error("a file on the web needs an https:// address"));
+  form({ onCheckUrl, onAdd });
+  await user.click(screen.getByRole("radio", { name: /A URL/ }));
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.type(screen.getByRole("textbox", { name: "Address" }), "http://data.example.org/trips.csv");
+  await user.click(screen.getByRole("button", { name: "Check" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Only https URLs can be fetched, not 'http'.");
+  expect(screen.getByText(/You can still go on/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(screen.getByRole("button", { name: "Download and add" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("needs an https:// address");
+});
+
+test("the list shows a download's progress bar with Cancel, and Cancel names the source", async () => {
+  const user = userEvent.setup();
+  const onCancelDownload = vi.fn();
+  render(<DataPanel answer={{ status: "ready", data: SAMPLE_DOWNLOADING_LIST }} folder={null} selected={null} onNavigate={() => {}} onAdd={() => {}} onCancelDownload={onCancelDownload} />);
+  const bar = screen.getByRole("progressbar", { name: "Download of bike_trips" });
+  expect(bar.getAttribute("aria-valuenow")).toBe("50");
+  expect(bar.getAttribute("aria-valuetext")).toBe("92 of 184 MB");
+  expect(screen.getByRole("link", { name: /bike_trips/ }).textContent).toContain("downloading…");
+  await user.click(screen.getByRole("button", { name: "Cancel the download of bike_trips" }));
+  expect(onCancelDownload).toHaveBeenCalledWith(expect.objectContaining({ name: "bike_trips" }));
+  expect(screen.queryByRole("progressbar", { name: "Download of bank" })).toBeNull();
+});
+
+test("a URL source's page has the age line and Refresh now, and a refresh that fails says so in deny", async () => {
+  const user = userEvent.setup();
+  const onRefresh = vi.fn().mockResolvedValue(undefined);
+  const { rerender } = render(<SourcePage {...page({ source: SAMPLE_BIKES, described: SAMPLE_BIKES_DESCRIBED, onRefresh })} />);
+  expect(screen.getByText("⤓ Downloaded today 06:00 · 184 MB · refreshes every day")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /Refresh now/ }));
+  expect(onRefresh).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/Refresh failed/)).toBeNull();
+  rerender(<SourcePage {...page({ source: SAMPLE_BIKES_FAILED, described: { ...SAMPLE_BIKES_DESCRIBED, source: SAMPLE_BIKES_FAILED }, onRefresh })} />);
+  const failed = screen.getByText("Refresh failed at 06:00: 404 Not Found. Showing the copy from yesterday 06:00.");
+  expect(failed.className).toContain("text-deny");
+  expect(screen.getByText(/^⤓ Downloaded yesterday 06:00/)).toBeTruthy();
+});
+
+test("a refresh that cannot start says why, and a source that is downloading has Cancel in place of Refresh now", async () => {
+  const user = userEvent.setup();
+  const onRefresh = vi.fn().mockRejectedValue(new Error("The source bike_trips comes from a project that is not trusted."));
+  const onCancelDownload = vi.fn().mockResolvedValue(undefined);
+  const { rerender } = render(<SourcePage {...page({ source: SAMPLE_BIKES, described: SAMPLE_BIKES_DESCRIBED, onRefresh })} />);
+  await user.click(screen.getByRole("button", { name: /Refresh now/ }));
+  expect((await screen.findByRole("alert")).textContent).toContain("not trusted");
+  rerender(<SourcePage {...page({ source: SAMPLE_BIKES_REFRESHING, described: SAMPLE_BIKES_DESCRIBED, onRefresh, onCancelDownload })} />);
+  expect(screen.queryByRole("button", { name: /Refresh now/ })).toBeNull();
+  expect(screen.getByRole("progressbar", { name: "Download of bike_trips" }).getAttribute("aria-valuetext")).toBe("61 of 184 MB");
+  await user.click(screen.getByRole("button", { name: "Cancel the download of bike_trips" }));
+  expect(onCancelDownload).toHaveBeenCalled();
+  rerender(<SourcePage {...page({ source: SAMPLE_BIKES_DOWNLOADING, described: null, onRefresh, onCancelDownload })} />);
+  expect(screen.getByRole("progressbar", { name: "Download of bike_trips" }).getAttribute("aria-valuetext")).toBe("92 of 184 MB");
+});
+
+test("Settings changes how often a URL source is downloaded again", async () => {
+  const user = userEvent.setup();
+  const onRefreshSetting = vi.fn().mockResolvedValue(undefined);
+  render(<SourcePage {...page({ source: SAMPLE_BIKES, described: SAMPLE_BIKES_DESCRIBED, tab: "settings", onRefreshSetting })} />);
+  expect(screen.getByRole("radio", { name: "Every day" }).getAttribute("aria-checked")).toBe("true");
+  await user.click(screen.getByRole("radio", { name: "Every week" }));
+  expect(onRefreshSetting).toHaveBeenCalledWith("weekly");
+  await user.click(screen.getByRole("radio", { name: "Only when I press Refresh" }));
+  expect(onRefreshSetting).toHaveBeenCalledWith("manual");
 });

@@ -73,6 +73,11 @@ class GolemPaths:
         return self.data_dir / "results"
 
     @property
+    def data_downloads_dir(self) -> Path:
+        """One folder for each url source: its downloaded copy and ``download.json``."""
+        return self.data_dir / "downloads"
+
+    @property
     def data_temp_dir(self) -> Path:
         """Where a query that outgrows its memory limit spills."""
         return self.data_dir / "tmp"

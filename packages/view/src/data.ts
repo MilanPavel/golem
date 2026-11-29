@@ -85,7 +85,7 @@ function tablesText(n: number): string {
 
 /** The one-line detail of a source row: its size, or why it cannot be used yet. */
 export function sourceDetail(source: DataSourceLike): string {
-  if (source.status === "reading") return "reading…";
+  if (source.status === "reading") return source.kind === "url" ? "downloading…" : "reading…";
   if (source.status === "untrusted") return "untrusted — trust this folder to use it";
   if (source.status === "error") return source.error === null || source.error === undefined || source.error === "" ? "could not be read" : source.error;
   const parts: string[] = [];
@@ -193,7 +193,7 @@ export interface AddKindOption {
 export const ADD_KINDS: readonly AddKindOption[] = [
   { kind: "files", title: "Files or a folder", detail: "CSV, Parquet, JSON lines, Excel, SQLite. A glob reads many files as one table." },
   { kind: "database", title: "Database", detail: "Postgres, MySQL. Read-only, password in the Keychain." },
-  { kind: "url", title: "A URL", detail: "A CSV or Parquet file on the web. The download asks per host." },
+  { kind: "url", title: "A URL", detail: "A CSV, Parquet or JSON file on the web. golem downloads it and reads the copy." },
   { kind: "mcp", title: "Through MCP", detail: "BigQuery, Snowflake, Notion… adds an MCP server. No privacy split." },
 ];
 

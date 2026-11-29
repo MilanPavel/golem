@@ -3,6 +3,8 @@ import {
   BUILTIN_PRIVACY_NOTE,
   countText,
   DATA_NOT_AVAILABLE,
+  downloadLine,
+  URL_REFRESH_CHOICES,
   DATA_PRIVACIES,
   keychainLine,
   kindWord,
@@ -15,6 +17,7 @@ import {
   savedInText,
   sourceDetail,
   type DataPrivacy,
+  type UrlRefresh,
   type ViewCell,
 } from "@golem/view";
 import { cn } from "../../ui/cn.ts";
@@ -27,6 +30,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/tabs.tsx";
 import { dataErrorText, type DataBrowseKeepResult, type DataBrowseKeepView, type DataBrowseResult, type DataBrowseView, type DataExportParams, type DataExportResult, type DataDescribeResult, type DataExtensionName, type DataProfileResult, type DataSavedQuery, type DataSource, type DataTable, type DataResult, type DataResultPageParams, type DataSaveQueryParams } from "../../store/data.ts";
 import { DATA_TABS, type DataTab } from "../../store/router.ts";
 import { CodeEditor } from "../settings/config/code-editor.tsx";
+import { DownloadBar } from "./download-bar.tsx";
 import { ExtensionRow } from "./extension-row.tsx";
 import { PrivacyChip } from "./privacy-chip.tsx";
 import { QueriesTab, type QueryRoutinesView } from "./queries-tab.tsx";
@@ -42,6 +46,55 @@ export type NotesView =
 
 /** The `tables` tab is the one with a chart for each column, so it is called Columns. */
 const TAB_NAMES: Record<DataTab, string> = { tables: "Columns", rows: "Rows", notes: "Notes", queries: "Queries", settings: "Settings" };
+
+/**
+ * Where a URL source's rows come from and how old they are, with a button for a newer copy. While a download runs it
+ * is a bar with Cancel. A failed refresh says so in deny and names the copy that is shown.
+ */
+function DownloadStatus({ source, onRefresh, onCancel }: { source: DataSource; onRefresh?: (() => Promise<void>) | undefined; onCancel?: (() => Promise<void>) | undefined }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (source.kind !== "url") return null;
+  const line = downloadLine(source);
+  const running = source.download_done !== null && source.download_done !== undefined;
+  function act(work: () => Promise<void>, fallback: string): void {
+    setError(null);
+    setBusy(true);
+    work().then(
+      () => setBusy(false),
+      (failure: unknown) => {
+        setError(dataErrorText(failure, fallback));
+        setBusy(false);
+      },
+    );
+  }
+  return (
+    <div data-download="" className="flex flex-col gap-1">
+      {running ? (
+        <DownloadBar source={source} onCancel={onCancel === undefined ? undefined : () => act(onCancel, "Could not stop the download.")} />
+      ) : (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
+          {line === null ? null : <span>{line}</span>}
+          {onRefresh === undefined ? null : (
+            <Button size="sm" kind="secondary" disabled={busy} onClick={() => act(onRefresh, "Could not start the download.")}>
+              <span aria-hidden="true">↻</span> {line === null ? "Download now" : "Refresh now"}
+            </Button>
+          )}
+        </p>
+      )}
+      {source.warning === null || source.warning === undefined || source.warning === "" ? null : (
+        <p role="status" className="text-meta text-deny">
+          {source.warning}
+        </p>
+      )}
+      {error === null ? null : (
+        <p role="alert" className="text-meta text-deny">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function Caption({ children }: { children: ReactNode }) {
   return <h2 className="text-meta font-medium text-faint">{children}</h2>;
@@ -301,10 +354,12 @@ function SettingsTab({
   onWatch,
   onRemove,
   onChangePassword,
+  onRefreshSetting,
 }: {
   source: DataSource;
   onPrivacy: (privacy: DataPrivacy) => Promise<void>;
   onWatch: (watch: boolean) => Promise<void>;
+  onRefreshSetting?: (refresh: UrlRefresh) => Promise<void>;
   onRemove: () => Promise<void>;
   onChangePassword?: (password: string) => Promise<void>;
 }) {
@@ -389,6 +444,35 @@ function SettingsTab({
               </dd>
             </div>
           ) : null}
+          {source.kind === "url" && onRefreshSetting !== undefined ? (
+            <div className="flex gap-3">
+              <dt className="w-28 shrink-0 text-faint">Keep it fresh</dt>
+              <dd>
+                <div role="radiogroup" aria-label="Keep it fresh" className="flex flex-wrap gap-2">
+                  {URL_REFRESH_CHOICES.map((choice) => {
+                    const on = (source.refresh ?? "manual") === choice.value;
+                    return (
+                      <button
+                        key={choice.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        disabled={busy}
+                        onClick={() => (on ? undefined : attempt(() => onRefreshSetting(choice.value), "Could not change this."))}
+                        className={cn(
+                          "rounded-lg border px-3 py-1.5 text-left text-sm outline-offset-2 outline-clay focus-visible:outline-2 disabled:opacity-60",
+                          on ? "border-clay bg-clay-soft" : "border-line bg-surface hover:border-line-strong",
+                        )}
+                      >
+                        {choice.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-0.5 text-meta text-muted">golem downloads the file again itself. A failed refresh keeps the last copy.</p>
+              </dd>
+            </div>
+          ) : null}
           {source.kind === "files" && !builtin ? (
             <div className="flex gap-3">
               <dt className="w-28 shrink-0 text-faint">New files</dt>
@@ -463,6 +547,12 @@ export type SourcePageProps = {
   onRemove: () => Promise<void>;
   /** Stores a new password for a database source in the Keychain. Without it the page has no Change password button. */
   onChangePassword?: (password: string) => Promise<void>;
+  /** Downloads a URL source now. Without it the page has no Refresh now button. */
+  onRefresh?: () => Promise<void>;
+  /** Stops the download of a URL source. */
+  onCancelDownload?: () => Promise<void>;
+  /** Changes how often a URL source is downloaded again. */
+  onRefreshSetting?: (refresh: UrlRefresh) => Promise<void>;
   /** Downloads the add-on the source needs. Without it the page only says the add-on is missing. */
   onInstallExtension?: (name: DataExtensionName) => Promise<void>;
 };
@@ -496,6 +586,9 @@ export function SourcePage({
   onWatch,
   onRemove,
   onChangePassword,
+  onRefresh,
+  onCancelDownload,
+  onRefreshSetting,
   onInstallExtension,
 }: SourcePageProps) {
   const detail = sourceDetail(source);
@@ -520,6 +613,7 @@ export function SourcePage({
               <Badge>{kindWord(source.kind)}</Badge>
             </h1>
             <p className="break-all text-meta text-muted"><Code tone="muted">{source.location}</Code></p>
+            <DownloadStatus source={source} onRefresh={onRefresh} onCancel={onCancelDownload} />
             {source.status === "ready" ? null : (
               <p role={source.status === "error" ? "alert" : undefined} className={cn("text-meta", source.status === "error" ? "text-deny" : source.status === "untrusted" ? "text-wait" : "text-muted")}>
                 {detail}
@@ -579,7 +673,7 @@ export function SourcePage({
         {described === null ? <p className="text-sm text-muted">{describeMissing ? DATA_NOT_AVAILABLE : "Loading the queries."}</p> : <QueriesTab source={source} queries={described.queries ?? []} onRun={onRunQuery} onTry={onTryQuery} onAsk={onAskQuery} onSave={onSaveQuery} onRemove={onRemoveQuery} {...(routines === undefined ? {} : { routines })} {...(onPage === undefined ? {} : { onPage })} {...(onExport === undefined ? {} : { onExport })} {...(onInstallExtension === undefined ? {} : { onInstallExtension })} />}
       </TabsContent>
       <TabsContent value="settings">
-        <SettingsTab source={source} onPrivacy={onPrivacy} onWatch={onWatch} onRemove={onRemove} {...(onChangePassword === undefined ? {} : { onChangePassword })} />
+        <SettingsTab source={source} onPrivacy={onPrivacy} onWatch={onWatch} onRemove={onRemove} {...(onChangePassword === undefined ? {} : { onChangePassword })} {...(onRefreshSetting === undefined ? {} : { onRefreshSetting })} />
       </TabsContent>
     </Tabs>
   );

@@ -1405,3 +1405,19 @@ export {
   type LastRun,
   type LastRunLike,
 } from "./data-queries.ts";
+export {
+  bytesText,
+  downloadLine,
+  downloadProgress,
+  isUrlSource,
+  refreshWords,
+  URL_ENGINE_NOTE,
+  urlCheckText,
+  URL_REFRESH_CHOICES,
+  urlKindWord,
+  urlSavedNote,
+  stampWords,
+  type DownloadLike,
+  type UrlCheckLike,
+  type UrlRefresh,
+} from "./data-url.ts";

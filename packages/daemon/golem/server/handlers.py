@@ -89,6 +89,7 @@ from golem.server.data_rpc import (
     data_browse_keep,
     data_cancel,
     data_describe,
+    data_download_cancel,
     data_export,
     data_extension_install,
     data_inspect,
@@ -100,9 +101,11 @@ from golem.server.data_rpc import (
     data_queries_remove,
     data_queries_save,
     data_query,
+    data_refresh,
     data_remove,
     data_result_page,
     data_update,
+    data_url_check,
 )
 from golem.server.device_rpc import (
     connection_identify,
@@ -315,6 +318,7 @@ from golem_protocol.commands import (
     DataBrowseParams,
     DataCancelParams,
     DataDescribeParams,
+    DataDownloadCancelParams,
     DataExportParams,
     DataExtensionInstallParams,
     DataInspectParams,
@@ -326,9 +330,11 @@ from golem_protocol.commands import (
     DataQueriesRemoveParams,
     DataQueriesSaveParams,
     DataQueryParams,
+    DataRefreshParams,
     DataRemoveParams,
     DataResultPageParams,
     DataUpdateParams,
+    DataUrlCheckParams,
     DeviceListParams,
     DevicePairBeginParams,
     DevicePairConfirmParams,
@@ -2655,6 +2661,11 @@ def standard_methods() -> dict[str, Method]:
         "data.add": Method("data.add", DataAddParams, True, data_add),
         "data.update": Method("data.update", DataUpdateParams, True, data_update),
         "data.remove": Method("data.remove", DataRemoveParams, True, data_remove),
+        "data.url.check": Method("data.url.check", DataUrlCheckParams, True, data_url_check),
+        "data.refresh": Method("data.refresh", DataRefreshParams, True, data_refresh),
+        "data.download.cancel": Method(
+            "data.download.cancel", DataDownloadCancelParams, True, data_download_cancel
+        ),
         "data.extension.install": Method(
             "data.extension.install", DataExtensionInstallParams, True, data_extension_install
         ),

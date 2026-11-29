@@ -19,12 +19,14 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-from golem.config import DATA_RESERVED, DataSourceSettings, load_data_sources
+from golem.config import DATA_RESERVED, DataSourceSettings, WebSettings, load_data_sources
 from golem.data import builtin
+from golem.data import download as dl
 from golem.data.client import DataWorker
 from golem.data.database import (
     WRITE_WARNING,
@@ -33,6 +35,7 @@ from golem.data.database import (
     parse_url,
     read_only_howto,
 )
+from golem.data.downloads import Downloads
 from golem.data.notes import MAX_BYTES, Notes, notes_file, read_notes
 from golem.data.privacy import guess_privacy
 from golem.data.queries import (
@@ -48,9 +51,12 @@ from golem.data.queries import (
     write_queries,
 )
 from golem.data.results import ResultStore
-from golem.data.types import DATABASE_KINDS, DataError, NeedsExtension, SourceSpec
+from golem.data.types import DATABASE_KINDS, DataError, Downloading, NeedsExtension, SourceSpec
 from golem.paths import GolemPaths
 from golem.secrets import SecretMissingError, SecretStore, SecretStoreError, resolve
+
+if TYPE_CHECKING:
+    from golem.tools.registry import Network
 
 log = logging.getLogger(__name__)
 
@@ -65,6 +71,8 @@ INSPECT_ROWS = 20
 """Sample rows of each table ``inspect`` returns."""
 WATCH_SECONDS = 5.0
 """How often a watched source's files are looked at."""
+REFRESH_SECONDS = 900.0
+"""How often the url sources are looked at to see which are due for a new download."""
 _SYSTEM_FOLDERS = (
     "/etc", "/System", "/private", "/var", "/usr", "/bin", "/sbin", "/dev", "/proc", "/sys",
     "/boot", "/Library", "/Applications",
@@ -124,7 +132,17 @@ class SourceInfo:
     timeout_s: float | None = None
     """For a database: seconds a query may run on the server."""
     warning: str | None = None
-    """For a database: a sentence when its login can change data."""
+    """For a database: a sentence when its login can change data. For a url source: why the
+    last refresh failed, and which copy it shows."""
+    refresh: str | None = None
+    """For a url source: ``daily`` or ``weekly``. None: only when asked."""
+    downloaded_at: str | None = None
+    """For a url source: when the copy it reads was downloaded, as an ISO time."""
+    download_bytes: int | None = None
+    """For a url source: the size of that copy."""
+    download_done: int | None = None
+    download_total: int | None = None
+    """While a url source downloads: bytes so far, and how many to expect when the server said."""
 
     @property
     def rows(self) -> int | None:
@@ -277,9 +295,17 @@ class DataSources:
         trusted: Callable[[Path], bool] = lambda _root: False,
         clock: Callable[[], float] = time.monotonic,
         watch_seconds: float = WATCH_SECONDS,
+        network: Network | None = None,
+        web: Callable[[], WebSettings] = WebSettings,
+        max_download: int | None = None,
     ) -> None:
         self._worker = worker
         self._paths = paths
+        self.downloads = Downloads(paths, network=network, web=web, cap=max_download)
+        self.downloads.progress = lambda _key, name: self.changed(name, "progress")
+        self.downloads.done = self._downloaded
+        self._roots: set[Path] = set()
+        self._refresher: asyncio.Task[None] | None = None
         self.results = ResultStore(paths.data_results_dir)
         self._trusted = trusted
         self._clock = clock
@@ -310,8 +336,10 @@ class DataSources:
 
     async def close(self) -> None:
         await self.results.aclose()
-        for task in [*self._warming, *([self._watcher] if self._watcher else [])]:
+        extra = [self._refresher] if self._refresher else []
+        for task in [*self._warming, *([self._watcher] if self._watcher else []), *extra]:
             task.cancel()
+        await self.downloads.close()
         await self._worker.close()
 
     # -- what a folder sees -------------------------------------------------------------------
@@ -323,6 +351,7 @@ class DataSources:
             found[name] = _Entry(name, "user", settings)
         if root is not None:
             folder = root.expanduser().resolve()
+            self._roots.add(folder)
             for name, settings in self._load(folder / ".golem" / "config.toml").items():
                 found[name] = _Entry(name, "project", settings, folder)
         return [found[name] for name in sorted(found, key=lambda n: (n != builtin.NAME, n))]
@@ -358,12 +387,16 @@ class DataSources:
         )
         if opened is not None and opened.needs is not None:
             base = replace(base, needs_extension=opened.needs)
+        if entry.kind == "url" and settings is not None:
+            base = self._url_info(entry, settings, base)
         if self._untrusted(entry):
             return replace(
                 base,
                 status="untrusted",
                 error="This project is not trusted, so its source is not opened.",
             )
+        if base.downloaded_at is None and self.downloads.job(entry.key) is not None:
+            return replace(base, status="reading")
         if opened is None:
             return base
         if opened.error is not None:
@@ -373,8 +406,34 @@ class DataSources:
             tables=self._visible(entry, opened.tables),
             files=opened.files,
             dates=opened.dates if base.privacy == "open" else None,
-            warning=opened.warning,
+            warning=opened.warning or base.warning,
         )
+
+    def _url_info(
+        self, entry: _Entry, settings: DataSourceSettings, base: SourceInfo
+    ) -> SourceInfo:
+        """What a url source adds: its refresh, its copy, how far a download is, and a failure."""
+        folder = self.downloads.folder(entry.name, entry.project)
+        meta = dl.read_meta(folder)
+        base = replace(base, refresh=settings.refresh)
+        if meta is not None:
+            now = self.downloads.now()
+            warning = None
+            if meta.error is not None and meta.failed_at is not None:
+                warning = (
+                    f"Refresh failed at {datetime.fromisoformat(meta.failed_at):%H:%M}: "
+                    f"{meta.error}. Showing the copy from {dl.when_text(meta.downloaded_at, now)}."
+                )
+            base = replace(
+                base,
+                downloaded_at=meta.downloaded_at,
+                download_bytes=meta.size,
+                warning=warning,
+            )
+        job = self.downloads.job(entry.key)
+        if job is not None:
+            base = replace(base, download_done=job.progress.done, download_total=job.progress.total)
+        return base
 
     def _visible(self, entry: _Entry, tables: tuple[TableInfo, ...]) -> tuple[TableInfo, ...]:
         if entry.settings is None:
@@ -447,6 +506,8 @@ class DataSources:
             opened = _Open(signature, now, entry)
             try:
                 opened.tables = await self._attach(entry, opened)
+            except Downloading:
+                raise
             except DataError as exc:
                 opened.error = str(exc)
                 if isinstance(exc, NeedsExtension):
@@ -465,19 +526,37 @@ class DataSources:
             self._loaded_at = 0.0
             await self._load_tables()
             return await self._count(entry.key, [table.name for table in builtin.TABLES])
-        if entry.kind not in _ENGINE_KINDS:
+        if entry.kind == "url":
+            # The engine stays off the network: it reads the local copy as a ``files`` source.
+            spec = await self._copy_spec(entry)
+        elif entry.kind not in _ENGINE_KINDS:
             raise DataError(f"golem cannot open {entry.kind} sources yet.")
-        if entry.kind in DATABASE_KINDS:
+        elif entry.kind in DATABASE_KINDS:
             return await self._attach_database(entry, opened)
-        spec = SourceSpec(entry.key, entry.kind, entry.location)  # type: ignore[arg-type]
+        else:
+            spec = SourceSpec(entry.key, entry.kind, entry.location)  # type: ignore[arg-type]
         await self._need_extension(spec)
         listed = await self._worker.attach(spec)
         tables = await self._count(entry.key, [item["name"] for item in listed])
         opened.stamp = await asyncio.to_thread(_stamp, spec)
         if entry.kind == "files":
             opened.files = len(opened.stamp)
+        if spec.kind == "files":
             opened.dates = await self._dates(entry, opened, tables)
         return tables
+
+    async def _copy_spec(self, entry: _Entry) -> SourceSpec:
+        """The downloaded copy of a url source, as a source of files. Raises when it has none."""
+        folder = self.downloads.folder(entry.name, entry.project)
+        meta = await asyncio.to_thread(dl.read_meta, folder)
+        if meta is None:
+            if self.downloads.job(entry.key) is not None:
+                raise Downloading(f"{entry.name} is still downloading.")
+            raise DataError(
+                self.downloads.failure(entry.key)
+                or f"{entry.name} has not been downloaded yet. Press Refresh now to get it."
+            )
+        return SourceSpec(entry.key, "files", str(dl.copy_of(folder, meta)))
 
     async def _password(self, entry: _Entry) -> str | None:
         """The password of a database source, read from the Keychain. It goes nowhere else."""
@@ -605,6 +684,100 @@ class DataSources:
         with contextlib.suppress(DataError):
             await self._ensure(current)
         self.changed(current.name, "files")
+
+    # -- downloads ----------------------------------------------------------------------------
+
+    async def check_url(self, url: str) -> dl.UrlInfo:
+        """What an address is, before it is added: type, size and host. Nothing is downloaded."""
+        return await dl.check(
+            url,
+            cap=self.downloads.cap,
+            rules=self.downloads.rules(),
+            network=self.downloads.network,
+        )
+
+    async def download(self, root: Path | None, name: str) -> None:
+        """Start downloading a url source now. It returns at once; ``changed`` reports progress."""
+        entry = self._entry(root, name)
+        if entry.settings is None or entry.kind != "url":
+            raise DataError(f"{name} is not a file on the web, so there is nothing to download.")
+        if self._untrusted(entry):
+            raise DataError(
+                f"The source {name} comes from a project that is not trusted, so it is not opened."
+            )
+        await self._begin(entry)
+
+    async def _begin(self, entry: _Entry) -> None:
+        folder = self.downloads.folder(entry.name, entry.project)
+        has_copy = await asyncio.to_thread(dl.read_meta, folder) is not None
+        if not has_copy:
+            await self._drop(entry.key)
+        if self.downloads.start(entry.key, entry.name, entry.location, folder):
+            self.changed(entry.name, "progress")
+
+    def cancel_download(self, root: Path | None, name: str) -> bool:
+        """Stop the download of ``name``. The copy it had stays; a partial file is removed."""
+        return self.downloads.cancel(self._entry(root, name).key)
+
+    async def _downloaded(self, key: str, name: str) -> None:
+        await self._drop(key)
+        self.changed(name, "updated")
+
+    async def _drop(self, key: str) -> None:
+        self._open.pop(key, None)
+        with contextlib.suppress(DataError):
+            await self._worker.detach(key)
+
+    async def discard(self, name: str, project: Path | None = None) -> None:
+        """Stop the download of a removed source and delete its copy."""
+        key = name if project is None else f"{name}@{project}"
+        self.downloads.cancel(key)
+        await asyncio.to_thread(dl.remove_copy, self.downloads.folder(name, project))
+
+    async def refresh_due(self) -> list[str]:
+        """Start the download of each url source whose ``refresh`` has come due."""
+        started: list[str] = []
+        seen: set[str] = set()
+        now = self.downloads.now()
+        for root in [None, *sorted(self._roots)]:
+            for entry in self._entries(root):
+                settings = entry.settings
+                if settings is None or entry.kind != "url" or settings.refresh is None:
+                    continue
+                if entry.key in seen or self._untrusted(entry):
+                    continue
+                seen.add(entry.key)
+                if self.downloads.job(entry.key) is not None:
+                    continue
+                if self._due(entry, settings.refresh, now):
+                    await self._begin(entry)
+                    started.append(entry.name)
+        return started
+
+    def _due(self, entry: _Entry, refresh: str, now: datetime) -> bool:
+        meta = dl.read_meta(self.downloads.folder(entry.name, entry.project))
+        if meta is None:
+            return self.downloads.failure(entry.key) is None
+        tried = [meta.downloaded_at, meta.checked_at, meta.failed_at]
+        last = max(datetime.fromisoformat(stamp) for stamp in tried if stamp)
+        return dl.is_due(refresh, last, now)
+
+    def start_refreshing(self, every: float = REFRESH_SECONDS) -> None:
+        """Look at the url sources every ``every`` seconds and fetch those that are due.
+
+        A small timer of the data service: it makes no routine, so nothing shows in the list.
+        """
+        if self._refresher is not None and not self._refresher.done():
+            return
+        self._refresher = asyncio.get_running_loop().create_task(self._refresh_loop(every))
+
+    async def _refresh_loop(self, every: float) -> None:
+        while True:
+            try:
+                await self.refresh_due()
+            except Exception:
+                log.exception("could not look for url sources that are due")
+            await asyncio.sleep(every)
 
     async def forget(self, name: str) -> None:
         """Close the source called ``name`` everywhere, so the next use opens it again."""

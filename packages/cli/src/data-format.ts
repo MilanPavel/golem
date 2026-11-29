@@ -1,5 +1,5 @@
 import type { DataColumn, DataDescribeResult, DataListResult, DataSavedQuery } from "@golem/client";
-import { countText, kindWord, PRIVACY_CHIP, withoutSingleFile } from "@golem/view";
+import { countText, downloadLine, downloadProgress, kindWord, PRIVACY_CHIP, withoutSingleFile } from "@golem/view";
 
 type Source = DataListResult["sources"][number];
 export type Cell = string | number | boolean | null;
@@ -50,7 +50,8 @@ export function formatDataList(sources: readonly Source[]): string {
   if (sources.length === 0) return "no data sources";
   const rows = [["NAME", "KIND", "SCOPE", "TABLES", "ROWS", "PRIVACY", "STATUS"]];
   for (const source of sources) {
-    const status = source.status === "error" && source.error ? `error: ${source.error}` : source.status;
+    const progress = downloadProgress(source);
+    const status = source.status === "error" && source.error ? `error: ${source.error}` : progress === null ? source.status : `downloading ${progress.text}`;
     rows.push([
       source.name,
       kindWord(source.kind),
@@ -80,6 +81,9 @@ export function formatDataDescribe(result: DataDescribeResult): string {
   if (source.rows !== null && source.rows !== undefined) detail.push(`${countText(source.rows)} rows`);
   const lines = [`${source.name}  ${detail.join(" · ")}`, `  ${source.location}`];
   if (source.status !== "ready") lines.push(`  ${source.status}${source.error ? `: ${source.error}` : ""}`);
+  const age = downloadLine(source);
+  if (age !== null) lines.push(`  ${age}`);
+  if (source.kind === "url" && source.warning) lines.push(`  ${source.warning}`);
   if (source.privacy_reason) lines.push(`  ${source.privacy_reason}`);
   for (const each of result.tables) {
     lines.push("", `${each.name}${each.rows === null || each.rows === undefined ? "" : `  ${countText(each.rows)} rows`}`);

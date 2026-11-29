@@ -437,6 +437,7 @@ DATA_RESERVED = frozenset({"golem"})
 DATA_SECRET = re.compile(r"^keychain:data/([A-Za-z0-9][A-Za-z0-9._-]*)$")
 
 DataPrivacyLevel = Literal["open", "local", "schema"]
+DataRefresh = Literal["daily", "weekly"]
 DataKind = Literal["files", "sqlite", "duckdb", "postgres", "mysql", "url"]
 
 
@@ -467,6 +468,8 @@ class DataSourceSettings(BaseModel):
     """Seconds a query on a database may run on the server. 15 when left out."""
     privacy: DataPrivacyLevel = "local"
     watch: bool = False
+    refresh: DataRefresh | None = None
+    """For a ``url`` source: how often golem downloads it again. Left out: only by hand."""
     password: str | None = None
     tables: DataTableFilter = Field(default_factory=DataTableFilter)
 
@@ -476,6 +479,14 @@ class DataSourceSettings(BaseModel):
             raise ValueError("a data source needs either path (files) or url (a database)")
         if self.url is not None and urlsplit(self.url).password is not None:
             raise ValueError("url has a password in it; golem keeps it in the Keychain (password)")
+        if self.resolved_kind == "url":
+            parts = urlsplit(self.url or "")
+            if parts.scheme.lower() != "https" or not parts.hostname:
+                raise ValueError("a file on the web needs an https:// address")
+            if parts.username is not None:
+                raise ValueError("a file on the web cannot have a user name or password in its url")
+        elif self.refresh is not None:
+            raise ValueError("refresh is for a file on the web (a url source)")
         if self.password is not None and DATA_SECRET.match(self.password) is None:
             raise ValueError("password is only keychain:data/<name>, never the password itself")
         return self
@@ -532,6 +543,7 @@ class DataSettings(BaseModel):
 
     A query is cut after ``query_timeout_seconds`` and returns at most ``max_rows`` rows.
     The worker process may use ``worker_memory`` (a size such as ``"2GB"``) and ``threads``.
+    ``max_download`` is the most one url source may download.
     A sub-table, ``[data.<name>]``, is a source (:class:`DataSourceSettings`), kept in
     ``sources``.
     """
@@ -544,6 +556,10 @@ class DataSettings(BaseModel):
         default="2GB", pattern=r"^\d+(\.\d+)?\s?(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)$"
     )
     threads: int = Field(default=4, ge=1)
+    max_download: str = Field(
+        default="2GB", pattern=r"^\d+(\.\d+)?\s?(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)$"
+    )
+    """The most golem downloads for one url source. A longer file is refused."""
     sources: dict[str, DataSourceSettings] = Field(default_factory=dict[str, DataSourceSettings])
 
     @model_validator(mode="before")

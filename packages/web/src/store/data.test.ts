@@ -93,3 +93,26 @@ test("a project's source is asked for by its project folder, in the list, the no
   await page.actions.dataBrowseKeep("mine", "t", { filters: [] }, null);
   expect(fake.raw.browseDataKeep).toHaveBeenLastCalledWith({ source: "mine", table: "t", filters: [] });
 });
+
+test("check, refresh and cancel go to the client, a project goes along, and a refusal is thrown with its reason", async () => {
+  const { fake, page } = build();
+  expect(await page.actions.dataCheckUrl("https://data.example.org/a.csv")).toEqual({ kind: "csv", size: 1000, host: "data.example.org" });
+  expect(fake.raw.checkDataUrl).toHaveBeenCalledWith("https://data.example.org/a.csv");
+  await page.actions.dataRefresh("bikes", null);
+  await page.actions.dataRefresh("bikes", "/work/shop");
+  await page.actions.dataCancelDownload("bikes", null);
+  expect(fake.raw.refreshData.mock.calls).toEqual([["bikes"], ["bikes", "/work/shop"]]);
+  expect(fake.raw.cancelDataDownload.mock.calls).toEqual([["bikes"]]);
+  fake.raw.checkDataUrl.mockRejectedValue(rpcError(-32602, "Only https URLs can be fetched, not 'http'."));
+  await expect(page.actions.dataCheckUrl("http://x.test/a.csv")).rejects.toThrow("Only https URLs");
+});
+
+test("a progress push marks the list stale, so the bar moves", () => {
+  const queries = new QueryClient();
+  const fake = fakeClient();
+  const stop = keepQueriesHonest(fake.client, queries);
+  queries.setQueryData([...DATA_LIST_KEY], 1);
+  fake.emitData({ source: "bikes", reason: "progress" });
+  expect(queries.getQueryState([...DATA_LIST_KEY])?.isInvalidated).toBe(true);
+  stop();
+});

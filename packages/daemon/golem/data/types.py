@@ -35,6 +35,10 @@ class DataError(Exception):
     """A plain sentence the model or the user can act on."""
 
 
+class Downloading(DataError):
+    """A url source has no copy yet because its first download is still running."""
+
+
 class NeedsExtension(DataError):
     """A source cannot be read until a DuckDB extension is downloaded once."""
 

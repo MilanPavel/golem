@@ -1,0 +1,33 @@
+{
+  "additionalProperties": false,
+  "description": "What the address is: ``csv``, ``tsv``, ``json``, ``jsonl``, ``parquet`` or ``zip``.",
+  "properties": {
+    "host": {
+      "title": "Host",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "size": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Size"
+    }
+  },
+  "required": [
+    "kind",
+    "host"
+  ],
+  "title": "DataUrlCheckResult",
+  "type": "object"
+}

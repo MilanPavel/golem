@@ -3,11 +3,17 @@ import { AddForm, DataPanel, SourcePage, type AddFormInitial, type NotesView } f
 import {
   SAMPLE_BANK,
   SAMPLE_BANK_DESCRIBED,
+  SAMPLE_BIKES,
+  SAMPLE_BIKES_DESCRIBED,
+  SAMPLE_BIKES_DOWNLOADING,
+  SAMPLE_BIKES_FAILED,
+  SAMPLE_BIKES_REFRESHING,
   SAMPLE_BROKEN,
   SAMPLE_BUILTIN,
   SAMPLE_BUILTIN_DESCRIBED,
   SAMPLE_DATA_LIST,
   SAMPLE_DEV_DESCRIBED,
+  SAMPLE_DOWNLOADING_LIST,
   SAMPLE_FOLDER,
   SAMPLE_INSPECT_FILES,
   SAMPLE_INSPECT_PG,
@@ -16,6 +22,8 @@ import {
   SAMPLE_PROD_DESCRIBED,
   SAMPLE_SHOP_DEV,
   SAMPLE_SHOP_PROD,
+  SAMPLE_URL_ADDRESS,
+  SAMPLE_URL_CHECK,
 } from "../features/data/sample.ts";
 import { profileOfTable } from "../features/data/table-sample.ts";
 import { SidebarPanel } from "../features/sidebar/index.ts";
@@ -50,6 +58,9 @@ function Story({ title, theme, source, described, tab, notes = NOTES_READY, desc
         onWatch={() => Promise.resolve()}
         onChangePassword={() => Promise.resolve()}
         onRemove={() => Promise.resolve()}
+        onRefresh={() => Promise.resolve()}
+        onCancelDownload={() => Promise.resolve()}
+        onRefreshSetting={() => Promise.resolve()}
       />
     </div>
   );
@@ -69,6 +80,11 @@ const STORIES: readonly [string, DataSource, DataDescribeResult | null, DataTab,
   ["Source, settings, built in", SAMPLE_BUILTIN, SAMPLE_BUILTIN_DESCRIBED, "settings"],
   ["Source, settings, database", SAMPLE_SHOP_PROD, SAMPLE_PROD_DESCRIBED, "settings"],
   ["Source, not available yet", SAMPLE_BANK, null, "tables", { describeMissing: true }],
+  ["Source, URL, downloaded", SAMPLE_BIKES, SAMPLE_BIKES_DESCRIBED, "tables"],
+  ["Source, URL, refresh failed", SAMPLE_BIKES_FAILED, { ...SAMPLE_BIKES_DESCRIBED, source: SAMPLE_BIKES_FAILED }, "tables"],
+  ["Source, URL, downloading", SAMPLE_BIKES_DOWNLOADING, { source: SAMPLE_BIKES_DOWNLOADING, tables: [], sample: {} }, "tables"],
+  ["Source, URL, refreshing", SAMPLE_BIKES_REFRESHING, { ...SAMPLE_BIKES_DESCRIBED, source: SAMPLE_BIKES_REFRESHING }, "tables"],
+  ["Source, URL, settings", SAMPLE_BIKES, SAMPLE_BIKES_DESCRIBED, "settings"],
 ];
 
 const DIALOGS: readonly [string, AddFormInitial][] = [
@@ -97,6 +113,12 @@ const DIALOGS: readonly [string, AddFormInitial][] = [
       check: { state: "error", location: "postgres://golem_ro@db.internal/shop", message: "Cannot connect to the postgres database at db.internal: password authentication failed for user \"golem_ro\"" },
     },
   ],
+  ["Add dialog, URL, checked", { step: "where", kind: "url", url: SAMPLE_URL_ADDRESS, urlCheck: { state: "ok", location: SAMPLE_URL_ADDRESS, result: SAMPLE_URL_CHECK } }],
+  [
+    "Add dialog, URL, refused",
+    { step: "where", kind: "url", url: "http://data.example.org/trips.csv", urlCheck: { state: "error", location: "http://data.example.org/trips.csv", message: "Only https URLs can be fetched, not 'http'." } },
+  ],
+  ["Add dialog, privacy, URL", { step: "privacy", kind: "url", url: SAMPLE_URL_ADDRESS, name: "bike_trips", privacy: "open", refresh: "daily", urlCheck: { state: "ok", location: SAMPLE_URL_ADDRESS, result: SAMPLE_URL_CHECK } }],
   ["Add dialog, privacy, files", { step: "privacy", kind: "files", path: "~/Documents/bank/*.csv", check: { state: "ok", location: "~/Documents/bank/*.csv", result: SAMPLE_INSPECT_FILES } }],
   [
     "Add dialog, privacy, database, add failed",
@@ -119,6 +141,7 @@ const PANELS: readonly [string, DataAnswer<DataListResult> | null, string | null
   ["Data, empty", { status: "ready", data: { sources: [] } }, null],
   ["Data, loading", null, null],
   ["Data, not available yet", { status: "missing" }, null],
+  ["Data, downloading", { status: "ready", data: SAMPLE_DOWNLOADING_LIST }, SAMPLE_BIKES_DOWNLOADING.name],
 ];
 
 /** The Data section of the gallery: the panel, the source page's tabs, and the three steps of the add dialog. */
@@ -130,7 +153,7 @@ export function DataGallery({ theme, id }: { theme: string; id: string }) {
         {PANELS.map(([label, answer, selected]) => (
           <div key={label} className="h-96 w-67 overflow-hidden rounded-lg border border-line">
             <SidebarPanel title="Data" label={`${label}, ${theme}`} onHide={() => {}}>
-              <DataPanel answer={answer} folder={SAMPLE_FOLDER} selected={selected} onNavigate={() => {}} onAdd={() => {}} />
+              <DataPanel answer={answer} folder={SAMPLE_FOLDER} selected={selected} onNavigate={() => {}} onAdd={() => {}} onCancelDownload={() => {}} />
             </SidebarPanel>
           </div>
         ))}
@@ -145,6 +168,7 @@ export function DataGallery({ theme, id }: { theme: string; id: string }) {
               inline
               folder={SAMPLE_FOLDER}
               onInspect={() => new Promise(() => {})}
+              onCheckUrl={() => new Promise(() => {})}
               onAdd={() => new Promise(() => {})}
               onAdded={() => {}}
               onCancel={() => {}}
