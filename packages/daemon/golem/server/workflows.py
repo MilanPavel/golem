@@ -556,7 +556,8 @@ async def _start_named(
     found = [e for e in await service.refresh([]) if e.name == params.name]
     entry = next((e for e in found if e.state == "ok"), None)
     if entry is None:
-        raise _with_code("workflow_not_found", f"no workflow {params.name}")
+        why = "" if not found else f" ({found[0].state}: {(found[0].error or '').strip()[-200:]})"
+        raise _with_code("workflow_not_found", f"no workflow {params.name} that can run{why}")
     bad = _bad_input(entry, params.inputs)
     if bad is not None:
         raise _with_code("input_invalid", bad[1], field=bad[0])

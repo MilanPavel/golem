@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -117,3 +118,22 @@ def test_refresh_edit_and_delete(tmp_path: Path) -> None:
     path.unlink()
     assert reg.refresh() is True
     assert reg.entries() == []
+
+
+def test_a_frozen_binary_answers_python_dash_i_dash_c(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The registry reads a workflow file with ``sys.executable -I -c``, which is the binary itself
+    in a frozen build."""
+    from golem.__main__ import run_python_code
+
+    code = "import sys; print(sys.argv)"
+    monkeypatch.setattr(sys, "argv", ["golem-daemon", "-I", "-c", code, "a", "b"])
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    assert run_python_code() is False
+    assert sys.argv[1] == "-I"
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert run_python_code() is True
+    assert capsys.readouterr().out.strip() == "['-c', 'a', 'b']"
+    monkeypatch.setattr(sys, "argv", ["golem-daemon", "serve"])
+    assert run_python_code() is False
