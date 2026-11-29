@@ -121,6 +121,10 @@ _OLLAMA_OPENAI_URLS = frozenset(
 )
 
 
+CALL_OPTION = "serve_call"
+"""The key in a session's options that only ``serve.chat.run`` sets. Without it a session sends no
+call option to a model: an Ollama model gets its options as before, any other model none."""
+
 STOP_OPTION = "stop"
 """The key in a session's options for the stop strings of a call, as a JSON list in a string."""
 
@@ -430,11 +434,14 @@ class ModelRouter:
     def call_kwargs(self, profile: str, overrides: Mapping[str, float | str]) -> dict[str, Any]:
         """What one model call is given besides the messages: the call options in ``overrides``.
 
-        An Ollama model has ``temperature``, ``top_p`` and ``num_predict`` in
-        :meth:`ollama_options` already, so it is given only ``stop``. Any other model is given
-        all four, under the names its client takes on a call.
+        Only a session that ``serve.chat.run`` marked with :data:`CALL_OPTION` is given any; for
+        every other session this is empty. An Ollama model has ``temperature``, ``top_p`` and
+        ``num_predict`` in :meth:`ollama_options` already, so it is given only ``stop``. Any other
+        model is given all four, under the names its client takes on a call.
         """
         found: dict[str, Any] = {}
+        if CALL_OPTION not in overrides:
+            return found
         stop = overrides.get(STOP_OPTION)
         if isinstance(stop, str):
             found["stop"] = json.loads(stop)

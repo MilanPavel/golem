@@ -17,7 +17,7 @@ from test_modes import serve_home
 from test_server import RpcClient, error_code, rpc_result, start_daemon, stop_daemon
 
 from golem.config import GolemSettings
-from golem.models.router import ModelRouter
+from golem.models.router import CALL_OPTION, ModelRouter
 from golem.modes import APP_METHODS, REFUSED_FOR_APP
 from golem.server.dispatcher import INVALID_PARAMS, SESSION_NOT_FOUND
 
@@ -283,6 +283,7 @@ def test_a_model_that_cannot_take_an_option_says_which() -> None:
 
 def test_a_hosted_model_gets_the_options_on_the_call_and_ollama_only_the_stop() -> None:
     options: dict[str, float | str] = {
+        CALL_OPTION: "1",
         "temperature": 0.1,
         "top_p": 0.9,
         "num_predict": 40,
@@ -302,6 +303,71 @@ def test_a_hosted_model_gets_the_options_on_the_call_and_ollama_only_the_stop() 
         "top_p": 0.9,
         "num_predict": 40,
     }
+
+
+def test_a_personal_session_sends_no_call_option_to_a_model_that_is_not_ollama() -> None:
+    """Only ``serve.chat.run`` marks its session; the test double counts as not-Ollama here."""
+    personal: dict[str, float | str] = {"temperature": 0.1, "top_p": 0.9, "num_predict": 40}
+    openai = ModelRouter(GolemSettings(default_model="openai/gpt-4o"))
+    assert openai.call_kwargs(openai.profile_name, personal) == {}
+    double = ModelRouter(model=ToolCallingChatModel(replies=[]))
+    assert double.call_kwargs(double.profile_name, personal) == {}
+    assert double.call_kwargs(double.profile_name, {**personal, CALL_OPTION: "1"}) == {
+        "temperature": 0.1,
+        "top_p": 0.9,
+        "max_tokens": 40,
+    }
+    local = ModelRouter(GolemSettings(default_model="ollama/m"))
+    assert local.call_kwargs(local.profile_name, personal) == {}
+    assert local.ollama_options("m", personal) == personal
+
+
+class ProviderRefusal(Exception):
+    """What a provider SDK raises for an HTTP 400."""
+
+    status_code = 400
+
+
+class RefusingModel(ToolCallingChatModel):
+    message: str = ""
+
+    def _generate(  # type: ignore[override]
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: object = None,
+        **kwargs: object,
+    ) -> ChatResult:
+        raise ProviderRefusal(self.message)
+
+
+async def test_a_provider_400_that_names_a_call_option_is_unsupported_parameter(
+    short_home: Path,
+) -> None:
+    serve_home(short_home)
+    _agent(short_home, "coach")
+    model = RefusingModel(replies=[], message="400: `temperature` is deprecated for this model.")
+    app, task = await start_daemon(short_home, router=ModelRouter(model=model))
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        peer = await _app(app.paths.socket_path, owner)
+        reply = await peer.call(
+            "serve.chat.run", {**_chat([("user", "hi")]), "temperature": 0.3}, timeout=10
+        )
+        assert error_code(reply) == INVALID_PARAMS
+        data = cast(dict[str, object], reply["error"])["data"]
+        assert data == {"reason": "unsupported_parameter", "field": "temperature"}
+        # A 400 that names none of the options sent is a plain model failure.
+        model.message = "400: the prompt is bad"
+        other = await peer.call(
+            "serve.chat.run", {**_chat([("user", "hi")]), "temperature": 0.3}, timeout=10
+        )
+        assert cast(dict[str, object], other["error"])["data"] != data
+        await peer.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
 
 
 async def test_every_refusal_is_a_plain_error(short_home: Path) -> None:

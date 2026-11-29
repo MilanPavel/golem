@@ -25562,6 +25562,8 @@ public struct Params: Codable {
 /// folder stays on this Mac and a hosted model was about to be called, so nothing was sent.
 /// ``rate_limited``, ``no_credit`` and ``auth_failed``: a hosted provider answered with a
 /// rate limit, no credit left, or a refused key, and no other model was allowed.
+/// ``unsupported_parameter``: the provider refused a call option of ``serve.chat.run``
+/// (``temperature``, ``top_p``, ``max_tokens`` or ``stop``); the message names it.
 ///
 /// Who stopped the run. ``user`` is ``run.cancel``, ``shutdown`` the daemon stopping.
 ///
@@ -26514,6 +26516,7 @@ public enum Code: String, Codable {
     case noCredit = "no_credit"
     case notInstalled = "not_installed"
     case rateLimited = "rate_limited"
+    case unsupportedParameter = "unsupported_parameter"
 }
 
 /// One file a worker changed in its copy of the project (ADR-059).
@@ -27112,6 +27115,8 @@ public enum RunCompletedEventType: String, Codable {
 /// folder stays on this Mac and a hosted model was about to be called, so nothing was sent.
 /// ``rate_limited``, ``no_credit`` and ``auth_failed``: a hosted provider answered with a
 /// rate limit, no credit left, or a refused key, and no other model was allowed.
+/// ``unsupported_parameter``: the provider refused a call option of ``serve.chat.run``
+/// (``temperature``, ``top_p``, ``max_tokens`` or ``stop``); the message names it.
 // MARK: - RunFailedData
 public struct RunFailedData: Codable {
     public let code: Code?
@@ -27175,6 +27180,8 @@ public struct RunFailedEvent: Codable {
 /// folder stays on this Mac and a hosted model was about to be called, so nothing was sent.
 /// ``rate_limited``, ``no_credit`` and ``auth_failed``: a hosted provider answered with a
 /// rate limit, no credit left, or a refused key, and no other model was allowed.
+/// ``unsupported_parameter``: the provider refused a call option of ``serve.chat.run``
+/// (``temperature``, ``top_p``, ``max_tokens`` or ``stop``); the message names it.
 // MARK: - RunFailedEventData
 public struct RunFailedEventData: Codable {
     public let code: Code?

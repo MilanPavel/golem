@@ -15,7 +15,7 @@ import json
 import logging
 from typing import Literal
 
-from golem.models.router import STOP_OPTION, ModelConfigError
+from golem.models.router import CALL_OPTION, STOP_OPTION, ModelConfigError
 from golem.serve_limits import LimitRefused
 from golem.server.agents_edit import agent_infos
 from golem.server.dispatcher import (
@@ -154,6 +154,8 @@ def _call_options(
                 {"reason": "unsupported_parameter", "field": field},
             )
     options: dict[str, float | str] = {}
+    if names:
+        options[CALL_OPTION] = "1"
     if params.temperature is not None:
         options["temperature"] = params.temperature
     if params.top_p is not None:
@@ -261,6 +263,13 @@ async def _chat_turn(ctx: RequestContext, params: ServeChatRunParams) -> ServeCh
     finally:
         sessions.detach(session_id, turn)
     if turn.failure is not None:
+        if turn.failure_code == "unsupported_parameter":
+            field = turn.failure.partition(":")[0]
+            raise RpcCallError(
+                INVALID_PARAMS,
+                turn.failure,
+                {"reason": "unsupported_parameter", "field": field},
+            )
         raise RpcCallError(
             INTERNAL_ERROR, turn.failure, {"reason": "run_failed", "code": turn.failure_code}
         )

@@ -112,6 +112,7 @@ from golem.models.errors import (
     failure_note,
     failure_of,
     provider_error,
+    refused_call_option,
     retry_after,
     retry_delay,
 )
@@ -2091,7 +2092,22 @@ class _ToolBinder:
         call: Mapping[str, Any] | None = None,
     ) -> AIMessage:
         """Ask ``model``; ``call`` is what this one call is given besides the messages."""
-        extra = dict(call or {})
+        try:
+            return await self._invoke(profile, model, messages, schemas, dict(call or {}))
+        except Exception as exc:
+            refused = refused_call_option(exc, call or ())
+            if refused is None:
+                raise
+            raise refused from exc
+
+    async def _invoke(
+        self,
+        profile: str,
+        model: BaseChatModel,
+        messages: Sequence[BaseMessage],
+        schemas: list[dict[str, object]],
+        extra: dict[str, Any],
+    ) -> AIMessage:
         if schemas and profile not in self._refused:
             try:
                 bound = model.bind_tools(schemas)
