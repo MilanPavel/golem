@@ -1608,6 +1608,45 @@ class SessionManager:
         :class:`SessionNotFoundError` for an unknown lead.
         """
         check_agent(agent)
+        # A stop (a daemon shutdown) that lands between storing the helper and sending its brief
+        # would leave a helper that never runs, which the next start finds and takes for started.
+        # So the start runs on to its end and only then lets the stop through.
+        start = asyncio.ensure_future(
+            self._start_helper(
+                parent,
+                call_id,
+                index,
+                agent,
+                brief,
+                model_profile,
+                cwd,
+                label=label,
+                prompt=prompt,
+                asked_model=asked_model,
+                gets=gets,
+            )
+        )
+        try:
+            return await asyncio.shield(start)
+        except asyncio.CancelledError:
+            await asyncio.gather(start, return_exceptions=True)
+            raise
+
+    async def _start_helper(
+        self,
+        parent: str,
+        call_id: str,
+        index: int,
+        agent: AgentSnapshot,
+        brief: str,
+        model_profile: str,
+        cwd: str | None,
+        *,
+        label: str,
+        prompt: str,
+        asked_model: str | None,
+        gets: Sequence[str],
+    ) -> HelperRef:
         async with self._lock:
             lead = await self._resolve(parent)
             if lead.parent is not None:
