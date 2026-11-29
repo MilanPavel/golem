@@ -54,6 +54,11 @@ export type PageClient = Pick<
   | "evalsGet"
   | "evalsApply"
   | "evalsDelete"
+  | "evalsDataPlan"
+  | "evalsDataStart"
+  | "evalsDataList"
+  | "evalsDataGet"
+  | "evalsDataPin"
   | "onEval"
   | "onMemoryChanged"
   | "onDevicesChanged"
@@ -242,7 +247,7 @@ export type PageClient = Pick<
 /** Thin calls on the client. Their results arrive as events, so there is nothing to merge. */
 export type PageActions = {
   /** The measurement of the helper rules (`evals.*`): the plan, start, stop, resume, list, get, apply and delete, and the `eval.*` notifications. */
-  evals: Pick<PageClient, "evalsPlan" | "evalsStart" | "evalsStop" | "evalsResume" | "evalsList" | "evalsGet" | "evalsApply" | "evalsDelete" | "onEval">;
+  evals: Pick<PageClient, "evalsPlan" | "evalsStart" | "evalsStop" | "evalsResume" | "evalsList" | "evalsGet" | "evalsApply" | "evalsDelete" | "evalsDataPlan" | "evalsDataStart" | "evalsDataList" | "evalsDataGet" | "evalsDataPin" | "onEval">;
   /** Opens the macOS folder dialog on the daemon's Mac, in `start` when given. A null path means the person cancelled. */
   chooseFolder(start: string | null): Promise<FsChooseFolderResult>;
   /** Opens a folder in Finder on the daemon's Mac. Only offered when the page is on that Mac. */
@@ -807,6 +812,11 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
           return result;
         },
         evalsDelete: (id) => client.evalsDelete(id),
+        evalsDataPlan: (arms, models, who) => client.evalsDataPlan(arms, models, who),
+        evalsDataStart: (params) => client.evalsDataStart(params),
+        evalsDataList: () => client.evalsDataList(),
+        evalsDataGet: (id) => client.evalsDataGet(id),
+        evalsDataPin: (id, pinned) => (pinned === undefined ? client.evalsDataPin(id) : client.evalsDataPin(id, pinned)),
         onEval: (listener) => client.onEval(listener),
       },
       chooseFolder: (start) => client.chooseFolder(start),

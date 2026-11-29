@@ -1,5 +1,5 @@
-import { RpcError, type EvalMeasurement, type EvalSummary, type EvalsPlanResult, type GolemClient } from "@golem/client";
-import { foldEval, foldLive, type MeasureLive } from "@golem/view";
+import { RpcError, type EvalDataMeasurement, type EvalDataSummary, type EvalsDataPlanResult, type EvalMeasurement, type EvalSummary, type EvalsPlanResult, type GolemClient } from "@golem/client";
+import { foldDataEval, foldEval, foldLive, type DataWho, type MeasureLive } from "@golem/view";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -42,14 +42,19 @@ export function useMeasure(client: GolemClient): {
   const [live, setLive] = useState<MeasureLive | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dataPlan, setDataPlan] = useState<EvalsDataPlanResult | null>(null);
+  const [dataList, setDataList] = useState<readonly EvalDataSummary[] | null>(null);
+  const [dataMeasurement, setDataMeasurement] = useState<EvalDataMeasurement | null>(null);
   const dataRef = useRef<MeasureData>({ plan: null, list: null, measurement: null, live: null, error: null, busy: false });
-  dataRef.current = { plan, list, measurement, live, error, busy };
+  dataRef.current = { plan, list, measurement, live, error, busy, dataPlan, dataList, dataMeasurement };
   const openId = useRef<string | null>(null);
+  const dataOpenId = useRef<string | null>(null);
   const isOpen = state.open;
 
   const show = useCallback((next: MeasureState) => {
     stateRef.current = next;
     openId.current = next.run === null ? null : next.run.id;
+    dataOpenId.current = next.data?.run == null ? null : next.data.run.id;
     setState(next);
   }, []);
 
@@ -73,7 +78,25 @@ export function useMeasure(client: GolemClient): {
     },
     [client],
   );
-  const refresh = useCallback(() => guard(async () => void (await Promise.all([loadPlan(), loadList()])), LOST), [guard, loadPlan, loadList]);
+  const loadDataPlan = useCallback(
+    async (who?: DataWho) => setDataPlan(await client.evalsDataPlan(undefined, undefined, who ?? stateRef.current.data?.list.who ?? "chat")),
+    [client],
+  );
+  const loadDataList = useCallback(async () => setDataList((await client.evalsDataList()).measurements ?? []), [client]);
+  const loadDataOne = useCallback(
+    async (id: string) => {
+      const result = await client.evalsDataGet(id);
+      if (dataOpenId.current === id) setDataMeasurement(result.measurement);
+    },
+    [client],
+  );
+  const refresh = useCallback(
+    () =>
+      guard(async () => {
+        await Promise.all([loadPlan(), loadList(), ...(stateRef.current.data === undefined ? [] : [loadDataPlan(), loadDataList()])]);
+      }, LOST),
+    [guard, loadPlan, loadList, loadDataPlan, loadDataList],
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -85,9 +108,13 @@ export function useMeasure(client: GolemClient): {
         setMeasurement((now) => foldEval(now, update));
         if (update.kind !== "progress" || update.progress.state !== "running") void guard(() => loadOne(id), LOST);
       }
+      if (dataOpenId.current === id) {
+        setDataMeasurement((now) => foldDataEval(now, update));
+        if (update.kind !== "progress" || update.progress.state !== "running") void guard(() => loadDataOne(id), LOST);
+      }
       if (update.kind !== "progress") void refresh();
     });
-  }, [client, isOpen, guard, loadOne, refresh]);
+  }, [client, isOpen, guard, loadOne, loadDataOne, refresh]);
 
   const work = useCallback(
     async (job: () => Promise<void>, fallback: string) => {
@@ -149,6 +176,51 @@ export function useMeasure(client: GolemClient): {
             await Promise.all([loadList(), loadPlan()]);
           }, "Could not write the numbers.");
           return;
+        case "data-refresh":
+          void guard(async () => {
+            await Promise.all([loadDataPlan(action.who), loadDataList()]);
+          }, LOST);
+          return;
+        case "data-open":
+          setDataMeasurement(null);
+          dataOpenId.current = action.id;
+          void guard(() => loadDataOne(action.id), "Could not read this measurement.");
+          return;
+        case "data-start":
+          void work(async () => {
+            const [first, ...rest] = action.arms;
+            if (first === undefined) throw new Error("Choose an arm first.");
+            const { id } = await client.evalsDataStart({ arms: [first, ...rest], who: action.who, allow_tight: action.allowTight, ...(action.ownRisk ? { own_risk: true } : {}) });
+            setDataMeasurement(null);
+            const screen = stateRef.current.data;
+            if (screen !== undefined) show({ ...stateRef.current, data: { ...screen, run: { id } } });
+            await Promise.all([loadDataOne(id), loadDataList(), loadDataPlan()]);
+          }, "Could not start the measurement.");
+          return;
+        case "data-stop":
+          void work(async () => void (await client.evalsStop(action.id)), "Could not stop the measurement.");
+          return;
+        case "data-resume":
+          void work(async () => {
+            await (action.ownRisk ? client.evalsResume(action.id, action.allowTight, true) : client.evalsResume(action.id, action.allowTight));
+            await Promise.all([loadDataOne(action.id), loadDataList(), loadDataPlan()]);
+          }, "Could not run the rest.");
+          return;
+        case "data-pin":
+          void work(async () => {
+            await client.evalsDataPin(action.id, action.pinned);
+            await Promise.all([loadDataOne(action.id), loadDataList()]);
+          }, "Could not pin the measurement.");
+          return;
+        case "data-delete":
+          void work(async () => {
+            await client.evalsDelete(action.id);
+            setDataMeasurement(null);
+            const screen = stateRef.current.data;
+            if (screen !== undefined) show({ ...stateRef.current, data: { ...screen, run: null } });
+            await Promise.all([loadDataList(), loadDataPlan()]);
+          }, "Could not delete the measurement.");
+          return;
         case "delete":
           void work(async () => {
             await client.evalsDelete(action.id);
@@ -159,7 +231,7 @@ export function useMeasure(client: GolemClient): {
           return;
       }
     },
-    [client, guard, loadList, loadOne, loadPlan, refresh, show, work],
+    [client, guard, loadList, loadOne, loadPlan, loadDataList, loadDataOne, loadDataPlan, refresh, show, work],
   );
 
   const press = useCallback(
@@ -177,9 +249,12 @@ export function useMeasure(client: GolemClient): {
     setPlan(null);
     setList(null);
     setMeasurement(null);
+    setDataPlan(null);
+    setDataList(null);
+    setDataMeasurement(null);
     setError(null);
     show(openMeasure());
   }, [show]);
 
-  return { state, data: { plan, list, measurement, live, error, busy }, open, press };
+  return { state, data: { plan, list, measurement, live, error, busy, dataPlan, dataList, dataMeasurement }, open, press };
 }

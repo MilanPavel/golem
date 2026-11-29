@@ -76,6 +76,9 @@ import { LimitsBlock } from "../features/settings/agents-limits.tsx";
 import { AgentsPage, AgentsTabs, RulesLayout } from "../features/settings/agents-section.tsx";
 import { MeasureListView } from "../features/settings/measure-list.tsx";
 import { MeasureRunView } from "../features/settings/measure-run.tsx";
+import { KindSwitch, MeasureDataListView } from "../features/settings/measure-data-list.tsx";
+import { MeasureDataRunView } from "../features/settings/measure-data-run.tsx";
+import { SAMPLE_DATA_BOTH, SAMPLE_DATA_DONE, SAMPLE_DATA_HISTORY, SAMPLE_DATA_HISTORY_RUNNING, SAMPLE_DATA_LIVE, SAMPLE_DATA_QUESTIONS, SAMPLE_DATA_RUNNING } from "../features/settings/measure-data-sample.ts";
 import { SAMPLE_ARMS, SAMPLE_ARMS_NO_ROOM, SAMPLE_ASKS, SAMPLE_DONE, SAMPLE_HISTORY, SAMPLE_HISTORY_RUNNING, SAMPLE_LIVE, SAMPLE_RUNNING, SAMPLE_STOPPED, SAMPLE_STOPPED_OWN_RISK } from "../features/settings/measure-sample.ts";
 import { SAMPLE_AGENTS, SAMPLE_CONFIG_LIMITS, SAMPLE_DELEGATE, SAMPLE_DELEGATE_CHANGED, SAMPLE_COPY, WISH_AGENTS_CLOUD, WISH_AGENTS_LOCAL, WISH_AGENTS_MIXED } from "../features/settings/agents-sample.ts";
 import { SkillList } from "../features/settings/skills-section.tsx";
@@ -1730,6 +1733,33 @@ function AgentsDemo() {
   );
 }
 
+/** Settings → Agents → Measure → Data: the plan, a run in progress, finished with a regression, finished with both ways, and a row opened. */
+function MeasureDataDemo() {
+  const noop = () => {};
+  const now = new Date("2026-11-29T16:00:00");
+  const run = (key: string, measurement: typeof SAMPLE_DATA_DONE, over: { live?: typeof SAMPLE_DATA_LIVE | null; firstOpen?: boolean } = {}) => (
+    <MeasureDataRunView key={key} measurement={measurement} live={over.live ?? null} plan={[]} error={null} now={now} firstOpen={over.firstOpen ?? false} onBack={noop} onStop={noop} onResume={noop} onPin={noop} onDelete={noop} />
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      {(
+        [
+          ["Measure data, new measurement: the switch, who answers, the questions", <div key="a" className="flex flex-col gap-3"><KindSwitch kind="data" onKind={noop} last="Last: 27 Nov · ollama/qwen3:14b · 5 of 5 right" /><MeasureDataListView arms={SAMPLE_ARMS} questions={SAMPLE_DATA_QUESTIONS} questionsOpen history={SAMPLE_DATA_HISTORY} running={null} who="chat" ticked={["local-32k", "budget"]} saved error={null} now={now} onWho={noop} onStart={noop} onCheck={noop} onOpen={noop} /></div>],
+          ["Measure data, one runs: Start is off and the list says so", <MeasureDataListView key="b" arms={SAMPLE_ARMS} history={SAMPLE_DATA_HISTORY_RUNNING} running="d1" who="both" error={null} now={now} onWho={noop} onStart={noop} onCheck={noop} onOpen={noop} />],
+          ["Measure data, a run in progress", run("c", SAMPLE_DATA_RUNNING, { live: SAMPLE_DATA_LIVE })],
+          ["Measure data, finished with a regression against the last measurement", run("d", SAMPLE_DATA_DONE)],
+          ["Measure data, finished with both ways, two answer columns, a wrong row opened", run("e", SAMPLE_DATA_BOTH, { firstOpen: true })],
+        ] as const
+      ).map(([title, body]) => (
+        <section key={title} aria-label={title} className="flex flex-col gap-3 rounded-lg border border-line bg-bg p-4">
+          <span className="font-mono text-xs text-faint">{title}</span>
+          {body}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 /** Settings → Agents → Measure: the list in its states, a run in progress, stopped and finished, and the tab with its dot. Its own section so axe has one smaller tree each. */
 function MeasureDemo() {
   return (
@@ -2775,6 +2805,13 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
       <section className="mt-6" id={anchor("Measure")}>
         <h3 className="mb-2 font-mono text-xs text-faint">Measure</h3>
         <MeasureDemo />
+      </section>
+      </Only>
+
+      <Only id="measure-data">
+      <section className="mt-6" id={anchor("Measure data")}>
+        <h3 className="mb-2 font-mono text-xs text-faint">Measure data</h3>
+        <MeasureDataDemo />
       </section>
       </Only>
 
