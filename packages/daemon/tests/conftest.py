@@ -13,6 +13,8 @@ from golem.store.database import Database
 @pytest.fixture(autouse=True)
 def _clear_golem_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GOLEM_HOME", raising=False)
+    monkeypatch.delenv("GOLEM_APP", raising=False)
+    monkeypatch.delenv("GOLEM_RUN", raising=False)
     monkeypatch.delenv("GOLEM_LOG_LEVEL", raising=False)
     monkeypatch.delenv("GOLEM_MODEL_PROFILE", raising=False)
     monkeypatch.delenv("GOLEM_MODEL_PROVIDER", raising=False)

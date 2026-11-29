@@ -8,8 +8,13 @@ import { isSecretShape, randomSecret } from "./secret.ts";
 
 const TOKEN_NAME = "web.token";
 
-/** Same precedence as the client's socket path: argument, then `GOLEM_HOME`, then `~/.golem`. */
+/** Same precedence as the client's socket path: `GOLEM_RUN`, else the home (argument, `GOLEM_HOME`, `~/.golem`) plus `run`. */
 export function resolveRunDir(home?: string): string {
+  const run = process.env["GOLEM_RUN"]?.trim() ?? "";
+  if (run.length > 0) {
+    if (run === "~") return os.homedir();
+    return path.resolve(run.startsWith("~/") ? path.join(os.homedir(), run.slice(2)) : run);
+  }
   const fromEnv = process.env["GOLEM_HOME"]?.trim() ?? "";
   const selected = home ?? (fromEnv.length > 0 ? fromEnv : path.join(os.homedir(), ".golem"));
   let expanded = selected;

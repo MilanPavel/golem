@@ -47,6 +47,7 @@ from golem.evals.job import (
     verdict_of,
 )
 from golem.models.hardware import OVERHEAD_GB, kv_gb
+from golem.paths import resolve_paths
 from golem_protocol.commands import EvalMeasurement
 
 GIB = 2**30
@@ -168,6 +169,7 @@ def _jobs(
     delegate: DelegateSettings | None = None,
     interval: float = 60.0,
     local_model: Callable[[], Awaitable[str | None]] | None = None,
+    folder: Path | None = None,
 ) -> EvalJobs:
     parts = EvalParts(
         driver=lambda _tight, _risk: driver,
@@ -182,7 +184,7 @@ def _jobs(
         local_model=local_model,
     )
     return EvalJobs(
-        tmp_path / "evals",
+        folder if folder is not None else tmp_path / "evals",
         delegate=lambda: delegate or DelegateSettings(),
         broadcast=notes,
         clock=lambda: datetime(2026, 11, 23, 12, 0, tzinfo=UTC),
@@ -1103,3 +1105,23 @@ async def test_a_cloud_arm_without_a_key_is_refused_before_anything_starts(tmp_p
         "frontier-cloud cannot run: No key for anthropic. Add it in Settings \u203a Models."
     )
     assert driver.played == [] and list((tmp_path / "evals").glob("*.json")) == []
+
+
+async def test_a_job_record_lands_under_the_state_root_when_the_roots_differ(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, state = tmp_path / "app", tmp_path / "state"
+    app.mkdir()
+    app.chmod(0o555)
+    monkeypatch.setenv("GOLEM_APP", str(app))
+    try:
+        paths = resolve_paths(state)
+        mac = Mac()
+        jobs = _jobs(tmp_path, mac, FakeDriver(mac), folder=paths.evals_dir)
+        await jobs.start(["local-32k"])
+        await jobs.wait()
+    finally:
+        app.chmod(0o755)
+    assert paths.evals_dir == state.resolve() / "evals"
+    assert list(paths.evals_dir.glob("*.json"))
+    assert list(app.iterdir()) == []
