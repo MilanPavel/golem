@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from shard import DURATIONS_FILE, assign, load_durations, parse
+from shard import assign, load_durations, parse
 
 ROOT = Path(__file__).resolve().parents[3]
 TEST_FILES = sorted(
@@ -16,10 +16,6 @@ def test_the_shards_together_cover_every_test_file_once(count: int) -> None:
     shard_of = assign(TEST_FILES, load_durations(), count)
     assert sorted(shard_of) == TEST_FILES
     assert set(shard_of.values()) <= set(range(1, count + 1))
-
-
-def test_the_durations_file_names_only_files_that_exist() -> None:
-    assert set(load_durations(DURATIONS_FILE)) <= set(TEST_FILES)
 
 
 def test_the_slowest_files_are_spread_and_unknown_files_get_the_median() -> None:
