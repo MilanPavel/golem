@@ -21,6 +21,7 @@ from golem.modes import (
     PERSONAL,
     REFUSED_IN_SERVE,
     SERVE,
+    SERVE_METHODS,
     capabilities,
     refused,
     secret_store,
@@ -30,6 +31,7 @@ from golem.permissions.policy import Policy
 from golem.routine_scheduler import RoutineScheduler
 from golem.routine_watcher import FileWatcher
 from golem.secrets import EnvSecrets, KeychainSecrets, SecretStoreError
+from golem.server.handlers import standard_methods
 from golem.tools import default_registry
 
 SHELL_AND_WRITE = {
@@ -206,3 +208,15 @@ def test_no_module_but_modes_and_config_compares_the_mode() -> None:
         and pattern.search(path.read_text(encoding="utf-8"))
     ]
     assert found == []
+
+
+def test_every_method_is_refused_or_allowed_in_serve() -> None:
+    groups = [EDIT_METHODS, CHANGE_METHODS, LOCAL_MODEL_METHODS, DEVICE_METHODS, SERVE_METHODS]
+    for name in standard_methods():
+        homes = sum(name in group for group in groups)
+        assert homes == 1, (
+            f"RPC method {name} must be in exactly one set in golem/modes.py: refuse it "
+            "(it writes a definition) or add it to SERVE_METHODS (it reads or writes state)"
+        )
+    known = set(standard_methods())
+    assert all(group <= known for group in groups)
