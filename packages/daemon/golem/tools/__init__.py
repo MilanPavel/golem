@@ -16,12 +16,16 @@ from golem.tools.write import WRITE_TOOLS
 
 
 def default_registry(
-    source: ToolSource | None = None, web: WebSettings | None = None
+    source: ToolSource | None = None,
+    web: WebSettings | None = None,
+    *,
+    shell: bool = True,
 ) -> ToolRegistry:
     """The tools every agent session gets, plus ``source``'s, such as MCP servers'.
 
     ``web_search`` is left out when ``web.search`` is ``"off"``. ``recall`` and ``remember`` are
-    offered only to a run that carries memory (see :class:`ToolScope`).
+    offered only to a run that carries memory (see :class:`ToolScope`). The file-write and shell
+    tools are left out when ``shell`` is false, so no model sees them.
     """
     # Imported here: golem.data.tools imports golem.tools.registry, which runs this package first.
     from golem.data.tools import DATA_TOOLS
@@ -30,8 +34,8 @@ def default_registry(
     return ToolRegistry(
         [
             *READ_ONLY_TOOLS,
-            *WRITE_TOOLS,
-            *SHELL_TOOLS,
+            *(WRITE_TOOLS if shell else ()),
+            *(SHELL_TOOLS if shell else ()),
             WEB_FETCH,
             *search,
             READ_ARTIFACT,

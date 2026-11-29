@@ -615,6 +615,7 @@ async def _status(ctx: RequestContext, params: _EmptyParams) -> DaemonStatus:
         protocol_minor=PROTOCOL_MINOR,
         uptime_seconds=time.monotonic() - ctx.state.started_at,
         state=ctx.state.state,
+        mode=ctx.state.caps.name,
         model_profile=profile,
         model_provider=provider,
         model_name=name,

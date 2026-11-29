@@ -184,6 +184,20 @@ What the graph owns, and what it calls instead, is in [The agent loop](./agent-l
 - **The stop.** SIGTERM or SIGINT starts the drain: `daemon.status` says `draining`, new connections are refused, every open run is cancelled with the reason `shutdown`, handlers get up to 5 s to finish, and each queue gets up to a second to flush. Then the socket is unlinked and the lock released.
 - **launchd.** `golem daemon install` writes `~/Library/LaunchAgents/dev.golem.daemon.plist` with `RunAtLoad`, `KeepAlive`, `ThrottleInterval 2`, and `GOLEM_HOME` in its environment. `golem daemon restart` runs `launchctl kickstart -k`, so the old daemon drains before the new one takes the lock ([ADR-020](../adr/020-safe-upgrades.md)).
 
+### Modes
+
+`mode = "personal" | "serve"` at the top of `config.toml` (or `GOLEM_MODE`, which wins) says what kind of golem this is. It is read once, at start. An unknown value stops the daemon with a message. `packages/daemon/golem/modes.py` holds the table, and the rest of the daemon asks it (`caps.shell`, `caps.edit_settings`, ...) and never compares the mode string. `daemon.status` reports the mode, and `golem doctor` prints it.
+
+| Capability | personal | serve |
+|---|---|---|
+| `shell`, `write_file`, `edit_file`, change sets | yes | no: the tools are not registered, so no model sees them, and `changes.commit` and `changes.revert` are refused |
+| Edit settings, agents, skills, workflows, routines, MCP servers over RPC | yes | no: refused with error `-32028` |
+| OS credential store (Keychain) | yes | no: secrets are read from `GOLEM_SECRET_<NAME>` |
+| Install or start a local model server (Ollama) | yes | no: never started, and its RPC methods are refused |
+| Relay, pairing, devices, notifications | yes | no: refused, and no notification is posted |
+| Routines' scheduler and file watcher | yes | no |
+| An `ask` | waits for you | denied at once |
+
 ### Limits
 
 - **`run/last-error` outlives its cause.** A start that gave up leaves the file until a start listens. If the holder it names dies before then, `golem status` still shows that reason, with a pid that is gone, until the next start.

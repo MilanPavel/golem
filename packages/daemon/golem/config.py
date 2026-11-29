@@ -44,6 +44,7 @@ from golem.routines import ScheduleError, parse_schedule
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 ModelProvider = Literal["anthropic", "openai", "openai_compat"]
+Mode = Literal["personal", "serve"]
 
 # The hosted providers golem offers, and Ollama for models on this machine.
 HOSTED_PROVIDERS = ("openai", "anthropic", "google", "deepseek", "xai", "moonshot")
@@ -1263,6 +1264,8 @@ class GolemSettings(BaseSettings):
         hide_input_in_errors=True,
     )
 
+    mode: Mode = "personal"
+    """What kind of golem this is. ``GOLEM_MODE`` wins over the file; see ``golem.modes``."""
     log_level: Annotated[LogLevel, BeforeValidator(_normalize_log_level)] = "INFO"
     default_model: str | None = Field(default=None, min_length=1)
     providers: dict[str, ProviderSettings] = Field(default_factory=dict)

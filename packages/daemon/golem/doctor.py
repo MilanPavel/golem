@@ -37,6 +37,7 @@ from golem.models.router import (
     Provider,
     ResolvedModel,
 )
+from golem.modes import capabilities
 from golem.paths import GolemPaths
 from golem.secrets import SecretStoreError
 from golem_protocol.commands import McpListResult, McpServer
@@ -223,9 +224,10 @@ def config_check(paths: GolemPaths) -> tuple[GolemSettings | None, Check]:
         return None, Check(
             "config", "fail", _reason(exc), f"edit {paths.config_file}", action="edit_config"
         )
+    mode = f", mode {capabilities(settings).name}"
     if not paths.config_file.is_file():
-        return settings, Check("config", "ok", "no config.toml, using the defaults")
-    return settings, Check("config", "ok", f"{paths.config_file} is valid")
+        return settings, Check("config", "ok", f"no config.toml, using the defaults{mode}")
+    return settings, Check("config", "ok", f"{paths.config_file} is valid{mode}")
 
 
 def model_checks(settings: GolemSettings, platform: Platform, keys: KeyStore) -> list[Check]:

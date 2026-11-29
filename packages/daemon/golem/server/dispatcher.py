@@ -11,6 +11,7 @@ from typing import Any, cast
 
 from pydantic import BaseModel, ValidationError
 
+from golem.modes import REFUSED_IN_SERVE, refused
 from golem.server.connection import ClientConnection
 from golem.server.state import DaemonState
 from golem_protocol.rpc import RpcErrorBody, RpcFailure, RpcRequest, RpcSuccess
@@ -153,6 +154,10 @@ class Dispatcher:
         method = self.methods.get(request.method)
         if method is None:
             await send_failure(connection, METHOD_NOT_FOUND, "method not found", request.id)
+            return
+        why = refused(state.caps, request.method)
+        if why is not None:
+            await send_failure(connection, REFUSED_IN_SERVE, why, request.id)
             return
         if method.requires_hello and not connection.welcomed:
             await send_failure(connection, HELLO_REQUIRED, "hello required", request.id)
