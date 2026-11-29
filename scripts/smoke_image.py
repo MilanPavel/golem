@@ -87,11 +87,17 @@ def check_chat() -> bool:
 def check_diff() -> bool:
     lines = [line for line in docker("diff", NAME).stdout.splitlines() if line.strip()]
     print(f"docker diff: {len(lines)} changed paths")
-    stray = [
-        line
-        for line in lines
-        if not any(line[2:] == root or line[2:].startswith(root + "/") for root in ALLOWED)
-    ]
+    for line in lines:
+        print(f"  {line}")
+
+    def allowed(line: str) -> bool:
+        path = line[2:]
+        if any(path == root or path.startswith(root + "/") for root in ALLOWED):
+            return True
+        # A folder above an allowed one is listed as changed (C) when the folder under it is.
+        return line[0] == "C" and any(root.startswith(path + "/") for root in ALLOWED)
+
+    stray = [line for line in lines if not allowed(line)]
     for line in stray:
         print(f"written outside /data and /run/golem: {line}", file=sys.stderr)
     return not stray
