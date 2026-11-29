@@ -8,7 +8,7 @@ ones ADR-064 names.
 
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import yaml
@@ -22,18 +22,18 @@ EVENTS = {"run.status", "step.started", "step.finished", "run.interrupt", "run.o
 
 @pytest.fixture(scope="module")
 def spec() -> dict[str, Any]:
-    loaded = yaml.safe_load(SPEC_PATH.read_text(encoding="utf-8"))
+    loaded: Any = yaml.safe_load(SPEC_PATH.read_text(encoding="utf-8"))  # pyright: ignore[reportUnknownMemberType]
     assert isinstance(loaded, dict)
-    return loaded
+    return cast("dict[str, Any]", loaded)
 
 
 def _walk(node: Any, path: str = "") -> Iterator[tuple[str, Any]]:
     yield path, node
     if isinstance(node, dict):
-        for key, value in node.items():
+        for key, value in cast("dict[str, Any]", node).items():
             yield from _walk(value, f"{path}/{key}")
     elif isinstance(node, list):
-        for index, value in enumerate(node):
+        for index, value in enumerate(cast("list[Any]", node)):
             yield from _walk(value, f"{path}/{index}")
 
 
@@ -43,7 +43,7 @@ def _resolve(spec: dict[str, Any], ref: str) -> Any:
     for part in ref[2:].split("/"):
         part = part.replace("~1", "/").replace("~0", "~")
         assert isinstance(node, dict) and part in node, f"{ref} does not resolve"
-        node = node[part]
+        node = cast("dict[str, Any]", node)[part]
     return node
 
 
@@ -60,7 +60,11 @@ def test_it_is_openapi_3_1_and_says_it_is_planned(spec: dict[str, Any]) -> None:
 
 
 def test_every_ref_resolves(spec: dict[str, Any]) -> None:
-    refs = [node["$ref"] for _, node in _walk(spec) if isinstance(node, dict) and "$ref" in node]
+    refs: list[str] = [
+        str(cast("dict[str, Any]", node)["$ref"])
+        for _, node in _walk(spec)
+        if isinstance(node, dict) and "$ref" in node
+    ]
     assert refs
     for ref in refs:
         _resolve(spec, ref)
@@ -74,13 +78,13 @@ def test_every_operation_has_a_unique_id_and_a_problem_response(spec: dict[str, 
         ids.append(operation["operationId"])
         # A probe has no key and no client error to make; it answers 503 as a problem instead.
         wanted = ("5",) if "health" in operation.get("tags", []) else ("4",)
-        problems = []
+        problems: list[str] = []
         for code, response in operation["responses"].items():
             if str(code).startswith(wanted):
                 if "$ref" in response:
                     response = _resolve(spec, response["$ref"])
                 if "application/problem+json" in response.get("content", {}):
-                    problems.append(code)
+                    problems.append(str(code))
         assert problems, f"{where} has no problem+json response"
     assert len(ids) == len(set(ids))
 

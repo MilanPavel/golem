@@ -11,7 +11,7 @@ golem runs on your Mac, for you. Phase 21 ([#2010](https://github.com/MilanPavel
 Three things were open before any gateway code:
 
 - Who a run belongs to. On a Mac the answer is "you". In serve mode there are many people, and golem does not know them.
-- What the first API is. letsgo, the first caller (Phase 22), needs workflow runs with a review. Chat comes second.
+- What the first API is. newmonday, the reference application, which lives in its own repository (Phase 22), is the first caller. It needs workflow runs with a review. Chat comes second.
 - What the API looks like. There is no single standard for an agent gateway (checked 2026-11-29). There is one common shape for chat, several competing protocols for runs, and solid standards for plain HTTP.
 
 The gateway today ([ADR-028](028-web-gateway.md)) serves one browser on `127.0.0.1` and passes protocol lines to the daemon. A workflow run today is a headless session with a `workflow_run_id` ([ADR-050](050-routines-and-headless-sessions.md), [ADR-062](062-workflows.md)). Both are reused. This record adds no code and no protocol change. The API is written down in [`docs/api/serve-v1.yaml`](../api/serve-v1.yaml) and shown on [the Serve API page](../api/serve.md). Both say that it is planned.
@@ -38,7 +38,7 @@ A run and a session belong to a **principal**: the app's id for a person, such a
 
 ### Runs before chat
 
-The first API is workflow runs with a review, because letsgo needs that. Chat completions follow in the same version of the document. They are in the contract now, so nobody builds a second shape later. Their tickets come after the runs tickets (21.9, 21.10, then 21.11).
+The first API is workflow runs with a review, because newmonday needs that. Chat completions follow in the same version of the document. They are in the contract now, so nobody builds a second shape later. Their tickets come after the runs tickets (21.9, 21.10, then 21.11).
 
 A run is a resource, not a held-open request. `POST` answers `202` with `Location`, and the caller polls `GET /v1/runs/{id}` or follows the events. A model can take minutes and a review can take days, and neither fits one HTTP request.
 
@@ -91,7 +91,7 @@ OpenAPI is written at 3.1, not the newest 3.2, because the tools for 3.1 are com
 
 | Left out | Why not now |
 |---|---|
-| A2A as the API ([A2A](https://github.com/a2aproject/A2A/releases)) | It is the best match for a run's life, so its state names are used. The wire (JSON-RPC, agent cards, push) is bigger than letsgo needs. An adapter can sit on top later, because the states already match. |
+| A2A as the API ([A2A](https://github.com/a2aproject/A2A/releases)) | It is the best match for a run's life, so its state names are used. The wire (JSON-RPC, agent cards, push) is bigger than newmonday needs. An adapter can sit on top later, because the states already match. |
 | LangChain Agent Protocol ([repo](https://github.com/langchain-ai/agent-protocol)) | One vendor, no stability statement, and resume is not specified. Its resource shapes were read, not copied. |
 | Open Responses (`/v1/responses`, [spec](https://www.openresponses.org/specification)) | A second chat surface later. It has no human review and leaves `background` undefined. |
 | MCP as a server surface ([MCP](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)) | golem stays an MCP client. An app wants to call golem, not to give it tools. |
@@ -186,7 +186,7 @@ The docs job has no OpenAPI linter and this adds no dependency. `packages/daemon
 ### Alternative 1: Chat first, runs later
 
 - **Pros**: The OpenAI shape is known, and every SDK speaks it.
-- **Cons**: letsgo needs a run with a review. A chat completion cannot pause for days, and golem's workflow engine already does.
+- **Cons**: newmonday needs a run with a review. A chat completion cannot pause for days, and golem's workflow engine already does.
 - **Why not**: Build what the first caller needs. Chat is in the contract, so its shape is not an afterthought.
 
 ### Alternative 2: Adopt A2A as the API
@@ -217,7 +217,7 @@ The docs job has no OpenAPI linter and this adds no dependency. `packages/daemon
 
 ### Positive
 
-- The gateway tickets (21.7, 21.9, 21.10, 21.11) and letsgo (22.10) build against one document.
+- The gateway tickets (21.7, 21.9, 21.10, 21.11) and newmonday (22.10) build against one document.
 - A run that waits on a review survives a restart, because the workflow engine already does.
 - A client that speaks OpenAI, A2A's state names or Standard Webhooks finds nothing new to learn.
 - The app is the only caller, and a key is the only credential, so there is no login code to write.
