@@ -23,3 +23,6 @@ declare module "*.vue" {
   const component: DefineComponent;
   export default component;
 }
+
+// The newest release, from CHANGELOG.md (config.mts). Used by the home page.
+declare const __GOLEM_VERSION__: string;
