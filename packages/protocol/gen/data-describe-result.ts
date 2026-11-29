@@ -26,8 +26,16 @@ export type Project = string | null;
 export type Refresh = ('manual' | 'daily' | 'weekly') | null;
 export type Rows = number | null;
 export type Scope = 'builtin' | 'user' | 'project';
+export type Bytes = number;
+export type Error1 = string | null;
+export type On = boolean;
+export type Tables = string[];
+export type TakenAt = string | null;
+export type TakingDone = number | null;
+export type TakingTable = string | null;
+export type TakingTotal = number | null;
 export type Status = 'ready' | 'reading' | 'untrusted' | 'error';
-export type Tables = number | null;
+export type Tables1 = number | null;
 export type TimeoutS = number | null;
 export type Warning = string | null;
 export type Watch = boolean;
@@ -39,9 +47,10 @@ export type Name2 = string;
 export type NullFraction = number | null;
 export type Type = string;
 export type Columns = DataColumn[];
+export type Live = boolean;
 export type Name3 = string;
 export type Rows1 = number | null;
-export type Tables1 = DataTable[];
+export type Tables2 = DataTable[];
 
 /**
  * The source with its tables, a sample, its notes and saved queries.
@@ -51,7 +60,7 @@ export interface DataDescribeResult {
   queries?: Queries;
   sample: Sample;
   source: DataSource;
-  tables: Tables1;
+  tables: Tables2;
 }
 /**
  * A query saved with a source.
@@ -95,11 +104,28 @@ export interface DataSource {
   refresh?: Refresh;
   rows?: Rows;
   scope: Scope;
+  snapshot?: DataSnapshot | null;
   status: Status;
-  tables?: Tables;
+  tables?: Tables1;
   timeout_s?: TimeoutS;
   warning?: Warning;
   watch?: Watch;
+}
+/**
+ * The snapshot of a database source: Parquet copies of some of its tables.
+ *
+ * This interface was referenced by `DataDescribeResult`'s JSON-Schema
+ * via the `definition` "DataSnapshot".
+ */
+export interface DataSnapshot {
+  bytes?: Bytes;
+  error?: Error1;
+  on?: On;
+  tables?: Tables;
+  taken_at?: TakenAt;
+  taking_done?: TakingDone;
+  taking_table?: TakingTable;
+  taking_total?: TakingTotal;
 }
 /**
  * One table. ``rows`` is null when unknown or hidden.
@@ -109,6 +135,7 @@ export interface DataSource {
  */
 export interface DataTable {
   columns?: Columns;
+  live?: Live;
   name: Name3;
   rows?: Rows1;
 }

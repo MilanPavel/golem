@@ -12,7 +12,7 @@ import {
   formatQueryTable,
   truncatedNote,
 } from "./data-format.ts";
-import { NO_DATA_METHODS, runDataAdd, runDataDescribe, runDataExport, runDataList, runDataNotes, runDataQuery, runDataRefresh, runQueriesList, runQueriesRemove, runQueriesRun, runQueriesSave, type DataDeps } from "./data-run.ts";
+import { NO_DATA_METHODS, runDataAdd, runDataDescribe, runDataExport, runDataList, runDataNotes, runDataQuery, runDataRefresh, runDataSnapshot, runQueriesList, runQueriesRemove, runQueriesRun, runQueriesSave, type DataDeps } from "./data-run.ts";
 import { explainDaemonDown } from "./daemon-down.ts";
 
 const GOLEM = { name: "golem", kind: "builtin", scope: "builtin", location: "golem", privacy: "open", status: "ready", tables: 2, rows: 1204 } as const;
@@ -195,7 +195,7 @@ function harness(options: { tty?: boolean; stdin?: string; password?: string; pr
   };
 }
 
-function client(overrides: Partial<Record<"refreshData" | "cancelDataDownload" | "addData" | "listData" | "describeData" | "queryData" | "cancelData" | "getDataNotes" | "setDataNotes" | "exportDataResult" | "saveDataQuery" | "removeDataQuery", (...args: never[]) => unknown>> = {}) {
+function client(overrides: Partial<Record<"planDataSnapshot" | "takeDataSnapshot" | "deleteDataSnapshot" | "refreshData" | "cancelDataDownload" | "addData" | "listData" | "describeData" | "queryData" | "cancelData" | "getDataNotes" | "setDataNotes" | "exportDataResult" | "saveDataQuery" | "removeDataQuery", (...args: never[]) => unknown>> = {}) {
   return {
     listData: async () => ({ sources: [GOLEM] }),
     describeData: async () => ({ source: GOLEM, tables: [], sample: {} }),
@@ -672,4 +672,87 @@ test("describe and list show the age of a web source, and a failed refresh", () 
   const listed = formatDataList([{ ...BIKES, status: "reading", downloaded_at: null, download_done: 92_000_000, download_total: 184_000_000 }]);
   assert.match(listed, /URL +user .* downloading 92 of 184 MB$/m);
   assert.doesNotMatch(formatDataDescribe({ source: BANK, tables: [], sample: {} } as unknown as DataDescribeResult), /⤓/);
+});
+
+const SHOP_DB = { name: "shop", kind: "postgres", scope: "user", location: "postgres://golem_ro@db.internal/shop", privacy: "local", status: "ready", tables: 3, rows: 2148000, refresh: null } as const;
+const TAKEN = { on: true, taken_at: "2026-11-29T14:02:00+00:00", tables: ["orders", "customers"], bytes: 138_000_000 };
+const PLAN = {
+  cap: 2_000_000_000,
+  tables: [
+    { name: "orders", rows: 2_100_000, bytes: 134_000_000, fits: true },
+    { name: "customers", rows: 48_000, bytes: 4_000_000, fits: true },
+    { name: "events", rows: 310_000_000, bytes: 6_200_000_000, fits: false, reason: "too big for a snapshot at the 2 GB cap" },
+  ],
+};
+
+test("snapshot takes a source, tables and --delete, and refuses what does not fit together", () => {
+  assert.deepEqual(parseDataArgs(["snapshot", "shop"]), { kind: "snapshot", source: "shop", tables: null, delete: false });
+  assert.deepEqual(parseDataArgs(["snapshot", "shop", "--tables", "orders, customers"]), { kind: "snapshot", source: "shop", tables: ["orders", "customers"], delete: false });
+  assert.deepEqual(parseDataArgs(["snapshot", "--delete", "shop"]), { kind: "snapshot", source: "shop", tables: null, delete: true });
+  for (const bad of [["snapshot"], ["snapshot", "shop", "--tables"], ["snapshot", "shop", "--tables", ","], ["snapshot", "shop", "--delete", "--tables", "a"], ["snapshot", "a", "b"], ["snapshot", "shop", "--now"]]) {
+    assert.equal(parseDataArgs(bad).kind, "error", bad.join(" "));
+  }
+  assert.match(DATA_HELP, /golem data snapshot <source> \[--tables a,b\] \[--delete\]/);
+});
+
+test("snapshot shows the estimate and the table that is too big first, then each table, then what it took", async () => {
+  const run = harness();
+  run.deps.sleep = async () => undefined;
+  const sent: unknown[] = [];
+  let looks = 0;
+  const fake = client({
+    planDataSnapshot: async () => PLAN,
+    takeDataSnapshot: async (...args: unknown[]) => (sent.push(args), {}),
+    listData: async () => {
+      looks += 1;
+      if (looks === 1) return { sources: [SHOP_DB] };
+      if (looks === 2) return { sources: [{ ...SHOP_DB, snapshot: { on: false, tables: [], bytes: 0, taking_done: 1, taking_total: 2, taking_table: "customers" } }] };
+      return { sources: [{ ...SHOP_DB, snapshot: TAKEN }] };
+    },
+  });
+  assert.equal(await runDataSnapshot(fake, { kind: "snapshot", source: "shop", tables: null, delete: false }, run.deps), 0);
+  assert.deepEqual(sent, [["shop", undefined]]);
+  assert.deepEqual(run.err, ["events: 310 M rows · too big for a snapshot at the 2 GB cap", "orders (2.1 M rows), customers (48 k rows) · about 138 MB", "copying customers · 1 of 2 tables"]);
+  assert.match(run.out.join(""), /^Took a snapshot of shop: orders, customers \(2 tables · 138 MB\)\.$/m);
+});
+
+test("snapshot of named tables sends them, and says when it was not taken", async () => {
+  const run = harness();
+  run.deps.sleep = async () => undefined;
+  const sent: unknown[] = [];
+  const failed = { ...SHOP_DB, snapshot: { on: false, tables: [], bytes: 0, error: "The snapshot failed at 06:00: the server went away." } };
+  const fake = client({ planDataSnapshot: async () => PLAN, takeDataSnapshot: async (...args: unknown[]) => (sent.push(args), {}), listData: async () => ({ sources: [failed] }) });
+  assert.equal(await runDataSnapshot(fake, { kind: "snapshot", source: "shop", tables: ["orders"], delete: false }, run.deps), 1);
+  assert.deepEqual(sent, [["shop", ["orders"]]]);
+  assert.match(run.err.join("\n"), /orders \(2\.1 M rows\) · about 134 MB/);
+  assert.match(run.err.join("\n"), /The snapshot failed at 06:00: the server went away\./);
+});
+
+test("Ctrl-C while a snapshot is taken stops it, keeps the old one and exits 130", async () => {
+  const run = harness();
+  const stopped: unknown[] = [];
+  const taking = { ...SHOP_DB, snapshot: { ...TAKEN, taking_done: 0, taking_total: 2, taking_table: "orders" } };
+  const fake = client({ planDataSnapshot: async () => PLAN, takeDataSnapshot: async () => ({}), cancelDataDownload: async (...args: unknown[]) => (stopped.push(args), {}), listData: async () => ({ sources: [taking] }) });
+  run.deps.sleep = async () => run.interrupt();
+  assert.equal(await runDataSnapshot(fake, { kind: "snapshot", source: "shop", tables: null, delete: false }, run.deps), 130);
+  assert.deepEqual(stopped, [["shop"]]);
+});
+
+test("snapshot --delete deletes it and says the source reads the server again", async () => {
+  const run = harness();
+  const asked: unknown[] = [];
+  assert.equal(await runDataSnapshot(client({ deleteDataSnapshot: async (...args: unknown[]) => (asked.push(args), {}) }), { kind: "snapshot", source: "shop", tables: null, delete: true }, run.deps), 0);
+  assert.deepEqual(asked, [["shop"]]);
+  assert.match(run.out.join(""), /Deleted the snapshot of shop\. It reads the server again\./);
+});
+
+test("describe and list show the age of a snapshot and the live tables", () => {
+  const read = formatDataDescribe({ source: { ...SHOP_DB, snapshot: TAKEN }, tables: [{ name: "orders", rows: 3 }, { name: "events", rows: 9, live: true }], sample: {} } as unknown as DataDescribeResult);
+  assert.match(read, /\n {2}▣ Snapshot taken .* · 2 tables · 138 MB · taken again when you press Take again\n/);
+  assert.match(read, /\n {2}live tables \(read from the server now\): events\n/);
+  const off = formatDataDescribe({ source: { ...SHOP_DB, snapshot: { ...TAKEN, on: false } }, tables: [], sample: {} } as unknown as DataDescribeResult);
+  assert.match(off, /▣ Snapshot taken .* · not read: the source reads the server/);
+  const listed = formatDataList([{ ...SHOP_DB, snapshot: { on: false, tables: [], bytes: 0, taking_done: 1, taking_total: 2, taking_table: "customers" } }]);
+  assert.match(listed, /copying customers · 1 of 2 tables$/m);
+  assert.doesNotMatch(formatDataDescribe({ source: SHOP_DB, tables: [], sample: {} } as unknown as DataDescribeResult), /Snapshot/);
 });

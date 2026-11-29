@@ -88,6 +88,11 @@
           "title": "Columns",
           "type": "array"
         },
+        "live": {
+          "default": false,
+          "title": "Live",
+          "type": "boolean"
+        },
         "name": {
           "minLength": 1,
           "title": "Name",

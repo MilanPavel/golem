@@ -4,6 +4,7 @@ import {
   countText,
   DATA_NOT_AVAILABLE,
   downloadLine,
+  LIVE_WORD,
   URL_REFRESH_CHOICES,
   DATA_PRIVACIES,
   keychainLine,
@@ -31,6 +32,7 @@ import { dataErrorText, type DataBrowseKeepResult, type DataBrowseKeepView, type
 import { DATA_TABS, type DataTab } from "../../store/router.ts";
 import { CodeEditor } from "../settings/config/code-editor.tsx";
 import { DownloadBar } from "./download-bar.tsx";
+import { SnapshotSection, SnapshotStatus, type PlanState, type SnapshotActions } from "./snapshot-section.tsx";
 import { ExtensionRow } from "./extension-row.tsx";
 import { PrivacyChip } from "./privacy-chip.tsx";
 import { QueriesTab, type QueryRoutinesView } from "./queries-tab.tsx";
@@ -115,7 +117,10 @@ function TableList({ tables, current, onPick }: { tables: readonly DataTable[]; 
               each.name === current ? "bg-surface text-ink ring-1 ring-line ring-inset" : "text-muted",
             )}
           >
-            <Code className="truncate text-sm">{each.name}</Code>
+            <span className="flex items-center gap-1.5">
+              <Code className="truncate text-sm">{each.name}</Code>
+              {each.live === true ? <Badge>{LIVE_WORD}</Badge> : null}
+            </span>
             <span className="text-xs text-faint">
               {each.rows === null || each.rows === undefined ? "rows hidden" : `${countText(each.rows)} rows`} · {(each.columns ?? []).length} columns
             </span>
@@ -143,6 +148,7 @@ function TableFrame({ source, described, picked, onPick, children }: { source: D
             <Code>{table.name}</Code>
           </h2>
           <Badge>{table.rows === null || table.rows === undefined ? "rows hidden" : `${countText(table.rows)} rows`}</Badge>
+          {table.live === true ? <Badge>{LIVE_WORD}</Badge> : null}
         </div>
         {children(table)}
       </div>
@@ -355,8 +361,12 @@ function SettingsTab({
   onRemove,
   onChangePassword,
   onRefreshSetting,
+  snapshot,
+  snapshotInitial,
 }: {
   source: DataSource;
+  snapshot?: SnapshotActions | undefined;
+  snapshotInitial?: SnapshotInitial | undefined;
   onPrivacy: (privacy: DataPrivacy) => Promise<void>;
   onWatch: (watch: boolean) => Promise<void>;
   onRefreshSetting?: (refresh: UrlRefresh) => Promise<void>;
@@ -487,6 +497,7 @@ function SettingsTab({
           ) : null}
         </dl>
       </section>
+      {server && snapshot !== undefined ? <SnapshotSection source={source} actions={snapshot} {...(snapshotInitial === undefined ? {} : { initialPlan: snapshotInitial.plan, initialConfirming: snapshotInitial.confirming === true })} {...(onRefreshSetting === undefined ? {} : { onRefreshSetting })} /> : null}
       {builtin ? null : (
         <section className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
           <Button kind="danger" disabled={busy} onClick={() => attempt(onRemove, "Could not remove the source.")}>
@@ -503,6 +514,8 @@ function SettingsTab({
     </div>
   );
 }
+
+export type SnapshotInitial = { plan: PlanState; confirming?: boolean };
 
 export type SourcePageProps = {
   source: DataSource;
@@ -553,6 +566,10 @@ export type SourcePageProps = {
   onCancelDownload?: () => Promise<void>;
   /** Changes how often a URL source is downloaded again. */
   onRefreshSetting?: (refresh: UrlRefresh) => Promise<void>;
+  /** What the Snapshot section and the header line of a database source do. Without it a database has no snapshot. */
+  snapshot?: SnapshotActions;
+  /** The gallery only: the Snapshot section opens with its plan already read, and the delete question asked. */
+  snapshotInitial?: SnapshotInitial;
   /** Downloads the add-on the source needs. Without it the page only says the add-on is missing. */
   onInstallExtension?: (name: DataExtensionName) => Promise<void>;
 };
@@ -589,6 +606,8 @@ export function SourcePage({
   onRefresh,
   onCancelDownload,
   onRefreshSetting,
+  snapshot,
+  snapshotInitial,
   onInstallExtension,
 }: SourcePageProps) {
   const detail = sourceDetail(source);
@@ -614,6 +633,7 @@ export function SourcePage({
             </h1>
             <p className="break-all text-meta text-muted"><Code tone="muted">{source.location}</Code></p>
             <DownloadStatus source={source} onRefresh={onRefresh} onCancel={onCancelDownload} />
+            <SnapshotStatus source={source} actions={snapshot} />
             {source.status === "ready" ? null : (
               <p role={source.status === "error" ? "alert" : undefined} className={cn("text-meta", source.status === "error" ? "text-deny" : source.status === "untrusted" ? "text-wait" : "text-muted")}>
                 {detail}
@@ -673,7 +693,7 @@ export function SourcePage({
         {described === null ? <p className="text-sm text-muted">{describeMissing ? DATA_NOT_AVAILABLE : "Loading the queries."}</p> : <QueriesTab source={source} queries={described.queries ?? []} onRun={onRunQuery} onTry={onTryQuery} onAsk={onAskQuery} onSave={onSaveQuery} onRemove={onRemoveQuery} {...(routines === undefined ? {} : { routines })} {...(onPage === undefined ? {} : { onPage })} {...(onExport === undefined ? {} : { onExport })} {...(onInstallExtension === undefined ? {} : { onInstallExtension })} />}
       </TabsContent>
       <TabsContent value="settings">
-        <SettingsTab source={source} onPrivacy={onPrivacy} onWatch={onWatch} onRemove={onRemove} {...(onChangePassword === undefined ? {} : { onChangePassword })} {...(onRefreshSetting === undefined ? {} : { onRefreshSetting })} />
+        <SettingsTab source={source} onPrivacy={onPrivacy} onWatch={onWatch} onRemove={onRemove} {...(onChangePassword === undefined ? {} : { onChangePassword })} {...(onRefreshSetting === undefined ? {} : { onRefreshSetting })} snapshot={snapshot} snapshotInitial={snapshotInitial} />
       </TabsContent>
     </Tabs>
   );

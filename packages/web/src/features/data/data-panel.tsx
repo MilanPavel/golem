@@ -7,7 +7,7 @@ import { Link } from "../../ui/link.tsx";
 import type { DataAnswer, DataListResult, DataSource } from "../../store/data.ts";
 import { dataPath } from "../../store/router.ts";
 import { folderName } from "../sessions/folder.ts";
-import { DownloadBar } from "./download-bar.tsx";
+import { DownloadBar, SnapshotBar } from "./download-bar.tsx";
 import { PrivacyChip } from "./privacy-chip.tsx";
 
 function SourceRow({ source, selected, onNavigate, onCancelDownload }: { source: DataSource; selected: boolean; onNavigate: (path: string) => void; onCancelDownload?: ((source: DataSource) => void) | undefined }) {
@@ -33,6 +33,11 @@ function SourceRow({ source, selected, onNavigate, onCancelDownload }: { source:
       {source.download_done === null || source.download_done === undefined ? null : (
         <div className="px-2.5 pb-1.5 pl-8">
           <DownloadBar source={source} onCancel={onCancelDownload === undefined ? undefined : () => onCancelDownload(source)} />
+        </div>
+      )}
+      {source.snapshot?.taking_total === null || source.snapshot?.taking_total === undefined ? null : (
+        <div className="px-2.5 pb-1.5 pl-8">
+          <SnapshotBar source={source} onCancel={onCancelDownload === undefined ? undefined : () => onCancelDownload(source)} />
         </div>
       )}
     </li>

@@ -252,6 +252,20 @@ class DataWorker:
             count = int(answer["rows"])
         return count
 
+    async def snapshot_plan(self, source: str) -> list[dict[str, Any]]:
+        """The tables of a database source that could be copied, with estimates and column types."""
+        answer = await self.request("snapshot_plan", {"source": source}, timeout=60)
+        return answer["tables"]
+
+    async def snapshot_table(self, source: str, table: str, path: Path, *, tag: str) -> int:
+        """Copy one table into the Parquet file ``path``, the only file the worker may write.
+
+        It waits as long as the copy takes; ``cancel(tag)`` stops it. Returns the row count.
+        """
+        args = {"source": source, "table": table, "path": str(path)}
+        answer = await self.request("snapshot_table", args, timeout=None, tag=tag)
+        return int(answer["rows"])
+
     async def cancel(self, result_id: str) -> bool:
         """Stop the running query started with ``result_id``. False when none is running."""
         ident = self._tags.get(result_id)

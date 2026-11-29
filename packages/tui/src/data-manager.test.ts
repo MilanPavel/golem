@@ -189,3 +189,17 @@ test("a web source shows how old its copy is, how far a download is, and why a r
   assert.ok(first.includes("  downloading · 92 of 184 MB"));
   assert.ok(!texts(detailLines({ name: "bank", result: RESULT, error: null }, "bank", 80)).some((row) => row.includes("⤓")));
 });
+
+test("a source that reads a snapshot shows how old it is, how far a new one is, and why one failed, and no button", () => {
+  const snapshot = { on: true, taken_at: new Date().toISOString(), tables: ["orders", "customers"], bytes: 138_000_000 };
+  const shop = source("shop", { kind: "postgres", location: "postgres://golem_ro@db.internal/shop", refresh: "daily", snapshot });
+  const fresh = detailLines({ name: "shop", result: { ...RESULT, source: shop }, error: null }, "shop", 80);
+  const age = fresh.find((line) => line.text.includes("Snapshot taken"));
+  assert.match(age?.text ?? "", /^ {2}▣ Snapshot taken today \d\d:\d\d · 2 tables · 138 MB · taken again every day$/);
+  assert.ok(!texts(fresh).some((row) => /Take again/.test(row)));
+  const taking = { ...shop, snapshot: { ...snapshot, taking_done: 1, taking_total: 2, taking_table: "customers", error: "The snapshot failed at 06:00: timeout." } };
+  const rows = texts(detailLines({ name: "shop", result: { ...RESULT, source: taking }, error: null }, "shop", 80));
+  assert.ok(rows.includes("  copying · customers · 1 of 2 tables"));
+  assert.ok(rows.includes("  The snapshot failed at 06:00: timeout."));
+  assert.ok(!texts(detailLines({ name: "bank", result: RESULT, error: null }, "bank", 80)).some((row) => row.includes("▣")));
+});

@@ -78,6 +78,11 @@ class GolemPaths:
         return self.data_dir / "downloads"
 
     @property
+    def data_snapshots_dir(self) -> Path:
+        """One folder for each database source with a snapshot: its Parquet files and a record."""
+        return self.data_dir / "snapshots"
+
+    @property
     def data_temp_dir(self) -> Path:
         """Where a query that outgrows its memory limit spills."""
         return self.data_dir / "tmp"

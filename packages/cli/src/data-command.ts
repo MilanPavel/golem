@@ -7,7 +7,7 @@ export const EXPORT_FORMATS = ["csv", "parquet", "json", "xlsx"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 export const DATA_USAGE =
-  "usage: golem data [list] [--json] | golem data add <name> <location> [--privacy open|local|schema] [--password-stdin] | golem data add <name> --url <https://…> [--refresh daily|weekly] [--privacy open|local|schema] | golem data refresh <name> | golem data describe <source> [<table>] [--json] | golem data notes <source> [--edit] | golem data query <source> [<sql> | -] [--limit N] [--format table|csv|json] [--out <file>] | golem data export <result_id> <file> [--format csv|parquet|json|xlsx] | golem data query list|run|save|remove <source> ...";
+  "usage: golem data [list] [--json] | golem data add <name> <location> [--privacy open|local|schema] [--password-stdin] | golem data add <name> --url <https://…> [--refresh daily|weekly] [--privacy open|local|schema] | golem data refresh <name> | golem data snapshot <source> [--tables a,b] [--delete] | golem data describe <source> [<table>] [--json] | golem data notes <source> [--edit] | golem data query <source> [<sql> | -] [--limit N] [--format table|csv|json] [--out <file>] | golem data export <result_id> <file> [--format csv|parquet|json|xlsx] | golem data query list|run|save|remove <source> ...";
 
 /** The text of `golem data --help` and `golem help data`. */
 export const DATA_HELP = [
@@ -29,6 +29,13 @@ export const DATA_HELP = [
   "  golem data refresh <name>",
   "      Downloads a web source again now. A file that has not changed is not downloaded twice. When it fails, the last",
   "      copy stays and says so.",
+  "  golem data snapshot <source> [--tables a,b] [--delete]",
+  "      Copies tables of a Postgres or MySQL source into Parquet files on this Mac, so the source reads the copy and not the",
+  "      server. It shows the estimate first, then each table as it is copied. Ctrl-C stops it and keeps the old snapshot.",
+  "      --tables       the tables to copy. Left out: those of the last snapshot, or every table under the size limit",
+  "                     (the same [data] max_download as a web source: 2 GB). A table over it is listed with why it is left out.",
+  "      --delete       deletes the files, and the source reads the server again.",
+  "      golem data describe shows how old the snapshot is. The app has the switch between Live and Snapshot.",
   "  golem data describe <source> [<table>] [--json]",
   "      The tables of a source with their columns and stats, its notes, and a few sample rows.",
   "  golem data notes <source> [--edit]",
@@ -63,6 +70,7 @@ export type DataArgs =
   /** `web` is set for `--url`: `location` is then the https address. */
   | { kind: "add"; name: string; location: string; privacy: "open" | "local" | "schema" | null; passwordStdin: boolean; web?: true; refresh?: "daily" | "weekly" }
   | { kind: "refresh"; source: string }
+  | { kind: "snapshot"; source: string; tables: string[] | null; delete: boolean }
   /** `sql` is null when it comes from stdin. */
   | { kind: "query"; source: string; sql: string | null; limit: number | null; format: DataFormat; out?: string }
   | { kind: "queries-list"; source: string; json: boolean }
@@ -89,6 +97,7 @@ export function parseDataArgs(args: readonly string[]): DataArgs {
   if (first === "notes") return parseNotes(rest);
   if (first === "add") return parseAdd(rest);
   if (first === "refresh") return parseRefresh(rest);
+  if (first === "snapshot") return parseSnapshot(rest);
   if (first === "query") return parseSavedQuery(rest) ?? parseQuery(rest);
   if (first === "export") return parseExport(rest);
   return fail(DATA_USAGE);
@@ -106,6 +115,31 @@ function parseDescribe(args: readonly string[]): DataArgs {
 
 const PRIVACIES = ["open", "local", "schema"] as const;
 const REFRESHES = ["daily", "weekly"] as const;
+
+function parseSnapshot(args: readonly string[]): DataArgs {
+  const usage = "usage: golem data snapshot <source> [--tables a,b] [--delete]";
+  let source: string | null = null;
+  let tables: string[] | null = null;
+  let remove = false;
+  for (let at = 0; at < args.length; at += 1) {
+    const word = args[at] as string;
+    if (word === "--delete") {
+      remove = true;
+    } else if (word === "--tables") {
+      const value = args[(at += 1)];
+      const names = (value ?? "").split(",").map((name) => name.trim()).filter((name) => name !== "");
+      if (value === undefined || names.length === 0) return fail(`--tables needs table names, such as --tables orders,customers\n${usage}`);
+      tables = names;
+    } else if (word.startsWith("-") || source !== null) {
+      return fail(usage);
+    } else {
+      source = word;
+    }
+  }
+  if (source === null) return fail(usage);
+  if (remove && tables !== null) return fail(`--delete takes no tables: it deletes the whole snapshot.\n${usage}`);
+  return { kind: "snapshot", source, tables, delete: remove };
+}
 
 function parseRefresh(args: readonly string[]): DataArgs {
   const [source, ...extra] = args;

@@ -21,7 +21,7 @@ import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -52,6 +52,8 @@ _FILE_KINDS = {
     ".ndjson": "json",
     ".xlsx": "excel",
 }
+SNAPSHOT_SECONDS = 3600.0
+"""How long the server may spend on the copy of one table."""
 EXACT_DISTINCT_ROWS = 1_000_000
 """Up to this many rows a table's distinct counts are exact; above, DuckDB's estimates."""
 _DATABASE_SUFFIXES = {
@@ -174,6 +176,13 @@ class Source:
         """A database's tables: the name shown, then its schema and its name there."""
         self._estimates: dict[tuple[str, str], int] = {}
         self._schema: str | None = None
+        self._limits = limits
+        self._snap: dict[str, str] = {}
+        """The tables read from a snapshot: the name shown, then the Parquet file."""
+        self._snapshot_mode = False
+        self._snap_rows: dict[str, int] = {}
+        self._views: dict[str, str] = {}
+        """In a source that reads a snapshot: the SQL name of each table, as a view."""
         self.info: dict[str, Any] = {}
         """What the server told on connect: ``version``, and ``can_write`` when known."""
         if spec.password:
@@ -200,6 +209,8 @@ class Source:
 
     def tables(self, cursor: Any | None = None) -> list[dict[str, Any]]:
         """The tables. A request that runs beside others passes its own ``cursor``."""
+        if self._snapshot_mode:
+            return self._snapshot_tables()
         if self.spec.kind in DATABASE_KINDS:
             return [
                 {
@@ -223,19 +234,39 @@ class Source:
             for name, kind in rows
         ]
 
+    def _snapshot_tables(self) -> list[dict[str, Any]]:
+        """The tables of a source that reads a snapshot: the copies, then the live ones."""
+        found: list[dict[str, Any]] = []
+        for name in sorted({*self._snap, *self._remote_kinds}):
+            if name in self._snap:
+                found.append(
+                    {"name": name, "type": "table", "rows": self._snap_rows[name], "live": False}
+                )
+            else:
+                found.append(
+                    {
+                        "name": name,
+                        "type": self._remote_kinds[name],
+                        "rows": self._estimates.get(self._remote[name]),
+                        "live": True,
+                    }
+                )
+        return found
+
     def describe(self, table: str) -> dict[str, Any]:
         if table not in {t["name"] for t in self.tables()}:
             known = ", ".join(t["name"] for t in self.tables()) or "none"
             raise DataError(f"There is no table called {table}. The tables are: {known}.")
-        if self.spec.kind in DATABASE_KINDS:
+        if self.spec.kind in DATABASE_KINDS and table not in self._snap:
             return self._describe_remote(table)
         cursor = self.cursor()
+        sql = self._local_name(table)
         try:
-            rows = cursor.execute(f"summarize {_ident(table)}").fetchall()
-            count = cursor.execute(f"select count(*) from {_ident(table)}").fetchone()
+            rows = cursor.execute(f"summarize {sql}").fetchall()
+            count = cursor.execute(f"select count(*) from {sql}").fetchone()
             total = int(count[0]) if count else 0
             small = total <= EXACT_DISTINCT_ROWS
-            exact = self._exact_distinct(cursor, table, rows) if small else None
+            exact = self._exact_distinct(cursor, sql, rows) if small else None
         finally:
             cursor.close()
         columns = [
@@ -259,7 +290,7 @@ class Source:
             return []
         counts = ", ".join(f"count(distinct {_ident(str(row[0]))})" for row in summary)
         try:
-            answer = cursor.execute(f"select {counts} from {_ident(table)}").fetchone()
+            answer = cursor.execute(f"select {counts} from {table}").fetchone()
         except duckdb.Error:
             return None
         return None if answer is None else [int(n) for n in answer]
@@ -382,6 +413,14 @@ class Source:
 
     # -- a table, for a person looking at it -----------------------------------------------
 
+    def _fixed_order(self, table: str) -> bool:
+        """A table on a server keeps no order of its own, so a view of it gets one."""
+        return self.spec.kind in DATABASE_KINDS and table not in self._snap
+
+    def _local_name(self, table: str) -> str:
+        """The SQL name of a table that is a view in this database: ``orders`` or ``app.big``."""
+        return self._views.get(table) or _ident(table)
+
     def _table(self, table: str, cursor: Any) -> tuple[str, list[tuple[str, str]]]:
         """The SQL name of ``table`` and its columns. Raises :class:`DataError` for any other.
 
@@ -391,11 +430,11 @@ class Source:
         if table not in names:
             known = ", ".join(sorted(names)) or "none"
             raise DataError(f"There is no table called {table}. The tables are: {known}.")
-        if self.spec.kind in DATABASE_KINDS:
+        if self.spec.kind in DATABASE_KINDS and table not in self._snap:
             schema, name = self._remote[table]
             sql = f"src.{_ident(schema)}.{_ident(name)}"
         else:
-            sql = _ident(table)
+            sql = self._local_name(table)
         try:
             description = cursor.execute(f"select * from {sql} limit 0").description
         except duckdb.Error as exc:
@@ -434,7 +473,7 @@ class Source:
                 filters=list(args.get("filters") or []),
                 search=args.get("search"),
                 count=bool(args.get("count", True)),
-                fixed_order=self.spec.kind in DATABASE_KINDS,
+                fixed_order=self._fixed_order(table),
             )
         finally:
             if own:
@@ -459,7 +498,7 @@ class Source:
         if not columns:
             raise DataError("The table has no columns.")
         clause, params = where_of(columns, list(args.get("filters") or []), args.get("search"))
-        order = order_of(columns, args.get("sort"), fixed=self.spec.kind in DATABASE_KINDS)
+        order = order_of(columns, args.get("sort"), fixed=self._fixed_order(table))
         select = ", ".join(_ident(n) for n, _ in columns)
         return self.query(
             f"select {select} from {sql}{clause}{order}",
@@ -470,19 +509,99 @@ class Source:
             built=True,
         )
 
+    # -- a snapshot: a copy of some tables into Parquet files -------------------------------
+
+    def snapshot_plan(self) -> list[dict[str, Any]]:
+        """The tables of the server that can be copied, with their row estimates and column types.
+
+        It reads the catalog only. A source that could not reach its server has none to offer.
+        """
+        if self.spec.kind not in DATABASE_KINDS:
+            raise DataError("Only a database source has a snapshot. A file is already local.")
+        if not self._remote:
+            why = self.info.get("offline")
+            raise DataError(
+                "golem cannot reach the server, so it cannot say which tables can be copied."
+                + (f" {why}" if why else "")
+            )
+        kinds: dict[tuple[str, str], list[str]] = {
+            (str(schema), str(table)): [] for schema, table in self._remote.values()
+        }
+        rows = self._connection.execute(
+            "select schema_name, table_name, data_type from duckdb_columns() "
+            "where database_name = 'src' order by schema_name, table_name, column_index"
+        ).fetchall()
+        for schema, table, kind in rows:
+            if (str(schema), str(table)) in kinds:
+                kinds[(str(schema), str(table))].append(str(kind))
+        return [
+            {
+                "name": shown,
+                "rows": self._estimates.get(self._remote[shown]),
+                "types": kinds[self._remote[shown]],
+            }
+            for shown, kind in self._remote_kinds.items()
+            if kind == "table"
+        ]
+
+    def copy_connection(self, path: Path) -> Any:
+        """A throwaway connection to the server that may write ``path`` and nothing else.
+
+        It is locked the way a source is: ``allowed_paths`` names the one file, external access
+        is off, and the configuration cannot be changed. The server is attached read-only first.
+        """
+        target = parse_url(self.spec.location)
+        con = duckdb.connect(":memory:")
+        try:
+            self._configure(con, self._limits)
+            self._load_on(con, self.spec.kind, EXTENSION_FILES[self.spec.kind], self._limits)
+            # A copy of a big table takes longer than a query may, so the server's own time limit
+            # for it is the longest the settings allow.
+            attach_server(con, replace(self.spec, timeout_s=SNAPSHOT_SECONDS), target)
+            con.execute("set allowed_paths = ?", [[str(path)]])
+            con.execute("set enable_external_access = false")
+            con.execute("set lock_configuration = true")
+        except BaseException:
+            con.close()
+            raise
+        return con
+
+    def snapshot_table(
+        self, table: str, path: Path, started: Callable[[Any], None] | None = None
+    ) -> dict[str, Any]:
+        """Copy ``table`` of the server into the Parquet file ``path``. Returns its row count.
+
+        ``started`` gets the connection that runs the copy, so a caller can ``interrupt()`` it.
+        The file is the one place this may write: the daemon names it, never a query.
+        """
+        remote = self._remote.get(table)
+        if remote is None or self._remote_kinds.get(table) != "table":
+            known = ", ".join(sorted(n for n, k in self._remote_kinds.items() if k == "table"))
+            raise DataError(
+                f"There is no table called {table} to copy. The tables are: {known or 'none'}."
+            )
+        schema, name = remote
+        con = self.copy_connection(path)
+        try:
+            if started is not None:
+                started(con)
+            answer = con.execute(
+                f"copy (select * from src.{_ident(schema)}.{_ident(name)}) "
+                f"to {_literal(str(path))} (format parquet)"
+            ).fetchone()
+        except duckdb.InterruptException as exc:
+            raise DataError("The snapshot was cancelled.") from exc
+        except duckdb.Error as exc:
+            raise DataError(f"Cannot copy {table}: {_message(exc)}") from exc
+        finally:
+            con.close()
+        return {"rows": int(answer[0]) if answer else 0}
+
     # -- opening ---------------------------------------------------------------------------
 
     def _open(self, limits: Limits) -> None:
         con = self._connection
-        con.execute("set memory_limit = ?", [limits.memory.strip()])
-        con.execute("set threads = ?", [limits.threads])
-        con.execute("set autoinstall_known_extensions = false")
-        con.execute("set autoload_known_extensions = true")
-        if limits.extension_dir is not None:
-            con.execute("set extension_directory = ?", [str(limits.extension_dir)])
-        if limits.temp_dir is not None:
-            limits.temp_dir.mkdir(parents=True, exist_ok=True)
-            con.execute("set temp_directory = ?", [str(limits.temp_dir)])
+        self._configure(con, limits)
         spec = self.spec
         if spec.kind == "files":
             allowed = self._files(spec, limits)
@@ -499,6 +618,18 @@ class Source:
         con.execute("set allowed_paths = ?", [allowed])
         con.execute("set enable_external_access = false")
         con.execute("set lock_configuration = true")
+
+    @staticmethod
+    def _configure(con: Any, limits: Limits) -> None:
+        con.execute("set memory_limit = ?", [limits.memory.strip()])
+        con.execute("set threads = ?", [limits.threads])
+        con.execute("set autoinstall_known_extensions = false")
+        con.execute("set autoload_known_extensions = true")
+        if limits.extension_dir is not None:
+            con.execute("set extension_directory = ?", [str(limits.extension_dir)])
+        if limits.temp_dir is not None:
+            limits.temp_dir.mkdir(parents=True, exist_ok=True)
+            con.execute("set temp_directory = ?", [str(limits.temp_dir)])
 
     def _database(self, spec: SourceSpec, limits: Limits) -> list[str]:
         path = Path(spec.location).expanduser()
@@ -525,12 +656,63 @@ class Source:
         target = parse_url(spec.location)
         if target.kind != spec.kind:
             raise DataError(f"The address is a {target.kind} address, not a {spec.kind} one.")
+        if spec.snapshot:
+            return self._server_with_snapshot(spec, target, limits)
         self._load(spec.kind, EXTENSION_FILES[spec.kind], limits)
         attach_server(self._connection, spec, target)
         self._attached = True
         self._list_server(target)
         self._probe_server(target)
         return []
+
+    def _server_with_snapshot(
+        self, spec: SourceSpec, target: DatabaseTarget, limits: Limits
+    ) -> list[str]:
+        """Read the copied tables from their files and the others from the server.
+
+        A server that cannot be reached leaves the copied tables working; ``info["offline"]``
+        says why the others are missing. Every table is a view of this database, so a query
+        names them the same way whichever side they come from.
+        """
+        files = {str(Path(path).resolve()) for _, path in spec.snapshot}
+        try:
+            self._load(spec.kind, EXTENSION_FILES[spec.kind], limits)
+            attach_server(self._connection, spec, target)
+            self._list_server(target)
+            self._probe_server(target)
+        except DataError as exc:
+            self.info["offline"] = str(exc)
+            self._remote.clear()
+            self._remote_kinds.clear()
+            self._estimates.clear()
+        con = self._connection
+        for shown, path in spec.snapshot:
+            self._snap[shown] = str(Path(path).resolve())
+        for shown in {*self._snap, *self._remote}:
+            schema, name = self._remote.get(shown, self._split(shown, target))
+            bare = shown == name
+            if not bare:
+                con.execute(f"create schema if not exists {_ident(schema)}")
+            sql = _ident(name) if bare else f"{_ident(schema)}.{_ident(name)}"
+            self._views[shown] = sql
+            if shown in self._snap:
+                body = f"read_parquet({_literal(self._snap[shown])})"
+            else:
+                body = f"src.{_ident(schema)}.{_ident(name)}"
+            con.execute(f"create or replace view {sql} as select * from {body}")
+            if shown in self._snap:
+                counted = con.execute(f"select count(*) from {sql}").fetchone()
+                self._snap_rows[shown] = int(counted[0]) if counted else 0
+        self._snapshot_mode = True
+        return sorted(files)
+
+    @staticmethod
+    def _split(shown: str, target: DatabaseTarget) -> tuple[str, str]:
+        """The schema and the name of a table the server did not list (it is unreachable)."""
+        if "." in shown:
+            schema, _, name = shown.partition(".")
+            return schema, name
+        return target.bare_schemas[0], shown
 
     def _list_server(self, target: DatabaseTarget) -> None:
         con = self._connection
@@ -588,10 +770,14 @@ class Source:
 
     def _load(self, extension: str, file: str, limits: Limits) -> None:
         """Load an extension from golem's folder. It is never downloaded here."""
+        self._load_on(self._connection, extension, file, limits)
+
+    @staticmethod
+    def _load_on(connection: Any, extension: str, file: str, limits: Limits) -> None:
         if limits.extension_dir is None or not extension_installed(limits.extension_dir, extension):
             raise NeedsExtension(extension)
         try:
-            self._connection.execute(f"load {file}")
+            connection.execute(f"load {file}")
         except duckdb.Error as exc:
             raise NeedsExtension(extension) from exc
 

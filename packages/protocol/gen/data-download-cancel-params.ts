@@ -5,7 +5,8 @@ export type SessionId = string | null;
 export type Source = string;
 
 /**
- * ``data.download.cancel``. Stop the download of a url source. Its last copy stays.
+ * ``data.download.cancel``. Stop the download of a url source, or the snapshot being taken
+ * of a database. What the source had before stays.
  */
 export interface DataDownloadCancelParams {
   project?: Project;

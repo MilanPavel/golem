@@ -469,7 +469,10 @@ class DataSourceSettings(BaseModel):
     privacy: DataPrivacyLevel = "local"
     watch: bool = False
     refresh: DataRefresh | None = None
-    """For a ``url`` source: how often golem downloads it again. Left out: only by hand."""
+    """For a ``url`` source: how often golem downloads it again. For a database with a
+    snapshot: how often the snapshot is taken again. Left out: only by hand."""
+    snapshot: bool = False
+    """For a database: read the snapshot files instead of the server."""
     password: str | None = None
     tables: DataTableFilter = Field(default_factory=DataTableFilter)
 
@@ -485,8 +488,10 @@ class DataSourceSettings(BaseModel):
                 raise ValueError("a file on the web needs an https:// address")
             if parts.username is not None:
                 raise ValueError("a file on the web cannot have a user name or password in its url")
-        elif self.refresh is not None:
-            raise ValueError("refresh is for a file on the web (a url source)")
+        elif self.refresh is not None and self.resolved_kind not in ("postgres", "mysql"):
+            raise ValueError("refresh is for a file on the web or a database snapshot")
+        if self.snapshot and self.resolved_kind not in ("postgres", "mysql"):
+            raise ValueError("snapshot is for a Postgres or MySQL database")
         if self.password is not None and DATA_SECRET.match(self.password) is None:
             raise ValueError("password is only keychain:data/<name>, never the password itself")
         return self

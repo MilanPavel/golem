@@ -1,4 +1,4 @@
-import type { DataDescribeResult, DataInspectResult, DataListResult, DataSource, DataUrlCheckResult } from "../../store/data.ts";
+import type { DataDescribeResult, DataInspectResult, DataListResult, DataSnapshotPlanResult, DataSource, DataUrlCheckResult } from "../../store/data.ts";
 
 /** Sources for the gallery and the tests. */
 export const SAMPLE_FOLDER = "/Users/you/work/shop-api";
@@ -322,3 +322,94 @@ export const SAMPLE_BIKES_DESCRIBED: DataDescribeResult = {
 export const SAMPLE_URL_CHECK: DataUrlCheckResult = { kind: "parquet", size: 184_000_000, host: "data.example.org" };
 
 export const SAMPLE_URL_ADDRESS = BIKES;
+
+/** A Postgres source with a snapshot of two tables, taken today, that it reads. The third table is read live. */
+export const SAMPLE_SNAPSHOT_SOURCE: DataSource = {
+  name: "shop_db",
+  kind: "postgres",
+  scope: "user",
+  location: "postgres://golem_ro@db.internal:5432/shop",
+  privacy: "local",
+  status: "ready",
+  tables: 3,
+  rows: 2_148_000,
+  in_keychain: true,
+  timeout_s: 15,
+  refresh: "daily",
+  snapshot: { on: true, taken_at: localTime(0, 14), tables: ["orders", "customers"], bytes: 138_000_000 },
+};
+
+/** The same source with its snapshot taken and not read: the server answers. */
+export const SAMPLE_SNAPSHOT_OFF: DataSource = { ...SAMPLE_SNAPSHOT_SOURCE, snapshot: { on: false, taken_at: localTime(0, 14), tables: ["orders", "customers"], bytes: 138_000_000 } };
+
+/** A source nobody has taken a snapshot of yet. */
+export const SAMPLE_SNAPSHOT_NONE: DataSource = { ...SAMPLE_SNAPSHOT_SOURCE, refresh: null, snapshot: null };
+
+/** The first snapshot, one table of two done. */
+export const SAMPLE_SNAPSHOT_TAKING: DataSource = { ...SAMPLE_SNAPSHOT_NONE, snapshot: { on: false, tables: [], bytes: 0, taking_done: 1, taking_total: 2, taking_table: "customers" } };
+
+/** A retake while the source reads the snapshot it has. */
+export const SAMPLE_SNAPSHOT_RETAKING: DataSource = { ...SAMPLE_SNAPSHOT_SOURCE, snapshot: { ...SAMPLE_SNAPSHOT_SOURCE.snapshot, on: true, taking_done: 0, taking_total: 2, taking_table: "orders" } };
+
+/** A retake that failed: the snapshot it had is still read. */
+export const SAMPLE_SNAPSHOT_FAILED: DataSource = {
+  ...SAMPLE_SNAPSHOT_SOURCE,
+  snapshot: { ...SAMPLE_SNAPSHOT_SOURCE.snapshot, on: true, error: "The snapshot failed at 06:00: Cannot connect to the postgres database at db.internal: timeout expired. Showing the snapshot from today 14:00." },
+};
+
+/** The server cannot be reached, and the copied tables still work. */
+export const SAMPLE_SNAPSHOT_OFFLINE: DataSource = {
+  ...SAMPLE_SNAPSHOT_SOURCE,
+  tables: 2,
+  snapshot: { ...SAMPLE_SNAPSHOT_SOURCE.snapshot, on: true, error: "golem cannot reach the server, so only the tables in the snapshot work. Cannot connect to the postgres database at db.internal: timeout expired" },
+};
+
+export const SAMPLE_SNAPSHOT_DESCRIBED: DataDescribeResult = {
+  source: SAMPLE_SNAPSHOT_SOURCE,
+  tables: [
+    {
+      name: "orders",
+      rows: 2_100_000,
+      columns: [
+        { name: "id", type: "BIGINT", min: "1", max: "2100000" },
+        { name: "customer_id", type: "BIGINT" },
+        { name: "total", type: "DECIMAL(12,2)", min: "0.50", max: "9800.00" },
+        { name: "placed_at", type: "TIMESTAMP", min: "2024-01-01 00:03:12", max: "2026-11-29 13:58:40" },
+      ],
+    },
+    {
+      name: "customers",
+      rows: 48_000,
+      columns: [
+        { name: "id", type: "BIGINT" },
+        { name: "name", type: "VARCHAR", distinct: 47_100 },
+        { name: "city", type: "VARCHAR", distinct: 312 },
+      ],
+    },
+    {
+      name: "events",
+      rows: 310_000_000,
+      live: true,
+      columns: [
+        { name: "id", type: "BIGINT" },
+        { name: "kind", type: "VARCHAR" },
+        { name: "at", type: "TIMESTAMP" },
+      ],
+    },
+  ],
+  sample: {},
+  notes: null,
+  queries: [],
+};
+
+/** What the plan says of the three tables: two fit, the third is over the cap. */
+export const SAMPLE_SNAPSHOT_PLAN: DataSnapshotPlanResult = {
+  cap: 2_000_000_000,
+  tables: [
+    { name: "orders", rows: 2_100_000, bytes: 134_000_000, fits: true },
+    { name: "customers", rows: 48_000, bytes: 4_000_000, fits: true },
+    { name: "events", rows: 310_000_000, bytes: 6_200_000_000, fits: false, reason: "too big for a snapshot at the 2 GB cap" },
+  ],
+};
+
+export const SAMPLE_SNAPSHOT_LIST: DataListResult = { sources: [SAMPLE_SNAPSHOT_RETAKING, SAMPLE_BANK, SAMPLE_BUILTIN] };

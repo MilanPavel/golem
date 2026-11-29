@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 SourceKind = Literal["files", "sqlite", "duckdb", "postgres", "mysql", "builtin"]
 SOURCE_KINDS: tuple[SourceKind, ...] = (
@@ -64,6 +64,8 @@ class SourceSpec:
     location: str
     password: str | None = field(default=None, repr=False)
     timeout_s: float = 15.0
+    snapshot: tuple[tuple[str, str], ...] = ()
+    """For a database: the tables to read from Parquet files, each as ``(table, file path)``."""
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"name": self.name, "kind": self.kind, "location": self.location}
@@ -71,6 +73,8 @@ class SourceSpec:
             out["timeout_s"] = self.timeout_s
             if self.password is not None:
                 out["password"] = self.password
+            if self.snapshot:
+                out["snapshot"] = [list(pair) for pair in self.snapshot]
         return out
 
     @classmethod
@@ -82,10 +86,17 @@ class SourceSpec:
         if not isinstance(name, str) or not name or not isinstance(location, str) or not location:
             raise DataError("A source needs a name and a location.")
         password, timeout = data.get("password"), data.get("timeout_s", 15.0)
+        listed = cast("list[Any]", data.get("snapshot") or [])
+        pairs = tuple(
+            (str(item[0]), str(item[1]))
+            for item in cast("list[list[Any]]", [i for i in listed if isinstance(i, list)])
+            if len(item) == 2
+        )
         return cls(
             name=name,
             kind=kind,
             location=location,
             password=password if isinstance(password, str) else None,
             timeout_s=float(timeout) if isinstance(timeout, int | float) else 15.0,
+            snapshot=pairs,
         )

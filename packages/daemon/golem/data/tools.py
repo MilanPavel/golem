@@ -181,6 +181,20 @@ def download_line(info: SourceInfo) -> str | None:
     return f"rows from a download of {date_time_text(info.downloaded_at)} ({address})"
 
 
+def snapshot_line(found: Description) -> str | None:
+    """Whether a database's rows are a copy, how old it is, and which tables are still live."""
+    info = found.source
+    if info.kind not in ("postgres", "mysql") or not info.snapshot_on:
+        return None
+    if info.snapshot_taken_at is None:
+        return None
+    line = f"rows from a snapshot taken {date_time_text(info.snapshot_taken_at)}"
+    live = [table.name for table in found.tables if table.live]
+    if live:
+        return f"{line}; live tables (read from the server now): {', '.join(live)}"
+    return line
+
+
 def render_table(columns: list[str], rows: list[list[Any]]) -> str:
     """A header and rows, aligned with spaces. A cell is cut at :data:`MAX_CELL` characters."""
     cells = [[_cell(value) for value in row] for row in rows]
@@ -222,7 +236,7 @@ def _stats(column: ColumnInfo, detail_level: Detail) -> str:
 
 def describe_table(table: TableInfo, *, stats: Detail) -> list[str]:
     """A table and its columns, with the numbers ``stats`` allows."""
-    lines = [f"{table.name}  {count(table.rows, 'row')}"]
+    lines = [f"{table.name}  {count(table.rows, 'row')}{'  (live)' if table.live else ''}"]
     width = max((len(c.name) for c in table.columns), default=0)
     kinds = max((len(c.type) for c in table.columns), default=0)
     for column in table.columns:
@@ -266,7 +280,7 @@ def _saved_lines(found: Description, source: str) -> list[str]:
 
 def _describe_text(found: Description, source: str, *, stats: Detail, samples: bool) -> str:
     lines = [source_line(found.source)]
-    age = download_line(found.source)
+    age = download_line(found.source) or snapshot_line(found)
     if age is not None:
         lines.append(age)
     for table in found.tables:

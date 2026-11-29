@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
 
-import { bytesText, downloadProgress, kindWord, PRIVACY_CHIP } from "@golem/view";
+import { bytesText, downloadProgress, kindWord, PRIVACY_CHIP, shortCount, snapshotEstimate, snapshotProgress, snapshotSummary, snapshotTableNote } from "@golem/view";
 import { RpcError, type DataDescribeResult, type DataListResult, type DataResult, type GolemClient } from "@golem/client";
 
 import type { DataArgs, ExportFormat } from "./data-command.ts";
@@ -50,7 +50,7 @@ async function guarded<T>(body: () => Promise<T>): Promise<T> {
   }
 }
 
-type Client = Pick<GolemClient, "refreshData" | "cancelDataDownload" | "addData" | "listData" | "describeData" | "queryData" | "cancelData" | "getDataNotes" | "setDataNotes" | "exportDataResult" | "saveDataQuery" | "removeDataQuery">;
+type Client = Pick<GolemClient, "planDataSnapshot" | "takeDataSnapshot" | "deleteDataSnapshot" | "refreshData" | "cancelDataDownload" | "addData" | "listData" | "describeData" | "queryData" | "cancelData" | "getDataNotes" | "setDataNotes" | "exportDataResult" | "saveDataQuery" | "removeDataQuery">;
 
 /** `golem data list`. */
 export async function runDataList(client: Client, json: boolean, deps: DataDeps): Promise<number> {
@@ -117,6 +117,67 @@ async function waitForDownload(client: Client, name: string, deps: DataDeps): Pr
 export async function runDataRefresh(client: Client, args: Extract<DataArgs, { kind: "refresh" }>, deps: DataDeps): Promise<number> {
   await guarded(() => client.refreshData(args.source));
   return waitForDownload(client, args.source, deps);
+}
+
+/** Waits for the snapshot of `name` to end, saying each table on stderr. Ctrl-C stops it and keeps the old snapshot. */
+async function waitForSnapshot(client: Client, name: string, before: string | null, deps: DataDeps): Promise<number> {
+  let stopped = false;
+  const unhook = deps.onInterrupt(() => {
+    stopped = true;
+  });
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  let last = "";
+  try {
+    for (;;) {
+      const listed = await guarded(() => client.listData());
+      const source = listed.sources.find((each) => each.name === name);
+      if (source === undefined) return 1;
+      const progress = snapshotProgress(source.snapshot);
+      if (stopped) {
+        await client.cancelDataDownload(name).catch(() => undefined);
+        deps.error("Cancelled. The snapshot the source had, if there was one, stays.");
+        return 130;
+      }
+      if (progress === null) {
+        const taken = source.snapshot?.taken_at ?? null;
+        if (taken !== null && taken !== before) {
+          deps.write(`Took a snapshot of ${source.name}: ${(source.snapshot?.tables ?? []).join(", ")} (${snapshotSummary(source.snapshot)?.replace(/^taken [^·]*· /, "")}).\n`);
+          return 0;
+        }
+        deps.error(source.snapshot?.error ?? "The snapshot was not taken.");
+        return 1;
+      }
+      const text = `copying ${progress.text}`;
+      if (text !== last) deps.error(text);
+      last = text;
+      await sleep(WATCH_MS);
+    }
+  } finally {
+    unhook();
+  }
+}
+
+/** `golem data snapshot`: shows what will be copied and how big it is, takes the snapshot and waits, or deletes it. */
+export async function runDataSnapshot(client: Client, args: Extract<DataArgs, { kind: "snapshot" }>, deps: DataDeps): Promise<number> {
+  if (args.delete) {
+    await guarded(() => client.deleteDataSnapshot(args.source));
+    deps.write(`Deleted the snapshot of ${args.source}. It reads the server again.\n`);
+    return 0;
+  }
+  const plan = await guarded(() => client.planDataSnapshot(args.source));
+  const listed = await guarded(() => client.listData());
+  const source = listed.sources.find((each) => each.name === args.source);
+  const before = source?.snapshot?.taken_at ?? null;
+  const last = new Set(source?.snapshot?.tables ?? []);
+  const chosen = args.tables ?? plan.tables.filter((table) => table.fits && (last.size === 0 || last.has(table.name))).map((table) => table.name);
+  for (const table of plan.tables) {
+    if (!table.fits) deps.error(`${table.name}: ${snapshotTableNote(table)}`);
+  }
+  const ticked = new Set(chosen);
+  const rows = plan.tables.filter((table) => ticked.has(table.name)).map((table) => `${table.name} (${table.rows === null || table.rows === undefined ? "rows not known" : `${shortCount(table.rows)} rows`})`);
+  deps.error(`${rows.length === 0 ? "nothing to copy" : rows.join(", ")} · ${snapshotEstimate(plan.tables, ticked)}`);
+  await guarded(() => client.takeDataSnapshot(args.source, args.tables ?? undefined));
+  return waitForSnapshot(client, args.source, before, deps);
 }
 
 /** `golem data add --url`: add a file on the web. golem downloads it, and this waits for the copy. */

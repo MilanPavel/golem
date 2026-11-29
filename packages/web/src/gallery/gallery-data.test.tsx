@@ -42,6 +42,31 @@ test("the gallery's Data section draws the panel, each tab of a source, and the 
     expect(region("Add dialog, privacy, URL").getByRole("button", { name: "Download and add" })).toBeTruthy();
     expect(region("Add dialog, privacy, URL").getByRole("radio", { name: "Every day" }).getAttribute("aria-checked")).toBe("true");
     expect(region("Add dialog, privacy, database, add failed").getByRole("alert").textContent).toContain("password authentication failed");
+    // A database that reads a snapshot: the age line with Take again, the live mark, the checklist with a table that is too big, and the switch.
+    expect(region("Source, snapshot, read").getByText(/^▣ Snapshot taken today 14:00 · 2 tables · 138 MB · taken again every day$/)).toBeTruthy();
+    expect(region("Source, snapshot, read").getByRole("button", { name: /Take again/ })).toBeTruthy();
+    expect(region("Source, snapshot, read").getAllByText("live").length).toBeGreaterThan(0);
+    expect(region("Source, snapshot, taking again").getByRole("progressbar", { name: "Snapshot of shop_db" }).getAttribute("aria-valuetext")).toBe("orders · 0 of 2 tables");
+    expect(region("Source, snapshot, taking again").getByRole("button", { name: "Cancel the snapshot of shop_db" })).toBeTruthy();
+    expect(region("Source, snapshot, take failed").getByText(/^The snapshot failed at 06:00/).getAttribute("role")).toBe("status");
+    expect(region("Source, snapshot, server unreachable").getByText(/only the tables in the snapshot work/)).toBeTruthy();
+    const taken = region("Source, snapshot, after a take");
+    expect((taken.getByRole("checkbox", { name: /orders/ }) as HTMLInputElement).checked).toBe(true);
+    const big = taken.getByRole("checkbox", { name: /events/ }) as HTMLInputElement;
+    expect(big.checked).toBe(false);
+    expect(big.disabled).toBe(true);
+    expect(taken.getByText(/too big for a snapshot at the 2 GB cap/)).toBeTruthy();
+    expect(taken.getByText("about 138 MB")).toBeTruthy();
+    expect(taken.getByRole("radio", { name: "Snapshot" }).getAttribute("aria-checked")).toBe("true");
+    expect(taken.getByText("taken today 14:00 · 2 tables · 138 MB")).toBeTruthy();
+    expect(taken.getByRole("button", { name: "Delete snapshot" })).toBeTruthy();
+    expect(region("Source, snapshot, not read").getByRole("radio", { name: "Live" }).getAttribute("aria-checked")).toBe("true");
+    expect(region("Source, snapshot, not taken yet").getByRole("button", { name: "Take snapshot" })).toBeTruthy();
+    expect(region("Source, snapshot, not taken yet").queryByRole("radio", { name: "Snapshot" })).toBeNull();
+    expect(region("Source, snapshot, taking").getByRole("progressbar", { name: "Snapshot of shop_db" })).toBeTruthy();
+    expect(region("Source, snapshot, delete").getByRole("alertdialog", { name: "Delete the snapshot" })).toBeTruthy();
+    expect(region("Source, snapshot, tables not read").getByRole("alert").textContent).toContain("cannot reach the server");
+    expect(within(screen.getByRole("complementary", { name: `Data, taking a snapshot, ${theme}` })).getByRole("progressbar", { name: "Snapshot of shop_db" })).toBeTruthy();
     unmount();
   }
 });

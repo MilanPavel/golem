@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``data.download.cancel``. Stop the download of a url source. Its last copy stays.",
+  "description": "``data.download.cancel``. Stop the download of a url source, or the snapshot being taken\nof a database. What the source had before stays.",
   "properties": {
     "project": {
       "anyOf": [

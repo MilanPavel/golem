@@ -160,6 +160,94 @@
       "title": "DataSavedQuery",
       "type": "object"
     },
+    "DataSnapshot": {
+      "additionalProperties": false,
+      "description": "The snapshot of a database source: Parquet copies of some of its tables.",
+      "properties": {
+        "bytes": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "on": {
+          "default": false,
+          "title": "On",
+          "type": "boolean"
+        },
+        "tables": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tables",
+          "type": "array"
+        },
+        "taken_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taken At"
+        },
+        "taking_done": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taking Done"
+        },
+        "taking_table": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taking Table"
+        },
+        "taking_total": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taking Total"
+        }
+      },
+      "title": "DataSnapshot",
+      "type": "object"
+    },
     "DataSource": {
       "additionalProperties": false,
       "description": "One data source. ``location`` is for display and never holds a password.",
@@ -356,6 +444,17 @@
           "title": "Scope",
           "type": "string"
         },
+        "snapshot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DataSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "status": {
           "enum": [
             "ready",
@@ -430,6 +529,11 @@
           },
           "title": "Columns",
           "type": "array"
+        },
+        "live": {
+          "default": false,
+          "title": "Live",
+          "type": "boolean"
         },
         "name": {
           "minLength": 1,
