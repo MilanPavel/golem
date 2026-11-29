@@ -97,7 +97,7 @@ import { TOOLS_CASES } from "../features/setup/tools-sample.ts";
 import { PullStatusView, pullSummary } from "../features/models/index.ts";
 import { NO_OLLAMA_LISTING, OLLAMA_DOWN_LISTING, SAMPLE_LISTING, SAMPLE_PULLS, STARRED_LISTING, THINKING_LISTING, UNSTARRED_LISTING } from "../features/models/sample.ts";
 import { CloseSessionDialog, HelperBannerBar, HelperPanelView, HelperReceiptCard, RenameField, type HelperView } from "../features/sessions/index.ts";
-import { ALL_CLOUD, ALL_LOCAL, askingBatchChat, cloudBatchChat, localBatchChat } from "../features/chat/helper-card-sample.ts";
+import { ALL_CLOUD, ALL_LOCAL, analystChat, askingBatchChat, cloudBatchChat, localBatchChat } from "../features/chat/helper-card-sample.ts";
 import { ASKING_HELPER, DONE_HELPER, HELPER_NOW, RUNNING_HELPER, TRIMMED_AT, TRIMMED_HELPER } from "../features/sessions/helper-sample.ts";
 import { RoutineDetail, RoutineEditor, RoutinesEmpty, RoutinesPanel } from "../features/routines/index.ts";
 import { SAMPLE_LIST, SAMPLE_MORNING_BRIEF, SAMPLE_WORKFLOW_ROUTINE, SAMPLE_WORKFLOW_WATCH_ROUTINE, ROUTINES_NOW, SAMPLE_RUNS } from "../features/routines/sample.ts";
@@ -583,7 +583,7 @@ function WorkbenchDemo() {
   );
 }
 
-/** The batch card in the transcript: local only at three levels, cloud only at Normal, and a helper that asks. */
+/** The batch card in the transcript: local only at three levels, cloud only at Normal, a helper that asks, and the analyst with its data steps. */
 function BatchCardDemo() {
   const anchor = useAnchor();
   const cases = [
@@ -592,6 +592,7 @@ function BatchCardDemo() {
     ["local only, verbose", localBatchChat(), ALL_LOCAL, "verbose"],
     ["cloud only, normal", cloudBatchChat(), ALL_CLOUD, "normal"],
     ["one helper asking, normal", askingBatchChat(), ALL_LOCAL, "normal"],
+    ["the analyst, verbose", analystChat(), ALL_LOCAL, "verbose"],
   ] as const;
   return (
     <section className="mt-6" id={anchor("Batch card")}>

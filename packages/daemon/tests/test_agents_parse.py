@@ -175,11 +175,11 @@ def test_the_bundled_explorer_is_todays_explorer() -> None:
     assert explorer.limits.answer_chars == today.answer_chars
 
 
-def test_the_four_bundled_files_are_valid_and_match_the_adr_table() -> None:
+def test_the_five_bundled_files_are_valid_and_match_the_adr_table() -> None:
     folder = bundled_agents_dir()
     agents = {path.stem: parse_agent(path) for path in sorted(folder.glob("*.md"))}
 
-    assert sorted(agents) == ["advisor", "explorer", "reviewer", "worker"]
+    assert sorted(agents) == ["advisor", "analyst", "explorer", "reviewer", "worker"]
     for agent in agents.values():
         assert agent.valid, agent.errors
     assert {name: agent.wish for name, agent in agents.items()} == {
@@ -187,6 +187,7 @@ def test_the_four_bundled_files_are_valid_and_match_the_adr_table() -> None:
         "worker": "cheapest",
         "reviewer": "stronger",
         "advisor": "stronger",
+        "analyst": "cheapest",
     }
     assert {name for name, agent in agents.items() if agent.asks} == {"worker"}
     assert agents["advisor"].tools == ()
@@ -194,3 +195,16 @@ def test_the_four_bundled_files_are_valid_and_match_the_adr_table() -> None:
     assert set(agents["reviewer"].tools) == EXPLORER_TOOLS
     assert agents["reviewer"].gets == ("diff",)
     assert {"write_file", "edit_file", "shell"} <= set(agents["worker"].tools)
+
+
+def test_the_bundled_analyst_has_the_three_data_tools_and_no_more() -> None:
+    analyst = parse_agent(bundled_agents_dir() / "analyst.md")
+
+    assert analyst.valid, analyst.errors
+    assert analyst.tools == ("data_sources", "data_describe", "data_query")
+    assert analyst.wish == "cheapest"
+    assert analyst.asks is False
+    assert analyst.limits.max_calls == 20
+    assert analyst.limits.max_seconds == 300
+    assert analyst.limits.answer_chars == 4000
+    assert "schema" in analyst.body

@@ -491,6 +491,18 @@ async def test_the_section_lists_the_builtin_source_without_starting_the_worker(
     assert section(PromptContext(state={})) is None
 
 
+async def test_the_analyst_hint_needs_helpers_on_and_the_agent_usable(make: Make) -> None:
+    sources = make()
+    offered = data_section(sources, lambda _root: True)
+    absent = data_section(sources)
+    on = PromptContext(state={}, tools=("data_query", "delegate"))
+    off = PromptContext(state={}, tools=("data_query",))
+    text = offered(on)
+    assert text is not None and "analyst helper" in text
+    assert "analyst" not in (offered(off) or "")
+    assert "analyst" not in (absent(on) or "")
+
+
 async def test_the_section_fills_in_counts_after_the_first_call(
     make: Make, paths: GolemPaths
 ) -> None:

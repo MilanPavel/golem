@@ -22,7 +22,7 @@ from golem.data.tools import DATA_DESCRIBE, DATA_QUERY
 from golem.graphs.chat import ChatRuntime, open_chat
 from golem.graphs.data_stub import STUB, stub_local_rows
 from golem.graphs.step_up import StepRequest, StepUp
-from golem.graphs.tools_node import DATA_KEY
+from golem.graphs.tools_node import DATA_KEY, ChildScope
 from golem.memory.privacy import ChatPrivacy, Target
 from golem.models.pick import Choice
 from golem.models.router import ModelRouter
@@ -351,3 +351,33 @@ async def test_a_schema_source_never_sends_a_row_to_any_model(
     await _run(runtime, LOCAL)
     (seen,) = _results(models[LOCAL].seen[1])
     assert SECRET not in seen and "not sent to the model" in seen
+
+
+ANALYST = ChildScope(frozenset({"data_sources", "data_describe", "data_query"}), max_calls=20)
+
+
+async def _helper_run(runtime: ChatRuntime, profile: str) -> None:
+    async for _ in runtime.stream(
+        session_id="s_helper",
+        text="why did sales fall",
+        model_profile=profile,
+        schema_version=1,
+        user_message_id="m_user",
+        assistant_message_id="m_reply",
+        child=ANALYST,
+    ):
+        pass
+
+
+async def test_a_hosted_helper_of_a_local_lead_gets_the_schema_and_a_local_helper_gets_rows(
+    paths: GolemPaths, sources: DataSources
+) -> None:
+    _shop(paths, "local")
+    hosted = {CHEAP: ToolCallingChatModel(replies=[QUERY, "done"])}
+    await _helper_run(_runtime(hosted, sources), CHEAP)
+    (sent,) = _results(hosted[CHEAP].seen[1])
+    assert SECRET not in sent and "not sent to this model" in sent
+    local = {LOCAL: ToolCallingChatModel(replies=[QUERY, "done"])}
+    await _helper_run(_runtime(local, sources), LOCAL)
+    (full,) = _results(local[LOCAL].seen[1])
+    assert SECRET in full

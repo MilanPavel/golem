@@ -7,6 +7,7 @@ an untrusted project is left out: it is never opened, so the model has nothing t
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from golem.data.sources import DataSources, SourceInfo
@@ -42,12 +43,22 @@ def render(sources: list[SourceInfo]) -> str | None:
     return "\n".join([HEADING, *(line(info) for info in shown), HOW])
 
 
-def data_section(sources: DataSources) -> Section:
+ANALYST_HINT = (
+    "A question that needs more than two or three queries can go to the analyst helper "
+    "(delegate), which returns the answer with its numbers."
+)
+
+
+def data_section(
+    sources: DataSources, analyst: Callable[[Path | None], bool] = lambda _root: False
+) -> Section:
     """The section with the sources of the session's folder. Counts are what is cached.
 
     A source that was never opened has no counts yet: it is opened in the background, so the
     next call has them. The built-in source never needs it, so a chat that uses no data
-    starts no worker.
+    starts no worker. ``analyst`` says whether the analyst helper can be used for a folder;
+    the hint about it shows only then, and only when ``delegate`` is among the call's tools
+    (so not with "Use helpers" set to never, and not inside a helper).
     """
 
     def build(context: PromptContext) -> str | None:
@@ -55,9 +66,12 @@ def data_section(sources: DataSources) -> Section:
             return None
         root = None if context.cwd is None else Path(context.cwd)
         sources.warm(root)
-        return render(sources.snapshot(root))
+        text = render(sources.snapshot(root))
+        if text is not None and "delegate" in context.tools and analyst(root):
+            text += "\n" + ANALYST_HINT
+        return text
 
     return Section(SECTION, build)
 
 
-__all__ = ["HEADING", "HOW", "SECTION", "data_section", "line", "render"]
+__all__ = ["ANALYST_HINT", "HEADING", "HOW", "SECTION", "data_section", "line", "render"]
