@@ -130,6 +130,7 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "workflow.cancel": "browser",
     "workflow.resume": "browser",
     "workflow.review.answer": "browser",
+    "workflow.review.answer_all": "browser",
     "session.set_skills": "browser",
     "model.probe": "browser",
     "hf.search": "browser",

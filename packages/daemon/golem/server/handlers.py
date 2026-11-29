@@ -234,6 +234,7 @@ from golem.server.workflows import (
     workflow_read_output,
     workflow_resume,
     workflow_review_answer,
+    workflow_review_answer_all,
     workflow_runs,
     workflow_save,
     workflow_start,
@@ -587,6 +588,7 @@ from golem_protocol.commands import (
     WorkflowProposeParams,
     WorkflowReadOutputParams,
     WorkflowResumeParams,
+    WorkflowReviewAnswerAllParams,
     WorkflowReviewAnswerParams,
     WorkflowRunsParams,
     WorkflowSaveParams,
@@ -2627,6 +2629,12 @@ def standard_methods() -> dict[str, Method]:
             WorkflowReviewAnswerParams,
             True,
             workflow_review_answer,
+        ),
+        "workflow.review.answer_all": Method(
+            "workflow.review.answer_all",
+            WorkflowReviewAnswerAllParams,
+            True,
+            workflow_review_answer_all,
         ),
         "run.list": Method("run.list", RunListParams, True, run_list),
         "session.set_skills": Method(

@@ -116,7 +116,7 @@ The full contract is in [`docs/api/serve-v1.yaml`](../api/serve-v1.yaml). Here a
 | `GET /v1/runs?user=&status=&after=&limit=` | List, newest first, cursor in `after`. |
 | `GET /v1/runs/{id}/events` | SSE. `id:` is the sequence number, `event:` the type, `data:` JSON. Resume with `Last-Event-ID` or `?starting_after=`. Ends after the terminal event. |
 | `POST /v1/runs/{id}/cancel` | Idempotent. |
-| `POST /v1/runs/{id}/resume` | Body `{answers: [{id, verdict, text?}]}`. Must answer every open interrupt, else `422`. |
+| `POST /v1/runs/{id}/resume` | Body `{answers: [{id, verdict, text?}]}`. Must answer every open interrupt, else `422`. `?user=` as the other calls. No `Idempotency-Key`: a repeat is `409` `run_not_waiting`. |
 | `POST /v1/chat/completions` | OpenAI shape, streamed and not. `model` is an agent. A request with `tools` is refused. |
 | `GET /v1/models` | The agents. |
 | `DELETE /v1/users/{user}` | Delete everything held about one user. |
@@ -175,7 +175,7 @@ An answer is `{id, verdict, text?}`. The verdict names are golem's own (`Workflo
 | `edit` | The person's version. | Required. | `{"verdict": "edit", "text": <text>}` |
 | `reject` | No. | Optional, for a reason. | `{"verdict": "reject", ...}`. The workflow decides what that means. |
 
-`POST /v1/runs/{id}/resume` must answer every open interrupt in one call. The daemon applies each answer with `workflow.review.answer` and the run continues once none of its reviews waits (the rule of ADR-062, reused as it is). So a run with two reviews resumes once. An answer that misses an open id is `422` `answers_incomplete`, and the run stays as it was. An `edit` without `text`, an unknown id, or a verdict that is not one of the three is `422` `answer_invalid`.
+`POST /v1/runs/{id}/resume` must answer every open interrupt in one call. The daemon applies all the answers with one method, `workflow.review.answer_all`: it checks every answer first, saves them in one transaction (a review answered meanwhile undoes the lot), and the run continues once none of its reviews waits (the rule of ADR-062, reused as it is). A run that waits on no review is `409` `run_not_waiting`; a second identical `resume` finds the run no longer waiting, so it is `409` too. `resume` takes no `Idempotency-Key`: the table `idempotency_keys` ties a key to the run it started, and a key for a resume would need a second meaning in it. So a run with two reviews resumes once. An answer that misses an open id is `422` `answers_incomplete`, and the run stays as it was. An `edit` without `text`, an unknown id, or a verdict that is not one of the three is `422` `answer_invalid`.
 
 ### Errors and codes
 

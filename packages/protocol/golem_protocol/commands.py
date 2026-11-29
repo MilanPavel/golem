@@ -7389,6 +7389,42 @@ class WorkflowReviewAnswerResult(BaseModel):
     run: WorkflowRunInfo
 
 
+class WorkflowReviewAnswerOne(BaseModel):
+    """One answer of ``workflow.review.answer_all``: a review's step key, a verdict, the text."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: str = Field(min_length=1)
+    verdict: WorkflowReviewVerdict
+    text: str | None = None
+
+
+class WorkflowReviewAnswerAllParams(BaseModel):
+    """``workflow.review.answer_all``. Answer every open review of a waiting run in one call.
+
+    All the answers are checked first and then saved in one transaction, so a refused call
+    leaves every review open. The run continues once, after the last answer. A refusal is
+    ``INVALID_PARAMS`` with ``data.code``: ``run_not_waiting`` (the run waits on no review),
+    ``answers_incomplete`` (an open review has no answer) or ``answer_invalid`` (a key that is
+    not open, a key twice, or an ``edit`` without ``text``).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    workflow_run_id: str = Field(min_length=1)
+    answers: list[WorkflowReviewAnswerOne] = Field(min_length=1)
+    principal: Principal | None = None
+    """Whose run this is. Required from an app connection; see :data:`Principal`."""
+
+
+class WorkflowReviewAnswerAllResult(BaseModel):
+    """The run as it was when the answers were saved; its steps arrive as ``workflow.step.*``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    run: WorkflowRunInfo
+
+
 class WorkflowRunEvent(BaseModel):
     """The params of ``workflow.run.started|waiting|resumed|done|failed|cancelled``.
 
@@ -8899,6 +8935,9 @@ __all__ = [
     "WorkflowReadOutputResult",
     "WorkflowResumeParams",
     "WorkflowResumeResult",
+    "WorkflowReviewAnswerAllParams",
+    "WorkflowReviewAnswerAllResult",
+    "WorkflowReviewAnswerOne",
     "WorkflowReviewAnswerParams",
     "WorkflowReviewAnswerResult",
     "WorkflowReviewInfo",

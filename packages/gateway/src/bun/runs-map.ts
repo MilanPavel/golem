@@ -156,9 +156,34 @@ export function sseFrame(e: ApiEvent): string {
   return `id: ${e.id}\nevent: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`;
 }
 
+/**
+ * The open reviews of a run as interrupts (`Interrupt` of the YAML): the id is the review's step key, the title is the
+ * review step's own title (the `title=` of `run.review`, else its `ask`). A review the list gave without a key
+ * (`GET /v1/runs` knows only that one is open) is left out; read the run for its interrupts.
+ */
+function interruptsOf(status: { reviews?: unknown[]; steps?: unknown[] }): Record<string, unknown>[] {
+  const titles = new Map<string, string>();
+  for (const s of status.steps ?? []) {
+    if (typeof s === "object" && s !== null) {
+      const step = s as Record<string, unknown>;
+      if (step["kind"] === "review" && typeof step["key"] === "string" && typeof step["title"] === "string") titles.set(step["key"], step["title"]);
+    }
+  }
+  const out: Record<string, unknown>[] = [];
+  for (const r of status.reviews ?? []) {
+    if (typeof r !== "object" || r === null) continue;
+    const review = r as Record<string, unknown>;
+    const key = review["key"];
+    if (typeof key !== "string") continue;
+    const ask = str(review["ask"]) ?? "";
+    out.push({ id: key, kind: "review", title: titles.get(key) ?? ask, ask, draft: orNull(review["draft"]) });
+  }
+  return out;
+}
+
 /** The run resource (`Run` of the YAML) from `workflow.status`'s answer and the user who owns it. */
 export function toRun(
-  status: { run: Record<string, unknown>; reviews?: unknown[] },
+  status: { run: Record<string, unknown>; reviews?: unknown[]; steps?: unknown[] },
   user: string,
 ): Record<string, unknown> {
   const run = status.run;
@@ -172,7 +197,7 @@ export function toRun(
     status: state,
     created_at: run["created_at"] ?? run["started_at"] ?? null,
     updated_at: run["updated_at"] ?? run["finished_at"] ?? run["started_at"] ?? null,
-    interrupts: [],
+    interrupts: interruptsOf(status),
     usage: { cost_usd: typeof run["cost_usd"] === "number" ? run["cost_usd"] : 0 },
     metadata: typeof run["metadata"] === "object" && run["metadata"] !== null ? run["metadata"] : {},
   };

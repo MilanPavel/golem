@@ -20,3 +20,20 @@ KEY=gk_app_... GOLEM=http://127.0.0.1:8080 ./run.sh
 ```
 
 The compose file publishes no port, so add `ports: ["127.0.0.1:8080:8080"]` to the `golem` service to call it from your shell. The calls are described in [the Serve API](../../docs/api/serve.md). A stream that drops resumes with `Last-Event-ID`.
+
+## Answer a review
+
+`app/workflows/review_reply.py` drafts a reply and asks before it goes out. By default golem answers a review "reject" at once (`[serve] ask = "deny"`). To let the app's user answer, put this in `app/config.toml`:
+
+```toml
+[serve]
+ask = "app"
+```
+
+Then `answer.sh` starts the run, reads its `interrupts`, and answers them in one `POST /v1/runs/{id}/resume`:
+
+```sh
+KEY=gk_app_... GOLEM=http://127.0.0.1:8080 ./answer.sh
+```
+
+The run waits as long as it takes, and still waits after golem restarts. A tool call that would ask is denied under both settings.

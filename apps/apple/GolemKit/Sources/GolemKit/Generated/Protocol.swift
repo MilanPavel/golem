@@ -37626,54 +37626,70 @@ public enum WorkflowRunEventStatus: String, Codable {
     case waiting = "waiting"
 }
 
-/// ``workflow.review.answer``. Answer the review ``key`` of a waiting run.
+/// ``workflow.review.answer_all``. Answer every open review of a waiting run in one call.
 ///
-/// ``verdict`` is ``approve`` (the draft as it is), ``edit`` (``text`` replaces it, so it is
-/// required) or ``reject``. ``text`` is the answer's text; for ``approve`` it defaults to
-/// the
-/// draft. The answer is saved, then the run continues once none of its reviews waits. A
-/// ``reject`` goes back to the workflow code, which decides what it means.
-// MARK: - WorkflowReviewAnswerParams
-public struct WorkflowReviewAnswerParams: Codable {
-    public let key: String
+/// All the answers are checked first and then saved in one transaction, so a refused call
+/// leaves every review open. The run continues once, after the last answer. A refusal is
+/// ``INVALID_PARAMS`` with ``data.code``: ``run_not_waiting`` (the run waits on no review),
+/// ``answers_incomplete`` (an open review has no answer) or ``answer_invalid`` (a key that
+/// is
+/// not open, a key twice, or an ``edit`` without ``text``).
+// MARK: - WorkflowReviewAnswerAllParams
+public struct WorkflowReviewAnswerAllParams: Codable {
+    public let answers: [WorkflowReviewAnswerOne]
     public let principal: String?
-    public let text: String?
-    public let verdict: WorkflowReviewAnswerParamsVerdict
     public let workflowRunID: String
 
     public enum CodingKeys: String, CodingKey {
-        case key = "key"
+        case answers = "answers"
         case principal = "principal"
-        case text = "text"
-        case verdict = "verdict"
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(key: String, principal: String?, text: String?, verdict: WorkflowReviewAnswerParamsVerdict, workflowRunID: String) {
-        self.key = key
+    public init(answers: [WorkflowReviewAnswerOne], principal: String?, workflowRunID: String) {
+        self.answers = answers
         self.principal = principal
-        self.text = text
-        self.verdict = verdict
         self.workflowRunID = workflowRunID
     }
 }
 
-public enum WorkflowReviewAnswerParamsVerdict: String, Codable {
+/// One answer of ``workflow.review.answer_all``: the review's step key, the verdict, the
+/// text.
+// MARK: - WorkflowReviewAnswerOne
+public struct WorkflowReviewAnswerOne: Codable {
+    public let key: String
+    public let text: String?
+    public let verdict: AnswerVerdict
+
+    public enum CodingKeys: String, CodingKey {
+        case key = "key"
+        case text = "text"
+        case verdict = "verdict"
+    }
+
+    public init(key: String, text: String?, verdict: AnswerVerdict) {
+        self.key = key
+        self.text = text
+        self.verdict = verdict
+    }
+}
+
+public enum AnswerVerdict: String, Codable {
     case approve = "approve"
     case edit = "edit"
     case reject = "reject"
 }
 
-/// The run as it was when the answer was saved; its steps arrive as ``workflow.step.*``.
-// MARK: - WorkflowReviewAnswerResult
-public struct WorkflowReviewAnswerResult: Codable {
-    public let run: WorkflowReviewAnswerResultRun
+/// The run as it was when the answers were saved; its steps arrive as ``workflow.step.*``.
+// MARK: - WorkflowReviewAnswerAllResult
+public struct WorkflowReviewAnswerAllResult: Codable {
+    public let run: WorkflowReviewAnswerAllResultRun
 
     public enum CodingKeys: String, CodingKey {
         case run = "run"
     }
 
-    public init(run: WorkflowReviewAnswerResultRun) {
+    public init(run: WorkflowReviewAnswerAllResultRun) {
         self.run = run
     }
 }
@@ -37682,8 +37698,8 @@ public struct WorkflowReviewAnswerResult: Codable {
 ///
 /// The times are ISO 8601 with an offset. ``session_id`` is the run's headless session, null
 /// until a step needs one. ``error`` says why a ``failed`` run failed.
-// MARK: - WorkflowReviewAnswerResultRun
-public struct WorkflowReviewAnswerResultRun: Codable {
+// MARK: - WorkflowReviewAnswerAllResultRun
+public struct WorkflowReviewAnswerAllResultRun: Codable {
     public let costUsd: Double?
     public let createdAt: String?
     public let description: String?
@@ -37792,6 +37808,183 @@ public struct FluffyWorkflowRunOrigin: Codable {
 /// ``value`` is the JSON given (text, a record, rows, a file path or a URL).
 // MARK: - FluffyWorkflowOutput
 public struct FluffyWorkflowOutput: Codable {
+    public let summary: String?
+    public let title: String?
+    public let value: JSONAny?
+
+    public enum CodingKeys: String, CodingKey {
+        case summary = "summary"
+        case title = "title"
+        case value = "value"
+    }
+
+    public init(summary: String?, title: String?, value: JSONAny?) {
+        self.summary = summary
+        self.title = title
+        self.value = value
+    }
+}
+
+/// ``workflow.review.answer``. Answer the review ``key`` of a waiting run.
+///
+/// ``verdict`` is ``approve`` (the draft as it is), ``edit`` (``text`` replaces it, so it is
+/// required) or ``reject``. ``text`` is the answer's text; for ``approve`` it defaults to
+/// the
+/// draft. The answer is saved, then the run continues once none of its reviews waits. A
+/// ``reject`` goes back to the workflow code, which decides what it means.
+// MARK: - WorkflowReviewAnswerParams
+public struct WorkflowReviewAnswerParams: Codable {
+    public let key: String
+    public let principal: String?
+    public let text: String?
+    public let verdict: AnswerVerdict
+    public let workflowRunID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case key = "key"
+        case principal = "principal"
+        case text = "text"
+        case verdict = "verdict"
+        case workflowRunID = "workflow_run_id"
+    }
+
+    public init(key: String, principal: String?, text: String?, verdict: AnswerVerdict, workflowRunID: String) {
+        self.key = key
+        self.principal = principal
+        self.text = text
+        self.verdict = verdict
+        self.workflowRunID = workflowRunID
+    }
+}
+
+/// The run as it was when the answer was saved; its steps arrive as ``workflow.step.*``.
+// MARK: - WorkflowReviewAnswerResult
+public struct WorkflowReviewAnswerResult: Codable {
+    public let run: WorkflowReviewAnswerResultRun
+
+    public enum CodingKeys: String, CodingKey {
+        case run = "run"
+    }
+
+    public init(run: WorkflowReviewAnswerResultRun) {
+        self.run = run
+    }
+}
+
+/// One run of a workflow, from its ``workflow_runs`` row.
+///
+/// The times are ISO 8601 with an offset. ``session_id`` is the run's headless session, null
+/// until a step needs one. ``error`` says why a ``failed`` run failed.
+// MARK: - WorkflowReviewAnswerResultRun
+public struct WorkflowReviewAnswerResultRun: Codable {
+    public let costUsd: Double?
+    public let createdAt: String?
+    public let description: String?
+    public let error: String?
+    public let finishedAt: String?
+    public let fromRun: TentacledWorkflowRunOrigin?
+    public let inputs: [String: JSONAny]?
+    public let metadata: [String: String]?
+    public let name: String
+    public let outputs: [TentacledWorkflowOutput]?
+    public let result: JSONAny?
+    public let sessionID: String?
+    public let startedAt: String?
+    public let status: WorkflowRunEventStatus
+    public let stepsExpected: Int?
+    public let summary: String?
+    public let title: String?
+    public let trigger: String
+    public let updatedAt: String?
+    public let usualMS: Int?
+    public let workflowID: String
+    public let workflowRunID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case createdAt = "created_at"
+        case description = "description"
+        case error = "error"
+        case finishedAt = "finished_at"
+        case fromRun = "from_run"
+        case inputs = "inputs"
+        case metadata = "metadata"
+        case name = "name"
+        case outputs = "outputs"
+        case result = "result"
+        case sessionID = "session_id"
+        case startedAt = "started_at"
+        case status = "status"
+        case stepsExpected = "steps_expected"
+        case summary = "summary"
+        case title = "title"
+        case trigger = "trigger"
+        case updatedAt = "updated_at"
+        case usualMS = "usual_ms"
+        case workflowID = "workflow_id"
+        case workflowRunID = "workflow_run_id"
+    }
+
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: TentacledWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [TentacledWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+        self.costUsd = costUsd
+        self.createdAt = createdAt
+        self.description = description
+        self.error = error
+        self.finishedAt = finishedAt
+        self.fromRun = fromRun
+        self.inputs = inputs
+        self.metadata = metadata
+        self.name = name
+        self.outputs = outputs
+        self.result = result
+        self.sessionID = sessionID
+        self.startedAt = startedAt
+        self.status = status
+        self.stepsExpected = stepsExpected
+        self.summary = summary
+        self.title = title
+        self.trigger = trigger
+        self.updatedAt = updatedAt
+        self.usualMS = usualMS
+        self.workflowID = workflowID
+        self.workflowRunID = workflowRunID
+    }
+}
+
+/// Where a run started again from a step came from.
+// MARK: - TentacledWorkflowRunOrigin
+public struct TentacledWorkflowRunOrigin: Codable {
+    public let fileChanged: Bool?
+    public let startedAt: String?
+    public let stepKey: String
+    public let stepNumber: Int
+    public let stepTitle: String
+    public let workflowRunID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case fileChanged = "file_changed"
+        case startedAt = "started_at"
+        case stepKey = "step_key"
+        case stepNumber = "step_number"
+        case stepTitle = "step_title"
+        case workflowRunID = "workflow_run_id"
+    }
+
+    public init(fileChanged: Bool?, startedAt: String?, stepKey: String, stepNumber: Int, stepTitle: String, workflowRunID: String) {
+        self.fileChanged = fileChanged
+        self.startedAt = startedAt
+        self.stepKey = stepKey
+        self.stepNumber = stepNumber
+        self.stepTitle = stepTitle
+        self.workflowRunID = workflowRunID
+    }
+}
+
+/// One result a run marked with ``run.output``.
+///
+/// ``value`` is the JSON given (text, a record, rows, a file path or a URL).
+// MARK: - TentacledWorkflowOutput
+public struct TentacledWorkflowOutput: Codable {
     public let summary: String?
     public let title: String?
     public let value: JSONAny?
@@ -38795,11 +38988,11 @@ public struct WorkflowRunsResultRun: Codable {
     public let description: String?
     public let error: String?
     public let finishedAt: String?
-    public let fromRun: TentacledWorkflowRunOrigin?
+    public let fromRun: StickyWorkflowRunOrigin?
     public let inputs: [String: JSONAny]?
     public let metadata: [String: String]?
     public let name: String
-    public let outputs: [TentacledWorkflowOutput]?
+    public let outputs: [StickyWorkflowOutput]?
     public let result: JSONAny?
     public let sessionID: String?
     public let startedAt: String?
@@ -38838,7 +39031,7 @@ public struct WorkflowRunsResultRun: Codable {
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: TentacledWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [TentacledWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: StickyWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [StickyWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
         self.costUsd = costUsd
         self.createdAt = createdAt
         self.description = description
@@ -38865,8 +39058,8 @@ public struct WorkflowRunsResultRun: Codable {
 }
 
 /// Where a run started again from a step came from.
-// MARK: - TentacledWorkflowRunOrigin
-public struct TentacledWorkflowRunOrigin: Codable {
+// MARK: - StickyWorkflowRunOrigin
+public struct StickyWorkflowRunOrigin: Codable {
     public let fileChanged: Bool?
     public let startedAt: String?
     public let stepKey: String
@@ -38896,8 +39089,8 @@ public struct TentacledWorkflowRunOrigin: Codable {
 /// One result a run marked with ``run.output``.
 ///
 /// ``value`` is the JSON given (text, a record, rows, a file path or a URL).
-// MARK: - TentacledWorkflowOutput
-public struct TentacledWorkflowOutput: Codable {
+// MARK: - StickyWorkflowOutput
+public struct StickyWorkflowOutput: Codable {
     public let summary: String?
     public let title: String?
     public let value: JSONAny?
@@ -39537,11 +39730,11 @@ public struct WorkflowStatusResultRun: Codable {
     public let description: String?
     public let error: String?
     public let finishedAt: String?
-    public let fromRun: StickyWorkflowRunOrigin?
+    public let fromRun: IndigoWorkflowRunOrigin?
     public let inputs: [String: JSONAny]?
     public let metadata: [String: String]?
     public let name: String
-    public let outputs: [StickyWorkflowOutput]?
+    public let outputs: [IndigoWorkflowOutput]?
     public let result: JSONAny?
     public let sessionID: String?
     public let startedAt: String?
@@ -39580,7 +39773,7 @@ public struct WorkflowStatusResultRun: Codable {
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: StickyWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [StickyWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: IndigoWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [IndigoWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
         self.costUsd = costUsd
         self.createdAt = createdAt
         self.description = description
@@ -39607,8 +39800,8 @@ public struct WorkflowStatusResultRun: Codable {
 }
 
 /// Where a run started again from a step came from.
-// MARK: - StickyWorkflowRunOrigin
-public struct StickyWorkflowRunOrigin: Codable {
+// MARK: - IndigoWorkflowRunOrigin
+public struct IndigoWorkflowRunOrigin: Codable {
     public let fileChanged: Bool?
     public let startedAt: String?
     public let stepKey: String
@@ -39638,8 +39831,8 @@ public struct StickyWorkflowRunOrigin: Codable {
 /// One result a run marked with ``run.output``.
 ///
 /// ``value`` is the JSON given (text, a record, rows, a file path or a URL).
-// MARK: - StickyWorkflowOutput
-public struct StickyWorkflowOutput: Codable {
+// MARK: - IndigoWorkflowOutput
+public struct IndigoWorkflowOutput: Codable {
     public let summary: String?
     public let title: String?
     public let value: JSONAny?

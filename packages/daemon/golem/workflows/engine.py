@@ -123,8 +123,12 @@ class WorkflowEngine:
         tools: WorkflowTools | None = None,
         skill: SkillRunner | None = None,
         session: SessionOf | None = None,
+        reject_reviews: str | None = None,
     ) -> None:
         self._session = session
+        self._reject_reviews = reject_reviews
+        """Serve mode with ``ask = "deny"``: the reason every ``run.review`` is answered ``reject``
+        with at once. None: a review waits for a person."""
         self._skill = skill
         self._store = store
         self._llm = llm
@@ -145,6 +149,10 @@ class WorkflowEngine:
         self._trailing: set[tuple[str, str]] = set()
         self.stopping = False
         """True while the daemon shuts down: a cancelled run stays ``running`` and resumes later."""
+
+    @property
+    def reject_reviews(self) -> str | None:
+        return self._reject_reviews
 
     def model_for(self, workflow_run_id: str, step_model: str | None) -> str | None:
         """The model a step asks for: this run's choice, the step's, the workflow's, else None
@@ -853,6 +861,15 @@ class _Journal:
             )
             await event("workflow.step.started", workflow_run_id, key)
             await store.create_review(workflow_run_id, key, pending, _now())
+            reason = self._engine.reject_reviews
+            if reason is not None:
+                # Nobody is there to ask (serve mode, ask = "deny"): the answer is no, and the
+                # reason is the text of the step's result, so it is in the run's events.
+                answer = json.dumps({"verdict": "reject", "text": reason})
+                await store.answer_review(workflow_run_id, key, answer, _now())
+                await store.finish_step(workflow_run_id, key, answer, _now())
+                await event("workflow.step.done", workflow_run_id, key)
+                return json.loads(answer)
         await store.set_step_status(workflow_run_id, key, "waiting")
         await event("workflow.step.waiting", workflow_run_id, key)
         raise WorkflowWaiting

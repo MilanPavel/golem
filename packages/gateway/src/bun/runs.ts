@@ -1,5 +1,5 @@
-// The runs of the `/v1` API (step 21.9): start a workflow, read a run, follow its events, cancel it, list
-// runs. Each call is one or two daemon methods as the app (`workflow.start|status|events|runs|cancel`),
+// The runs of the `/v1` API (steps 21.9 and 21.10): start a workflow, read a run, follow its events, cancel it, list
+// runs, answer its open reviews. Each call is one or two daemon methods as the app (`workflow.start|status|events|runs|cancel`),
 // always with the principal. The daemon keeps one user's runs from another's, and answers an id that is not
 // the principal's as an unknown one: here that is `404 not_found`, never `403`.
 //
@@ -71,10 +71,15 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-async function readStatus(daemon: AppDaemon, keyId: string, id: string, user: string): Promise<{ run: Record<string, unknown>; reviews?: unknown[] }> {
-  const got = (await daemon.call(keyId, "workflow.status", { workflow_run_id: id, principal: user })) as { run?: unknown; reviews?: unknown[] };
+async function readStatus(
+  daemon: AppDaemon,
+  keyId: string,
+  id: string,
+  user: string,
+): Promise<{ run: Record<string, unknown>; reviews?: unknown[]; steps?: unknown[] }> {
+  const got = (await daemon.call(keyId, "workflow.status", { workflow_run_id: id, principal: user })) as { run?: unknown; reviews?: unknown[]; steps?: unknown[] };
   if (!isRecord(got.run)) throw new Error("the daemon sent no run");
-  return { run: got.run, ...(Array.isArray(got.reviews) ? { reviews: got.reviews } : {}) };
+  return { run: got.run, ...(Array.isArray(got.reviews) ? { reviews: got.reviews } : {}), ...(Array.isArray(got.steps) ? { steps: got.steps } : {}) };
 }
 
 function jsonRun(body: unknown, init: { status?: number; headers?: Record<string, string> } = {}): Response {
@@ -173,6 +178,56 @@ function cancelRun(): V1Handler {
     } catch (error) {
       const missing = asNotFound(error, ctx);
       if (missing !== null) return missing;
+      throw error;
+    }
+  };
+}
+
+const VERDICTS = ["approve", "edit", "reject"];
+const RESUME_REFUSALS: Record<string, { status: number; title: string }> = {
+  run_not_waiting: { status: 409, title: "The run is not waiting" },
+  answers_incomplete: { status: 422, title: "Every open question needs an answer" },
+  answer_invalid: { status: 422, title: "An answer is not valid" },
+};
+
+/**
+ * `POST /v1/runs/:id/resume`: answer every open interrupt of a run in one call. The daemon checks all the answers and
+ * saves them in one transaction (`workflow.review.answer_all`), so a refusal leaves every review open. There is no
+ * `Idempotency-Key` here: the same call again finds the run no longer waiting and is `409 run_not_waiting`.
+ */
+function resumeRun(): V1Handler {
+  return async ({ req, ctx, app, body, daemon, params }) => {
+    const who = userOf(req, ctx);
+    if ("error" in who) return who.error;
+    const id = params["id"] ?? "";
+    const shape = 'The body is {"answers": [{"id", "verdict", "text"?}]} with at least one answer.';
+    if (!isRecord(body) || Object.keys(body).some((k) => k !== "answers") || !Array.isArray(body["answers"]) || body["answers"].length === 0) {
+      return fail(400, "invalid_request", "Invalid request", shape, ctx);
+    }
+    const answers: { key: string; verdict: string; text?: string }[] = [];
+    for (const a of body["answers"] as unknown[]) {
+      if (!isRecord(a) || Object.keys(a).some((k) => k !== "id" && k !== "verdict" && k !== "text")) return fail(400, "invalid_request", "Invalid request", shape, ctx);
+      const text = a["text"];
+      if (typeof a["id"] !== "string" || a["id"] === "" || typeof a["verdict"] !== "string" || (text !== undefined && typeof text !== "string")) {
+        return fail(400, "invalid_request", "Invalid request", shape, ctx);
+      }
+      answers.push({ key: a["id"], verdict: a["verdict"], ...(text === undefined ? {} : { text }) });
+    }
+    try {
+      // Another user's run is a 404 before anything else is said about the body.
+      await readStatus(daemon, app.id, id, who.user);
+      if (answers.some((a) => !VERDICTS.includes(a.verdict))) {
+        return fail(422, "answer_invalid", "An answer is not valid", `\`verdict\` is one of ${VERDICTS.join(", ")}.`, ctx);
+      }
+      await daemon.call(app.id, "workflow.review.answer_all", { workflow_run_id: id, answers, principal: who.user });
+      return jsonRun(toRun(await readStatus(daemon, app.id, id, who.user), who.user), { status: 202, headers: { Location: `/v1/runs/${encodeURIComponent(id)}` } });
+    } catch (error) {
+      if (error instanceof RpcError && error.code === INVALID_PARAMS) {
+        const code = isRecord(error.data) ? error.data["code"] : undefined;
+        const refusal = typeof code === "string" ? RESUME_REFUSALS[code] : undefined;
+        if (refusal !== undefined) return fail(refusal.status, code as ProblemCode, refusal.title, error.message, ctx);
+        return notFound(ctx);
+      }
       throw error;
     }
   };
@@ -366,6 +421,7 @@ export function runRoutes(opts: RunsOptions = {}): Record<string, V1Handler> {
     "GET /v1/runs/:id": getRun(),
     "GET /v1/runs/:id/events": streamEvents(opts),
     "POST /v1/runs/:id/cancel": cancelRun(),
+    "POST /v1/runs/:id/resume": resumeRun(),
   };
 }
 

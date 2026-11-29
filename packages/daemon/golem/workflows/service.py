@@ -71,6 +71,7 @@ _NOTIFICATIONS: dict[str, type[BaseModel]] = {
 }
 
 
+REVIEW_DENIED = "this golem serves an app and answers a review no: [serve] ask is deny"
 STOPPED = "the daemon stopped during the run"
 RESUMABLE = ("running", "waiting", "failed")
 
@@ -81,6 +82,15 @@ class ResumeError(Exception):
 
 class ReviewError(Exception):
     """A review cannot be answered: the run or review is unknown, or it was answered already."""
+
+
+class AnswersError(ReviewError):
+    """``answer_reviews`` refused: ``code`` is ``run_not_waiting``, ``answers_incomplete`` or
+    ``answer_invalid`` (the words the API maps). Nothing was saved."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class SaveError(Exception):
@@ -157,6 +167,7 @@ class WorkflowService:
         llm: Llm | None = None,
         tools: WorkflowTools | None = None,
         check_env: CheckEnv | None = None,
+        reject_reviews: str | None = None,
     ) -> None:
         self.runs = runs
         self.events = RunEvents(runs.database, runs)
@@ -189,6 +200,7 @@ class WorkflowService:
             llm=llm,
             tools=tools,
             session=self.session_of,
+            reject_reviews=reject_reviews,
         )
 
     async def _agent(
@@ -393,6 +405,49 @@ class WorkflowService:
         self._touch_run(run)
         if not await self.runs.list_open_reviews(run_id):
             await self._continue(run_id)
+        return run
+
+    async def answer_reviews(
+        self,
+        run_id: str,
+        answers: list[tuple[str, str, str | None]],
+        principal: str | None = None,
+    ) -> WorkflowRunRecord:
+        """Answer every open review of a waiting run at once, then continue the run.
+
+        ``answers`` are ``(key, verdict, text)``. All are checked first and saved in one
+        transaction: a refusal (:class:`AnswersError`) leaves every review open. The run
+        continues once.
+        """
+        run = await self.runs.get_run(run_id, principal)
+        if run is None:
+            raise ReviewError(f"no workflow run {run_id}")
+        open_reviews = {r.step_key: r for r in await self.runs.list_open_reviews(run_id)}
+        if run.status != "waiting" or not open_reviews:
+            raise AnswersError("run_not_waiting", f"workflow run {run_id} waits on no review")
+        saved: list[tuple[str, str]] = []
+        seen: set[str] = set()
+        for key, verdict, text in answers:
+            if key in seen:
+                raise AnswersError("answer_invalid", f"review {key!r} is answered twice")
+            seen.add(key)
+            review = open_reviews.get(key)
+            if review is None:
+                raise AnswersError("answer_invalid", f"review {key!r} is not open")
+            if verdict not in ("approve", "edit", "reject"):
+                raise AnswersError("answer_invalid", f"{verdict!r} is not a verdict")
+            if verdict == "edit" and not text:
+                raise AnswersError("answer_invalid", "an edit needs text: what you would send")
+            if verdict == "approve" and not text:
+                text = review_text(json.loads(review.pending_json).get("draft"))
+            saved.append((key, json.dumps({"verdict": verdict, "text": text or ""})))
+        missing = [k for k in open_reviews if k not in seen]
+        if missing:
+            raise AnswersError("answers_incomplete", f"no answer for {', '.join(missing)}")
+        if not await self.runs.answer_reviews(run_id, saved, _now()):
+            raise AnswersError("run_not_waiting", f"workflow run {run_id} waits on no review")
+        self._touch_run(run)
+        await self._continue(run_id)
         return run
 
     def _touch_run(self, run: WorkflowRunRecord) -> None:
@@ -807,6 +862,8 @@ def review_item(run_id: str, review: WorkflowReviewRecord) -> PendingItem:
 
 
 __all__ = [
+    "REVIEW_DENIED",
+    "AnswersError",
     "ResumeError",
     "ReviewError",
     "StartError",

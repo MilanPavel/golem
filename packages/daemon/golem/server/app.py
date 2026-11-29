@@ -126,7 +126,7 @@ from golem.tools.registry import ToolRegistry, ToolScope
 from golem.workflows.agents import WorkflowAgents
 from golem.workflows.check import CheckEnv
 from golem.workflows.llm import WorkflowLlm, named_model_problem
-from golem.workflows.service import WorkflowService
+from golem.workflows.service import REVIEW_DENIED, WorkflowService
 from golem.workflows.tools import WorkflowTools
 from golem_protocol.commands import (
     AgentRegistryChanged,
@@ -558,6 +558,11 @@ class DaemonApp:
                         ),
                     ),
                     llm=wf_llm,
+                    reject_reviews=(
+                        REVIEW_DENIED
+                        if not self.caps.wait_for_ask and settings.serve.ask != "app"
+                        else None
+                    ),
                     check_env=CheckEnv(
                         model_problem=lambda name: named_model_problem(router, name),
                         default_model=lambda: router.default,
