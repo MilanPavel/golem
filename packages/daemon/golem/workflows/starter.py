@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from golem.paths import guard_definition_write
 from golem.workflows.registry import PROJECT_DIR
 
 SOURCE = Path(__file__).parent / "starters"
@@ -97,6 +98,7 @@ def add_starter(
         raise StarterError(f"{target} exists already; it was not changed")
     try:
         text = (SOURCE / f"{starter.id}.py").read_bytes()
+        guard_definition_write(target)
         target_dir.mkdir(parents=True, exist_ok=True)
         temp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
         try:

@@ -17,6 +17,7 @@ export type Trigger = ('schedule' | 'watch' | 'manual' | 'hook') | null;
 export type WatchPath = string | null;
 export type WorkflowId = string | null;
 export type WorkflowRunId = string | null;
+export type WorkflowTrigger = string | null;
 
 /**
  * One row of the Runs list: a headless session and how its run is going (ADR-050).
@@ -56,4 +57,5 @@ export interface RunInfo {
   watch_path?: WatchPath;
   workflow_id?: WorkflowId;
   workflow_run_id?: WorkflowRunId;
+  workflow_trigger?: WorkflowTrigger;
 }
