@@ -27,6 +27,7 @@ from golem.models.ollama import LocalServers
 from golem.models.ollama_library import OllamaLibrary
 from golem.models.pulls import PullManager
 from golem.models.scores import Scores
+from golem.modes import PERSONAL, Capabilities
 from golem.notify import Notifier
 from golem.pairing import PairingManager
 from golem.paths import GolemPaths
@@ -57,6 +58,8 @@ class DaemonState:
     paths: GolemPaths
     started_at: float
     state: Literal["running", "draining"] = "running"
+    caps: Capabilities = PERSONAL
+    """What this golem may do, from its mode. Fixed when the daemon starts."""
     sessions: SessionManager | None = None
     notifier: Notifier | None = None
     routines: RoutineScheduler | None = None

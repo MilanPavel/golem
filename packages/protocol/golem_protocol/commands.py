@@ -80,8 +80,8 @@ class DaemonStatus(BaseModel):
 
     ``model_profile``, ``model_provider``, and ``model_name`` describe the
     model a new session gets. Provider and name are null when that model does
-    not resolve. ``local_servers`` are the local model servers golem has
-    used since it started, while they run.
+    not resolve. ``mode`` is the kind of golem this is. ``local_servers`` are the
+    local model servers golem has used since it started, while they run.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -92,6 +92,7 @@ class DaemonStatus(BaseModel):
     protocol_minor: int
     uptime_seconds: float
     state: Literal["running", "draining"]
+    mode: Literal["personal", "serve"] = "personal"
     model_profile: str | None = Field(default=None, min_length=1)
     model_provider: str | None = Field(default=None, min_length=1)
     model_name: str | None = Field(default=None, min_length=1)

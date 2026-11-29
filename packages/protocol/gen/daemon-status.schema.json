@@ -58,7 +58,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "Result of ``daemon.status``.\n\n``model_profile``, ``model_provider``, and ``model_name`` describe the\nmodel a new session gets. Provider and name are null when that model does\nnot resolve. ``local_servers`` are the local model servers golem has\nused since it started, while they run.",
+  "description": "Result of ``daemon.status``.\n\n``model_profile``, ``model_provider``, and ``model_name`` describe the\nmodel a new session gets. Provider and name are null when that model does\nnot resolve. ``mode`` is the kind of golem this is. ``local_servers`` are the\nlocal model servers golem has used since it started, while they run.",
   "properties": {
     "local_servers": {
       "items": {
@@ -66,6 +66,15 @@
       },
       "title": "Local Servers",
       "type": "array"
+    },
+    "mode": {
+      "default": "personal",
+      "enum": [
+        "personal",
+        "serve"
+      ],
+      "title": "Mode",
+      "type": "string"
     },
     "model_name": {
       "anyOf": [

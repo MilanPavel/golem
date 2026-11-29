@@ -4506,11 +4506,12 @@ public struct CostTotals: Codable {
 ///
 /// ``model_profile``, ``model_provider``, and ``model_name`` describe the
 /// model a new session gets. Provider and name are null when that model does
-/// not resolve. ``local_servers`` are the local model servers golem has
-/// used since it started, while they run.
+/// not resolve. ``mode`` is the kind of golem this is. ``local_servers`` are the
+/// local model servers golem has used since it started, while they run.
 // MARK: - DaemonStatus
 public struct DaemonStatus: Codable {
     public let localServers: [LocalServerElement]?
+    public let mode: DaemonStatusMode?
     public let modelName: String?
     public let modelProfile: String?
     public let modelProvider: String?
@@ -4523,6 +4524,7 @@ public struct DaemonStatus: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case localServers = "local_servers"
+        case mode = "mode"
         case modelName = "model_name"
         case modelProfile = "model_profile"
         case modelProvider = "model_provider"
@@ -4534,8 +4536,9 @@ public struct DaemonStatus: Codable {
         case version = "version"
     }
 
-    public init(localServers: [LocalServerElement]?, modelName: String?, modelProfile: String?, modelProvider: String?, pid: Int, protocolMajor: Int, protocolMinor: Int, state: DaemonStatusState, uptimeSeconds: Double, version: String) {
+    public init(localServers: [LocalServerElement]?, mode: DaemonStatusMode?, modelName: String?, modelProfile: String?, modelProvider: String?, pid: Int, protocolMajor: Int, protocolMinor: Int, state: DaemonStatusState, uptimeSeconds: Double, version: String) {
         self.localServers = localServers
+        self.mode = mode
         self.modelName = modelName
         self.modelProfile = modelProfile
         self.modelProvider = modelProvider
@@ -4582,6 +4585,11 @@ public struct LocalServerElement: Codable {
 public enum Owner: String, Codable {
     case external = "external"
     case golem = "golem"
+}
+
+public enum DaemonStatusMode: String, Codable {
+    case personal = "personal"
+    case serve = "serve"
 }
 
 public enum DaemonStatusState: String, Codable {
@@ -8141,7 +8149,7 @@ public struct EvalMeasurementRun: Codable {
     public let found: [String]?
     public let helpersStarted: Int?
     public let missing: [String]?
-    public let mode: Mode
+    public let mode: RunMode
     public let quality: Double?
     public let seconds: Double?
     public let windowLeft: Double?
@@ -8160,7 +8168,7 @@ public struct EvalMeasurementRun: Codable {
         case windowLeft = "window_left"
     }
 
-    public init(answer: String?, arm: String, ask: String, end: End, found: [String]?, helpersStarted: Int?, missing: [String]?, mode: Mode, quality: Double?, seconds: Double?, windowLeft: Double?) {
+    public init(answer: String?, arm: String, ask: String, end: End, found: [String]?, helpersStarted: Int?, missing: [String]?, mode: RunMode, quality: Double?, seconds: Double?, windowLeft: Double?) {
         self.answer = answer
         self.arm = arm
         self.ask = ask
@@ -8185,7 +8193,7 @@ public enum End: String, Codable {
     case timeout = "timeout"
 }
 
-public enum Mode: String, Codable {
+public enum RunMode: String, Codable {
     case off = "off"
     case on = "on"
 }
@@ -8396,7 +8404,7 @@ public struct EvalProgressNotificationParams: Codable {
     public let index: Int
     public let memoryTotalGB: Double?
     public let memoryUsedGB: Double?
-    public let mode: Mode
+    public let mode: RunMode
     public let state: EvalProgressState
     public let total: Int
 
@@ -8413,7 +8421,7 @@ public struct EvalProgressNotificationParams: Codable {
         case total = "total"
     }
 
-    public init(arm: String, ask: String, elapsed: Double, id: String, index: Int, memoryTotalGB: Double?, memoryUsedGB: Double?, mode: Mode, state: EvalProgressState, total: Int) {
+    public init(arm: String, ask: String, elapsed: Double, id: String, index: Int, memoryTotalGB: Double?, memoryUsedGB: Double?, mode: RunMode, state: EvalProgressState, total: Int) {
         self.arm = arm
         self.ask = ask
         self.elapsed = elapsed
@@ -8449,7 +8457,7 @@ public struct EvalProgress: Codable {
     public let index: Int
     public let memoryTotalGB: Double?
     public let memoryUsedGB: Double?
-    public let mode: Mode
+    public let mode: RunMode
     public let state: EvalProgressState
     public let total: Int
 
@@ -8466,7 +8474,7 @@ public struct EvalProgress: Codable {
         case total = "total"
     }
 
-    public init(arm: String, ask: String, elapsed: Double, id: String, index: Int, memoryTotalGB: Double?, memoryUsedGB: Double?, mode: Mode, state: EvalProgressState, total: Int) {
+    public init(arm: String, ask: String, elapsed: Double, id: String, index: Int, memoryTotalGB: Double?, memoryUsedGB: Double?, mode: RunMode, state: EvalProgressState, total: Int) {
         self.arm = arm
         self.ask = ask
         self.elapsed = elapsed
@@ -8719,7 +8727,7 @@ public struct EvalRun: Codable {
     public let found: [String]?
     public let helpersStarted: Int?
     public let missing: [String]?
-    public let mode: Mode
+    public let mode: RunMode
     public let quality: Double?
     public let seconds: Double?
     public let windowLeft: Double?
@@ -8738,7 +8746,7 @@ public struct EvalRun: Codable {
         case windowLeft = "window_left"
     }
 
-    public init(answer: String?, arm: String, ask: String, end: End, found: [String]?, helpersStarted: Int?, missing: [String]?, mode: Mode, quality: Double?, seconds: Double?, windowLeft: Double?) {
+    public init(answer: String?, arm: String, ask: String, end: End, found: [String]?, helpersStarted: Int?, missing: [String]?, mode: RunMode, quality: Double?, seconds: Double?, windowLeft: Double?) {
         self.answer = answer
         self.arm = arm
         self.ask = ask
@@ -9424,7 +9432,7 @@ public struct MeasurementRun: Codable {
     public let found: [String]?
     public let helpersStarted: Int?
     public let missing: [String]?
-    public let mode: Mode
+    public let mode: RunMode
     public let quality: Double?
     public let seconds: Double?
     public let windowLeft: Double?
@@ -9443,7 +9451,7 @@ public struct MeasurementRun: Codable {
         case windowLeft = "window_left"
     }
 
-    public init(answer: String?, arm: String, ask: String, end: End, found: [String]?, helpersStarted: Int?, missing: [String]?, mode: Mode, quality: Double?, seconds: Double?, windowLeft: Double?) {
+    public init(answer: String?, arm: String, ask: String, end: End, found: [String]?, helpersStarted: Int?, missing: [String]?, mode: RunMode, quality: Double?, seconds: Double?, windowLeft: Double?) {
         self.answer = answer
         self.arm = arm
         self.ask = ask

@@ -86,6 +86,8 @@ class Policy:
         self._user: _UserFile = _UserFile()
         self._user_stamp: _Stamp | None = None
         self._projects: dict[Path, tuple[_Stamp | None, list[Rule]]] = {}
+        self.ask_denied = False
+        """True when nobody can answer: an ``ask`` is a ``deny`` (serve mode)."""
         self.mcp_allowed: Callable[[Path | None], list[str]] = lambda _root: []
         """Names of the MCP servers with ``approval = "allow"`` that ``root`` sees."""
         self.mcp_read_only: Callable[[Path | None], dict[str, list[str]]] = lambda _root: {}
@@ -139,7 +141,10 @@ class Policy:
     ) -> Decision:
         """The decision for tool ``name`` called with ``args`` in ``root``, in ``mode``."""
         call = describe(registry, name, args, root)
-        return check(call, self.rules(root, registry, mode), home=self.home)
+        decision = check(call, self.rules(root, registry, mode), home=self.home)
+        if self.ask_denied and decision.action == "ask":
+            return Decision("deny", f"{decision.source}; nobody is attached to answer")
+        return decision
 
     def default_mode(self) -> PermissionMode:
         """The user's ``[permissions] mode``. A project file cannot change it."""

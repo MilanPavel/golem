@@ -19,11 +19,12 @@ secret itself.
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from pathlib import Path
 from typing import Annotated, Protocol
 
@@ -357,9 +358,35 @@ class MemorySecrets:
         return self.secrets.pop(check_name(name), None) is not None
 
 
+class EnvSecrets:
+    """A read-only store over the environment, for a golem without a Keychain (serve mode).
+
+    ``mcp/github`` is read from ``GOLEM_SECRET_MCP_GITHUB``.
+    """
+
+    def __init__(self, environ: Mapping[str, str] | None = None) -> None:
+        self._environ = os.environ if environ is None else environ
+
+    @staticmethod
+    def variable(name: str) -> str:
+        return "GOLEM_SECRET_" + re.sub(r"[^A-Za-z0-9]", "_", check_name(name)).upper()
+
+    def get(self, name: str) -> str | None:
+        return self._environ.get(self.variable(name)) or None
+
+    def set(self, name: str, value: str) -> None:
+        raise SecretStoreError(f"{self.variable(name)} is read from the environment; set it there")
+
+    def delete(self, name: str) -> bool:
+        raise SecretStoreError(
+            f"{self.variable(name)} is read from the environment; unset it there"
+        )
+
+
 __all__ = [
     "KEYCHAIN_PREFIX",
     "SERVICE",
+    "EnvSecrets",
     "KeychainSecrets",
     "MemorySecrets",
     "SecretMissingError",

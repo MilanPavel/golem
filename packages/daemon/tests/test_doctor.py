@@ -142,7 +142,7 @@ def test_a_file_where_the_socket_belongs_fails(tmp_path: Path) -> None:
 def test_no_config_file_means_the_defaults(tmp_path: Path) -> None:
     settings, check = config_check(_home(tmp_path))
     assert settings is not None
-    assert check == Check("config", "ok", "no config.toml, using the defaults")
+    assert check == Check("config", "ok", "no config.toml, using the defaults, mode personal")
 
 
 @pytest.mark.parametrize(

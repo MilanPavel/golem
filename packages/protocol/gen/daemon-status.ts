@@ -6,6 +6,7 @@ export type Owner = 'golem' | 'external';
 export type Pid = number | null;
 export type Provider = string;
 export type LocalServers = LocalServer[];
+export type Mode = 'personal' | 'serve';
 export type ModelName = string | null;
 export type ModelProfile = string | null;
 export type ModelProvider = string | null;
@@ -21,11 +22,12 @@ export type Version = string;
  *
  * ``model_profile``, ``model_provider``, and ``model_name`` describe the
  * model a new session gets. Provider and name are null when that model does
- * not resolve. ``local_servers`` are the local model servers golem has
- * used since it started, while they run.
+ * not resolve. ``mode`` is the kind of golem this is. ``local_servers`` are the
+ * local model servers golem has used since it started, while they run.
  */
 export interface DaemonStatus {
   local_servers?: LocalServers;
+  mode?: Mode;
   model_name?: ModelName;
   model_profile?: ModelProfile;
   model_provider?: ModelProvider;

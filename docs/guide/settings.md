@@ -107,6 +107,7 @@ args = ["mcp-server-git", "--repository", "/path/to/your/repo"]
 
 | Key | Default | Meaning |
 |---|---|---|
+| `mode` | `personal` | `personal` or `serve`. A serve golem has no shell or file-write tools, read-only settings, and no Keychain, local model server, relay or scheduler ([the table](../architecture/daemon.md#modes)). Environment: `GOLEM_MODE` |
 | `default_model` | none | A profile name or a `provider/model` ref. New chats store it as their model. With none, sending a message fails with `no model chosen yet`. Environment: `GOLEM_DEFAULT_MODEL` |
 | `log_level` | `INFO` | `DEBUG`, `INFO`, `WARNING`, or `ERROR`. Each record goes to stderr as a short line and to `~/.golem/logs/golem.jsonl` as JSON. Environment: `GOLEM_LOG_LEVEL` |
 | `session_titles` | `true` | Name each chat after its first completed answer, with one extra model call. Environment: `GOLEM_SESSION_TITLES` |

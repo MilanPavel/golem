@@ -59,7 +59,15 @@ from golem.models.speed import SpeedBook
 from golem.models.tiers import Tier, blended
 from golem.models.window import resolve_window
 from golem.models.window_plans import WindowPlans
-from golem.notify import Notifier, NotifierKinds, Poster, SessionFacts, default_poster
+from golem.modes import Capabilities, capabilities, secret_store
+from golem.notify import (
+    Notifier,
+    NotifierKinds,
+    NullPoster,
+    Poster,
+    SessionFacts,
+    default_poster,
+)
 from golem.pairing import PairingManager
 from golem.paths import GolemPaths, resolve_paths
 from golem.permissions.policy import Policy
@@ -190,8 +198,10 @@ class DaemonApp:
         socket_check_seconds: float = SOCKET_CHECK_SECONDS,
         poster: Poster | None = None,
         evals: EvalParts | None = None,
+        caps: Capabilities | None = None,
     ) -> None:
         self.paths = paths
+        self.caps = caps or capabilities(load_settings(home=paths.home, project_dir=paths.home))
         self._eval_parts = evals
         self._socket_check_seconds = socket_check_seconds
         self._socket_inode: int | None = None
@@ -207,7 +217,11 @@ class DaemonApp:
         self._local = local_servers
         self._poster = poster
         self.state = DaemonState(
-            paths=paths, started_at=time.monotonic(), secrets=secrets, user_home=user_home
+            paths=paths,
+            started_at=time.monotonic(),
+            caps=self.caps,
+            secrets=secrets,
+            user_home=user_home,
         )
         self.state.broadcast = self._broadcast
         self.state.broadcast_owner = self._broadcast_owner
@@ -253,6 +267,7 @@ class DaemonApp:
             settings = load_settings(home=self.paths.home, project_dir=self.paths.home)
             router = self._router or ModelRouter(settings, home=self.paths.home)
             policy = Policy(self.paths.config_file)
+            policy.ask_denied = not self.caps.wait_for_ask
             mcp = self._mcp or McpSupervisor(
                 settings.mcp,
                 user_config=self.paths.config_file,
@@ -264,8 +279,13 @@ class DaemonApp:
             policy.mcp_allowed = mcp.allowed_servers
             policy.mcp_read_only = mcp.read_only_tools
             self.state.mcp = mcp
+            ollama_settings = (
+                settings.ollama
+                if self.caps.local_models
+                else settings.ollama.model_copy(update={"start": False})
+            )
             local = self._local or LocalServers(
-                settings.ollama, log_file=self.paths.ollama_log_file, run_dir=self.paths.run_dir
+                ollama_settings, log_file=self.paths.ollama_log_file, run_dir=self.paths.run_dir
             )
             local.listener = self._server_changed
             self.state.local_servers = local
@@ -347,7 +367,7 @@ class DaemonApp:
             ):
                 self.state.memory = memory
                 self.state.policy = policy
-                self.state.tools = default_registry(mcp, policy.web())
+                self.state.tools = default_registry(mcp, policy.web(), shell=self.caps.shell)
                 data = DataSources(
                     DataWorker(settings.data, self.paths),
                     self.paths,
@@ -494,7 +514,7 @@ class DaemonApp:
                 self.state.notifier = _open_notifier(
                     SessionRecords(database),
                     bus,
-                    self._poster or default_poster(self.paths.home),
+                    self._poster or self._default_poster(),
                     self.paths.home,
                 )
                 self.state.routine_runs = RoutineRuns(database)
@@ -570,12 +590,13 @@ class DaemonApp:
                 devices = DeviceStore(database)
                 devices.on_change = self._devices_changed
                 self.state.devices = devices
-                self.state.pairing = PairingManager(
-                    devices,
-                    lambda: self.state.clock(),
-                    self._broadcast_owner,
-                    self._devices_changed,
-                )
+                if self.caps.devices:
+                    self.state.pairing = PairingManager(
+                        devices,
+                        lambda: self.state.clock(),
+                        self._broadcast_owner,
+                        self._devices_changed,
+                    )
                 sessions.devices = devices
                 routines = RoutineScheduler(
                     runs=self.state.routine_runs,
@@ -632,7 +653,7 @@ class DaemonApp:
                 checks = CheckManager(
                     router,
                     scores,
-                    tools=default_registry(None, policy.web()),
+                    tools=default_registry(None, policy.web(), shell=self.caps.shell),
                     broadcast=self._broadcast,
                     dispatcher=dispatch,
                     local=local,
@@ -666,7 +687,8 @@ class DaemonApp:
                     mcp.start()
                     self.state.skills.start()
                     self.state.agents.start()
-                    routines.start()
+                    if self.caps.triggers:
+                        routines.start()
                     self.state.workflows.start()
                     self._trimmer = sessions.helper_trimmer(
                         lambda: load_settings(home=home, project_dir=home).agents,
@@ -674,17 +696,21 @@ class DaemonApp:
                         saver.adelete_thread,
                     )
                     self._trimmer.start()
-                    watcher.start()
-                    self.state.apply_ollama = lambda: _apply_ollama_settings(
-                        local, self.paths.home, dispatch
-                    )
-                    idle = asyncio.create_task(
-                        _stop_idle(local, self.paths.home, dispatch), name="golem-ollama-idle"
-                    )
+                    if self.caps.triggers:
+                        watcher.start()
+                    idle: asyncio.Task[None] | None = None
+                    if self.caps.local_models:
+                        self.state.apply_ollama = lambda: _apply_ollama_settings(
+                            local, self.paths.home, dispatch
+                        )
+                        idle = asyncio.create_task(
+                            _stop_idle(local, self.paths.home, dispatch), name="golem-ollama-idle"
+                        )
                     watch = asyncio.create_task(self._watch_socket(), name="golem-socket-watch")
                     await self._stop.wait()
                     log.info("shutting down")
-                    idle.cancel()
+                    if idle is not None:
+                        idle.cancel()
                     watch.cancel()
                     await self._shutdown()
                 finally:
@@ -757,6 +783,10 @@ class DaemonApp:
             self.state.sessions = None
             self.state.memory = None
             self._lock.release()
+
+    def _default_poster(self) -> Poster:
+        """The macOS poster, and nothing for a golem that has no notifications."""
+        return default_poster(self.paths.home) if self.caps.devices else NullPoster()
 
     def _secret(self, name: str) -> str | None:
         """An MCP server's secret, ``mcp/<name>``, from the daemon's store."""
@@ -1130,7 +1160,8 @@ async def serve_forever() -> int:
     settings = load_settings(home=paths.home, project_dir=paths.home)
     configure_logging(settings, paths)
     paths.ensure_layout()
-    secrets = KeychainSecrets()
+    caps = capabilities(settings)
+    secrets = secret_store(caps)
     router = ModelRouter(settings, home=paths.home, keys=ProviderKeys(secrets))
     titles = ModelTitles(router) if settings.session_titles else None
     app = DaemonApp(
@@ -1138,6 +1169,7 @@ async def serve_forever() -> int:
         router=router,
         titles=titles,
         secrets=secrets,
+        caps=caps,
         bundled_skills=bundled_skills_dir(),
         bundled_agents=bundled_agents_dir(),
     )
