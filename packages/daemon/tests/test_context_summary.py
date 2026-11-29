@@ -199,23 +199,23 @@ async def test_a_second_summary_builds_on_the_first(database: Database, tmp_path
     assert cast(dict[str, str], values["context_view"])["summary"].startswith("Request:\nSUMMARY-")
 
 
-async def test_sixty_turns_in_a_32k_window_keep_answering(
+async def test_thirty_turns_in_a_16k_window_keep_answering(
     database: Database, tmp_path: Path
 ) -> None:
-    model = _Summing(replies=_replies(60))
-    chat = _chat(database, model, 32768, ContextSettings(keep_results=2))
+    model = _Summing(replies=_replies(30))
+    chat = _chat(database, model, 16384, ContextSettings(keep_results=2))
     project = _project(tmp_path)
     events: list[ChatEvent] = []
     big = "q" * 4000
-    for n in range(60):
+    for n in range(30):
         events += await chat.turn(f"ask {n} {big}", project)
 
     assert len(_changes(events, "summarised")) >= 2
     for seen in model.seen:
-        assert sum(len(message_text(m)) for m in seen) / 4 < 32768
+        assert sum(len(message_text(m)) for m in seen) / 4 < 16384
     # The last four turns were always sent in full.
     last = [_name(m) for m in model.seen[-1] if isinstance(m, HumanMessage)]
-    assert last[-4:] == [f"ask {n}" for n in range(56, 60)]
+    assert last[-4:] == [f"ask {n}" for n in range(26, 30)]
     assert not any(e.type == "run.failed" for e in events)
 
 

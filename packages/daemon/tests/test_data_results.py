@@ -37,7 +37,8 @@ from golem.tools.registry import ToolContext, ToolRegistry
 from golem_protocol.events import ChatEvent, ToolCompletedEvent
 
 FAST = Timing(backoff_first=0.05, backoff_max=0.2, kill_after=0.3, stop_seconds=1.0)
-BIG = "select i as id, i * 2.5 as price, 'row ' || i as note from range(50000) t(i)"
+KEPT = 500  # the most rows a result keeps; the default of 10 000 only makes the tests slow
+BIG = f"select i as id, i * 2.5 as price, 'row ' || i as note from range({KEPT * 5}) t(i)"
 
 
 @pytest.fixture
@@ -48,7 +49,7 @@ def paths(tmp_path: Path) -> GolemPaths:
 @pytest.fixture
 async def sources(paths: GolemPaths) -> AsyncIterator[DataSources]:
     found = DataSources(
-        DataWorker(DataSettings(query_timeout_seconds=30), paths, timing=FAST), paths
+        DataWorker(DataSettings(query_timeout_seconds=30, max_rows=KEPT), paths, timing=FAST), paths
     )
     yield found
     await found.close()
@@ -65,27 +66,27 @@ def _rows_in(path: Path) -> int:
 # -- what the model gets, what the user keeps ---------------------------------------------------
 
 
-async def test_a_50000_row_answer_costs_the_model_20_rows_and_a_summary(
+async def test_a_long_answer_costs_the_model_20_rows_and_a_summary(
     sources: DataSources, paths: GolemPaths
 ) -> None:
     result = await DATA_QUERY.call({"source": "golem", "sql": BIG}, _ctx(sources))
     lines = result.output.splitlines()
-    assert lines[0].startswith("10 000 rows · truncated: yes · ")
+    assert lines[0].startswith(f"{KEPT} rows · truncated: yes · ")
     assert " · result res_" in lines[0]
     start = lines.index('<data_rows source="golem">')
-    table = lines[start + 1 : lines.index("… 9 980 more rows")]
+    table = lines[start + 1 : lines.index(f"… {KEPT - SHOWN_ROWS} more rows")]
     assert len(table) == SHOWN_ROWS + 1  # the header and 20 rows
-    assert "id: min 0 · max 9999 · sum 49995000" in result.output
-    assert "price: min 0 · max 24997.5 · sum 124987500" in result.output
+    assert "id: min 0 · max 499 · sum 124750" in result.output
+    assert "price: min 0 · max 1247.5 · sum 311875" in result.output
     assert "run data_query again with LIMIT and OFFSET" in result.output
     assert len(result.output) < 2_500
 
     table_read = result.table
     assert table_read is not None
-    assert (table_read.total_rows, table_read.truncated) == (10_000, True)
+    assert (table_read.total_rows, table_read.truncated) == (KEPT, True)
     assert len(table_read.rows) == 50
     kept = paths.data_results_dir / f"{table_read.result_id}.parquet"
-    assert _rows_in(kept) == 10_000
+    assert _rows_in(kept) == KEPT
     assert sorted(p.name for p in paths.data_results_dir.iterdir()) == [kept.name]
 
 
@@ -94,16 +95,16 @@ async def test_pages_of_a_kept_result_match_its_rows(sources: DataSources) -> No
     assert result.table is not None
     ident = result.table.result_id
     first = await sources.page(ident, 0, 1000)
-    assert (first.source, first.total_rows) == ("golem", 10_000)
+    assert (first.source, first.total_rows) == ("golem", KEPT)
     assert [c["name"] for c in first.columns] == ["id", "price", "note"]
     assert first.rows[:2] == [[0, 0.0, "row 0"], [1, 2.5, "row 1"]]
     assert first.rows[:50] == result.table.rows
-    last = await sources.page(ident, 9_990, 1000)
-    assert [row[0] for row in last.rows] == list(range(9_990, 10_000))
-    middle = await sources.page(ident, 4_321, 3)
-    assert [row[0] for row in middle.rows] == [4_321, 4_322, 4_323]
+    last = await sources.page(ident, KEPT - 10, 1000)
+    assert [row[0] for row in last.rows] == list(range(KEPT - 10, KEPT))
+    middle = await sources.page(ident, 321, 3)
+    assert [row[0] for row in middle.rows] == [321, 322, 323]
     ordered = await sources.page(ident, 0, 2, "id", True)
-    assert [row[0] for row in ordered.rows] == [9_999, 9_998]
+    assert [row[0] for row in ordered.rows] == [KEPT - 1, KEPT - 2]
 
 
 async def test_a_bad_result_id_or_column_is_a_sentence(sources: DataSources) -> None:
@@ -335,7 +336,7 @@ async def test_a_chat_run_keeps_the_table_and_closing_the_session_removes_it(
         (done,) = [e for e in logged if isinstance(e, ToolCompletedEvent)]
         table = done.data.table
         assert table is not None
-        assert (table.total_rows, table.truncated, len(table.rows)) == (10_000, True, 50)
+        assert (table.total_rows, table.truncated, len(table.rows)) == (KEPT, True, 50)
         assert [c.name for c in table.columns] == ["id", "price", "note"]
         kept = paths.data_results_dir / f"{table.result_id}.parquet"
         assert kept.is_file() and len(await store.tables(session_id)) == 1
