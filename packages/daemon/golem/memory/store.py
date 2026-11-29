@@ -102,6 +102,19 @@ class MemoryStore:
                 deleted += await tx.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
         return deleted
 
+    async def delete_of_sessions(self, session_ids: Iterable[str]) -> int:
+        """Delete the memories that were written in ``session_ids``. Returns how many existed."""
+        wanted = list(dict.fromkeys(session_ids))
+        found: list[str] = []
+        for start in range(0, len(wanted), 400):
+            chunk = wanted[start : start + 400]
+            rows = await self._database.fetch_all(
+                f"SELECT id FROM memories WHERE session_id IN ({', '.join('?' for _ in chunk)})",
+                tuple(chunk),
+            )
+            found.extend(str(row["id"]) for row in rows)
+        return await self.delete_many(found)
+
     async def list(
         self,
         scope: Scope | None = None,

@@ -28031,6 +28031,101 @@ public struct ServeUsageResult: Codable {
     }
 }
 
+/// ``serve.user.delete``: remove everything golem holds about one app user (step 21.14). An
+/// app
+/// connection only, and only the key's own: a user of another key is untouched.
+///
+/// The user's runs that have not ended are cancelled first. The answer is the same when
+/// there is
+/// nothing left to delete.
+// MARK: - ServeUserDeleteParams
+public struct ServeUserDeleteParams: Codable {
+    public let principal: String
+
+    public enum CodingKeys: String, CodingKey {
+        case principal = "principal"
+    }
+
+    public init(principal: String) {
+        self.principal = principal
+    }
+}
+
+/// What went. ``counts`` has a number for each kind of thing removed (``runs``,
+/// ``run_events``,
+/// ``reviews``, ``sessions``, ``session_events``, ``idempotency_keys``,
+/// ``webhook_deliveries``,
+/// ``memories``, ``files``). Never the content.
+// MARK: - ServeUserDeleteResult
+public struct ServeUserDeleteResult: Codable {
+    public let counts: [String: Int]
+    public let user: String
+
+    public enum CodingKeys: String, CodingKey {
+        case counts = "counts"
+        case user = "user"
+    }
+
+    public init(counts: [String: Int], user: String) {
+        self.counts = counts
+        self.user = user
+    }
+}
+
+/// ``serve.user.export``: one page of what golem holds about an app user (step 21.14). An
+/// app
+/// connection only, and only the key's own.
+///
+/// The document is read in three parts, ``runs`` and ``chats`` a page at a time (``after``
+/// is the
+/// ``next`` of the page before) and ``usage`` at once.
+// MARK: - ServeUserExportParams
+public struct ServeUserExportParams: Codable {
+    public let after: String?
+    public let limit: Int?
+    public let part: ServeUserExportParamsPart
+    public let principal: String
+
+    public enum CodingKeys: String, CodingKey {
+        case after = "after"
+        case limit = "limit"
+        case part = "part"
+        case principal = "principal"
+    }
+
+    public init(after: String?, limit: Int?, part: ServeUserExportParamsPart, principal: String) {
+        self.after = after
+        self.limit = limit
+        self.part = part
+        self.principal = principal
+    }
+}
+
+public enum ServeUserExportParamsPart: String, Codable {
+    case chats = "chats"
+    case runs = "runs"
+    case usage = "usage"
+}
+
+/// ``items`` are the runs or chats of the page, or one usage object. ``next`` is the cursor
+/// of
+/// the page after, None at the end.
+// MARK: - ServeUserExportResult
+public struct ServeUserExportResult: Codable {
+    public let items: [[String: JSONAny]]
+    public let next: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case items = "items"
+        case next = "next"
+    }
+
+    public init(items: [[String: JSONAny]], next: String?) {
+        self.items = items
+        self.next = next
+    }
+}
+
 /// ``serve.webhook.deliveries``: the latest webhook deliveries of the app key this
 /// connection
 /// speaks for (step 21.13), newest first. An app connection only.
@@ -30849,7 +30944,7 @@ public struct SetupRow: Codable {
     public let detail: String
     public let fix: String?
     public let name: String
-    public let part: Part
+    public let part: SetupRowPart
     public let state: SetupRowState
     public let target: String?
 
@@ -30863,7 +30958,7 @@ public struct SetupRow: Codable {
         case target = "target"
     }
 
-    public init(action: SetupRowAction?, detail: String, fix: String?, name: String, part: Part, state: SetupRowState, target: String?) {
+    public init(action: SetupRowAction?, detail: String, fix: String?, name: String, part: SetupRowPart, state: SetupRowState, target: String?) {
         self.action = action
         self.detail = detail
         self.fix = fix
@@ -30882,7 +30977,7 @@ public enum SetupRowAction: String, Codable {
     case startOllama = "start_ollama"
 }
 
-public enum Part: String, Codable {
+public enum SetupRowPart: String, Codable {
     case config = "config"
     case disk = "disk"
     case engine = "engine"
@@ -31012,7 +31107,7 @@ public struct RowElement: Codable {
     public let detail: String
     public let fix: String?
     public let name: String
-    public let part: Part
+    public let part: SetupRowPart
     public let state: SetupRowState
     public let target: String?
 
@@ -31026,7 +31121,7 @@ public struct RowElement: Codable {
         case target = "target"
     }
 
-    public init(action: SetupRowAction?, detail: String, fix: String?, name: String, part: Part, state: SetupRowState, target: String?) {
+    public init(action: SetupRowAction?, detail: String, fix: String?, name: String, part: SetupRowPart, state: SetupRowState, target: String?) {
         self.action = action
         self.detail = detail
         self.fix = fix

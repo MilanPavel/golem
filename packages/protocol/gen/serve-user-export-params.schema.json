@@ -1,0 +1,47 @@
+{
+  "additionalProperties": false,
+  "description": "``serve.user.export``: one page of what golem holds about an app user (step 21.14). An app\nconnection only, and only the key's own.\n\nThe document is read in three parts, ``runs`` and ``chats`` a page at a time (``after`` is the\n``next`` of the page before) and ``usage`` at once.",
+  "properties": {
+    "after": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "After"
+    },
+    "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    },
+    "part": {
+      "enum": [
+        "runs",
+        "chats",
+        "usage"
+      ],
+      "title": "Part",
+      "type": "string"
+    },
+    "principal": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+      "title": "Principal",
+      "type": "string"
+    }
+  },
+  "required": [
+    "principal",
+    "part"
+  ],
+  "title": "ServeUserExportParams",
+  "type": "object"
+}

@@ -242,6 +242,8 @@ public enum MethodAccess {
         "serve.key.list",
         "serve.key.revoke",
         "serve.usage",
+        "serve.user.delete",
+        "serve.user.export",
         "serve.webhook.deliveries",
         "skill.create_protected",
         "skill.write_protected",

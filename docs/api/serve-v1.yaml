@@ -618,23 +618,109 @@ paths:
       operationId: deleteUser
       tags: [users]
       summary: Delete everything held about one user.
-      description: Runs, sessions and usage of this user. Idempotent. The key must be one that may delete users.
+      description: |
+        Cancels the user's runs that have not ended, then removes their runs, run events, reviews
+        and drafts, chats and their messages, idempotency records, webhook deliveries and the output
+        files their runs marked (what golem stores, and what it keeps, is in the table "What golem
+        stores about a user" on the Serve API page). Usage stays as totals with no user id, so a
+        key's spend of the day does not drop. Only this key's user is touched: the same id under
+        another key is another user.
+
+        It is done when the call answers. It is idempotent: a second call answers the same, whether
+        or not anything was left. Any key of the app may call it. Each call writes one audit line
+        to golem's log, with the key id, the user and counts; never the content.
       parameters:
         - name: user
           in: path
           required: true
+          description: The app's own id for the person, 1 to 128 characters, none a control character.
           schema:
             type: string
+            minLength: 1
+            maxLength: 128
       responses:
-        "204":
-          description: Deleted, or there was nothing to delete.
+        "202":
+          description: Everything held about the user is gone. The answer is the same when nothing was left.
           headers:
             X-Request-Id:
               $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserDeleted"
+              examples:
+                deleted:
+                  value:
+                    user: u_8f2c
+                    deleted: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v1/users/{user}/export:
+    get:
+      operationId: exportUser
+      tags: [users]
+      summary: Everything held about one user, as one JSON document.
+      description: |
+        The same set that `DELETE /v1/users/{user}` removes, as one document that is streamed: the
+        runs, each with its steps, outputs, reviews, events and webhook deliveries; the chats with
+        their messages; and the usage totals by day. Only this key's user is exported. It reads
+        and removes nothing. The call writes one audit line to golem's log (key id, user, counts).
+
+        A user with nothing held is not an error: the lists are empty.
+      parameters:
+        - name: user
+          in: path
+          required: true
+          description: The app's own id for the person, 1 to 128 characters, none a control character.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      responses:
+        "200":
+          description: The document.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserExport"
+              examples:
+                user:
+                  value:
+                    user: u_8f2c
+                    exported_at: "2026-12-01T09:00:00.000Z"
+                    runs:
+                      - id: run_7Hq2Kd9x
+                        workflow: draft_reply
+                        status: done
+                        created_at: "2026-12-01T08:00:00+00:00"
+                        finished_at: "2026-12-01T08:01:00+00:00"
+                        input: { ticket: T-1042 }
+                        steps: []
+                        outputs: []
+                        reviews: []
+                        events:
+                          - { seq: 1, name: workflow.run.started, at: "2026-12-01T08:00:01+00:00", params: {} }
+                        webhook_deliveries: []
+                    chats: []
+                    usage:
+                      calls: 3
+                      input_tokens: 1200
+                      output_tokens: 340
+                      cost_usd: 0.04
+                      by_day:
+                        - { day: "2026-12-01", calls: 3, input_tokens: 1200, output_tokens: 340, cost_usd: 0.04 }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1150,6 +1236,119 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WebhookDelivery"
+
+    UserDeleted:
+      type: object
+      description: The user is gone. The body is the same on every call, so a repeat can be told from nothing.
+      required: [user, deleted]
+      properties:
+        user:
+          type: string
+        deleted:
+          type: boolean
+          const: true
+
+    UserExport:
+      type: object
+      description: |
+        Everything held about one user. `runs` and `chats` are oldest first. A field that golem
+        has no value for is `null`.
+      required: [user, exported_at, runs, chats, usage]
+      properties:
+        user:
+          type: string
+        exported_at:
+          type: string
+          format: date-time
+        runs:
+          type: array
+          items:
+            type: object
+            description: |
+              One run: `id`, `workflow`, `status` (golem's own run state), `trigger`, `model`,
+              `created_at`, `started_at`, `finished_at`, `error`, `input`, `result`, `metadata`, and
+              the lists `steps`, `outputs`, `reviews`, `events` (each with its `seq` as the events call
+              numbers them, until they are trimmed by `keep_events_days`) and `webhook_deliveries`.
+            required: [id, workflow, status, events]
+            properties:
+              id:
+                type: string
+              workflow:
+                type: string
+              status:
+                type: string
+              events:
+                type: array
+                items:
+                  type: object
+                  required: [seq, name, at]
+                  properties:
+                    seq:
+                      type: integer
+                    name:
+                      type: string
+                    at:
+                      type: string
+                    params:
+                      type: object
+            additionalProperties: true
+        chats:
+          type: array
+          items:
+            type: object
+            description: One chat session of the user, with its text messages in order.
+            required: [id, messages]
+            properties:
+              id:
+                type: string
+              title:
+                type: [string, "null"]
+              created_at:
+                type: string
+              updated_at:
+                type: string
+              messages:
+                type: array
+                items:
+                  type: object
+                  required: [role, text, at]
+                  properties:
+                    role:
+                      type: string
+                      enum: [user, assistant]
+                    text:
+                      type: string
+                    at:
+                      type: string
+        usage:
+          type: object
+          description: What the user's recorded model calls add up to. Calls of a deleted user are not here.
+          required: [calls, cost_usd, by_day]
+          properties:
+            calls:
+              type: integer
+            input_tokens:
+              type: integer
+            output_tokens:
+              type: integer
+            cost_usd:
+              type: number
+            by_day:
+              type: array
+              items:
+                type: object
+                required: [day, calls, cost_usd]
+                properties:
+                  day:
+                    type: string
+                  calls:
+                    type: integer
+                  input_tokens:
+                    type: integer
+                  output_tokens:
+                    type: integer
+                  cost_usd:
+                    type: number
 
     UsageToday:
       type: object

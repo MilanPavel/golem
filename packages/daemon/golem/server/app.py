@@ -10,9 +10,10 @@ import os
 import signal
 import sys
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from pydantic import BaseModel
 
 from golem.agents.bundled import bundled_agents_dir
@@ -82,6 +83,7 @@ from golem.routine_scheduler import RoutineScheduler
 from golem.routine_watcher import FileWatcher
 from golem.secrets import KeychainSecrets, SecretMissingError, SecretStore, resolve
 from golem.serve_limits import ServeLimits
+from golem.serve_users import UserData
 from golem.serve_webhooks import Outbox, WebhookSender, known_events, secret_problem, url_problem
 from golem.server.connection import ClientConnection
 from golem.server.dispatcher import (
@@ -614,6 +616,10 @@ class DaemonApp:
                     self.state.workflows.limits = self.state.serve_limits
                 if not self.caps.silent:
                     self.state.webhooks = self._webhook_sender(settings, database)
+                if self.caps.name == "serve":
+                    self.state.user_data = self._user_data(
+                        database, sessions, saver, memory, settings
+                    )
                 if self.caps.devices:
                     self.state.pairing = PairingManager(
                         devices,
@@ -716,6 +722,8 @@ class DaemonApp:
                     self.state.workflows.start()
                     if self.state.webhooks is not None:
                         self.state.webhooks.start()
+                    if self.state.user_data is not None:
+                        self.state.user_data.start(settings.serve.keep_days)
                     self._trimmer = sessions.helper_trimmer(
                         lambda: load_settings(home=home, project_dir=home).agents,
                         lambda: self.state.clock(),
@@ -810,9 +818,53 @@ class DaemonApp:
             self.state.app_keys = None
             self.state.serve_limits = None
             self.state.webhooks = None
+            self.state.user_data = None
             self.state.sessions = None
             self.state.memory = None
             self._lock.release()
+
+    def _user_data(
+        self,
+        database: Database,
+        sessions: SessionManager,
+        saver: AsyncSqliteSaver,
+        memory: MemoryService | None,
+        settings: GolemSettings,
+    ) -> UserData | None:
+        """Deletes, exports and sweeps the things of app users (step 21.14)."""
+        del settings
+        workflows = self.state.workflows
+        if workflows is None:
+            return None
+        paths = self.paths
+
+        async def forget_memories(session_ids: Sequence[str]) -> int:
+            return 0 if memory is None else await memory.store.delete_of_sessions(session_ids)
+
+        def keep() -> list[Path]:
+            """What golem never deletes, even when a run marks it as an output."""
+            return [
+                paths.config_file,
+                paths.agents_dir,
+                paths.workflows_dir,
+                paths.skills_dir,
+                paths.flows_dir,
+                paths.logs_dir,
+                paths.run_dir,
+                paths.database_file,
+                paths.checkpoints_file,
+                paths.memory_file,
+            ]
+
+        return UserData(
+            database,
+            workflows,
+            home=paths.home,
+            keep=keep,
+            close_session=sessions.close,
+            forget_thread=saver.adelete_thread,
+            forget_memories=forget_memories,
+        )
 
     def _webhook_sender(self, settings: GolemSettings, database: Database) -> WebhookSender | None:
         """The sender of ``[serve.webhooks]``, or None when the section is absent or unsound.
@@ -979,6 +1031,8 @@ class DaemonApp:
             await self._trimmer.aclose()
         if self.state.webhooks is not None:
             await self.state.webhooks.aclose()
+        if self.state.user_data is not None:
+            await self.state.user_data.aclose()
         if self.state.sessions is not None:
             await self.state.sessions.cancel_all()
         await self._dispatcher.drain()

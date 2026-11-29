@@ -127,6 +127,7 @@ def test_the_calls_of_the_contract_exist(spec: dict[str, Any]) -> None:
         "GET /v1/usage",
         "GET /v1/webhooks/deliveries",
         "DELETE /v1/users/{user}",
+        "GET /v1/users/{user}/export",
         "GET /healthz",
         "GET /readyz",
     }

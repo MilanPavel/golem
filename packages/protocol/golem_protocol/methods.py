@@ -240,6 +240,8 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "serve.key.check": "local",
     "serve.chat.run": "local",
     "serve.usage": "local",
+    "serve.user.delete": "local",
+    "serve.user.export": "local",
     "serve.webhook.deliveries": "local",
 }
 

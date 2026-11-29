@@ -212,6 +212,8 @@ from golem.server.serve_rpc import (
     serve_key_list,
     serve_key_revoke,
     serve_usage,
+    serve_user_delete,
+    serve_user_export,
     serve_webhook_deliveries,
 )
 from golem.server.skills_edit import (
@@ -528,6 +530,8 @@ from golem_protocol.commands import (
     ServeKeyListParams,
     ServeKeyRevokeParams,
     ServeUsageParams,
+    ServeUserDeleteParams,
+    ServeUserExportParams,
     ServeWebhookDeliveriesParams,
     SessionAttachParams,
     SessionAttachResult,
@@ -2797,6 +2801,12 @@ def standard_methods() -> dict[str, Method]:
         "serve.key.check": Method("serve.key.check", ServeKeyCheckParams, True, serve_key_check),
         "serve.chat.run": Method("serve.chat.run", ServeChatRunParams, True, serve_chat_run),
         "serve.usage": Method("serve.usage", ServeUsageParams, True, serve_usage),
+        "serve.user.delete": Method(
+            "serve.user.delete", ServeUserDeleteParams, True, serve_user_delete
+        ),
+        "serve.user.export": Method(
+            "serve.user.export", ServeUserExportParams, True, serve_user_export
+        ),
         "serve.webhook.deliveries": Method(
             "serve.webhook.deliveries",
             ServeWebhookDeliveriesParams,

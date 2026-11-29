@@ -574,4 +574,11 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX webhook_deliveries_due ON webhook_deliveries (state, next_try_at)",
         "CREATE INDEX webhook_deliveries_key ON webhook_deliveries (app_key_id, created_at)",
     ),
+    (
+        # Serve mode: a model call that outlives its user (step 21.14). Deleting a user (or the
+        # sweep of ``keep_days``) cuts a call's session and run ids and writes the key here, so
+        # what a key spent in a day stays a number and no longer points at anyone.
+        "ALTER TABLE model_calls ADD COLUMN app_key_id TEXT",
+        "CREATE INDEX model_calls_app_key ON model_calls (app_key_id) WHERE app_key_id IS NOT NULL",
+    ),
 )

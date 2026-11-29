@@ -11,7 +11,14 @@ import sqlite3
 
 from golem import app_keys
 from golem.serve_limits import LimitRefused
-from golem.server.dispatcher import INTERNAL_ERROR, INVALID_PARAMS, RequestContext, RpcCallError
+from golem.serve_users import UserData
+from golem.server.dispatcher import (
+    INTERNAL_ERROR,
+    INVALID_PARAMS,
+    RequestContext,
+    RpcCallError,
+    principal_of,
+)
 from golem.store.app_keys import AppKey, AppKeyStore
 from golem_protocol.commands import (
     AppKeyInfo,
@@ -27,6 +34,10 @@ from golem_protocol.commands import (
     ServeKeyRevokeResult,
     ServeUsageParams,
     ServeUsageResult,
+    ServeUserDeleteParams,
+    ServeUserDeleteResult,
+    ServeUserExportParams,
+    ServeUserExportResult,
     ServeWebhookDeliveriesParams,
     ServeWebhookDeliveriesResult,
 )
@@ -160,6 +171,50 @@ async def serve_webhook_deliveries(
     )
 
 
+def _user_data(ctx: RequestContext) -> tuple[UserData, str]:
+    """The user data service and the key of this connection, or the refusal."""
+    data = ctx.state.user_data
+    key_id = ctx.connection.app
+    if data is None or key_id is None:
+        raise RpcCallError(INVALID_PARAMS, "users are read and deleted by an app key in serve mode")
+    return data, key_id
+
+
+async def serve_user_delete(
+    ctx: RequestContext, params: ServeUserDeleteParams
+) -> ServeUserDeleteResult:
+    """Delete everything golem holds about one user of this key: their runs (cancelled first), run
+    events, reviews, chats, idempotency records, webhook deliveries and output files. Model calls
+    stay as numbers with no user. A user of another key is not touched, and a user with nothing
+    left answers with counts of 0."""
+    data, key_id = _user_data(ctx)
+    principal = principal_of(ctx, params.principal)
+    assert principal is not None
+    return ServeUserDeleteResult(user=principal, counts=await data.delete_user(key_id, principal))
+
+
+async def serve_user_export(
+    ctx: RequestContext, params: ServeUserExportParams
+) -> ServeUserExportResult:
+    """One page of what golem holds about one user of this key. The first page of ``runs`` writes
+    the audit line of the export."""
+    data, key_id = _user_data(ctx)
+    principal = principal_of(ctx, params.principal)
+    assert principal is not None
+    try:
+        if params.part == "runs":
+            if params.after is None:
+                data.audit_export(key_id, principal, await data.counts_of(key_id, principal))
+            items, more = await data.export_runs(key_id, principal, params.after, params.limit)
+        elif params.part == "chats":
+            items, more = await data.export_chats(key_id, principal, params.after, params.limit)
+        else:
+            items, more = [await data.export_usage(key_id, principal)], None
+    except ValueError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    return ServeUserExportResult(items=items, next=more)
+
+
 __all__ = [
     "connection_identify_app",
     "serve_key_check",
@@ -167,5 +222,7 @@ __all__ = [
     "serve_key_list",
     "serve_key_revoke",
     "serve_usage",
+    "serve_user_delete",
+    "serve_user_export",
     "serve_webhook_deliveries",
 ]

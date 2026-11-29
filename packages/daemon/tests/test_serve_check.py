@@ -282,3 +282,26 @@ def test_serve_is_still_a_name_of_run() -> None:
 
     parser = _parser()
     assert parser.parse_args(["serve"]).func is parser.parse_args(["run"]).func
+
+
+@pytest.mark.parametrize(
+    ("extra", "problem"),
+    [
+        ("keep_days = 30\nkeep_events_days = 30", None),
+        ("keep_events_days = 0", None),  # keep_days off: any keep_events_days is fine
+        (
+            "keep_days = 7",
+            "keep_events_days (30) is longer than keep_days (7)",
+        ),  # 30 is the default
+        ("keep_days = 7\nkeep_events_days = 0", "keep_events_days = 0 keeps events for ever"),
+    ],
+)
+def test_keep_events_days_may_not_be_longer_than_keep_days(
+    tmp_path: Path, extra: str, problem: str | None
+) -> None:
+    lines = check_app(app(tmp_path, GOOD_CONFIG.replace('ask = "deny"', 'ask = "deny"\n' + extra)))
+    if problem is None:
+        assert lines == []
+    else:
+        [line] = lines
+        assert problem in line

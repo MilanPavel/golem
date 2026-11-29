@@ -19,11 +19,21 @@ LOG_FORMAT_ENV = "GOLEM_LOG_FORMAT"
 """``json`` makes the daemon log JSON lines on stdout. ``golem serve`` sets it."""
 
 
+def _add_audit(record: logging.LogRecord, payload: dict[str, object]) -> None:
+    """A record with an ``audit`` dict (``golem.serve.audit``: who, which user, how many; never the
+    content) has its fields in the line."""
+    audit = getattr(record, "audit", None)
+    if isinstance(audit, dict):
+        for name, value in audit.items():  # pyright: ignore[reportUnknownVariableType]
+            if isinstance(name, str) and isinstance(value, str | int):
+                payload[name] = value
+
+
 class JsonFormatter(logging.Formatter):
     """One JSON object per line."""
 
     def format(self, record: logging.LogRecord) -> str:
-        payload: dict[str, str] = {
+        payload: dict[str, object] = {
             "ts": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
@@ -32,6 +42,7 @@ class JsonFormatter(logging.Formatter):
         routine = getattr(record, "routine", None)
         if isinstance(routine, str):
             payload["routine"] = routine
+        _add_audit(record, payload)
         if record.exc_info:
             payload["exc_info"] = self.formatException(record.exc_info)
         return json.dumps(payload, ensure_ascii=False)
@@ -45,7 +56,7 @@ class ServeFormatter(logging.Formatter):
     """
 
     def format(self, record: logging.LogRecord) -> str:
-        payload: dict[str, str] = {
+        payload: dict[str, object] = {
             "ts": datetime.now(UTC).isoformat(),
             "level": record.levelname.lower(),
             "msg": record.getMessage(),
@@ -54,6 +65,7 @@ class ServeFormatter(logging.Formatter):
         request_id = getattr(record, "request_id", None)
         if isinstance(request_id, str):
             payload["request_id"] = request_id
+        _add_audit(record, payload)
         if record.exc_info and record.exc_info[0] is not None:
             payload["error"] = record.exc_info[0].__name__
         return json.dumps(payload, ensure_ascii=False)
