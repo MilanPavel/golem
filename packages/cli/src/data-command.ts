@@ -7,7 +7,7 @@ export const EXPORT_FORMATS = ["csv", "parquet", "json", "xlsx"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 export const DATA_USAGE =
-  "usage: golem data [list] [--json] | golem data add <name> <location> [--privacy open|local|schema] [--password-stdin] | golem data describe <source> [<table>] [--json] | golem data notes <source> [--edit] | golem data query <source> [<sql> | -] [--limit N] [--format table|csv|json] [--out <file>] | golem data export <result_id> <file> [--format csv|parquet|json|xlsx] | golem data query list|run|save|remove <source> ...";
+  "usage: golem data [list] [--json] | golem data add <name> <location> [--privacy open|local|schema] [--password-stdin] | golem data add <name> --url <https://…> [--refresh daily|weekly] [--privacy open|local|schema] | golem data refresh <name> | golem data describe <source> [<table>] [--json] | golem data notes <source> [--edit] | golem data query <source> [<sql> | -] [--limit N] [--format table|csv|json] [--out <file>] | golem data export <result_id> <file> [--format csv|parquet|json|xlsx] | golem data query list|run|save|remove <source> ...";
 
 /** The text of `golem data --help` and `golem help data`. */
 export const DATA_HELP = [
@@ -21,6 +21,14 @@ export const DATA_HELP = [
   "      A database address has no password in it. golem asks for the password without showing it, or reads it",
   "      from stdin with --password-stdin, and keeps it in the macOS Keychain, never in a file.",
   "      --privacy      who may see rows. The default is local for a database on this Mac, schema for any other.",
+  "  golem data add <name> --url <https://…> [--refresh daily|weekly] [--privacy open|local|schema]",
+  "      Adds a data file on the web (CSV, Parquet or JSON, or a .gz or .zip of one). golem downloads it itself, under the",
+  "      same rules as web pages: https only, public addresses only, the same host if it redirects, and at most",
+  "      [data] max_download (2 GB). The data engine reads the copy and never goes on the network.",
+  "      --refresh      download it again every day or every week. Left out: only when you run golem data refresh.",
+  "  golem data refresh <name>",
+  "      Downloads a web source again now. A file that has not changed is not downloaded twice. When it fails, the last",
+  "      copy stays and says so.",
   "  golem data describe <source> [<table>] [--json]",
   "      The tables of a source with their columns and stats, its notes, and a few sample rows.",
   "  golem data notes <source> [--edit]",
@@ -52,7 +60,9 @@ export type DataArgs =
   | { kind: "list"; json: boolean }
   | { kind: "describe"; source: string; table: string | null; json: boolean }
   | { kind: "notes"; source: string; edit: boolean }
-  | { kind: "add"; name: string; location: string; privacy: "open" | "local" | "schema" | null; passwordStdin: boolean }
+  /** `web` is set for `--url`: `location` is then the https address. */
+  | { kind: "add"; name: string; location: string; privacy: "open" | "local" | "schema" | null; passwordStdin: boolean; web?: true; refresh?: "daily" | "weekly" }
+  | { kind: "refresh"; source: string }
   /** `sql` is null when it comes from stdin. */
   | { kind: "query"; source: string; sql: string | null; limit: number | null; format: DataFormat; out?: string }
   | { kind: "queries-list"; source: string; json: boolean }
@@ -78,6 +88,7 @@ export function parseDataArgs(args: readonly string[]): DataArgs {
   if (first === "describe") return parseDescribe(rest);
   if (first === "notes") return parseNotes(rest);
   if (first === "add") return parseAdd(rest);
+  if (first === "refresh") return parseRefresh(rest);
   if (first === "query") return parseSavedQuery(rest) ?? parseQuery(rest);
   if (first === "export") return parseExport(rest);
   return fail(DATA_USAGE);
@@ -94,16 +105,36 @@ function parseDescribe(args: readonly string[]): DataArgs {
 }
 
 const PRIVACIES = ["open", "local", "schema"] as const;
+const REFRESHES = ["daily", "weekly"] as const;
+
+function parseRefresh(args: readonly string[]): DataArgs {
+  const [source, ...extra] = args;
+  if (source === undefined || source.startsWith("-") || extra.length > 0) return fail("usage: golem data refresh <name>");
+  return { kind: "refresh", source };
+}
 
 function parseAdd(args: readonly string[]): DataArgs {
-  const usage = "usage: golem data add <name> <location> [--privacy open|local|schema] [--password-stdin]";
+  const usage = "usage: golem data add <name> <location> [--privacy open|local|schema] [--password-stdin] | golem data add <name> --url <https://…> [--refresh daily|weekly]";
   const words: string[] = [];
   let privacy: "open" | "local" | "schema" | null = null;
   let passwordStdin = false;
+  let url: string | null = null;
+  let refresh: "daily" | "weekly" | null = null;
   for (let index = 0; index < args.length; index += 1) {
     const word = args[index] ?? "";
     if (word === "--password-stdin") {
       passwordStdin = true;
+    } else if (word === "--url") {
+      const value = args[index + 1];
+      if (value === undefined || value.length === 0 || value.startsWith("-")) return fail("--url needs an address");
+      index += 1;
+      url = value;
+    } else if (word === "--refresh") {
+      const value = args[index + 1];
+      index += 1;
+      const known = REFRESHES.find((each) => each === value);
+      if (known === undefined) return fail(`--refresh is ${REFRESHES.join(" or ")}`);
+      refresh = known;
     } else if (word === "--privacy") {
       const value = args[index + 1];
       index += 1;
@@ -116,6 +147,13 @@ function parseAdd(args: readonly string[]): DataArgs {
       words.push(word);
     }
   }
+  if (url !== null) {
+    const [name, ...extra] = words;
+    if (name === undefined || extra.length > 0) return fail(`--url takes the address, so there is no <location>\n${usage}`);
+    if (passwordStdin) return fail("A file on the web has no password.");
+    return { kind: "add", name, location: url, privacy, passwordStdin, web: true, ...(refresh === null ? {} : { refresh }) };
+  }
+  if (refresh !== null) return fail(`--refresh is for a file on the web: use --url\n${usage}`);
   const [name, location, ...extra] = words;
   if (name === undefined || location === undefined || extra.length > 0) return fail(usage);
   return { kind: "add", name, location, privacy, passwordStdin };

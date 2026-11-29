@@ -14,17 +14,22 @@ import {
   SSL_CHOICES,
   stepName,
   UNTESTED_NOTE,
+  URL_ENGINE_NOTE,
+  URL_REFRESH_CHOICES,
+  urlCheckText,
+  urlSavedNote,
   type AddKind,
   type AddStep,
   type DatabaseFields,
   type DataPrivacy,
+  type UrlRefresh,
 } from "@golem/view";
 import { cn } from "../../ui/cn.ts";
 import { Button } from "../../ui/button.tsx";
 import { AddKindIcon } from "../../ui/data-icons.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../ui/dialog.tsx";
 import { Input } from "../../ui/input.tsx";
-import { dataErrorText, type DataAddParams, type DataExtensionName, type DataInspectParams, type DataInspectResult, type DataSource } from "../../store/data.ts";
+import { dataErrorText, type DataAddParams, type DataExtensionName, type DataInspectParams, type DataInspectResult, type DataSource, type DataUrlCheckResult } from "../../store/data.ts";
 import { folderName } from "../sessions/folder.ts";
 import { ExtensionRow } from "./extension-row.tsx";
 import { PrivacyChip } from "./privacy-chip.tsx";
@@ -35,6 +40,9 @@ type Scope = "user" | "project";
 
 /** What a check of the location came to. `location` is the text that was checked, so a result is not shown for another. */
 type Check = { state: "idle" } | { state: "checking"; location: string } | { state: "ok"; location: string; result: DataInspectResult } | { state: "error"; location: string; message: string };
+
+/** What Check found for a web address: its type, size and host, or why it is refused. */
+type UrlCheck = { state: "idle" } | { state: "checking"; location: string } | { state: "ok"; location: string; result: DataUrlCheckResult } | { state: "error"; location: string; message: string };
 
 /** The state a form can open in. For the gallery and tests; a person never sets it. */
 export type AddFormInitial = {
@@ -52,6 +60,9 @@ export type AddFormInitial = {
   name?: string;
   privacy?: DataPrivacy;
   check?: Check;
+  url?: string;
+  urlCheck?: UrlCheck;
+  refresh?: UrlRefresh;
   error?: string | null;
 };
 
@@ -60,6 +71,8 @@ export type AddFormProps = {
   folder: string | null;
   /** Looks at a location. Rejects with the daemon's reason. */
   onInspect: (location: string) => Promise<DataInspectResult>;
+  /** Reads the headers of a web address: type, size and host. Nothing is downloaded. Rejects with the reason it is refused. */
+  onCheckUrl?: (url: string) => Promise<DataUrlCheckResult>;
   /** Connects to a Postgres or MySQL database with the password typed, to test it. Nothing is saved. Rejects with the daemon's reason. */
   onInspectDatabase?: (params: DataInspectParams) => Promise<DataInspectResult>;
   /** Downloads an add-on the location needs. Rejects with the reason. Without it the dialog only says the add-on is missing. */
@@ -150,13 +163,28 @@ function Found({ check }: { check: Check }) {
   );
 }
 
+function UrlFound({ check }: { check: UrlCheck }) {
+  if (check.state === "idle" || check.state === "error") return null;
+  if (check.state === "checking") return <p className="text-sm text-muted">Reading the headers…</p>;
+  return (
+    <p className="rounded-lg border border-line bg-bg p-3 text-sm">
+      <span aria-hidden="true" className="text-allow">
+        ✓{" "}
+      </span>
+      {urlCheckText(check.result)}
+    </p>
+  );
+}
+
 /** The three steps of Add a source: what kind, where it is, who may see rows. Nothing is saved until Add source. */
-export function AddForm({ folder, onInspect, onInspectDatabase, onInstallExtension, onAdd, onAdded, onCancel, onOpenMcp, inline = false, initial }: AddFormProps) {
+export function AddForm({ folder, onInspect, onInspectDatabase, onCheckUrl, onInstallExtension, onAdd, onAdded, onCancel, onOpenMcp, inline = false, initial }: AddFormProps) {
   const ids = useId();
   const [step, setStep] = useState<AddStep>(initial?.step ?? "kind");
   const [kind, setKind] = useState<AddKind>(initial?.kind ?? "files");
   const [path, setPath] = useState(initial?.path ?? "");
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initial?.url ?? "");
+  const [urlCheck, setUrlCheck] = useState<UrlCheck>(initial?.urlCheck ?? { state: "idle" });
+  const [refresh, setRefresh] = useState<UrlRefresh>(initial?.refresh ?? "manual");
   const [dbType, setDbType] = useState<DbType>(initial?.dbType ?? "postgres");
   const [address, setAddress] = useState(initial?.address ?? "");
   const [password, setPassword] = useState("");
@@ -177,10 +205,21 @@ export function AddForm({ folder, onInspect, onInspectDatabase, onInstallExtensi
   const location = (kind === "files" ? path : kind === "url" ? url : fields !== null ? (databaseReady(fields) ? databaseUrl(fields) : "") : address).trim();
   const typeHint = kind === "database" ? (fields !== null ? "Type the host and the database name first." : "Type the address of the database first.") : kind === "url" ? "Type the web address first." : "Type where the files are first.";
   const result = check.state === "ok" && check.location === location ? check.result : null;
-  const failure = check.state === "error" && check.location === location ? check.message : null;
+  const urlResult = urlCheck.state === "ok" && urlCheck.location === location ? urlCheck.result : null;
+  const urlFailure = urlCheck.state === "error" && urlCheck.location === location ? urlCheck.message : null;
+  const failure = kind === "url" ? urlFailure : check.state === "error" && check.location === location ? check.message : null;
   const name = typedName ?? result?.suggested_name ?? nameFromLocation(location);
   const privacy = chosenPrivacy ?? result?.suggested_privacy ?? "local";
   const deviceKind = kind === "database" ? dbType : (result?.kind ?? (kind === "url" ? "url" : "files"));
+
+  function checkUrl(): Promise<void> {
+    setUrlCheck({ state: "checking", location });
+    const asked = onCheckUrl === undefined ? Promise.reject(new Error("Checking an address is not available in this version of golem.")) : onCheckUrl(location);
+    return asked.then(
+      (found) => setUrlCheck({ state: "ok", location, result: found }),
+      (failed: unknown) => setUrlCheck({ state: "error", location, message: dataErrorText(failed, "Could not read that.") }),
+    );
+  }
 
   function inspect(): Promise<void> {
     if (location === "") {
@@ -188,6 +227,7 @@ export function AddForm({ folder, onInspect, onInspectDatabase, onInstallExtensi
       return Promise.resolve();
     }
     setHint(null);
+    if (kind === "url") return checkUrl();
     setCheck({ state: "checking", location });
     const asked =
       fields === null
@@ -221,7 +261,7 @@ export function AddForm({ folder, onInspect, onInspectDatabase, onInstallExtensi
         return;
       }
       // A problem found now does not stop the person: Add source reports the real one.
-      if (result === null && failure === null) await inspect();
+      if (result === null && urlResult === null && failure === null) await inspect();
       setStep("privacy");
     }
   }
@@ -237,6 +277,10 @@ export function AddForm({ folder, onInspect, onInspectDatabase, onInstallExtensi
       scope,
       watch: kind === "files" && !location.startsWith("http"),
     };
+    if (kind === "url") {
+      delete params.watch;
+      if (refresh !== "manual") params.refresh = refresh;
+    }
     if (fields !== null && password !== "") params.password = password;
     onAdd(params).then(
       (source) => {
@@ -379,7 +423,7 @@ export function AddForm({ folder, onInspect, onInspectDatabase, onInstallExtensi
               )}
             </>
           ) : (
-            <Field label={kind === "url" ? "Address" : "Path"} htmlFor={`${ids}-path`} note={kind === "files" ? `A folder, a file, or a pattern such as ${FILES_PATH_EXAMPLE}` : "A CSV or Parquet file on the web."}>
+            <Field label={kind === "url" ? "Address" : "Path"} htmlFor={`${ids}-path`} note={kind === "files" ? `A folder, a file, or a pattern such as ${FILES_PATH_EXAMPLE}` : "A CSV, Parquet or JSON file on the web, or a .gz or .zip of one. Check reads only the headers. Nothing is downloaded until the last step."}>
               <Input
                 id={`${ids}-path`}
                 value={kind === "url" ? url : path}
@@ -429,9 +473,14 @@ export function AddForm({ folder, onInspect, onInspectDatabase, onInstallExtensi
             </p>
           )}
           <div aria-live="polite">
-            <Found check={result !== null || check.state === "checking" ? check : { state: "idle" }} />
+            {kind === "url" ? (
+              <UrlFound check={urlCheck.state === "ok" && urlResult === null ? { state: "idle" } : urlCheck} />
+            ) : (
+              <Found check={result !== null || check.state === "checking" ? check : { state: "idle" }} />
+            )}
           </div>
           {result?.needs_extension != null && onInstallExtension !== undefined ? <ExtensionRow name={result.needs_extension} onInstall={onInstallExtension} onDone={() => void inspect()} /> : null}
+          {kind === "url" ? <p className="text-meta text-muted">{URL_ENGINE_NOTE}</p> : null}
           {failure !== null ? <p className="text-meta text-muted">You can still go on. Adding the source shows the real error if there is one.</p> : null}
         </div>
       ) : null}
@@ -454,6 +503,21 @@ export function AddForm({ folder, onInspect, onInspectDatabase, onInstallExtensi
             </div>
             {result?.privacy_reason === null || result?.privacy_reason === undefined ? null : <p className="text-meta text-muted">Suggested because: {result.privacy_reason}</p>}
           </div>
+          {kind === "url" ? (
+            <>
+              <div className="flex flex-col gap-2">
+                <h3 className="text-meta font-medium text-faint">Keep it fresh</h3>
+                <div role="radiogroup" aria-label="Keep it fresh" className="flex flex-wrap gap-2">
+                  {URL_REFRESH_CHOICES.map((choice) => (
+                    <Choice key={choice.value} on={refresh === choice.value} onClick={() => setRefresh(choice.value)} className="px-3 py-1.5">
+                      <span className="text-sm">{choice.label}</span>
+                    </Choice>
+                  ))}
+                </div>
+              </div>
+              <p className="text-meta text-muted">{urlSavedNote(name)}</p>
+            </>
+          ) : null}
           {error === null ? null : (
             <p role="alert" className="rounded-md border border-deny bg-deny-soft px-3 py-2 text-sm text-deny wrap-anywhere">
               {error}
@@ -483,7 +547,7 @@ export function AddForm({ folder, onInspect, onInspectDatabase, onInstallExtensi
           </Button>
         ) : step === "privacy" ? (
           <Button kind="primary" type="submit" disabled={adding}>
-            {adding ? "Adding…" : "Add source"}
+            {adding ? (kind === "url" ? "Starting…" : "Adding…") : kind === "url" ? "Download and add" : "Add source"}
           </Button>
         ) : (
           <Button kind="primary" type="submit" disabled={check.state === "checking"}>

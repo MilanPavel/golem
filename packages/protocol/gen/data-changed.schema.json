@@ -9,7 +9,8 @@
         "removed",
         "files",
         "notes",
-        "queries"
+        "queries",
+        "progress"
       ],
       "title": "Reason",
       "type": "string"

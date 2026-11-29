@@ -76,6 +76,9 @@ import type { MemoryChanged } from "../../protocol/gen/memory-changed.ts";
 import type { DataAddResult } from "../../protocol/gen/data-add-result.ts";
 import type { DataChanged } from "../../protocol/gen/data-changed.ts";
 import type { DataExportResult } from "../../protocol/gen/data-export-result.ts";
+import type { DataDownloadCancelResult } from "../../protocol/gen/data-download-cancel-result.ts";
+import type { DataRefreshResult } from "../../protocol/gen/data-refresh-result.ts";
+import type { DataUrlCheckResult } from "../../protocol/gen/data-url-check-result.ts";
 import type { DataExtensionInstallResult } from "../../protocol/gen/data-extension-install-result.ts";
 import type { DataCancelResult } from "../../protocol/gen/data-cancel-result.ts";
 import type { DataBrowseKeepResult } from "../../protocol/gen/data-browse-keep-result.ts";
@@ -616,7 +619,7 @@ export function isMemorySettingsResult(value: unknown): value is MemorySettingsR
   return isRecord(value) && isMemorySettings(value["settings"]);
 }
 
-const DATA_REASONS = ["added", "updated", "removed", "files", "notes", "queries"];
+const DATA_REASONS = ["added", "updated", "removed", "files", "notes", "queries", "progress"];
 
 export function isDataChanged(value: unknown): value is DataChanged {
   return isRecord(value) && typeof value["reason"] === "string" && DATA_REASONS.includes(value["reason"]);
@@ -679,6 +682,18 @@ export function isDataExportResult(value: unknown): value is DataExportResult {
 }
 
 export function isDataExtensionInstallResult(value: unknown): value is DataExtensionInstallResult {
+  return isRecord(value);
+}
+
+export function isDataUrlCheckResult(value: unknown): value is DataUrlCheckResult {
+  return isRecord(value) && typeof value["kind"] === "string" && typeof value["host"] === "string" && (value["size"] === undefined || value["size"] === null || typeof value["size"] === "number");
+}
+
+export function isDataRefreshResult(value: unknown): value is DataRefreshResult {
+  return isRecord(value);
+}
+
+export function isDataDownloadCancelResult(value: unknown): value is DataDownloadCancelResult {
   return isRecord(value);
 }
 

@@ -490,8 +490,12 @@ class Source:
             allowed = []
         elif spec.kind in DATABASE_KINDS:
             allowed = self._server(spec, limits)
-        else:
+        elif spec.kind in ("sqlite", "duckdb"):
             allowed = self._database(spec, limits)
+        else:
+            # A file on the web is downloaded by the daemon and opened as ``files``. The engine
+            # never gets an address, and never has network access to read one.
+            raise DataError(f"The engine reads files on this computer, not {spec.kind} sources.")
         con.execute("set allowed_paths = ?", [allowed])
         con.execute("set enable_external_access = false")
         con.execute("set lock_configuration = true")

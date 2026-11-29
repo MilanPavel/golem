@@ -6972,6 +6972,8 @@ DataSourceKind = Literal["builtin", "files", "sqlite", "duckdb", "postgres", "my
 DataScope = Literal["builtin", "user", "project"]
 DataExtension = Literal["excel", "sqlite", "postgres", "mysql"]
 DataSourceStatus = Literal["ready", "reading", "untrusted", "error"]
+DataRefresh = Literal["manual", "daily", "weekly"]
+"""How often a url source is downloaded again: ``manual`` is only when asked."""
 DataValue = str | int | float | bool | None
 """One cell on the wire. Dates and times are ISO strings, decimals are numbers."""
 
@@ -7026,7 +7028,17 @@ class DataSource(BaseModel):
     timeout_s: float | None = None
     """For a database: seconds a query may run on the server."""
     warning: str | None = None
-    """For a database: a sentence when its login can change data."""
+    """For a database: a sentence when its login can change data. For a url source: why the last
+    refresh failed and which copy is shown."""
+    refresh: DataRefresh | None = None
+    """For a url source: how often it is downloaded again. Null for any other source."""
+    downloaded_at: str | None = None
+    """For a url source: when the copy it reads was downloaded, as an ISO time."""
+    download_bytes: int | None = Field(default=None, ge=0)
+    """For a url source: the size of that copy."""
+    download_done: int | None = Field(default=None, ge=0)
+    download_total: int | None = Field(default=None, ge=0)
+    """While a url source downloads: bytes so far, and how many to expect when the server said."""
 
 
 class DataSavedQuery(BaseModel):
@@ -7133,6 +7145,8 @@ class DataAddParams(BaseModel):
     privacy: DataPrivacy
     scope: Literal["user", "project"]
     watch: bool = False
+    refresh: DataRefresh | None = None
+    """For an https address: how often to download it again. Left out: only when asked."""
     password: SecretStr | None = None
     session_id: str | None = Field(default=None, min_length=1)
 
@@ -7153,6 +7167,8 @@ class DataUpdateParams(BaseModel):
     name: str = Field(min_length=1)
     privacy: DataPrivacy | None = None
     watch: bool | None = None
+    refresh: DataRefresh | None = None
+    """For a url source: how often it is downloaded again. ``manual`` stops the schedule."""
     password: SecretStr | None = None
     """A new password for a database source. It goes to the Keychain and is never returned."""
     timeout_s: float | None = Field(default=None, gt=0, le=3600)
@@ -7167,6 +7183,58 @@ class DataUpdateResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     source: DataSource
+
+
+class DataUrlCheckParams(BaseModel):
+    """``data.url.check``. Read the headers of an address, and download nothing."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    url: str = Field(min_length=1, max_length=2_000)
+
+
+class DataUrlCheckResult(BaseModel):
+    """What the address is: ``csv``, ``tsv``, ``json``, ``jsonl``, ``parquet`` or ``zip``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: str
+    size: int | None = Field(default=None, ge=0)
+    """Bytes, or null when the server did not say."""
+    host: str
+
+
+class DataRefreshParams(BaseModel):
+    """``data.refresh``. Download a url source now. It returns at once; ``data.changed`` follows."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: str = Field(min_length=1)
+    session_id: str | None = Field(default=None, min_length=1)
+    project: str | None = Field(default=None, min_length=1)
+    """A trusted project folder whose sources count, when there is no ``session_id``."""
+
+
+class DataRefreshResult(BaseModel):
+    """Empty."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class DataDownloadCancelParams(BaseModel):
+    """``data.download.cancel``. Stop the download of a url source. Its last copy stays."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: str = Field(min_length=1)
+    session_id: str | None = Field(default=None, min_length=1)
+    project: str | None = Field(default=None, min_length=1)
+
+
+class DataDownloadCancelResult(BaseModel):
+    """Empty."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class DataExtensionInstallParams(BaseModel):
@@ -7545,7 +7613,8 @@ class DataChanged(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     source: str | None = None
-    reason: Literal["added", "updated", "removed", "files", "notes", "queries"]
+    reason: Literal["added", "updated", "removed", "files", "notes", "queries", "progress"]
+    """``progress``: a download moved on. Its source has the bytes so far."""
 
 
 __all__ = [
@@ -7643,6 +7712,8 @@ __all__ = [
     "DataColumnProfile",
     "DataDescribeParams",
     "DataDescribeResult",
+    "DataDownloadCancelParams",
+    "DataDownloadCancelResult",
     "DataExportParams",
     "DataExportResult",
     "DataExtension",
@@ -7666,6 +7737,9 @@ __all__ = [
     "DataQueriesSaveParams",
     "DataQueriesSaveResult",
     "DataQueryParams",
+    "DataRefresh",
+    "DataRefreshParams",
+    "DataRefreshResult",
     "DataRemoveParams",
     "DataRemoveResult",
     "DataResult",
@@ -7679,6 +7753,8 @@ __all__ = [
     "DataTopValue",
     "DataUpdateParams",
     "DataUpdateResult",
+    "DataUrlCheckParams",
+    "DataUrlCheckResult",
     "DataValue",
     "DeviceChanged",
     "DeviceId",

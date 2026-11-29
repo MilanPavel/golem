@@ -19,7 +19,7 @@ import { MEMORY_LIST_KEY, MEMORY_PAGE, type MemoryExportParams, type MemoryExpor
 import { INBOX_POSTS_KEY, ROUTINE_GET_KEY, ROUTINE_LIST_KEY, type InboxListResult, type RoutineGetResult, type RoutineInfo, type RoutineListResult, type RoutineRunResult } from "./routines.ts";
 import { RUN_LIST_KEY, type RunListResult } from "./runs.ts";
 import { WORKFLOW_LIST_KEY, WORKFLOW_STATUS_KEY, workflowGetKey, type ReviewVerdict, type WorkflowAddStarterResult, type WorkflowCancelResult, type WorkflowCheckResult, type WorkflowProposeResult, type WorkflowCreateResult, type WorkflowDraftResult, type WorkflowSaveResult, type WorkflowGetResult, type WorkflowListResult, type WorkflowStartersResult, type WorkflowReadOutputResult, type WorkflowResumeResult, type WorkflowStatusResult, type WorkflowEditStepResult } from "./workflows.ts";
-import { DATA_DESCRIBE_KEY, DATA_LIST_KEY, DATA_NOTES_KEY, dataAnswer, type DataBrowseKeepResult, type DataBrowseKeepView, type DataBrowseResult, type DataBrowseView, type DataProfileResult, type DataAddParams, type DataAnswer, type DataExportParams, type DataExportResult, type DataExtensionName, type DataResult, type DataResultPageParams, type DataDescribeResult, type DataInspectParams, type DataInspectResult, type DataListResult, type DataNotesGetResult, type DataSource, type DataUpdateParams, type DataRunParams, type DataSaveQueryParams, type DataSavedQuery } from "./data.ts";
+import { DATA_DESCRIBE_KEY, DATA_LIST_KEY, DATA_NOTES_KEY, dataAnswer, type DataBrowseKeepResult, type DataBrowseKeepView, type DataBrowseResult, type DataBrowseView, type DataProfileResult, type DataAddParams, type DataAnswer, type DataExportParams, type DataExportResult, type DataExtensionName, type DataResult, type DataResultPageParams, type DataDescribeResult, type DataInspectParams, type DataInspectResult, type DataListResult, type DataNotesGetResult, type DataSource, type DataUpdateParams, type DataUrlCheckResult, type DataRunParams, type DataSaveQueryParams, type DataSavedQuery } from "./data.ts";
 import { createPulls, type Pulls } from "./pulls.ts";
 import { createQueryClient, keepQueriesHonest } from "./query.ts";
 import { createRouter, type Router } from "./router.ts";
@@ -74,6 +74,9 @@ export type PageClient = Pick<
   | "listData"
   | "describeData"
   | "inspectData"
+  | "checkDataUrl"
+  | "refreshData"
+  | "cancelDataDownload"
   | "inspectDatabase"
   | "pageDataResult"
   | "profileData"
@@ -436,6 +439,12 @@ export type PageActions = {
   runRoutine(name: string, folder: string | null): Promise<RoutineRunResult>;
   /** Looks at a location before it is added. Nothing is saved. Rejects with the daemon's reason. */
   dataInspect(location: string): Promise<DataInspectResult>;
+  /** Reads the headers of a web address: its type, size and host. Nothing is downloaded. Rejects with the reason it is refused, such as an address that is not https. */
+  dataCheckUrl(url: string): Promise<DataUrlCheckResult>;
+  /** Downloads a URL source now. It returns at once; the list shows the progress. Rejects with the daemon's reason. */
+  dataRefresh(name: string, project: string | null): Promise<void>;
+  /** Stops the download of a URL source. Its last copy stays. */
+  dataCancelDownload(name: string, project: string | null): Promise<void>;
   /** Connects to a Postgres or MySQL database with a password for this one look, and reads its tables. Nothing is saved. Rejects with the daemon's reason. */
   dataInspectDatabase(params: DataInspectParams): Promise<DataInspectResult>;
   /** One page of a table of a source, sorted and filtered across all of it. Rejects with the daemon's reason, such as a column that is not there. */
@@ -1038,6 +1047,21 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       },
       dataInspect: (location) => client.inspectData(location),
       dataInspectDatabase: (params) => client.inspectDatabase(params),
+      dataCheckUrl: (url) => client.checkDataUrl(url),
+      async dataRefresh(name, project) {
+        try {
+          await (project === null ? client.refreshData(name) : client.refreshData(name, project));
+        } finally {
+          await queryClient.invalidateQueries({ queryKey: DATA_LIST_KEY });
+        }
+      },
+      async dataCancelDownload(name, project) {
+        try {
+          await (project === null ? client.cancelDataDownload(name) : client.cancelDataDownload(name, project));
+        } finally {
+          await queryClient.invalidateQueries({ queryKey: DATA_LIST_KEY });
+        }
+      },
       dataBrowse: (name, table, view, project) => client.browseData({ source: name, table, ...view, ...(project === null ? {} : { project }) }),
       dataBrowseKeep: (name, table, view, project) => client.browseDataKeep({ source: name, table, ...view, ...(project === null ? {} : { project }) }),
       dataResultPage: (params) => client.pageDataResult(params.result_id, params.offset, params.limit),

@@ -12,7 +12,7 @@ import {
   formatQueryTable,
   truncatedNote,
 } from "./data-format.ts";
-import { NO_DATA_METHODS, runDataAdd, runDataDescribe, runDataExport, runDataList, runDataNotes, runDataQuery, runQueriesList, runQueriesRemove, runQueriesRun, runQueriesSave, type DataDeps } from "./data-run.ts";
+import { NO_DATA_METHODS, runDataAdd, runDataDescribe, runDataExport, runDataList, runDataNotes, runDataQuery, runDataRefresh, runQueriesList, runQueriesRemove, runQueriesRun, runQueriesSave, type DataDeps } from "./data-run.ts";
 import { explainDaemonDown } from "./daemon-down.ts";
 
 const GOLEM = { name: "golem", kind: "builtin", scope: "builtin", location: "golem", privacy: "open", status: "ready", tables: 2, rows: 1204 } as const;
@@ -195,7 +195,7 @@ function harness(options: { tty?: boolean; stdin?: string; password?: string; pr
   };
 }
 
-function client(overrides: Partial<Record<"addData" | "listData" | "describeData" | "queryData" | "cancelData" | "getDataNotes" | "setDataNotes" | "exportDataResult" | "saveDataQuery" | "removeDataQuery", (...args: never[]) => unknown>> = {}) {
+function client(overrides: Partial<Record<"refreshData" | "cancelDataDownload" | "addData" | "listData" | "describeData" | "queryData" | "cancelData" | "getDataNotes" | "setDataNotes" | "exportDataResult" | "saveDataQuery" | "removeDataQuery", (...args: never[]) => unknown>> = {}) {
   return {
     listData: async () => ({ sources: [GOLEM] }),
     describeData: async () => ({ source: GOLEM, tables: [], sample: {} }),
@@ -564,4 +564,112 @@ test("query run asks for the saved name, query save and remove call the daemon",
   assert.deepEqual(saved, [{ source: "bank", name: "Totals", sql: "select 1" }]);
   assert.equal(await runQueriesRemove(fake, { kind: "queries-remove", source: "bank", name: "Totals" }, run.deps), 0);
   assert.deepEqual(removed, [["bank", "Totals"]]);
+});
+
+const BIKES = { name: "bikes", kind: "url", scope: "user", location: "https://data.example.org/trips.parquet", privacy: "local", status: "ready", tables: 1, rows: 4812330, refresh: "daily", downloaded_at: "2026-11-29T06:00:00+00:00", download_bytes: 184_000_000 } as const;
+
+test("add --url takes the address and a refresh, and refresh takes the name", () => {
+  assert.deepEqual(parseDataArgs(["add", "bikes", "--url", "https://data.example.org/trips.parquet", "--refresh", "daily"]), {
+    kind: "add",
+    name: "bikes",
+    location: "https://data.example.org/trips.parquet",
+    privacy: null,
+    passwordStdin: false,
+    web: true,
+    refresh: "daily",
+  });
+  assert.deepEqual(parseDataArgs(["add", "bikes", "--url", "https://h.test/a.csv", "--privacy", "open"]), { kind: "add", name: "bikes", location: "https://h.test/a.csv", privacy: "open", passwordStdin: false, web: true });
+  assert.deepEqual(parseDataArgs(["refresh", "bikes"]), { kind: "refresh", source: "bikes" });
+  for (const bad of [
+    ["add", "bikes", "--url"],
+    ["add", "bikes", "~/x.csv", "--url", "https://h.test/a.csv"],
+    ["add", "bikes", "--url", "https://h.test/a.csv", "--refresh", "hourly"],
+    ["add", "bikes", "--url", "https://h.test/a.csv", "--password-stdin"],
+    ["add", "bikes", "~/x.csv", "--refresh", "daily"],
+    ["refresh"],
+    ["refresh", "a", "b"],
+  ]) {
+    assert.equal(parseDataArgs(bad).kind, "error", bad.join(" "));
+  }
+  assert.match(DATA_HELP, /golem data refresh <name>/);
+  assert.match(DATA_HELP, /--url <https/);
+});
+
+test("add --url sends the address as a url source, then waits and says the size", async () => {
+  const run = harness();
+  run.deps.sleep = async () => undefined;
+  const sent: unknown[] = [];
+  let looks = 0;
+  const fake = client({
+    addData: async (params: unknown) => (sent.push(params), { source: { ...BIKES, status: "reading", downloaded_at: null, download_bytes: null } }),
+    listData: async () => {
+      looks += 1;
+      if (looks === 1) return { sources: [{ ...BIKES, status: "reading", downloaded_at: null, download_bytes: null, download_done: 92_000_000, download_total: 184_000_000 }] };
+      return { sources: [BIKES] };
+    },
+  });
+  const code = await runDataAdd(fake, { kind: "add", name: "bikes", location: BIKES.location, privacy: null, passwordStdin: false, web: true, refresh: "daily" }, run.deps);
+  assert.equal(code, 0);
+  assert.deepEqual(sent, [{ name: "bikes", location: BIKES.location, kind: "url", privacy: "local", scope: "user", refresh: "daily" }]);
+  assert.match(run.out.join(""), /Added bikes \(URL, rows local, refreshes every day\)\./);
+  assert.match(run.out.join(""), /Downloaded bikes \(184 MB\)\./);
+  assert.deepEqual(run.err, ["downloading 92 of 184 MB"]);
+});
+
+test("add --url says why a refused address was refused", async () => {
+  const run = harness();
+  const fake = client({
+    addData: async () => {
+      throw new RpcError(-32602, "a file on the web needs an https:// address");
+    },
+  });
+  await assert.rejects(runDataAdd(fake, { kind: "add", name: "bikes", location: "http://h.test/a.csv", privacy: null, passwordStdin: false, web: true }, run.deps), /needs an https/);
+});
+
+test("refresh starts the download, waits, and says when it failed and which copy stays", async () => {
+  const run = harness();
+  run.deps.sleep = async () => undefined;
+  const asked: unknown[] = [];
+  const failed = { ...BIKES, warning: "Refresh failed at 06:00: 404 Not Found. Showing the copy from yesterday 06:00." };
+  const fake = client({ refreshData: async (...args: unknown[]) => (asked.push(args), {}), listData: async () => ({ sources: [failed] }) });
+  assert.equal(await runDataRefresh(fake, { kind: "refresh", source: "bikes" }, run.deps), 1);
+  assert.deepEqual(asked, [["bikes"]]);
+  assert.match(run.err.join(""), /Refresh failed at 06:00: 404 Not Found\. Showing the copy from yesterday 06:00\./);
+  const good = harness();
+  assert.equal(await runDataRefresh(client({ refreshData: async () => ({}), listData: async () => ({ sources: [BIKES] }) }), { kind: "refresh", source: "bikes" }, good.deps), 0);
+  assert.match(good.out.join(""), /Downloaded bikes \(184 MB\)\./);
+});
+
+test("Ctrl-C while a download runs stops it and exits 130", async () => {
+  const run = harness();
+  const stopped: unknown[] = [];
+  const reading = { ...BIKES, status: "reading", downloaded_at: null, download_done: 1_000, download_total: 5_000 };
+  const fake = client({
+    refreshData: async () => ({}),
+    cancelDataDownload: async (...args: unknown[]) => (stopped.push(args), {}),
+    listData: async () => ({ sources: [reading] }),
+  });
+  run.deps.sleep = async () => run.interrupt();
+  assert.equal(await runDataRefresh(fake, { kind: "refresh", source: "bikes" }, run.deps), 130);
+  assert.deepEqual(stopped, [["bikes"]]);
+});
+
+test("refresh on a daemon that does not know it says to update", async () => {
+  const run = harness();
+  const fake = client({
+    refreshData: async () => {
+      throw new RpcError(-32601, "method not found");
+    },
+  });
+  await assert.rejects(runDataRefresh(fake, { kind: "refresh", source: "bikes" }, run.deps), new RegExp(NO_DATA_METHODS));
+});
+
+test("describe and list show the age of a web source, and a failed refresh", () => {
+  const described = formatDataDescribe({ source: BIKES, tables: [], sample: {} } as unknown as DataDescribeResult).split("\n");
+  assert.match(described[2] ?? "", /^ {2}⤓ Downloaded .* · 184 MB · refreshes every day$/);
+  const failed = formatDataDescribe({ source: { ...BIKES, warning: "Refresh failed at 06:00: 404 Not Found. Showing the copy from yesterday 06:00." }, tables: [], sample: {} } as unknown as DataDescribeResult);
+  assert.match(failed, /\n {2}Refresh failed at 06:00: 404 Not Found\. Showing the copy from yesterday 06:00\./);
+  const listed = formatDataList([{ ...BIKES, status: "reading", downloaded_at: null, download_done: 92_000_000, download_total: 184_000_000 }]);
+  assert.match(listed, /URL +user .* downloading 92 of 184 MB$/m);
+  assert.doesNotMatch(formatDataDescribe({ source: BANK, tables: [], sample: {} } as unknown as DataDescribeResult), /⤓/);
 });

@@ -172,3 +172,20 @@ test("keys map to the manager's keys", () => {
   assert.equal(key("escape"), "back");
   assert.equal(key(null), null);
 });
+
+test("a web source shows how old its copy is, how far a download is, and why a refresh failed, and no button", () => {
+  const web = source("bikes", { kind: "url", location: "https://data.example.org/trips.parquet", refresh: "daily", downloaded_at: new Date().toISOString(), download_bytes: 184_000_000 });
+  const fresh = detailLines({ name: "bikes", result: { ...RESULT, source: web }, error: null }, "bikes", 80);
+  const age = fresh.find((line) => line.text.includes("Downloaded"));
+  assert.match(age?.text ?? "", /^ {2}⤓ Downloaded today \d\d:\d\d · 184 MB · refreshes every day$/);
+  assert.ok(!texts(fresh).some((row) => /Refresh now/.test(row)));
+  const failed = { ...web, warning: "Refresh failed at 06:00: 404 Not Found. Showing the copy from yesterday 06:00." };
+  const rows = detailLines({ name: "bikes", result: { ...RESULT, source: failed }, error: null }, "bikes", 80);
+  const warning = rows.find((line) => line.text.includes("Refresh failed"));
+  assert.equal(warning?.text, "  Refresh failed at 06:00: 404 Not Found. Showing the copy from yesterday 06:00.");
+  assert.equal(warning?.mark?.tone, "bad");
+  const reading = { ...web, status: "reading" as const, downloaded_at: null, download_bytes: null, download_done: 92_000_000, download_total: 184_000_000 };
+  const first = texts(detailLines({ name: "bikes", result: { ...RESULT, source: reading }, error: null }, "bikes", 80));
+  assert.ok(first.includes("  downloading · 92 of 184 MB"));
+  assert.ok(!texts(detailLines({ name: "bank", result: RESULT, error: null }, "bank", 80)).some((row) => row.includes("⤓")));
+});

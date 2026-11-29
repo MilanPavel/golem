@@ -5,6 +5,7 @@ export type Include = string[] | null;
 export type Name = string;
 export type Password = string | null;
 export type Privacy = ('open' | 'local' | 'schema') | null;
+export type Refresh = ('manual' | 'daily' | 'weekly') | null;
 export type SessionId = string | null;
 export type TimeoutS = number | null;
 export type Watch = boolean | null;
@@ -18,6 +19,7 @@ export interface DataUpdateParams {
   name: Name;
   password?: Password;
   privacy?: Privacy;
+  refresh?: Refresh;
   session_id?: SessionId;
   timeout_s?: TimeoutS;
   watch?: Watch;

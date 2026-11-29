@@ -3,6 +3,8 @@ import {
   columnStats,
   COLUMNS_CAPTION,
   countText,
+  downloadLine,
+  downloadProgress,
   groupSources,
   kindWord,
   PRIVACY_CHIP,
@@ -179,6 +181,12 @@ export function detailLines(detail: DataDetail | null, name: string, columns: nu
   const lines: DataManagerLine[] = [{ text: `${source.name}  ${chip.join(" · ")}`, bold: true }];
   lines.push({ text: `  ${source.location}`, dim: true }, { text: `  saved in ${savedInText(source.scope)}`, dim: true });
   if (source.status !== "ready") lines.push({ text: `  ${size}`, mark: statusMark(source) });
+  // Where a web source's rows come from and how old they are. Read-only: the web page has the Refresh button.
+  const age = downloadLine(source);
+  if (age !== null) lines.push({ text: `  ${age}`, dim: true });
+  const progress = downloadProgress(source);
+  if (progress !== null) lines.push({ text: `  downloading · ${progress.text}`, mark: { text: "…", tone: "wait" } });
+  if (source.kind === "url" && source.warning) lines.push({ text: `  ${source.warning}`, mark: { text: "✘", tone: "bad" } });
   if (source.privacy_reason) lines.push({ text: `  ${source.privacy_reason}`, dim: true });
   for (const each of result.tables) {
     lines.push({ text: "" }, { text: `${each.name}${each.rows === null || each.rows === undefined ? "" : `  ${countText(each.rows)} rows`}`, bold: true });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
 
-import { kindWord, PRIVACY_CHIP } from "@golem/view";
+import { bytesText, downloadProgress, kindWord, PRIVACY_CHIP } from "@golem/view";
 import { RpcError, type DataDescribeResult, type DataListResult, type DataResult, type GolemClient } from "@golem/client";
 
 import type { DataArgs, ExportFormat } from "./data-command.ts";
@@ -34,6 +34,8 @@ export interface DataDeps {
   newId?: () => string;
   /** The folder a relative file name is relative to. The process folder by default. */
   cwd?: () => string;
+  /** Waits `ms` between two looks at a download. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export const NO_DATA_METHODS = "This golem daemon does not know data sources yet. Update golem.";
@@ -48,7 +50,7 @@ async function guarded<T>(body: () => Promise<T>): Promise<T> {
   }
 }
 
-type Client = Pick<GolemClient, "addData" | "listData" | "describeData" | "queryData" | "cancelData" | "getDataNotes" | "setDataNotes" | "exportDataResult" | "saveDataQuery" | "removeDataQuery">;
+type Client = Pick<GolemClient, "refreshData" | "cancelDataDownload" | "addData" | "listData" | "describeData" | "queryData" | "cancelData" | "getDataNotes" | "setDataNotes" | "exportDataResult" | "saveDataQuery" | "removeDataQuery">;
 
 /** `golem data list`. */
 export async function runDataList(client: Client, json: boolean, deps: DataDeps): Promise<number> {
@@ -70,8 +72,64 @@ function databaseAddress(location: string): URL | null {
   }
 }
 
-/** `golem data add`: a file, a folder, or a database whose password goes to the Keychain. */
+const WATCH_MS = 500;
+
+/** Waits for the download of `name` to end, saying how far it is on stderr. Ctrl-C stops the download. */
+async function waitForDownload(client: Client, name: string, deps: DataDeps): Promise<number> {
+  let stopped = false;
+  const unhook = deps.onInterrupt(() => {
+    stopped = true;
+  });
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  let last = "";
+  try {
+    for (;;) {
+      const listed = await guarded(() => client.listData());
+      const source = listed.sources.find((each) => each.name === name);
+      if (source === undefined) return 1;
+      const progress = downloadProgress(source);
+      if (stopped) {
+        await client.cancelDataDownload(name).catch(() => undefined);
+        deps.error("Cancelled. The last copy, if there was one, stays.");
+        return 130;
+      }
+      if (progress === null && source.status !== "reading") {
+        if (source.status === "error") {
+          deps.error(source.error ?? "The download failed.");
+          return 1;
+        }
+        const size = source.download_bytes === null || source.download_bytes === undefined ? "" : ` (${bytesText(source.download_bytes)})`;
+        deps.write(`Downloaded ${source.name}${size}.\n`);
+        if (source.warning) deps.error(source.warning);
+        return source.warning ? 1 : 0;
+      }
+      const text = progress === null ? "downloading…" : `downloading ${progress.text}`;
+      if (text !== last) deps.error(text);
+      last = text;
+      await sleep(WATCH_MS);
+    }
+  } finally {
+    unhook();
+  }
+}
+
+/** `golem data refresh`: download a web source again now, and wait for it. */
+export async function runDataRefresh(client: Client, args: Extract<DataArgs, { kind: "refresh" }>, deps: DataDeps): Promise<number> {
+  await guarded(() => client.refreshData(args.source));
+  return waitForDownload(client, args.source, deps);
+}
+
+/** `golem data add --url`: add a file on the web. golem downloads it, and this waits for the copy. */
+async function runDataAddWeb(client: Client, args: Extract<DataArgs, { kind: "add" }>, deps: DataDeps): Promise<number> {
+  const added = await guarded(() => client.addData({ name: args.name, location: args.location, kind: "url", privacy: args.privacy ?? "local", scope: "user", ...(args.refresh === undefined ? {} : { refresh: args.refresh }) }));
+  const source = added.source;
+  deps.write(`Added ${source.name} (${kindWord(source.kind)}, ${PRIVACY_CHIP[source.privacy]}${args.refresh === undefined ? "" : `, refreshes every ${args.refresh === "daily" ? "day" : "week"}`}).\n`);
+  return waitForDownload(client, source.name, deps);
+}
+
+/** `golem data add`: a file, a folder, a web address, or a database whose password goes to the Keychain. */
 export async function runDataAdd(client: Client, args: Extract<DataArgs, { kind: "add" }>, deps: DataDeps): Promise<number> {
+  if (args.web === true) return runDataAddWeb(client, args, deps);
   const address = databaseAddress(args.location);
   let password: string | null = null;
   if (address !== null) {

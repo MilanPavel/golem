@@ -164,6 +164,57 @@
       "additionalProperties": false,
       "description": "One data source. ``location`` is for display and never holds a password.",
       "properties": {
+        "download_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Download Bytes"
+        },
+        "download_done": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Download Done"
+        },
+        "download_total": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Download Total"
+        },
+        "downloaded_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Downloaded At"
+        },
         "error": {
           "anyOf": [
             {
@@ -265,6 +316,23 @@
           ],
           "default": null,
           "title": "Project"
+        },
+        "refresh": {
+          "anyOf": [
+            {
+              "enum": [
+                "manual",
+                "daily",
+                "weekly"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Refresh"
         },
         "rows": {
           "anyOf": [

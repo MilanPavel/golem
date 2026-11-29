@@ -56,6 +56,23 @@
       "title": "Privacy",
       "type": "string"
     },
+    "refresh": {
+      "anyOf": [
+        {
+          "enum": [
+            "manual",
+            "daily",
+            "weekly"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Refresh"
+    },
     "scope": {
       "enum": [
         "user",

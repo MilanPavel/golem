@@ -11,6 +11,7 @@ import asyncio
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
@@ -63,6 +64,8 @@ from golem_protocol.commands import (
     DataColumnProfile,
     DataDescribeParams,
     DataDescribeResult,
+    DataDownloadCancelParams,
+    DataDownloadCancelResult,
     DataExportParams,
     DataExportResult,
     DataExtensionInstallParams,
@@ -84,6 +87,8 @@ from golem_protocol.commands import (
     DataQueriesSaveParams,
     DataQueriesSaveResult,
     DataQueryParams,
+    DataRefreshParams,
+    DataRefreshResult,
     DataRemoveParams,
     DataRemoveResult,
     DataResult,
@@ -93,6 +98,8 @@ from golem_protocol.commands import (
     DataTable,
     DataUpdateParams,
     DataUpdateResult,
+    DataUrlCheckParams,
+    DataUrlCheckResult,
 )
 from golem_protocol.rpc import DataChangedNotification
 
@@ -159,6 +166,11 @@ def wire_source(info: SourceInfo) -> DataSource:
         in_keychain=info.in_keychain,
         timeout_s=info.timeout_s,
         warning=info.warning,
+        refresh=info.refresh,  # type: ignore[arg-type]
+        downloaded_at=info.downloaded_at,
+        download_bytes=info.download_bytes,
+        download_done=info.download_done,
+        download_total=info.download_total,
     )
 
 
@@ -450,6 +462,10 @@ async def data_add(ctx: RequestContext, params: DataAddParams) -> DataAddResult:
     kind = params.kind or kind_of_url(params.location)
     if kind in ("postgres", "mysql"):
         return await _add_database(ctx, params, path, root)
+    if kind == "url" or (kind is None and urlsplit(params.location).scheme.lower() in _WEB):
+        return await _add_url(ctx, params, path, root)
+    if params.refresh is not None:
+        raise RpcCallError(INVALID_PARAMS, "Only a file on the web is downloaded again.")
     if params.password is not None:
         raise RpcCallError(INVALID_PARAMS, "A file or a folder has no password.")
     place = Path(params.location).expanduser()
@@ -484,6 +500,43 @@ async def data_add(ctx: RequestContext, params: DataAddParams) -> DataAddResult:
         raise RpcCallError(INTERNAL_ERROR, f"could not write the config file: {exc}") from exc
     await sources.forget(name)
     _announce(ctx, name, "added")
+    return DataAddResult(source=await _listed(ctx, root, name))
+
+
+_WEB = ("http", "https")
+
+
+async def _add_url(
+    ctx: RequestContext, params: DataAddParams, path: Path, root: Path | None
+) -> DataAddResult:
+    """Add a file on the web: write the source, then download it in the background.
+
+    The address was checked by the person (``data.url.check``) and typed by them, so there is
+    no approval card. The download itself refuses what ``web_fetch`` refuses.
+    """
+    sources = _sources(ctx)
+    name = params.name
+    if params.password is not None:
+        raise RpcCallError(INVALID_PARAMS, "A file on the web has no password.")
+    table: dict[str, Any] = {"url": params.location.strip(), "privacy": params.privacy}
+    if params.refresh not in (None, "manual"):
+        table["refresh"] = params.refresh
+    try:
+        DataSourceSettings.model_validate({**table, "kind": "url"})
+    except ValidationError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc.errors()[0]["msg"])) from exc
+    try:
+        await asyncio.to_thread(add_data_source, path, name, table)
+    except DataExistsError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    except (OSError, ValueError) as exc:
+        raise RpcCallError(INTERNAL_ERROR, f"could not write the config file: {exc}") from exc
+    await sources.forget(name)
+    _announce(ctx, name, "added")
+    try:
+        await sources.download(root, name)
+    except DataError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
     return DataAddResult(source=await _listed(ctx, root, name))
 
 
@@ -565,6 +618,10 @@ async def data_update(ctx: RequestContext, params: DataUpdateParams) -> DataUpda
         changes["password"] = f"keychain:data/{info.name}"
     if params.watch is not None:
         changes["watch"] = True if params.watch else None
+    if params.refresh is not None:
+        if info.kind != "url":
+            raise RpcCallError(INVALID_PARAMS, "Only a file on the web is downloaded again.")
+        changes["refresh"] = None if params.refresh == "manual" else params.refresh
     if params.include is not None or params.exclude is not None:
         try:
             current = load_data_sources(path)[params.name].tables
@@ -596,11 +653,43 @@ async def data_remove(ctx: RequestContext, params: DataRemoveParams) -> DataRemo
     except (OSError, ValueError) as exc:
         raise RpcCallError(INTERNAL_ERROR, f"could not write the config file: {exc}") from exc
     await sources.forget(params.name)
+    if info.kind == "url":
+        await sources.discard(params.name, None if info.project is None else Path(info.project))
     # The Keychain entry goes with its source, unless another source of that name still uses it.
     if info.in_keychain and params.name not in sources.taken_names(root):
         await _drop_secret(ctx, params.name, True)
     _announce(ctx, params.name, "removed")
     return DataRemoveResult()
+
+
+async def data_url_check(ctx: RequestContext, params: DataUrlCheckParams) -> DataUrlCheckResult:
+    """Read the headers of an address. A refusal is a sentence, never a download."""
+    try:
+        found = await _sources(ctx).check_url(params.url)
+    except DataError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    return DataUrlCheckResult(kind=found.kind, size=found.size, host=found.host)
+
+
+async def data_refresh(ctx: RequestContext, params: DataRefreshParams) -> DataRefreshResult:
+    """Start downloading a url source now. It returns at once; ``data.changed`` reports progress."""
+    root = await _where(ctx, params.session_id, params.project)
+    try:
+        await _sources(ctx).download(root, params.source)
+    except DataError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    return DataRefreshResult()
+
+
+async def data_download_cancel(
+    ctx: RequestContext, params: DataDownloadCancelParams
+) -> DataDownloadCancelResult:
+    root = await _where(ctx, params.session_id, params.project)
+    try:
+        _sources(ctx).cancel_download(root, params.source)
+    except DataError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    return DataDownloadCancelResult()
 
 
 async def data_extension_install(

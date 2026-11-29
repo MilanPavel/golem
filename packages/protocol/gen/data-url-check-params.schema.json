@@ -1,0 +1,17 @@
+{
+  "additionalProperties": false,
+  "description": "``data.url.check``. Read the headers of an address, and download nothing.",
+  "properties": {
+    "url": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "url"
+  ],
+  "title": "DataUrlCheckParams",
+  "type": "object"
+}

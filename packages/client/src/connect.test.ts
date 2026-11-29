@@ -1805,6 +1805,54 @@ test("data.extension.install sends the name, and a malformed result is refused",
   }
 });
 
+test("data.url.check, data.refresh and data.download.cancel send their params, and a malformed answer is refused", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const server = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: {
+        "data.url.check": { kind: "parquet", size: 184000000, host: "data.example.org" },
+        "data.refresh": {},
+        "data.download.cancel": {},
+      },
+      onRequest: (_socket, method, params) => {
+        if (method.startsWith("data.")) {
+          sent.push({ method, ...params });
+        }
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: server.socketPath, clientName: "cli", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    const found = await client.checkDataUrl("https://data.example.org/trips.parquet");
+    assert.deepEqual(found, { kind: "parquet", size: 184000000, host: "data.example.org" });
+    await client.refreshData("bikes");
+    await client.refreshData("bikes", "/work/shop");
+    await client.cancelDataDownload("bikes");
+    assert.deepEqual(sent, [
+      { method: "data.url.check", url: "https://data.example.org/trips.parquet" },
+      { method: "data.refresh", source: "bikes" },
+      { method: "data.refresh", source: "bikes", project: "/work/shop" },
+      { method: "data.download.cancel", source: "bikes" },
+    ]);
+  } finally {
+    client.close();
+    await server.close();
+  }
+  const bad = await listen((socket) => {
+    attach(socket, { answerPing: true, results: { "data.url.check": { kind: 3 }, "data.refresh": "no", "data.download.cancel": 1 } });
+  });
+  const other = connectGolem({ socketPath: bad.socketPath, clientName: "cli", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    await assert.rejects(other.checkDataUrl("https://h.test/a.csv"), /invalid data.url.check result/);
+    await assert.rejects(other.refreshData("bikes"), /invalid data.refresh result/);
+    await assert.rejects(other.cancelDataDownload("bikes"), /invalid data.download.cancel result/);
+  } finally {
+    other.close();
+    await bad.close();
+  }
+});
+
 test("data.query sends its params and result_id, data.cancel sends the id, and a malformed query result is refused", async () => {
   const result = {
     result_id: "cli-1",

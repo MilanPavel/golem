@@ -30,6 +30,7 @@ export function LiveAddDialog({ open, onClose }: { open: boolean; onClose: () =>
       folder={folder}
       onInspect={actions.dataInspect}
       onInspectDatabase={actions.dataInspectDatabase}
+      onCheckUrl={actions.dataCheckUrl}
       onInstallExtension={actions.dataInstallExtension}
       onAdd={actions.dataAdd}
       onAdded={(source: DataSource) => {
@@ -52,6 +53,7 @@ export function LiveDataPanel() {
   const navigate = useNavigate();
   const [folder] = useNewSessionFolder();
   const [adding, setAdding] = useState(false);
+  const actions = usePageActions();
   return (
     <>
       <DataPanel
@@ -61,6 +63,7 @@ export function LiveDataPanel() {
         selected={route.name === "data-source" ? route.source : null}
         onNavigate={navigate}
         onAdd={() => setAdding(true)}
+        onCancelDownload={(source) => void actions.dataCancelDownload(source.name, source.project ?? null)}
       />
       <LiveAddDialog open={adding} onClose={() => setAdding(false)} />
     </>
@@ -183,6 +186,11 @@ export function DataSourceScreen({ name, tab }: { name: string; tab: DataTab }) 
         }}
         onWatch={async (watch) => {
           await actions.dataUpdate({ name, watch });
+        }}
+        onRefresh={() => actions.dataRefresh(name, project)}
+        onCancelDownload={() => actions.dataCancelDownload(name, project)}
+        onRefreshSetting={async (refresh) => {
+          await actions.dataUpdate({ name, refresh });
         }}
         onInstallExtension={actions.dataInstallExtension}
         onRemove={async () => {
