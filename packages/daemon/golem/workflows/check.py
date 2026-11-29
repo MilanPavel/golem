@@ -10,6 +10,12 @@ What it checks, and nothing more:
 * ``run.*`` calls: the method exists, its keyword arguments exist, ``budget=`` is money text,
   ``model=`` is a model name or an old wish word (a name that is not set up here is a note,
   never an error);
+* a parameter of the workflow function (beyond ``run``) that ``@workflow(inputs=...)`` does
+  not declare. Without a default it is an error: a start with that value is refused and a start
+  without it fails at the call. With a default the run works, so it is a warning: the value
+  cannot be set at start until it is declared (``*args`` and ``**kwargs`` are not read);
+* ``args=`` or ``kwargs=`` passed to ``run.step``: they reach the step's function as keywords
+  and fail; the function's arguments go after it;
 * the agent a ``run.agent`` names exists for the folder;
 * a wish resolves in this setup, and a wish that would use a paid model in a local-only folder
   is a warning (a run would stop at that step);
@@ -56,6 +62,9 @@ class CheckEnv:
 
     agents: Callable[[str | None], Mapping[str, str]] | None = None
     """The usable agents of a folder, name to wish. None skips the agent checks."""
+    startable_agents: Callable[[str | None], Mapping[str, str]] | None = None
+    """The agents of a folder that can start there (an agent with tools that change things needs
+    a git folder). A new workflow is only offered these. None means ``agents``."""
     local_only: Callable[[str | None], bool] = field(default=lambda folder: False)
     tier_of_wish: Callable[[str, bool], str | None] | None = None
     """The tier (``local``, ``cheap``, ...) a wish gets in a folder, ``local_only`` as the
@@ -154,6 +163,51 @@ class _Checker:
             elif name in ("on_file", "OnFile") and first is not None and not first.strip():
                 self.add("error", node.lineno, None, "on_file needs a file or a glob")
 
+    def inputs(self, fn: ast.AsyncFunctionDef | ast.FunctionDef, deco: ast.expr) -> None:
+        """A parameter beyond ``run`` that ``inputs=`` does not declare is refused at start."""
+        declared: set[str] = set()
+        if isinstance(deco, ast.Call):
+            for kw in deco.keywords:
+                if kw.arg != "inputs":
+                    continue
+                if not isinstance(kw.value, ast.Dict):
+                    return  # built some other way: not read
+                declared = {
+                    k.value
+                    for k in kw.value.keys
+                    if isinstance(k, ast.Constant) and isinstance(k.value, str)
+                }
+        positional = [*fn.args.posonlyargs, *fn.args.args][1:]
+        defaults: list[ast.expr | None] = [None] * (len(positional) - len(fn.args.defaults))
+        defaults += fn.args.defaults
+        params = list(zip(positional, defaults, strict=True))
+        params += list(zip(fn.args.kwonlyargs, fn.args.kw_defaults, strict=True))
+        for arg, default in params:
+            if arg.arg in declared:
+                continue
+            kind = ast.unparse(arg.annotation) if arg.annotation else "str"
+            fix = f'"{arg.arg}": {kind}'
+            if default is not None:
+                self.add(
+                    "warning",
+                    arg.lineno,
+                    None,
+                    f"{arg.arg} is a parameter of {fn.name} but not a declared input, so it"
+                    " cannot be set when the run starts; the default is always used. Declare it"
+                    f' in @workflow(inputs={{"{arg.arg}": {kind}}})',
+                    fix,
+                )
+                continue
+            self.add(
+                "error",
+                arg.lineno,
+                None,
+                f"{arg.arg} is a parameter of {fn.name} but not a declared input, so starting"
+                f" the workflow with {arg.arg} would be refused. Declare it in"
+                f' @workflow(inputs={{"{arg.arg}": {kind}}})',
+                fix,
+            )
+
     def workflow_model(self, deco: ast.expr) -> None:
         """The same notes for ``@workflow(model=...)``."""
         if not isinstance(deco, ast.Call):
@@ -186,6 +240,17 @@ class _Checker:
                         close[0] + "=" if close else None,
                     )
         keywords = {k.arg: k.value for k in node.keywords if k.arg}
+        if method == "step":
+            for kw in node.keywords:
+                if kw.arg in ("args", "kwargs"):
+                    self.add(
+                        "error",
+                        kw.value.lineno,
+                        step,
+                        f"run.step has no {kw.arg}=: it would reach the function as a keyword"
+                        " and fail. Put the function's arguments after the function, such as"
+                        ' run.step("Read it", read, path)',
+                    )
         if method == "agent" and "budget" in keywords:
             bad = _budget_problem(keywords["budget"])
             if bad:
@@ -311,6 +376,7 @@ def check(source: str, folder: str | None = None, env: CheckEnv | None = None) -
             continue
         checker.trigger(deco)
         checker.workflow_model(deco)
+        checker.inputs(fn, deco)
         run = params[0].arg
         steps = list(found.steps)
         for node in ast.walk(fn):

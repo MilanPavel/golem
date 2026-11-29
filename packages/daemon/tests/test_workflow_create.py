@@ -15,11 +15,11 @@ from golem.server.dispatcher import RequestContext, RpcCallError
 from golem.server.workflows import workflow_create, workflow_draft
 from golem.store.database import Database
 from golem.store.workflow_runs import WorkflowRuns
-from golem.workflows.check import check
+from golem.workflows.check import CheckEnv, check
 from golem.workflows.create import CreateError, Named, file_name, skeleton, suggest_free
 from golem.workflows.llm import LlmAnswer
 from golem.workflows.outline import outline
-from golem.workflows.propose import ProposeError, build_draft_prompt, draft
+from golem.workflows.propose import EXAMPLE, ProposeError, build_draft_prompt, draft
 from golem.workflows.service import WorkflowService
 from golem.workflows.starter import SOURCE
 from golem_protocol.commands import WorkflowCreateParams, WorkflowDraftParams
@@ -279,3 +279,37 @@ async def test_the_handlers_create_and_draft_over_the_service(
         await workflow_create(ctx, WorkflowCreateParams(name="x", folder="rel"))
     with pytest.raises(RpcCallError, match="needs letters"):
         await workflow_create(ctx, WorkflowCreateParams(name="!!!"))
+
+
+async def test_a_draft_is_only_offered_the_agents_that_can_start_in_its_folder(
+    store: WorkflowRuns, tmp_path: Path
+) -> None:
+    llm = Fake(reply(DRAFT))
+    service = WorkflowService(
+        runs=store,
+        user_dir=tmp_path / "user",
+        user_file=tmp_path / "config.toml",
+        trusted=lambda p: False,
+        broadcast=lambda _m: None,
+        llm=llm,
+        check_env=CheckEnv(
+            agents=lambda folder: {"explorer": "cheapest", "worker": "same"},
+            startable_agents=lambda folder: {"explorer": "cheapest"},
+        ),
+    )
+    await service.draft_code("Weekly invoices", "add up my invoices", None, None)
+    prompt = llm.asked[0][0]
+    assert "- explorer (" in prompt and "- worker (" not in prompt
+
+
+def test_the_draft_rules_name_inputs_step_arguments_llm_and_key() -> None:
+    prompt = build_draft_prompt("x", "flow", "Flow", {}, None)
+    assert "@workflow(inputs=" in prompt and "There is no args= or kwargs=" in prompt
+    assert "run.llm" in prompt and "key= marks a step that changes something" in prompt
+    assert "run.step(name, fn, *args, key=None" in prompt  # the real signature
+    assert "use run.llm to write text" in prompt  # no agents offered
+
+
+def test_the_example_in_the_draft_prompt_checks_clean() -> None:
+    code = EXAMPLE.removeprefix("A small correct file:\n```python\n").removesuffix("```")
+    assert check(code) == []

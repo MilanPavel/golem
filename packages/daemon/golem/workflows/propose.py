@@ -81,12 +81,43 @@ def api_reference() -> str:
     for name, fn in inspect.getmembers(Run, inspect.isfunction):
         if name.startswith("_"):
             continue
-        params = list(inspect.signature(fn).parameters.values())[1:]
+        params = [
+            p.replace(annotation=inspect.Parameter.empty)
+            for p in list(inspect.signature(fn).parameters.values())[1:]
+        ]
         doc = inspect.getdoc(fn) or ""
         first = doc.split("\n\n", 1)[0].replace("\n", " ").strip()
-        shown = ", ".join(p.name for p in params)
+        shown = str(inspect.Signature(params)).removeprefix("(").removesuffix(")")
         lines.append(f"run.{name}({shown}): {first}" if first else f"run.{name}({shown})")
     return "\n".join(lines)
+
+
+STEP_RULES = (
+    '- A step\'s function gets its arguments after the function: `run.step("Read it", read, path)`'
+    ' or with names, `run.step("Read it", read, path=path)`. There is no args= or kwargs=.\n'
+    "- A value a person sets when the workflow starts is a parameter of the workflow function"
+    ' AND is declared in the decorator, `@workflow(inputs={"folder": str})`; without that'
+    " the start refuses it.\n"
+    "- Use `run.llm` to write, summarise or answer in text; use `run.agent` only when the work"
+    " needs tools (files, shell, search). Do not pass key= to a step that only reads or"
+    " computes: key= marks a step that changes something outside golem."
+)
+
+EXAMPLE = (
+    "A small correct file:\n"
+    "```python\n"
+    "from golem.workflow import Run, workflow\n\n"
+    "def read_file(folder: str, name: str) -> str:\n"
+    '    return open(f"{folder}/{name}").read()\n\n'
+    '@workflow(title="Summarise a file", description="Reads one file and summarises it.",'
+    ' inputs={"folder": str})\n'
+    "async def summarise(run: Run, folder: str) -> str:\n"
+    '    text = await run.step("Read the file", read_file, folder, "notes.txt")\n'
+    '    summary = await run.llm(f"Summarise:\\n{text}", title="Summarise it")\n'
+    '    await run.output(summary, title="Summary")\n'
+    "    return summary\n"
+    "```"
+)
 
 
 def numbered_outline(code: str, name: str) -> str:
@@ -103,7 +134,7 @@ def numbered_outline(code: str, name: str) -> str:
 
 def _agents_text(agents: Mapping[str, str]) -> str:
     if not agents:
-        return "No agents are known in this folder: do not use run.agent."
+        return "No agents can be used here: do not use run.agent (use run.llm to write text)."
     return "\n".join(f"- {name} (model wish: {wish})" for name, wish in sorted(agents.items()))
 
 
@@ -123,7 +154,8 @@ def build_prompt(
         + _agents_text(agents),
         "Rules: keep what the ask does not touch. model= is a wish (cheapest, same, stronger,"
         " local ...), never a model name. Do not invent run.* methods or keyword arguments."
-        " If the ask is a question (such as an explanation), do not change the file: answer it.",
+        " If the ask is a question (such as an explanation), do not change the file: answer it.\n"
+        + STEP_RULES,
         f"The current file:\n```python\n{code}\n```",
     ]
     if steps:
@@ -232,8 +264,10 @@ def build_draft_prompt(
         " (cheapest, same, stronger, local) anywhere.\n"
         f"- {model_rule}\n"
         "- Anything that sends, deletes or posts something goes through `run.review` first.\n"
+        f"{STEP_RULES}\n"
         "- Do not invent run.* methods or keyword arguments. Keep it short: only the steps"
         " the ask needs.",
+        EXAMPLE,
         f"The ask:\n{ask}",
         'Answer with one JSON object: {"kind": "change", "code": <the whole file>, "note":'
         " <one or two sentences on what the steps do>}.",
