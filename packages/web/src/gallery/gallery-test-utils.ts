@@ -12,17 +12,26 @@ export const DIALOG_RULES = { region: { enabled: false } };
  * styles node by node, which is slow in jsdom, so the time grows with the size of the tree.
  */
 export async function expectAxeClean(node: Element, extraRules: Record<string, { enabled: boolean }> = {}): Promise<void> {
+  // jsdom does not compute colors, so contrast cannot be checked here.
+  // tokens.test.ts checks every text and background pair in both themes.
+  await expectNoViolations(node, { rules: { "color-contrast": { enabled: false }, ...extraRules } });
+}
+
+/**
+ * Only the rule that wants each landmark name to be unique, on one node. A section's axe test turns it off where the
+ * section draws the same landmark in several states, so the states are checked one by one with this, which is cheap.
+ */
+export async function expectUniqueLandmarks(node: Element): Promise<void> {
+  await expectNoViolations(node, { runOnly: { type: "rule", values: ["landmark-unique"] } });
+}
+
+async function expectNoViolations(node: Element, options: axe.RunOptions): Promise<void> {
   // axe-core refuses to start while a run is active, and a test that timed out leaves its run going. Wait for
   // the previous run to end, so one slow section is one failure and not a chain of "Axe is already running".
   const previous = lastRun;
   const run = (async () => {
     await previous;
-    return axe.run(node, {
-      resultTypes: ["violations"],
-      // jsdom does not compute colors, so contrast cannot be checked here.
-      // tokens.test.ts checks every text and background pair in both themes.
-      rules: { "color-contrast": { enabled: false }, ...extraRules },
-    });
+    return axe.run(node, { resultTypes: ["violations"], ...options });
   })();
   lastRun = run.then(
     () => undefined,
