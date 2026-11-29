@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 // playwright.config.ts never runs it. The script takes its own frames, so Playwright's video is off.
 export default defineConfig({
   testDir: "e2e",
-  testMatch: "demo.record.ts",
+  testMatch: /demo(-[a-z]+)?\.record\.ts$/,
   outputDir: "test-results/demo",
   workers: 1,
   timeout: 120_000,
