@@ -54,6 +54,9 @@ class Problem:
     message: str
     fix: str | None = None
     """A short replacement text, or the name of an action."""
+    setup: bool = False
+    """True when it depends on this machine's setup, not on the code (a model that is not set up,
+    a hosted model in a local-only folder): rewriting the file would not make it go away."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,8 +130,10 @@ class _Checker:
         step: str | None,
         message: str,
         fix: str | None = None,
+        *,
+        setup: bool = False,
     ) -> None:
-        self.problems.append(Problem(severity, line, step, message, fix))
+        self.problems.append(Problem(severity, line, step, message, fix, setup))
 
     def trigger(self, deco: ast.expr) -> None:
         if not isinstance(deco, ast.Call):
@@ -288,6 +293,7 @@ class _Checker:
                 line,
                 step,
                 f"{bad}; the step would stop with that reason. The run is not refused up front",
+                setup=True,
             )
 
     def agent(
@@ -327,7 +333,13 @@ class _Checker:
         try:
             tier = self.env.tier_of_wish(wish, self.local_only)
         except Exception as exc:
-            self.add("warning", line, step, f"the model {wish!r} does not resolve here: {exc}")
+            self.add(
+                "warning",
+                line,
+                step,
+                f"the model {wish!r} does not resolve here: {exc}",
+                setup=True,
+            )
             return
         if self.local_only and tier not in (None, "local"):
             self.add(
@@ -337,6 +349,7 @@ class _Checker:
                 f"{wish!r} would use a hosted model, and this folder is local-only:"
                 " a run would stop at this step",
                 "local" if wish in WISHES else None,
+                setup=True,
             )
 
     @staticmethod

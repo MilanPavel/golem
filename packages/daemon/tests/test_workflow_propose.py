@@ -17,9 +17,9 @@ from test_workflow_llm import (  # pyright: ignore[reportUnknownVariableType]
 
 from golem.server.dispatcher import RequestContext
 from golem.server.workflows import workflow_propose
-from golem.workflows.check import CheckEnv, check
+from golem.workflows.check import CheckEnv, Problem, check
 from golem.workflows.llm import LlmAnswer
-from golem.workflows.propose import ProposeError, api_reference, numbered_outline, propose
+from golem.workflows.propose import ProposeError, api_reference, draft, numbered_outline, propose
 from golem_protocol.commands import WorkflowProposeParams
 
 HEAD = "from golem.workflow import workflow, Run\n\n\n"
@@ -222,3 +222,58 @@ def test_the_api_reference_shows_the_real_signatures() -> None:
         " **kwargs)" in text
     )
     assert "run.tool(name, /, key=None, **args)" in text
+
+
+# One repair call when the first file has a problem (draft and propose share it).
+
+WARN = OLD.replace("async def flow(run: Run)", "async def flow(run: Run, extra: str = 'x')")
+
+
+async def _draft(llm: Any) -> Any:
+    return await draft(
+        llm=llm, folder=None, ask="say hi", function="flow", title="Flow", check=_check
+    )
+
+
+async def test_a_draft_with_a_problem_gets_one_repair_call_with_the_problems() -> None:
+    llm = Fake(reply(BAD), reply(NEW), reply(NEW))
+    made = await _draft(llm)
+    assert made.code == NEW and made.problems == [] and len(llm.asked) == 2
+    again = llm.asked[1][0]
+    assert "run has no fly" in again and "(error)" in again and BAD in again
+
+
+async def test_a_clean_draft_makes_no_second_call() -> None:
+    llm = Fake(reply(NEW))
+    assert (await _draft(llm)).problems == [] and len(llm.asked) == 1
+
+
+async def test_a_worse_or_equal_repair_is_dropped() -> None:
+    worse = Fake(reply(WARN), reply(BAD))
+    assert (await _draft(worse)).code == WARN
+    tie = Fake(reply(BAD), reply(BAD + "\n"))
+    assert (await _draft(tie)).code == BAD and len(tie.asked) == 2
+
+
+async def test_a_repair_that_raises_or_cannot_be_read_returns_the_first_draft() -> None:
+    assert (await _draft(Fake(reply(BAD)))).code == BAD  # the fake runs out: it raises
+    assert (await _draft(Fake(reply(BAD), "not json"))).code == BAD
+    assert (await _draft(Fake(reply(BAD), reply("  ")))).code == BAD
+
+
+async def test_a_problem_that_depends_on_the_setup_does_not_start_a_repair() -> None:
+    setup = Problem("warning", 1, None, "model x is not set up", setup=True)
+    llm = Fake(reply(NEW))
+    made = await draft(
+        llm=llm, folder=None, ask="x", function="flow", title="Flow", check=lambda _: [setup]
+    )
+    assert len(llm.asked) == 1 and made.problems == [setup]
+
+
+async def test_a_proposal_is_repaired_once_but_not_for_problems_the_file_had() -> None:
+    llm = Fake(reply(BAD), reply(NEW))
+    made = await propose(llm=llm, folder=None, code=OLD, ask="x", check=_check)
+    assert made.code == NEW and len(llm.asked) == 2 and "run has no fly" in llm.asked[1][0]
+    old = Fake(reply(BAD))
+    made = await propose(llm=old, folder=None, code=BAD, ask="x", check=_check)
+    assert made.code == BAD and len(old.asked) == 1
