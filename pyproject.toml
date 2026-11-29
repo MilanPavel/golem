@@ -44,7 +44,7 @@ extraPaths = ["packages/daemon/tests"]
 [tool.pytest.ini_options]
 testpaths = ["packages/protocol/tests", "packages/daemon/tests"]
 pythonpath = ["packages/daemon/tests"]
-addopts = ["--strict-markers", "--strict-config"]
+addopts = ["--strict-markers", "--strict-config", "-p", "shard"]
 asyncio_mode = "auto"
 # A subprocess or socket left to the garbage collector after its event loop closed fails the test run.
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
