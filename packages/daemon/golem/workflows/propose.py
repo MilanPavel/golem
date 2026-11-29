@@ -234,7 +234,68 @@ async def propose(
     if not text.endswith("\n"):
         text += "\n"
     said = note.strip() if isinstance(note, str) else ""
-    return Proposal(text, said[:MAX_NOTE], check(text), answer.model)
+    first = Proposal(text, said[:MAX_NOTE], check(text), answer.model)
+    # Only problems the change brought: those the old file already had are not the model's.
+    before = {(p.severity, p.message) for p in check(code)}
+    return await _repaired(
+        first,
+        (llm, prompt, "same", folder),
+        check,
+        lambda p: (p.severity, p.message) not in before,
+    )
+
+
+def _worse(a: Proposal, b: Proposal) -> bool:
+    """True when ``a`` has more errors than ``b``, or as many and more warnings."""
+
+    def count(one: Proposal) -> tuple[int, int]:
+        mine = [p for p in one.problems if not p.setup]
+        return sum(p.severity == "error" for p in mine), sum(p.severity == "warning" for p in mine)
+
+    return count(a) > count(b)
+
+
+async def _repaired(
+    first: Proposal,
+    call: tuple[Llm, str, str | None, str | None],
+    check: Callable[[str], list[Problem]],
+    counts: Callable[[Problem], bool] = lambda p: True,
+    finish: Callable[[str], str] = lambda code: code,
+) -> Proposal:
+    """``first``, or one repaired file when the checker found a problem in it.
+
+    One more call with the prompt, the file and the problems (line, message, fix); the file
+    with fewer errors, then fewer warnings, wins and a tie keeps ``first``. Problems that depend
+    on this setup (``setup``) and those ``counts`` rejects do not start a retry. The retry
+    never fails the request: a call that raises, or an answer that is not a file, is dropped.
+    """
+    llm, prompt, wish, folder = call
+    todo = [p for p in first.problems if not p.setup and counts(p)]
+    if not todo:
+        return first
+    lines = "\n".join(
+        f"- line {p.line} ({p.severity}): {p.message}" + (f" Fix: {p.fix}" if p.fix else "")
+        for p in todo
+    )
+    again = (
+        f"{prompt}\n\nYou wrote this file:\n```python\n{first.code}```\n\nThe checker found"
+        f" these problems in it:\n{lines}\n\nAnswer with the whole corrected file, in the same"
+        " JSON format as before. Change only what the problems need."
+    )
+    try:
+        answer = await llm(again, SCHEMA, wish, folder)
+        found = parse_object(answer.text)
+        new, note = found.get("code"), found.get("note")
+        if found.get("kind", "change") != "change" or not isinstance(new, str) or not new.strip():
+            return first
+        text = finish(_unfence(new))
+        if not text.endswith("\n"):
+            text += "\n"
+        said = note.strip()[:MAX_NOTE] if isinstance(note, str) and note.strip() else first.note
+        second = Proposal(text, said, check(text), answer.model)
+    except Exception:
+        return first
+    return second if _worse(first, second) else first
 
 
 def build_draft_prompt(
@@ -341,4 +402,10 @@ async def draft(
         text += "\n"
     text = _with_model(_rename_function(text, function), function, model)
     said = note.strip() if isinstance(note, str) else ""
-    return Proposal(text, said[:MAX_NOTE], check(text), answer.model)
+    first = Proposal(text, said[:MAX_NOTE], check(text), answer.model)
+    return await _repaired(
+        first,
+        (llm, prompt, model, folder),
+        check,
+        finish=lambda code: _with_model(_rename_function(code, function), function, model),
+    )
