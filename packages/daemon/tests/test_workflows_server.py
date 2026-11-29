@@ -618,7 +618,8 @@ async def test_open_and_close_folder(
         assert "adder" in _by_name(rpc_result(await client.call("workflow.list", {}, timeout=20)))
         moved = ext.rename(home / "moved")
         missing = rpc_result(await client.call("workflow.list", {}, timeout=20))
-        assert missing["opened"][0]["path"] == str(ext) and missing["opened"][0]["error"]
+        gone = cast(list[dict[str, object]], missing["opened"])[0]
+        assert gone["path"] == str(ext) and gone["error"]
         moved.rename(ext)
         closed = rpc_result(await client.call("workflow.close_folder", {"path": str(ext)}))
         assert closed["opened"] == [] and "adder" not in _by_name(closed)
