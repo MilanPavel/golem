@@ -713,6 +713,7 @@ class WorkflowService:
                 principal,
                 metadata,
                 idempotency,
+                traceparent,
                 app_key_id,
                 slot,
             )
@@ -731,6 +732,7 @@ class WorkflowService:
         principal: str,
         metadata: dict[str, str] | None,
         idempotency: tuple[str, str, str] | None,
+        traceparent: str | None,
         app_key_id: str | None,
         slot: Slot | None,
     ) -> tuple[str, str | None]:
