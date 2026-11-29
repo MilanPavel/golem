@@ -28,7 +28,7 @@ import { RpcError } from "@golem/client";
 import { DATA_LIST_KEY, dataDescribeKey, dataNotesKey, type DataAnswer, type DataProfileResult, type DataDescribeResult, type DataListResult, type DataNotesGetResult } from "./data.ts";
 import { RUN_LIST_KEY, sessionRunKey, type RunInfo, type RunListResult } from "./runs.ts";
 import { mcpCatalogKey, mcpListKey, mcpToolsKey, type McpCatalogResult, type McpToolsResult } from "./mcp.ts";
-import { turnCards, type NotesState, type Pastes, type ReviewNote, type ShellTracking, type TurnCard } from "@golem/view";
+import { sessionlessWaitingRunIds, turnCards, type InboxRunReviews, type NotesState, type Pastes, type ReviewNote, type ShellTracking, type TurnCard } from "@golem/view";
 import { distinctFolders, resolveFolder } from "./new-session.ts";
 import type { SetupStart } from "./setup-start.ts";
 import { initialSessionView, type SessionView } from "./session-store.ts";
@@ -665,6 +665,20 @@ export function useWorkflowStatus(workflowRunId: string | null): UseQueryResult<
   const { queries } = usePage();
   // Null waits: the workflow page asks for its last run only when it has one.
   return useQuery({ queryKey: workflowStatusKey(workflowRunId ?? ""), queryFn: () => queries.workflowStatus(workflowRunId ?? ""), enabled: workflowRunId !== null, retry: false });
+}
+
+/**
+ * The waiting runs that have no session, each read with `workflow.status`, for the Inbox. The run list
+ * says which wait; each status is the same cached read the run page uses, so a live notice updates both.
+ */
+export function useWaitingRunReviews(): InboxRunReviews[] {
+  const { queries } = usePage();
+  const runs = useRunList();
+  const ids = useMemo(() => sessionlessWaitingRunIds(runs.data?.runs ?? []), [runs.data]);
+  return useQueries({
+    queries: ids.map((id) => ({ queryKey: workflowStatusKey(id), queryFn: () => queries.workflowStatus(id), retry: false })),
+    combine: (results) => results.flatMap((result) => (result.data === undefined ? [] : [result.data])),
+  });
 }
 
 /** The data sources, or the news that the daemon does not know them yet. Marked stale by `data.changed` and by every data action. */

@@ -1,4 +1,4 @@
-import { inboxGroups, inboxItems, type InboxGroup, type InboxItem, type InboxSession } from "@golem/view";
+import { inboxGroups, inboxItems, inboxReviews, type InboxGroup, type InboxItem, type InboxSession, type ReviewItem } from "@golem/view";
 
 /** The clock of the samples, so the ages in the gallery do not move. */
 export const SAMPLE_NOW = Date.parse("2026-11-16T10:00:00Z");
@@ -82,3 +82,22 @@ export const SAMPLE_HELPER_CONSENT: InboxItem = inboxItems(
   ],
   SAMPLE_NOW,
 )[0]!;
+
+/** A review of a run that has no session, and one of a run that has: each shows once, with Approve, Reject and Open. */
+export const SAMPLE_REVIEWS: ReviewItem[] = inboxReviews(
+  [
+    {
+      session_id: "s9",
+      title: "Weekly report",
+      status: "waiting",
+      pending_items: [{ kind: "review", since: "2026-11-16T09:40:00Z", ask: "Send this to the team?", preview: "Hi all, this week we shipped the rail.", workflow_run_id: "wr_session", key: "review:1" }],
+    },
+  ],
+  [
+    {
+      run: { workflow_run_id: "wr_bare", name: "triage", title: "Triage the open bugs", status: "waiting", session_id: null },
+      reviews: [{ key: "review:1", ask: "Post this summary?", draft: "Three bugs are new, one is a regression.", created_at: "2026-11-16T09:50:00Z" }],
+    },
+  ],
+  SAMPLE_NOW,
+);

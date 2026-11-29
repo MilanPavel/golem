@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { expect, test, vi } from "vitest";
 import { answerInboxItem, approvalCardId, CONSENT_CARD_ID, inboxKey, openInboxItem, useInbox } from "./inbox.ts";
@@ -81,6 +81,47 @@ test("a failed answer keeps the item, shows the error and frees the buttons", as
     hook.result.current.answer(item, "deny");
   });
   expect(hook.result.current.errors).toEqual({});
+});
+
+const WAITING_RUN = { kind: "workflow", origin: "workflow:triage", status: "waiting", workflow_run_id: "wr_bare", session_id: null } as const;
+const BARE_RUN = { workflow_id: "x::x", name: "triage", status: "waiting", trigger: "manual", inputs: {}, session_id: null, workflow_run_id: "wr_bare" } as const;
+
+test("a waiting review of a run with no session is in the Inbox and the count, and leaves once answered", async () => {
+  const { fake, hook, emit } = setup();
+  await tick();
+  fake.raw.listRuns.mockResolvedValue({ runs: [WAITING_RUN] } as never);
+  const open = { key: "review:1", ask: "Post this?", draft: "Three bugs.", created_at: "2026-11-16T09:00:00Z", answered: false };
+  fake.raw.workflowStatus.mockResolvedValue({ run: BARE_RUN, steps: [], reviews: [open] } as never);
+  emit(waiting("s1"));
+  act(() => {
+    fake.emitRoutines("fired");
+  });
+  await waitFor(() => expect(hook.result.current.reviews).toHaveLength(1));
+  expect(hook.result.current.reviews.map((review) => [review.workflowRunId, review.key, review.sessionId])).toEqual([["wr_bare", "review:1", null]]);
+  expect(hook.result.current.count).toBe(2);
+  const review = hook.result.current.reviews[0]!;
+  fake.raw.workflowStatus.mockResolvedValue({ run: BARE_RUN, steps: [], reviews: [] } as never);
+  act(() => {
+    hook.result.current.answerReview(review, "approve");
+  });
+  await waitFor(() => expect(hook.result.current.reviews).toEqual([]));
+  expect(fake.raw.answerWorkflowReview).toHaveBeenCalledWith("wr_bare", "review:1", "approve", undefined);
+  expect(hook.result.current.count).toBe(1);
+});
+
+test("a review of a run with a session shows once", async () => {
+  const { fake, hook, emit } = setup();
+  await tick();
+  fake.raw.listRuns.mockResolvedValue({ runs: [{ ...WAITING_RUN, workflow_run_id: "wr_s", session_id: "s2" }] } as never);
+  emit({ ...waiting("s2"), pending: null, pending_items: [{ kind: "review", since: "2026-11-16T09:00:00Z", ask: "Send it?", workflow_run_id: "wr_s", key: "review:1" }] });
+  act(() => {
+    fake.emitRoutines("fired");
+  });
+  await waitFor(() => expect(hook.result.current.reviews).toHaveLength(1));
+  await tick();
+  expect(hook.result.current.reviews.map((review) => review.workflowRunId)).toEqual(["wr_s"]);
+  expect(fake.raw.workflowStatus).not.toHaveBeenCalled();
+  expect(hook.result.current.count).toBe(1);
 });
 
 test("a consent has no answer here", () => {

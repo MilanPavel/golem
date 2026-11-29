@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { inboxHelperAskWords, inboxHelperCountWords, inboxCount, inboxGroups, inboxItems, pendingItemsOf, type InboxPending, type InboxSession } from "./inbox.ts";
+import { inboxHelperAskWords, inboxHelperCountWords, inboxCount, inboxGroups, inboxItems, inboxReviews, sessionlessWaitingRunIds, pendingItemsOf, type InboxPending, type InboxSession } from "./inbox.ts";
 
 const NOW = Date.parse("2026-11-16T12:00:00Z");
 
@@ -177,5 +177,54 @@ describe("helpers in the Inbox", () => {
     const groups = inboxGroups([session("h1", approval("shell", "ls"), { parent_session_id: "gone" })], NOW);
     assert.equal(groups.length, 1);
     assert.equal(groups[0]!.sessionId, "h1");
+  });
+});
+
+describe("reviews of runs without a session", () => {
+  const bare = {
+    run: { workflow_run_id: "wr1", name: "triage", title: "Triage bugs", status: "waiting", session_id: null },
+    reviews: [{ key: "review:1", ask: "Post this?", draft: "Three bugs.", created_at: "2026-11-16T11:50:00Z" }],
+  };
+  const withSession = session("s1", undefined, {
+    pending_items: [{ kind: "review", since: "2026-11-16T11:40:00Z", ask: "Send it?", workflow_run_id: "wr2", key: "review:1" }],
+  });
+
+  it("lists a waiting run that has no session, with its run and key", () => {
+    const [item] = inboxReviews([], [bare], NOW);
+    assert.equal(item!.sessionId, null);
+    assert.equal(item!.workflowRunId, "wr1");
+    assert.equal(item!.key, "review:1");
+    assert.equal(item!.title, "Triage bugs");
+    assert.equal(item!.ask, "Post this?");
+    assert.equal(item!.preview, "Three bugs.");
+    assert.equal(item!.age, "10m");
+  });
+
+  it("counts toward the Inbox, once for a run with a session, once for one without", () => {
+    const items = inboxReviews([withSession], [bare], NOW);
+    assert.deepEqual(items.map((item) => item.workflowRunId), ["wr2", "wr1"]);
+  });
+
+  it("shows a review once when the session and the run both carry it", () => {
+    const both = { ...bare, run: { ...bare.run, workflow_run_id: "wr2" }, reviews: [{ key: "review:1", ask: "Send it?", draft: "x", created_at: "2026-11-16T11:40:00Z" }] };
+    assert.equal(inboxReviews([withSession], [both], NOW).length, 1);
+  });
+
+  it("leaves out a run with a session, a run that does not wait and an answered review", () => {
+    assert.deepEqual(inboxReviews([], [{ ...bare, run: { ...bare.run, session_id: "s9" } }], NOW), []);
+    assert.deepEqual(inboxReviews([], [{ ...bare, run: { ...bare.run, status: "running" } }], NOW), []);
+    assert.deepEqual(inboxReviews([], [{ ...bare, reviews: [{ ...bare.reviews[0]!, answered: true }] }], NOW), []);
+    assert.deepEqual(inboxReviews([], [{ ...bare, reviews: [] }], NOW), []);
+  });
+
+  it("asks for the status of the waiting runs that have no session only", () => {
+    const runs = [
+      { workflow_run_id: "a", status: "waiting", session_id: null },
+      { workflow_run_id: "b", status: "waiting", session_id: "s1" },
+      { workflow_run_id: "c", status: "running" },
+      { workflow_run_id: null, status: "waiting" },
+      { workflow_run_id: "a", status: "waiting" },
+    ];
+    assert.deepEqual(sessionlessWaitingRunIds(runs), ["a"]);
   });
 });
