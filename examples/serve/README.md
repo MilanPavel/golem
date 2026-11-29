@@ -1,41 +1,29 @@
 # golem in a container
 
-`compose.yaml` runs the golem image next to a stub app on a private Docker network. No port is published to the host.
+The files that [Serve your agent](../../docs/guide/serve.md) uses. The guide includes its code and commands from these files, and `packages/daemon/tests/test_serve_guide.py` checks them, so the two cannot drift apart.
 
-What goes in `./app`, and what the three variables are, is on [one page](../../docs/ops/app-folder.md).
+What goes in `./app`, and what the three variables are, is on [one page](../../docs/ops/app-folder.md). The calls are in [the Serve API](../../docs/api/serve.md).
 
-- `./app` is golem's definition (`config.toml`, `skills/`, `agents/`, `workflows/`), mounted read-only at `/app`. It has one workflow, `app/workflows/count_words.py`, that counts the words of a text and needs no model.
-- The `golem-data` volume is `/data`, where golem keeps everything it writes.
-- A provider key comes from your shell (`ANTHROPIC_API_KEY`), through the `api_key_env` of its provider.
-- The `app` service is a stand-in: it asks golem's `/readyz` every ten seconds.
+| File | What it is | How it is checked |
+|---|---|---|
+| `app/config.toml`, `app/agents/support.md` | The settings and one agent | `golem serve check` passes on the folder |
+| `app/workflows/count_words.py`, `review_reply.py` | Two workflows, with no model call | They run against the real daemon, over HTTP |
+| `webhooks.toml` | The `[serve.webhooks]` table to add to `config.toml` | `golem serve check` passes with it added |
+| `compose.yaml` | The image next to a stub app, `/app` read-only, `/data` a volume, port 8080 on `127.0.0.1` | Parsed. The image is built and smoke-tested in CI (`golem-image`) |
+| `Dockerfile`, `fly-entrypoint.sh`, `fly.toml` | The Fly example. Not deployed from CI | Parsed. Not run in CI |
+| `run.sh`, `answer.sh`, `users.sh` | `curl`: start, follow and read a run; answer a review; export and delete a user | Run against the real daemon and gateway, with the fake model |
+| `clients/run.py`, `clients/run.ts` | Start, follow and read a run | Run against the real daemon and gateway |
+| `clients/chat.py` | Chat with the OpenAI SDK | Run against the real daemon and gateway, with the fake model |
+| `clients/webhook.py`, `clients/webhook.ts` | Check a webhook's signature | Run against a signature made by golem's own code |
+| `commands.sh` | The shell commands of the guide, one `region` for each | The `/v1` calls run; the rest are parsed (`sh -n`) |
 
-The image is built and smoke-tested in CI (`golem-image` in `.github/workflows/ci.yml`). It runs `golem serve`: the daemon and a listener on `0.0.0.0:8080` that answers `/healthz` and `/readyz` and stops cleanly on SIGTERM.
-
-## Start a run over HTTP
-
-`run.sh` starts a run of `count_words`, follows its events and reads the run, with `curl`:
+## Run it
 
 ```sh
+export ANTHROPIC_API_KEY=...
 docker compose up -d
 docker compose exec golem golem serve keys create --name demo   # prints a key once
 KEY=gk_app_... GOLEM=http://127.0.0.1:8080 ./run.sh
 ```
 
-The compose file publishes no port, so add `ports: ["127.0.0.1:8080:8080"]` to the `golem` service to call it from your shell. The calls are described in [the Serve API](../../docs/api/serve.md). A stream that drops resumes with `Last-Event-ID`.
-
-## Answer a review
-
-`app/workflows/review_reply.py` drafts a reply and asks before it goes out. By default golem answers a review "reject" at once (`[serve] ask = "deny"`). To let the app's user answer, put this in `app/config.toml`:
-
-```toml
-[serve]
-ask = "app"
-```
-
-Then `answer.sh` starts the run, reads its `interrupts`, and answers them in one `POST /v1/runs/{id}/resume`:
-
-```sh
-KEY=gk_app_... GOLEM=http://127.0.0.1:8080 ./answer.sh
-```
-
-The run waits as long as it takes, and still waits after golem restarts. A tool call that would ask is denied under both settings.
+`./answer.sh` starts a run that asks, and answers it (the example app has `[serve] ask = "app"`). `./users.sh u_demo` exports what golem holds about a user, then deletes it.

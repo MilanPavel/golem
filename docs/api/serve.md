@@ -1,19 +1,18 @@
 ---
 title: Serve API
-description: The HTTP API of golem in serve mode, version 1. Runs, review, chat, models, usage, the limits, webhooks, and deleting or exporting a user are built.
+description: The HTTP API of golem in serve mode, version 1. Runs, review, chat, models, usage, the limits, webhooks, and deleting or exporting a user. Every call here is built.
 ---
 
 # Serve API
 
-::: warning Partly built.
-`golem serve` answers `GET /v1/models`, chat completions, and the runs calls: start a run, read it, list runs, follow its events, answer a review (`resume`) and cancel it. `GET /v1/usage`, the limits (`429`) and [webhooks](#webhooks) are built too, and so are [deleting and exporting a user](#users-delete-export-and-keep-days). The rest of [Phase 21](https://github.com/MilanPavel/golem/issues/2010) builds against this contract.
-:::
+Every call on this page is built. What version 1 leaves out is in [Not in version 1](#not-in-version-1). To follow it from an empty folder to a running container, read [Serve your agent](../guide/serve.md).
 
 In serve mode golem runs in a container behind your app. Your app's backend calls this API, on a private network, with a key. It starts workflow runs for your own users, follows them, and answers the review questions they raise. It can also chat with an agent in the OpenAI shape.
 
 - The contract is one OpenAPI 3.1 document: [serve-v1.yaml](./serve-v1.yaml).
 - The decisions behind it are in [ADR-064](../adr/064-serve-mode.md).
 - The idea is in [the vision](../vision/serve-mode.md).
+- A guide that uses these calls, step by step, with a Compose file and a Fly example: [Serve your agent](../guide/serve.md).
 
 ## The basics
 
@@ -420,3 +419,21 @@ A copy of `golem.db` that golem made before an upgrade (`golem.db.bak-N`) is a c
 | `GET /v1/users/{user}/export` | Everything held about one user as one JSON document. See [Users](#users-delete-export-and-keep-days). |
 | `GET /healthz`, `GET /readyz` | No key needed. |
 | `GET /metrics` | Prometheus text. Off unless `[serve] metrics = true`; needs a key. See [Watching a served golem](../ops/watching.md). |
+
+## Not in version 1
+
+What golem does not do yet, in one place. The contract changes only by adding, so each of these may come later without breaking a caller.
+
+| What | Today |
+|---|---|
+| Who answers a review | `ask = "deny"` and `ask = "app"` only. `ask = "owner"` (a queue for your own team) is refused by `golem serve check` |
+| Model text in the run stream | Not sent. A step's result is the unit. Use chat when you want the text as it comes |
+| Tools the client runs in chat | `tools` and `functions` are refused with `400` (`tools_not_supported`). A tool is never a review in a run either |
+| Chat settings | `temperature`, `top_p`, `max_tokens`, `max_completion_tokens` and `stop` are accepted and not applied |
+| Chat inputs | Text only. Image and audio parts, `n` above 1, and a `response_format` other than text are refused with `400` |
+| Chat history | Each call is stateless. Send the messages you want the agent to see |
+| Other OpenAI calls | Only `GET /v1/models` and `POST /v1/chat/completions`. There is no `/v1/responses` |
+| Callers | Your app's backend, on a private network, with a key. No CORS, so a browser cannot call it |
+| More than one replica | One golem uses one `/data`. The request and stream limits are counted in memory, for one replica |
+| Traces | The gateway's log lines carry the trace id. The daemon's do not yet |
+| A local model | Serve mode starts no model server. A model is an endpoint by URL |

@@ -4,6 +4,7 @@
 // answer from outside, and the results go back to the app. The server draws the idle state, and so
 // does the first browser render. After mount the loop starts, only while the diagram is on screen
 // and the tab is visible. With reduced motion the finished state is drawn and nothing moves.
+import { withBase } from "vitepress";
 import { onMounted, onUnmounted, reactive, ref } from "vue";
 import { GOLEM_CELLS } from "../../golem.ts";
 import PixelGolem from "../PixelGolem.vue";
@@ -295,6 +296,10 @@ const bind = (id: string) => (el: unknown) => {
             </p>
           </div>
         </div>
+      </div>
+
+      <div class="cta tight">
+        <a class="btn" :href="withBase('/guide/serve')">Serve your agent: the guide</a>
       </div>
 
       <div class="runby">

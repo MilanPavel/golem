@@ -1,0 +1,7 @@
+# Add this to app/config.toml to let golem call your app when a run ends or needs an answer.
+# region webhooks
+[serve.webhooks]
+url = "http://app:3000/hooks/golem"   # your app, on the private network. A public address must be https
+secret = "secret:webhook/app"         # whsec_ and base64. golem reads it from GOLEM_SECRET_WEBHOOK_APP
+events = ["run.completed", "run.failed", "run.canceled", "run.input_required"]
+# endregion webhooks

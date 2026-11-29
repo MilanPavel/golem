@@ -129,6 +129,7 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "Measure", link: "/guide/measure" },
       { text: "Routines", link: "/guide/routines" },
       { text: "Workflows", link: "/guide/workflows" },
+      { text: "Serve your agent", link: "/guide/serve" },
       { text: "The web UI", link: "/guide/web" },
       { text: "Settings", link: "/guide/settings" },
       { text: "Run your own relay", link: "/guide/relay" },
@@ -212,7 +213,7 @@ const sidebar: DefaultTheme.Sidebar = [
         ],
       },
       { text: "Roadmap", link: "/roadmap" },
-      { text: "Serve API (planned)", link: "/api/serve" },
+      { text: "Serve API", link: "/api/serve" },
       {
         text: "Decisions (ADRs)",
         link: "/adr/README",

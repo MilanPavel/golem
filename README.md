@@ -50,6 +50,7 @@ Everything else is in **[the documentation](https://milanpavel.github.io/golem/)
 
 - [First chat](https://milanpavel.github.io/golem/guide/first-chat): a model, a first question, and a first approval
 - [Models and API keys](https://milanpavel.github.io/golem/guide/models), [Commands](https://milanpavel.github.io/golem/guide/commands), [Tools and permissions](https://milanpavel.github.io/golem/guide/permissions), [MCP servers](https://milanpavel.github.io/golem/guide/mcp), [Skills](https://milanpavel.github.io/golem/guide/skills), and [the web UI](https://milanpavel.github.io/golem/guide/web)
+- [Serve your agent](https://milanpavel.github.io/golem/guide/serve): put your agent behind your app, with a Compose file and a Fly example
 - [Architecture](https://milanpavel.github.io/golem/architecture) and [the decisions](https://milanpavel.github.io/golem/adr/README) behind it
 - [Vision](docs/vision.md): where golem is going, and [the roadmap](docs/roadmap.md): the next steps
 

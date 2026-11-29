@@ -104,7 +104,8 @@ The socket is a file under `GOLEM_RUN`, and an operating system limits its path:
 
 ## Next
 
+- [Serve your agent](../guide/serve.md), a guide that goes from this folder to a running container that your app calls.
 - [Watching a served golem](./watching.md), the metrics page, trace ids in the logs and the load test.
 - [Running: `golem serve`](./run.md#serve-mode-golem-serve), the command, its probes and how it stops.
 - [The Serve API](../api/serve.md) and its [contract](../api/serve-v1.yaml).
-- [`examples/serve`](https://github.com/MilanPavel/golem/tree/main/examples/serve): compose, a stub app and `curl` scripts.
+- [`examples/serve`](https://github.com/MilanPavel/golem/tree/main/examples/serve): compose, an example app folder, `fly.toml`, client snippets and `curl` scripts.
