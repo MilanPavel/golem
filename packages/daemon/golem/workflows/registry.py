@@ -208,11 +208,12 @@ class WorkflowRegistry:
 
     def _refresh(self) -> bool:
         sources: list[tuple[Path, Path | None]] = [(f, None) for f in _files(self._user_dir)]
-        for project in self._projects():
-            sources.extend((f, project) for f in _files(project / PROJECT_DIR))
+        # Opened folders come before projects: a file in both is listed under the opened one.
         for folder in self._opened():
             for where in (folder, folder / PROJECT_DIR):
                 sources.extend((f, folder) for f in _files(where) if _defines_workflow(f))
+        for project in self._projects():
+            sources.extend((f, project) for f in _files(project / PROJECT_DIR))
         seen: set[Path] = set()
         entries: list[WorkflowEntry] = []
         for path, project in sources:
