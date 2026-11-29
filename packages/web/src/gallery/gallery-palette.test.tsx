@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { test } from "vitest";
 import { Gallery } from "./gallery.tsx";
 import { DIALOG_RULES, expectAxeClean, resetThemeAfterEach, showTheme } from "./gallery-test-utils.ts";
 
@@ -14,16 +14,14 @@ const palettes = [
   ["Key list", "Keys"],
 ] as const;
 
+// The palette opens in a dialog, which the section does not draw. What each shows is checked by features/palette/palette.test.tsx.
 for (const [label, name] of palettes) {
-  test(`the gallery's ${label} passes axe`, async () => {
+  test(`the gallery's ${label} opens and passes axe`, async () => {
     showTheme("slip");
     const user = userEvent.setup();
     render(<Gallery only="command-palette-and-keys" />);
     await user.click(screen.getByRole("button", { name: `${label}, slip` }));
     const dialog = await screen.findByRole("dialog", { name });
-    if (label === "Palette, filtered") expect(within(dialog).getAllByRole("option")[0]?.textContent).toContain("/model");
-    if (label === "Palette, Send row") expect(within(dialog).getByRole("option").textContent).toBe('Send "explain this repo"');
-    if (label === "Palette, no composer") expect(dialog.textContent).toContain("Open a session or the start page to run commands.");
     await expectAxeClean(dialog, DIALOG_RULES);
   });
 }

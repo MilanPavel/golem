@@ -1,18 +1,13 @@
-import { render, screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { render } from "@testing-library/react";
+import { test } from "vitest";
 import { Gallery } from "./gallery.tsx";
-import { resetThemeAfterEach, showTheme } from "./gallery-test-utils.ts";
+import { expectDrawn, resetThemeAfterEach, showTheme } from "./gallery-test-utils.ts";
 
 resetThemeAfterEach();
 
-test("the gallery's Routines section shows the panel, a detail with History, and the empty state", () => {
+// The panel, the detail with its History and the empty state are checked by features/routines/routines.test.tsx; axe by gallery-axe.test.tsx.
+test("the gallery's Routines section draws the panel, a detail, and the empty states", () => {
   showTheme("slip");
-  render(<Gallery only="routines" />);
-  const panel = within(screen.getByRole("complementary", { name: "Routines, slip" }));
-  expect(panel.getByRole("link", { name: /morning-brief/ })).toBeTruthy();
-  expect(within(screen.getByRole("complementary", { name: "Routines, empty, slip" })).getByText(/No routines yet/)).toBeTruthy();
-  const detail = within(screen.getByRole("region", { name: "Routine detail, slip" }));
-  expect(detail.getByRole("list", { name: "History" })).toBeTruthy();
-  const empty = within(screen.getByRole("region", { name: "Routines, nothing set up, slip" }));
-  expect(empty.getByRole("heading", { name: "Nothing runs by itself yet" })).toBeTruthy();
+  const { container } = render(<Gallery only="routines" />);
+  expectDrawn(container, ["Routines, slip", "Routines, empty, slip", "Routine detail, slip", "Routines, nothing set up, slip"]);
 });

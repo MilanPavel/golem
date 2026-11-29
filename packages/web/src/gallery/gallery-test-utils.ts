@@ -43,3 +43,12 @@ export function resetThemeAfterEach(): void {
     history.replaceState(null, "", location.pathname);
   });
 }
+
+/** Every label is the `aria-label` of a story the rendered section draws. A section's axe test checks the stories; this checks that none is missing. */
+export function expectDrawn(container: Element, labels: readonly string[]): void {
+  const drawn = new Set([...container.querySelectorAll("[aria-label]")].map((node) => node.getAttribute("aria-label")));
+  expect(
+    labels.filter((label) => !drawn.has(label)),
+    "stories the section does not draw",
+  ).toEqual([]);
+}
