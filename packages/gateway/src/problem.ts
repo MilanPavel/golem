@@ -53,6 +53,8 @@ export interface ProblemOptions {
   requestId: string;
   /** Seconds, for a 429 or 503. */
   retryAfter?: number;
+  /** More fields of the problem, such as `missing` on `answers_incomplete`. They never override the standard ones. */
+  extra?: Record<string, unknown>;
   /** More headers, for example `WWW-Authenticate` on a 401. */
   headers?: Record<string, string>;
 }
@@ -68,6 +70,7 @@ export function problem(opts: ProblemOptions): Response {
   if (opts.retryAfter !== undefined) headers["Retry-After"] = String(opts.retryAfter);
   return new Response(
     JSON.stringify({
+      ...opts.extra,
       type: `urn:golem:problem:${opts.code}`,
       title: opts.title,
       status: opts.status,

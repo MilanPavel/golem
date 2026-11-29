@@ -228,7 +228,7 @@ test("resume: the answers go to the daemon in one call; its refusals become 409 
   const f = fake();
   let status = "waiting";
   const refuse = (code: string): never => {
-    throw new RpcError(INVALID_PARAMS, code, { code });
+    throw new RpcError(INVALID_PARAMS, code, code === "answers_incomplete" ? { code, missing: ["review:b"] } : { code });
   };
   let refusal: string | null = null;
   f.on = (method, params) => {
@@ -257,7 +257,8 @@ test("resume: the answers go to the daemon in one call; its refusals become 409 
   // refusals of the daemon
   for (const [code, status] of [["run_not_waiting", 409], ["answers_incomplete", 422], ["answer_invalid", 422]] as const) {
     refusal = code;
-    await problemOf(await post({ answers: [answer] }), status, code);
+    const body = await problemOf(await post({ answers: [answer] }), status, code);
+    expect(body["missing"]).toEqual(code === "answers_incomplete" ? ["review:b"] : undefined);
   }
   refusal = null;
   // shape problems and unknown verdicts never reach the daemon's answer_all

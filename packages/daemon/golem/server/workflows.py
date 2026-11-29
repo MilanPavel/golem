@@ -877,7 +877,8 @@ async def workflow_review_answer_all(
             principal_of(ctx, params.principal),
         )
     except AnswersError as exc:
-        raise _with_code(exc.code, str(exc)) from exc
+        more: dict[str, object] = {} if exc.missing is None else {"missing": exc.missing}
+        raise _with_code(exc.code, str(exc), **more) from exc
     except ReviewError as exc:
         raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
     return WorkflowReviewAnswerAllResult(run=await _run_info(service, run))

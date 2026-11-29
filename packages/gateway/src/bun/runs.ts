@@ -26,8 +26,16 @@ export interface RunsOptions {
   keepaliveMs?: number;
 }
 
-function fail(status: number, code: ProblemCode, title: string, detail: string, ctx: ServeContext, headers?: Record<string, string>): Response {
-  return problem({ status, code, title, detail, requestId: ctx.requestId, ...(headers === undefined ? {} : { headers }) });
+function fail(
+  status: number,
+  code: ProblemCode,
+  title: string,
+  detail: string,
+  ctx: ServeContext,
+  headers?: Record<string, string>,
+  extra?: Record<string, unknown>,
+): Response {
+  return problem({ status, code, title, detail, requestId: ctx.requestId, ...(headers === undefined ? {} : { headers }), ...(extra === undefined ? {} : { extra }) });
 }
 
 const notFound = (ctx: ServeContext): Response => fail(404, "not_found", "Not found", "There is no run with this id.", ctx);
@@ -225,7 +233,10 @@ function resumeRun(): V1Handler {
       if (error instanceof RpcError && error.code === INVALID_PARAMS) {
         const code = isRecord(error.data) ? error.data["code"] : undefined;
         const refusal = typeof code === "string" ? RESUME_REFUSALS[code] : undefined;
-        if (refusal !== undefined) return fail(refusal.status, code as ProblemCode, refusal.title, error.message, ctx);
+        if (refusal !== undefined) {
+          const missing = isRecord(error.data) ? error.data["missing"] : undefined;
+          return fail(refusal.status, code as ProblemCode, refusal.title, error.message, ctx, undefined, Array.isArray(missing) ? { missing } : undefined);
+        }
         return notFound(ctx);
       }
       throw error;

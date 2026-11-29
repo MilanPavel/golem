@@ -5,6 +5,7 @@ process) and HTTP. The workflows have a ``run.review`` and no model call. Skippe
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -40,6 +41,11 @@ async def solo(run: Run, name: str = "Ana"):
     )
     await run.output(answer["text"], title="Reply", summary=answer["verdict"])
     return answer
+
+
+@workflow(inputs={"name": str}, description="Fails.")
+async def boom(run: Run, name: str = "Ana"):
+    raise RuntimeError("it broke")
 
 
 @workflow(inputs={"name": str}, description="Two reviews at once.")
@@ -211,6 +217,22 @@ async def test_every_refusal_and_two_users(short_home: Path) -> None:
             assert by_id["review:b"]["draft"] == {"body": "Hello Ana"}
             assert by_id["review:b"]["title"] == "Second?"
 
+            # the stream carries each whole interrupt, all before the status that waits
+            text = await _read_until(
+                http, f"{base}/v1/runs/{run_id}/events?user=u1", auth, '"input-required"'
+            )
+            frames = [f for f in text.split("\n\n") if f.strip()]
+            kinds = [next(ln for ln in f.splitlines() if ln.startswith("event: ")) for f in frames]
+            waiting_at = max(i for i, f in enumerate(frames) if '"input-required"' in f)
+            interrupts = [
+                json.loads(f.split("data: ", 1)[1]) for f in frames if "event: run.interrupt" in f
+            ]
+            assert kinds.count("event: run.interrupt") == 2
+            assert all("event: run.interrupt" not in f for f in frames[waiting_at + 1 :])
+            assert sorted(interrupts, key=lambda i: i["id"]) == sorted(
+                run["interrupts"], key=lambda i: i["id"]
+            )
+
             ok_a = {"id": "review:a", "verdict": "approve"}
             ok_b = {"id": "review:b", "verdict": "reject"}
 
@@ -219,7 +241,10 @@ async def test_every_refusal_and_two_users(short_home: Path) -> None:
                 assert reply.status_code == status, reply.text
                 assert reply.json()["code"] == code, reply.text
 
-            await refused({"answers": [ok_a]}, 422, "answers_incomplete")
+            incomplete = await _answer(http, base, auth, run_id, "u1", {"answers": [ok_a]})
+            assert incomplete.status_code == 422
+            assert incomplete.json()["code"] == "answers_incomplete"
+            assert incomplete.json()["missing"] == ["review:b"]
             await refused({"answers": [ok_a, ok_a]}, 422, "answer_invalid")
             await refused(
                 {"answers": [ok_a, {"id": "review:zzz", "verdict": "approve"}]},
@@ -374,6 +399,28 @@ async def test_ask_deny_answers_a_review_reject_at_once(short_home: Path, ask: s
             pair = await _start(http, base, auth, "pair", "u1")
             ended = await _status(http, base, auth, pair, "completed", "u1")
             assert ended["output"]["result"] == ["reject", "reject"]
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_failed_run_sends_the_error_before_the_status(short_home: Path) -> None:
+    _home(short_home, None)
+    app, task = await start_daemon(short_home)
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        await owner.call("workflow.list", {}, timeout=20)
+        key = str(rpc_result(await owner.call("serve.key.create", {"name": "newmonday"}))["key"])
+        auth = {"Authorization": f"Bearer {key}"}
+        async with gateway(app.paths.socket_path) as base, httpx.AsyncClient() as http:
+            run_id = await _start(http, base, auth, "boom", "u1")
+            await _status(http, base, auth, run_id, "failed", "u1")
+            text = await _read_until(
+                http, f"{base}/v1/runs/{run_id}/events?user=u1&starting_after=0", auth, None
+            )
+            assert text.index("event: run.error") < text.index('{"status":"failed"}')
+            assert text.rstrip().endswith('{"status":"failed"}')
     finally:
         await owner.close()
         await stop_daemon(app, task)

@@ -88,9 +88,10 @@ class AnswersError(ReviewError):
     """``answer_reviews`` refused: ``code`` is ``run_not_waiting``, ``answers_incomplete`` or
     ``answer_invalid`` (the words the API maps). Nothing was saved."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, missing: list[str] | None = None) -> None:
         super().__init__(message)
         self.code = code
+        self.missing = missing
 
 
 class SaveError(Exception):
@@ -443,7 +444,7 @@ class WorkflowService:
             saved.append((key, json.dumps({"verdict": verdict, "text": text or ""})))
         missing = [k for k in open_reviews if k not in seen]
         if missing:
-            raise AnswersError("answers_incomplete", f"no answer for {', '.join(missing)}")
+            raise AnswersError("answers_incomplete", f"no answer for {', '.join(missing)}", missing)
         if not await self.runs.answer_reviews(run_id, saved, _now()):
             raise AnswersError("run_not_waiting", f"workflow run {run_id} waits on no review")
         self._touch_run(run)

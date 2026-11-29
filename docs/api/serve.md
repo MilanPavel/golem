@@ -102,7 +102,7 @@ event: run.status
 data: {"status": "input-required"}
 ```
 
-The stream stays open while the run waits, and ends after the final event. If the connection drops, ask again from where you were:
+A review is announced by `run.interrupt`, which carries the whole interrupt, so you can show it without a second `GET`. The `run.status` that moves the run to `input-required` comes after the `run.interrupt` of every open review. When a run fails, `run.error` comes first and the final `run.status` with `failed` after it. The stream stays open while the run waits, and ends after the final event. If the connection drops, ask again from where you were:
 
 ```sh
 curl -N "$GOLEM/v1/runs/run_7Hq2Kd9x/events?user=u_8f2c" \
@@ -128,7 +128,7 @@ The answer is `202` and the run, which goes on as `working`. The answers are che
 
 | Problem | Status | `code` |
 |---|---|---|
-| An open question has no answer | 422 | `answers_incomplete` |
+| An open question has no answer. The problem has `missing`: the ids left out | 422 | `answers_incomplete` |
 | An unknown id, an id twice, an unknown verdict, or an `edit` without `text` | 422 | `answer_invalid` |
 | The run is not `input-required` (also a second identical call, which finds the run already going on) | 409 | `run_not_waiting` |
 | The run is another user's | 404 | `not_found` |
