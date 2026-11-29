@@ -1,5 +1,5 @@
-import { useId } from "react";
-import { runDuration, runGroupHeading, runGroups, runKey, runName, runResultLine, runRowLine, runStartedText, runStatusWords, runStepsWords, type RunGroup } from "@golem/view";
+import { useId, type ReactNode } from "react";
+import { runDuration, runDayHeading, runKey, runPageGroups, runName, runResultLine, runRowLine, runStartedText, runStatusWords, runStepsWords, type RunDayGroup } from "@golem/view";
 import { runPath, runsPath, sessionPath } from "../../store/router.ts";
 import type { RunInfo } from "../../store/runs.ts";
 import { cn } from "../../ui/cn.ts";
@@ -88,12 +88,12 @@ export function RunRow({ run, now, onNavigate, selectedRun = null, onSelectRun }
   );
 }
 
-function Group({ group, now, onNavigate, selectedRun, onSelectRun }: Picking & { group: RunGroup<RunInfo>; now: number; onNavigate: (path: string) => void }) {
+function Group({ group, now, onNavigate, selectedRun, onSelectRun }: Picking & { group: RunDayGroup<RunInfo>; now: number; onNavigate: (path: string) => void }) {
   const headingId = useId();
   return (
     <div role="group" aria-labelledby={headingId} className="flex flex-col gap-1">
       <h2 id={headingId} className="px-3 text-meta font-normal text-faint">
-        {runGroupHeading(group)}
+        {runDayHeading(group)}
       </h2>
       <ul className="flex flex-col gap-0.5">
         {group.items.map((run) => (
@@ -113,20 +113,27 @@ export type RunsListProps = Picking & {
   onNavigate: (path: string) => void;
   /** What an empty list says when it is not "Nothing has run yet": a filter that matches nothing. */
   empty?: string;
+  /** Shown after the empty line: the way to clear the filters that left nothing. */
+  emptyAction?: ReactNode;
 };
 
-/** The groups Needs you, Running, Today and Earlier, each run a row that opens its session. */
-export function RunsList({ runs, error = null, now, onNavigate, selectedRun, onSelectRun, empty }: RunsListProps) {
+/** The groups Needs you and Running, then the rest under a heading for each day they started (Today, Yesterday, then the date), newest first; each run a row that opens its session. */
+export function RunsList({ runs, error = null, now, onNavigate, selectedRun, onSelectRun, empty, emptyAction }: RunsListProps) {
   if (runs === null) {
     return <p className="text-sm text-muted">{error === null ? "Loading runs." : `Could not load runs. ${error}`}</p>;
   }
   if (runs.length === 0) {
-    return <p className="text-sm text-muted">{empty ?? "Nothing has run yet. A routine's runs, and golem ask --detach, show here."}</p>;
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="m-0 text-sm text-muted">{empty ?? "Nothing has run yet. A routine's runs, and golem ask --detach, show here."}</p>
+        {emptyAction}
+      </div>
+    );
   }
   return (
     <div className="flex flex-col gap-5">
-      {runGroups(runs, now).map((group) => (
-        <Group key={group.label} group={group} now={now} onNavigate={onNavigate} selectedRun={selectedRun} onSelectRun={onSelectRun} />
+      {runPageGroups(runs, now).map((group) => (
+        <Group key={group.key} group={group} now={now} onNavigate={onNavigate} selectedRun={selectedRun} onSelectRun={onSelectRun} />
       ))}
     </div>
   );

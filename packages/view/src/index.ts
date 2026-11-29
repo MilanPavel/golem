@@ -218,6 +218,25 @@ export {
   type RunLike,
 } from "./runs.ts";
 export {
+  filterRuns,
+  hasRunFilters,
+  parseRunBy,
+  parseRunState,
+  RUN_BY_OPTIONS,
+  RUN_STATE_OPTIONS,
+  runByChipText,
+  runDayGroups,
+  runDayHeading,
+  runPageGroups,
+  runStartedBy,
+  runStateChipText,
+  runStateOf,
+  type RunBy,
+  type RunDayGroup,
+  type RunFilters,
+  type RunState,
+} from "./runs-days.ts";
+export {
   CREATE_WORDS,
   DESCRIBE_HELP,
   DESCRIBE_TITLE,
