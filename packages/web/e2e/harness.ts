@@ -108,7 +108,7 @@ export interface DaemonOptions {
 }
 
 export async function startDaemon(home: string, options: DaemonOptions = {}): Promise<Daemon> {
-  const child = spawn("uv", ["run", "--project", REPO, ...(options.command ?? ["golem-daemon", "serve"])], {
+  const child = spawn("uv", ["run", "--project", REPO, ...(options.command ?? ["golem-daemon", "run"])], {
     env: { ...envFor(home), ...options.env },
     stdio: "ignore",
     cwd: REPO,

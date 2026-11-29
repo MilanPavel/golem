@@ -814,11 +814,11 @@ def test_the_daemon_command_of_a_checkout_and_of_the_frozen_binary() -> None:
         "/venv/bin/python",
         "-m",
         "golem.cli",
-        "serve",
+        "run",
     ]
     assert serve_command(frozen=True, executable="/opt/golem-daemon") == [
         "/opt/golem-daemon",
-        "serve",
+        "run",
     ]
     assert serve_command(frozen=False)[0] == sys.executable
 

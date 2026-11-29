@@ -21,7 +21,7 @@ services:
     command:
       - sh
       - -c
-      - 'while true; do wget -q -O - --header "Host: 127.0.0.1:8080" http://golem:8080/healthz || echo "golem is not up yet"; echo; sleep 10; done'
+      - 'while true; do wget -q -O - http://golem:8080/readyz || echo "golem is not up yet"; echo; sleep 10; done'
     depends_on: [golem]
     networks: [private]
 

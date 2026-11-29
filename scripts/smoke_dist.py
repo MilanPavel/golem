@@ -459,7 +459,7 @@ def run_daemon(
     limit: float,
     body: Callable[[], bool] | None = None,
 ) -> float | None:
-    """Start ``daemon serve``, run ``body``, then SIGTERM. Returns seconds to the socket."""
+    """Start ``daemon run``, run ``body``, then SIGTERM. Returns seconds to the socket."""
     log_path = home / "stderr.txt"
     sock_path = home / "run" / "golem.sock"
     ok = False
@@ -467,7 +467,7 @@ def run_daemon(
     with log_path.open("w", encoding="utf-8") as log_file:
         started = time.perf_counter()
         proc = subprocess.Popen(
-            [str(daemon), "serve"],
+            [str(daemon), "run"],
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=log_file,

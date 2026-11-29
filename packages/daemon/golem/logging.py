@@ -15,6 +15,8 @@ from golem.config import GolemSettings
 from golem.paths import GolemPaths
 
 _LOGGER_NAME = "golem"
+LOG_FORMAT_ENV = "GOLEM_LOG_FORMAT"
+"""``json`` makes the daemon log JSON lines on stdout. ``golem serve`` sets it."""
 
 
 class JsonFormatter(logging.Formatter):
@@ -35,6 +37,28 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
+class ServeFormatter(logging.Formatter):
+    """One JSON object per line for a container's stdout: ``ts``, ``level``, ``msg``.
+
+    ``request_id`` is added when the record carries one. A record's ``exc_info`` is the
+    exception's type name only: a traceback can hold a message or a secret.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        payload: dict[str, str] = {
+            "ts": datetime.now(UTC).isoformat(),
+            "level": record.levelname.lower(),
+            "msg": record.getMessage(),
+            "logger": record.name,
+        }
+        request_id = getattr(record, "request_id", None)
+        if isinstance(request_id, str):
+            payload["request_id"] = request_id
+        if record.exc_info and record.exc_info[0] is not None:
+            payload["error"] = record.exc_info[0].__name__
+        return json.dumps(payload, ensure_ascii=False)
+
+
 class PrettyFormatter(logging.Formatter):
     """Short text for a terminal."""
 
@@ -42,8 +66,12 @@ class PrettyFormatter(logging.Formatter):
         super().__init__(fmt="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S")
 
 
-def configure_logging(settings: GolemSettings, paths: GolemPaths) -> None:
+def configure_logging(
+    settings: GolemSettings, paths: GolemPaths, *, json_stdout: bool = False
+) -> None:
     """Attach stderr and JSON-file handlers to the ``golem`` logger.
+
+    With ``json_stdout`` (``golem serve``) the stderr handler is replaced by JSON lines on stdout.
 
     Calling this again replaces the previous handlers.
     """
@@ -55,9 +83,14 @@ def configure_logging(settings: GolemSettings, paths: GolemPaths) -> None:
     logger.setLevel(settings.log_level)
     logger.propagate = False
 
-    stderr_handler = logging.StreamHandler(sys.stderr)
-    stderr_handler.setFormatter(PrettyFormatter())
-    logger.addHandler(stderr_handler)
+    if json_stdout:
+        stdout_handler = logging.StreamHandler(sys.stdout)
+        stdout_handler.setFormatter(ServeFormatter())
+        logger.addHandler(stdout_handler)
+    else:
+        stderr_handler = logging.StreamHandler(sys.stderr)
+        stderr_handler.setFormatter(PrettyFormatter())
+        logger.addHandler(stderr_handler)
 
     file_handler = logging.FileHandler(paths.log_file, encoding="utf-8")
     file_handler.setFormatter(JsonFormatter())

@@ -46,15 +46,15 @@ def require_darwin() -> None:
         raise LaunchdError("launchd is macOS-only")
 
 
-def serve_command() -> list[str]:
+def run_command() -> list[str]:
     """How launchd should start this daemon.
 
     A frozen build is its own executable, named by its stable path. A checkout or
     a venv still runs the module.
     """
     if getattr(sys, "frozen", False):
-        return [str(stable_path(Path(sys.executable))), "serve"]
-    return [sys.executable, "-m", "golem", "serve"]
+        return [str(stable_path(Path(sys.executable))), "run"]
+    return [sys.executable, "-m", "golem", "run"]
 
 
 def stable_path(executable: Path) -> Path:
@@ -104,7 +104,7 @@ def install() -> None:
     paths.ensure_layout()
     destination = plist_path()
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_bytes(render_plist(paths, serve_command()))
+    destination.write_bytes(render_plist(paths, run_command()))
     if job_loaded():
         subprocess.run(["launchctl", "bootout", service_target()], check=False)
     _run(["launchctl", "bootstrap", domain(), str(destination)])
@@ -122,7 +122,7 @@ def restart() -> None:
     if not destination.is_file():
         raise LaunchdError("plist missing; run golem daemon install")
     named = installed_program(destination)
-    if named is not None and not same_program(named, serve_command()):
+    if named is not None and not same_program(named, run_command()):
         print(
             f"launchd runs {named[0]}, not this golem; run golem daemon install to switch",
             file=sys.stderr,
@@ -159,9 +159,14 @@ def installed_program(destination: Path) -> list[str] | None:
 def same_program(left: list[str], right: list[str]) -> bool:
     """Equal commands, with the executable compared after resolving symlinks.
 
-    Homebrew's ``opt`` link and a venv's ``python`` are links to the real file.
+    Homebrew's ``opt`` link and a venv's ``python`` are links to the real file. ``serve`` is the
+    old name of ``run``, so a job installed before the rename counts as the same program.
     """
-    if left[1:] != right[1:]:
+
+    def tail(command: list[str]) -> list[str]:
+        return ["run" if word == "serve" else word for word in command[1:]]
+
+    if tail(left) != tail(right):
         return False
     return Path(left[0]).resolve() == Path(right[0]).resolve()
 

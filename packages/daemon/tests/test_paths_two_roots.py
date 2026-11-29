@@ -75,3 +75,20 @@ def test_a_config_edit_under_the_definition_root_fails(
     with pytest.raises(DefinitionRootError, match=r"app/config\.toml"):
         set_default_model(config, "m")
     assert not config.exists()
+
+
+def test_a_bound_paths_beats_the_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from golem.paths import GolemPaths, bind_paths
+
+    monkeypatch.setenv("GOLEM_HOME", str(tmp_path / "env"))
+    monkeypatch.delenv("GOLEM_APP", raising=False)
+    guard_definition_write(tmp_path / "app" / "config.toml")  # the environment has no split
+    bind_paths(GolemPaths(tmp_path / "data", tmp_path / "app"))
+    try:
+        with pytest.raises(DefinitionRootError):
+            guard_definition_write(tmp_path / "app" / "config.toml")
+    finally:
+        bind_paths(None)
+    guard_definition_write(tmp_path / "app" / "config.toml")

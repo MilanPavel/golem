@@ -1,0 +1,166 @@
+"""``golem serve check``: one failing fixture for each item of its list."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from golem.cli import main
+from golem.paths import GolemPaths, resolve_paths
+from golem.serve_check import check_app
+
+GOOD_CONFIG = """
+default_model = "openai/gpt-x"
+
+[serve]
+ask = "deny"
+"""
+
+GOOD_AGENT = """---
+description: Reads things.
+tools: read_file
+---
+Read what you are given.
+"""
+
+GOOD_WORKFLOW = """from golem.workflow import workflow
+
+
+@workflow()
+async def hello(run):
+    return "hi"
+"""
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    for name in ("GOLEM_MODE", "GOLEM_RUN"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GOLEM_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("GOLEM_APP", str(tmp_path / "app"))
+
+
+def app(tmp_path: Path, config: str = GOOD_CONFIG) -> GolemPaths:
+    root = tmp_path / "app"
+    (root / "agents").mkdir(parents=True)
+    (root / "workflows").mkdir()
+    (root / "config.toml").write_text(config, encoding="utf-8")
+    (root / "agents" / "reader.md").write_text(GOOD_AGENT, encoding="utf-8")
+    (root / "workflows" / "hello.py").write_text(GOOD_WORKFLOW, encoding="utf-8")
+    return resolve_paths()
+
+
+def test_a_sound_app_has_no_problems(tmp_path: Path) -> None:
+    assert check_app(app(tmp_path)) == []
+
+
+def test_a_missing_app_folder(tmp_path: Path) -> None:
+    [line] = check_app(GolemPaths(tmp_path / "data", tmp_path / "nowhere"))
+    assert "does not exist" in line
+
+
+def test_settings_that_do_not_parse(tmp_path: Path) -> None:
+    paths = app(tmp_path, GOOD_CONFIG + "\nthis is not toml\n")
+    [line] = check_app(paths)
+    assert line.startswith("config.toml:")
+
+
+def test_a_setting_that_does_not_validate(tmp_path: Path) -> None:
+    paths = app(tmp_path, GOOD_CONFIG.replace('"deny"', '"deny"\ndrain_seconds = "soon"'))
+    lines = check_app(paths)
+    assert lines and all(line.startswith("config.toml: ") for line in lines)
+
+
+def test_an_agent_that_does_not_load(tmp_path: Path) -> None:
+    paths = app(tmp_path)
+    (paths.agents_dir / "broken.md").write_text("no frontmatter at all\n", encoding="utf-8")
+    lines = check_app(paths)
+    assert lines and all(line.startswith("agents/broken.md: ") for line in lines)
+
+
+def test_a_workflow_that_does_not_load(tmp_path: Path) -> None:
+    paths = app(tmp_path)
+    (paths.workflows_dir / "bad.py").write_text("def (:\n", encoding="utf-8")
+    [line] = check_app(paths)
+    assert line.startswith("workflows/bad.py: ")
+
+
+def test_a_tool_an_agent_names_that_serve_mode_does_not_have(tmp_path: Path) -> None:
+    paths = app(tmp_path)
+    text = GOOD_AGENT.replace("tools: read_file", "tools: read_file, shell, write_file")
+    (paths.agents_dir / "writer.md").write_text(text, encoding="utf-8")
+    assert check_app(paths) == ["agents/writer.md: serve mode has no tool shell, write_file"]
+
+
+def test_a_secret_named_but_not_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = GOOD_CONFIG + (
+        '\n[mcp.github]\nurl = "https://example.test/mcp"\n'
+        '[mcp.github.headers]\nAuthorization = "Bearer keychain:mcp/github"\n'
+    )
+    paths = app(tmp_path, config)
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    monkeypatch.setenv("GOLEM_SECRETS_DIR", str(secrets))
+    [line] = check_app(paths)
+    assert line.startswith("mcp.github: secret mcp/github is not set (set the file ")
+    assert "mcp_github or GOLEM_SECRET_MCP_GITHUB" in line
+    monkeypatch.setenv("GOLEM_SECRET_MCP_GITHUB", "token")
+    assert check_app(paths) == []
+    monkeypatch.delenv("GOLEM_SECRET_MCP_GITHUB")
+    (secrets / "mcp_github").write_text("token\n", encoding="utf-8")
+    assert check_app(paths) == []
+
+
+def test_a_provider_key_that_is_not_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY")
+    [line] = check_app(app(tmp_path))
+    assert line.startswith("provider openai: no key; set OPENAI_API_KEY")
+
+
+def test_a_model_with_no_endpoint(tmp_path: Path) -> None:
+    paths = app(tmp_path, 'default_model = "local"\n[models.local]\nmodel = "ollama/llama"\n')
+    [line] = check_app(paths)
+    assert line.startswith("model local: provider ollama has no endpoint")
+    (paths.config_file).write_text(
+        'default_model = "local"\n[models.local]\nmodel = "ollama/llama"\n'
+        '[providers.ollama]\nbase_url = "http://models.internal:11434"\n',
+        encoding="utf-8",
+    )
+    assert check_app(paths) == []
+
+
+def test_no_model_at_all(tmp_path: Path) -> None:
+    [line] = check_app(app(tmp_path, ""))
+    assert "no model is configured" in line
+
+
+def test_a_model_of_an_unknown_provider(tmp_path: Path) -> None:
+    paths = app(tmp_path, 'default_model = "nowhere/x"\n')
+    [line] = check_app(paths)
+    assert line.startswith("model nowhere/x: unknown model provider")
+
+
+def test_ask_owner_is_not_in_version_1(tmp_path: Path) -> None:
+    paths = app(tmp_path, GOOD_CONFIG.replace('"deny"', '"owner"'))
+    [line] = check_app(paths)
+    assert 'ask = "owner"' in line
+
+
+def test_the_command_prints_one_line_for_each_problem_and_exits_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = app(tmp_path, GOOD_CONFIG.replace('"deny"', '"owner"'))
+    assert main(["serve-check"]) == 1
+    assert len(capsys.readouterr().out.splitlines()) == 1
+    (paths.app_root / "config.toml").write_text(GOOD_CONFIG, encoding="utf-8")
+    assert main(["serve-check"]) == 0
+    assert capsys.readouterr().out == "ok\n"
+
+
+def test_serve_is_still_a_name_of_run() -> None:
+    from golem.cli import _parser  # pyright: ignore[reportPrivateUsage]
+
+    parser = _parser()
+    assert parser.parse_args(["serve"]).func is parser.parse_args(["run"]).func

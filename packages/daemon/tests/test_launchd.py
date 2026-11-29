@@ -7,13 +7,13 @@ import pytest
 
 from golem import launchd
 from golem.cli import main
-from golem.launchd import LaunchdError, install, plist_payload, render_plist, serve_command
+from golem.launchd import LaunchdError, install, plist_payload, render_plist, run_command
 from golem.paths import resolve_paths
 
 
 def test_plist_payload(tmp_path: Path) -> None:
     paths = resolve_paths(tmp_path)
-    program = ["/usr/bin/python3", "-m", "golem", "serve"]
+    program = ["/usr/bin/python3", "-m", "golem", "run"]
     payload = plist_payload(paths, program)
     assert payload["Label"] == "dev.golem.daemon"
     assert payload["ProgramArguments"] == program
@@ -29,13 +29,13 @@ def test_plist_payload(tmp_path: Path) -> None:
     assert loaded["StandardErrorPath"] == str(paths.logs_dir / "launchd.stderr.log")
 
 
-def test_serve_command_is_the_module_until_the_build_is_frozen(
+def test_run_command_is_the_module_until_the_build_is_frozen(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delattr(sys, "frozen", raising=False)
-    assert serve_command() == [sys.executable, "-m", "golem", "serve"]
+    assert run_command() == [sys.executable, "-m", "golem", "run"]
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    assert serve_command() == [sys.executable, "serve"]
+    assert run_command() == [sys.executable, "run"]
 
 
 def _keg(prefix: Path, version: str) -> Path:
@@ -60,7 +60,7 @@ def test_a_frozen_daemon_in_a_keg_is_named_by_its_opt_path(
     assert launchd.stable_path(opt_daemon) == opt_daemon
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(daemon))
-    assert serve_command() == [str(opt_daemon), "serve"]
+    assert run_command() == [str(opt_daemon), "run"]
 
 
 def test_a_keg_that_opt_no_longer_points_at_keeps_its_own_path(tmp_path: Path) -> None:
@@ -182,7 +182,7 @@ def test_restart_kickstarts_the_loaded_job(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _write_plist(tmp_path, serve_command())
+    _write_plist(tmp_path, run_command())
     fake = _launchctl(monkeypatch, loaded=True)
     assert main(["daemon", "restart"]) == 0
     assert fake.verbs() == ["kickstart"]
@@ -193,7 +193,7 @@ def test_restart_kickstarts_the_loaded_job(
 def test_restart_loads_a_stopped_job_first(
     agents: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _write_plist(tmp_path, serve_command())
+    _write_plist(tmp_path, run_command())
     fake = _launchctl(monkeypatch, loaded=False)
     assert main(["daemon", "restart"]) == 0
     assert fake.verbs() == ["bootstrap", "kickstart"]
@@ -236,7 +236,7 @@ def test_uninstall_unloads_and_deletes_the_plist_and_keeps_data(
     home = tmp_path / "home"
     resolve_paths(home).ensure_layout()
     (home / "golem.db").write_bytes(b"history")
-    _write_plist(tmp_path, serve_command())
+    _write_plist(tmp_path, run_command())
     fake = _launchctl(monkeypatch, loaded=True)
     assert main(["daemon", "uninstall"]) == 0
     assert fake.verbs() == ["bootout"]

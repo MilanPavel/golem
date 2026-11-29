@@ -84,7 +84,7 @@ async def arm(model: str, window: int, project: Path, ask: str, timeout: float) 
     (home / "config.toml").write_text(config, "utf-8")
     env = {**os.environ, "GOLEM_HOME": str(home), "HOME": str(user)}
     daemon = subprocess.Popen(
-        [sys.executable, "-m", "golem.cli", "serve"], env=env, stderr=subprocess.DEVNULL
+        [sys.executable, "-m", "golem.cli", "run"], env=env, stderr=subprocess.DEVNULL
     )
     try:
         socket = home / "run" / "golem.sock"

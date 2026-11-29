@@ -201,13 +201,32 @@ def resolve_paths(home: Path | None = None) -> GolemPaths:
     return GolemPaths(root, None if app == root else app, _env_path(_RUN_ENV))
 
 
+_bound: GolemPaths | None = None
+
+
+def bind_paths(paths: GolemPaths | None) -> None:
+    """Make ``paths`` the folders of the running daemon: the low-level writers guard against
+    them instead of re-reading the environment. ``None`` unbinds."""
+    global _bound
+    _bound = paths
+
+
 def guard_definition_write(path: Path, paths: GolemPaths | None = None) -> None:
-    """Refuse a write to ``path`` under the definition root; ``paths`` defaults to the env."""
-    (paths if paths is not None else resolve_paths()).guard_definition_write(path)
+    """Refuse a write to ``path`` under the definition root.
+
+    ``paths`` defaults to the running daemon's own (:func:`bind_paths`), else the environment.
+    """
+    _paths_or_default(paths).guard_definition_write(path)
 
 
 def definition_locked(path: Path, paths: GolemPaths | None = None) -> bool:
-    return (paths if paths is not None else resolve_paths()).definition_locked(path)
+    return _paths_or_default(paths).definition_locked(path)
+
+
+def _paths_or_default(paths: GolemPaths | None) -> GolemPaths:
+    if paths is not None:
+        return paths
+    return _bound if _bound is not None else resolve_paths()
 
 
 def _env_path(name: str) -> Path | None:

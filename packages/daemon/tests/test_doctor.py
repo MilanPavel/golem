@@ -24,7 +24,7 @@ from golem.paths import GolemPaths, resolve_paths
 from golem.secrets import MemorySecrets, SecretStoreError
 from golem_protocol.commands import McpServer
 
-THIS = ["/opt/homebrew/opt/golem/libexec/golem-daemon/golem-daemon", "serve"]
+THIS = ["/opt/homebrew/opt/golem/libexec/golem-daemon/golem-daemon", "run"]
 
 
 @dataclass
@@ -92,7 +92,7 @@ def test_the_service_runs_this_daemon() -> None:
             Check("service", "fail", "launchd has no golem job", "golem daemon install"),
         ),
         (
-            FakePlatform(installed=["/Users/me/golem/.venv/bin/python", "-m", "golem", "serve"]),
+            FakePlatform(installed=["/Users/me/golem/.venv/bin/python", "-m", "golem", "run"]),
             Check(
                 "service",
                 "fail",

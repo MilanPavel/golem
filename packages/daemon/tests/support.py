@@ -25,7 +25,7 @@ class ServeProcess:
         self.stderr_path = home / "serve.stderr"
         self._handle = self.stderr_path.open("w", encoding="utf-8")
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "golem", "serve"],
+            [sys.executable, "-m", "golem", "run"],
             env=serve_env(home),
             stdout=subprocess.DEVNULL,
             stderr=self._handle,
