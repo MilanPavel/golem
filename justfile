@@ -166,6 +166,15 @@ relay:
 docs:
     pnpm --filter @golem/docs dev
 
+# letsgo, the reference job-search app: build its page and serve it on http://127.0.0.1:4747.
+letsgo:
+    pnpm --filter @golem/letsgo build
+    bun apps/letsgo/server/main.ts
+
+# letsgo's page on the Vite dev server, with /api proxied to the Bun server (run `just letsgo` too).
+letsgo-dev:
+    pnpm --filter @golem/letsgo dev
+
 # Redraw the web app's icons (packages/web/public/*.png) from the pixel golem. Commit the result.
 icons:
     bun packages/web/scripts/gen-icons.ts
