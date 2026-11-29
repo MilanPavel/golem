@@ -123,6 +123,7 @@ def test_the_calls_of_the_contract_exist(spec: dict[str, Any]) -> None:
         "POST /v1/runs/{id}/resume",
         "POST /v1/chat/completions",
         "GET /v1/models",
+        "GET /metrics",
         "GET /v1/usage",
         "DELETE /v1/users/{user}",
         "GET /healthz",

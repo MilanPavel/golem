@@ -93,7 +93,17 @@ The limits in the test config are raised, so the test measures the gateway and t
 
 Measured by CI on the Linux job (`ubuntu-24.04`, a GitHub-hosted runner), 200 runs, 20 at once, of a workflow with no model call:
 
-CI_NUMBERS
+| What | Result |
+|---|---|
+| Machine | `ubuntu-24.04` GitHub-hosted runner, Linux x86_64, 4 cpus |
+| Requests per second | 216 (600 requests in 2.8 s, 72 runs per second) |
+| Start to finish, p50 | 228 ms |
+| Start to finish, p95 | 408 ms |
+| Start to finish, p99 | 409 ms |
+| Errors | 0 |
+| Peak memory | gateway 110 MiB, daemon 190 MiB |
+
+A run is three requests: the start, the event stream and one read.
 
 These show the cost of the HTTP layer, the event stream and the daemon's run machinery, with the model out of the picture. A real model call takes seconds and sets the pace of a real app, so read the numbers as the room the container has, not as what your app will do.
 
