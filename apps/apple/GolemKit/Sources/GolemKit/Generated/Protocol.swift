@@ -7843,6 +7843,653 @@ public enum EvalAskReason: String, Codable {
     case window = "window"
 }
 
+/// How one arm, one way, compares with an earlier measurement of the same model.
+///
+/// ``against`` is that measurement, ``against_at`` when it started and ``pinned`` whether it
+/// is
+/// the pinned baseline (else it is the last finished one). ``worse`` and ``better`` name the
+/// questions that became wrong and those that became right.
+// MARK: - EvalDataChange
+public struct EvalDataChange: Codable {
+    public let against: String
+    public let againstAt: String
+    public let arm: String
+    public let beforeRight: Int
+    public let beforeTotal: Int
+    public let better: [String]?
+    public let pinned: Bool?
+    public let way: Way
+    public let worse: [String]?
+
+    public enum CodingKeys: String, CodingKey {
+        case against = "against"
+        case againstAt = "against_at"
+        case arm = "arm"
+        case beforeRight = "before_right"
+        case beforeTotal = "before_total"
+        case better = "better"
+        case pinned = "pinned"
+        case way = "way"
+        case worse = "worse"
+    }
+
+    public init(against: String, againstAt: String, arm: String, beforeRight: Int, beforeTotal: Int, better: [String]?, pinned: Bool?, way: Way, worse: [String]?) {
+        self.against = against
+        self.againstAt = againstAt
+        self.arm = arm
+        self.beforeRight = beforeRight
+        self.beforeTotal = beforeTotal
+        self.better = better
+        self.pinned = pinned
+        self.way = way
+        self.worse = worse
+    }
+}
+
+public enum Way: String, Codable {
+    case analyst = "analyst"
+    case chat = "chat"
+}
+
+/// A whole data measurement, as ``evals.data.get`` returns it.
+///
+/// ``runs`` holds every planned run in order, the ones not yet played as ``pending`` and the
+/// ones
+/// that will not be played as ``not_run``. ``questions`` are those of the set as they were
+/// when
+/// it started, with the expected values. ``scores`` and ``changes`` have an entry for each
+/// arm
+/// and way. ``stop_reason`` is plain text and set only when the state is ``stopped``.
+// MARK: - EvalDataMeasurement
+public struct EvalDataMeasurement: Codable {
+    public let armParams: [EvalDataMeasurementArmParam]?
+    public let arms: [EvalDataMeasurementArm]
+    public let changes: [EvalDataMeasurementChange]?
+    public let costUsd: Double?
+    public let endedAt: String?
+    public let golemVersion: String?
+    public let id: String
+    public let ownRisk: Bool?
+    public let pinned: Bool?
+    public let questions: [EvalDataMeasurementQuestion]
+    public let runs: [EvalDataMeasurementRun]
+    public let scores: [EvalDataMeasurementScore]?
+    public let startedAt: String
+    public let state: EvalDataMeasurementState
+    public let stopReason: String?
+    public let who: Who
+
+    public enum CodingKeys: String, CodingKey {
+        case armParams = "arm_params"
+        case arms = "arms"
+        case changes = "changes"
+        case costUsd = "cost_usd"
+        case endedAt = "ended_at"
+        case golemVersion = "golem_version"
+        case id = "id"
+        case ownRisk = "own_risk"
+        case pinned = "pinned"
+        case questions = "questions"
+        case runs = "runs"
+        case scores = "scores"
+        case startedAt = "started_at"
+        case state = "state"
+        case stopReason = "stop_reason"
+        case who = "who"
+    }
+
+    public init(armParams: [EvalDataMeasurementArmParam]?, arms: [EvalDataMeasurementArm], changes: [EvalDataMeasurementChange]?, costUsd: Double?, endedAt: String?, golemVersion: String?, id: String, ownRisk: Bool?, pinned: Bool?, questions: [EvalDataMeasurementQuestion], runs: [EvalDataMeasurementRun], scores: [EvalDataMeasurementScore]?, startedAt: String, state: EvalDataMeasurementState, stopReason: String?, who: Who) {
+        self.armParams = armParams
+        self.arms = arms
+        self.changes = changes
+        self.costUsd = costUsd
+        self.endedAt = endedAt
+        self.golemVersion = golemVersion
+        self.id = id
+        self.ownRisk = ownRisk
+        self.pinned = pinned
+        self.questions = questions
+        self.runs = runs
+        self.scores = scores
+        self.startedAt = startedAt
+        self.state = state
+        self.stopReason = stopReason
+        self.who = who
+    }
+}
+
+/// What one arm ran with. ``window`` is in tokens. ``at_a_time`` is how many requests the
+/// model gets at once (1 for a local model, null for a hosted one). ``helper_model`` says in
+/// plain words which model the helpers use.
+// MARK: - EvalDataMeasurementArmParam
+public struct EvalDataMeasurementArmParam: Codable {
+    public let atATime: Int?
+    public let helperModel: String?
+    public let model: String
+    public let name: String
+    public let window: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case atATime = "at_a_time"
+        case helperModel = "helper_model"
+        case model = "model"
+        case name = "name"
+        case window = "window"
+    }
+
+    public init(atATime: Int?, helperModel: String?, model: String, name: String, window: Int) {
+        self.atATime = atATime
+        self.helperModel = helperModel
+        self.model = model
+        self.name = name
+        self.window = window
+    }
+}
+
+/// An arm of a measurement and the model it ran with.
+// MARK: - EvalDataMeasurementArm
+public struct EvalDataMeasurementArm: Codable {
+    public let model: String
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case model = "model"
+        case name = "name"
+    }
+
+    public init(model: String, name: String) {
+        self.model = model
+        self.name = name
+    }
+}
+
+/// How one arm, one way, compares with an earlier measurement of the same model.
+///
+/// ``against`` is that measurement, ``against_at`` when it started and ``pinned`` whether it
+/// is
+/// the pinned baseline (else it is the last finished one). ``worse`` and ``better`` name the
+/// questions that became wrong and those that became right.
+// MARK: - EvalDataMeasurementChange
+public struct EvalDataMeasurementChange: Codable {
+    public let against: String
+    public let againstAt: String
+    public let arm: String
+    public let beforeRight: Int
+    public let beforeTotal: Int
+    public let better: [String]?
+    public let pinned: Bool?
+    public let way: Way
+    public let worse: [String]?
+
+    public enum CodingKeys: String, CodingKey {
+        case against = "against"
+        case againstAt = "against_at"
+        case arm = "arm"
+        case beforeRight = "before_right"
+        case beforeTotal = "before_total"
+        case better = "better"
+        case pinned = "pinned"
+        case way = "way"
+        case worse = "worse"
+    }
+
+    public init(against: String, againstAt: String, arm: String, beforeRight: Int, beforeTotal: Int, better: [String]?, pinned: Bool?, way: Way, worse: [String]?) {
+        self.against = against
+        self.againstAt = againstAt
+        self.arm = arm
+        self.beforeRight = beforeRight
+        self.beforeTotal = beforeTotal
+        self.better = better
+        self.pinned = pinned
+        self.way = way
+        self.worse = worse
+    }
+}
+
+/// One question of the set, as a person can read it before and after a measurement.
+///
+/// ``source`` is the dataset it is asked about (``shop`` or ``bank``). ``check_sql`` is the
+/// query
+/// golem runs on that dataset before a measurement; ``expected`` is what it gave, as text
+/// the
+/// way a person reads it (empty before a measurement started, and for a ``refusal``).
+// MARK: - EvalDataMeasurementQuestion
+public struct EvalDataMeasurementQuestion: Codable {
+    public let category: String
+    public let checkSQL: String?
+    public let expected: [String]?
+    public let kind: QuestionKind
+    public let name: String
+    public let privacy: SuggestedPrivacyEnum?
+    public let source: String
+    public let text: String
+    public let why: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case category = "category"
+        case checkSQL = "check_sql"
+        case expected = "expected"
+        case kind = "kind"
+        case name = "name"
+        case privacy = "privacy"
+        case source = "source"
+        case text = "text"
+        case why = "why"
+    }
+
+    public init(category: String, checkSQL: String?, expected: [String]?, kind: QuestionKind, name: String, privacy: SuggestedPrivacyEnum?, source: String, text: String, why: String?) {
+        self.category = category
+        self.checkSQL = checkSQL
+        self.expected = expected
+        self.kind = kind
+        self.name = name
+        self.privacy = privacy
+        self.source = source
+        self.text = text
+        self.why = why
+    }
+}
+
+public enum QuestionKind: String, Codable {
+    case list = "list"
+    case number = "number"
+    case refusal = "refusal"
+    case text = "text"
+}
+
+/// One question played once on one arm, one way.
+///
+/// ``right`` is null for a run with no result (``pending``, ``running``, ``not_run``).
+/// ``said``
+/// is the first line of the answer and ``answer`` the whole of it, cut to 2,000 characters.
+/// ``note`` says in a short phrase what was wrong with a wrong answer. ``queries`` are the
+/// queries the lead and its analyst ran, and ``fixed`` how many failed ones a later query
+/// made
+/// good.
+// MARK: - EvalDataMeasurementRun
+public struct EvalDataMeasurementRun: Codable {
+    public let answer: String?
+    public let arm: String
+    public let end: End
+    public let fixed: Int?
+    public let note: String?
+    public let queries: [PurpleEvalDataQuery]?
+    public let question: String
+    public let evalDataRunRight: Bool?
+    public let said: String?
+    public let seconds: Double?
+    public let way: Way
+
+    public enum CodingKeys: String, CodingKey {
+        case answer = "answer"
+        case arm = "arm"
+        case end = "end"
+        case fixed = "fixed"
+        case note = "note"
+        case queries = "queries"
+        case question = "question"
+        case evalDataRunRight = "right"
+        case said = "said"
+        case seconds = "seconds"
+        case way = "way"
+    }
+
+    public init(answer: String?, arm: String, end: End, fixed: Int?, note: String?, queries: [PurpleEvalDataQuery]?, question: String, evalDataRunRight: Bool?, said: String?, seconds: Double?, way: Way) {
+        self.answer = answer
+        self.arm = arm
+        self.end = end
+        self.fixed = fixed
+        self.note = note
+        self.queries = queries
+        self.question = question
+        self.evalDataRunRight = evalDataRunRight
+        self.said = said
+        self.seconds = seconds
+        self.way = way
+    }
+}
+
+public enum End: String, Codable {
+    case cancelled = "cancelled"
+    case completed = "completed"
+    case failed = "failed"
+    case notRun = "not_run"
+    case pending = "pending"
+    case running = "running"
+    case timeout = "timeout"
+}
+
+/// One ``data_query`` a model ran: its SQL and the rows it gave, or why it failed.
+// MARK: - PurpleEvalDataQuery
+public struct PurpleEvalDataQuery: Codable {
+    public let error: String?
+    public let rows: Int?
+    public let sql: String
+
+    public enum CodingKeys: String, CodingKey {
+        case error = "error"
+        case rows = "rows"
+        case sql = "sql"
+    }
+
+    public init(error: String?, rows: Int?, sql: String) {
+        self.error = error
+        self.rows = rows
+        self.sql = sql
+    }
+}
+
+/// How one arm did one way: ``right`` of ``total`` played, the queries for each answer, the
+/// failed queries that were fixed, and the median time of a question in seconds.
+// MARK: - EvalDataMeasurementScore
+public struct EvalDataMeasurementScore: Codable {
+    public let arm: String
+    public let fixed: Int?
+    public let medianSeconds: Double?
+    public let queriesPerAnswer: Double?
+    public let evalDataScoreRight: Int
+    public let total: Int
+    public let way: Way
+
+    public enum CodingKeys: String, CodingKey {
+        case arm = "arm"
+        case fixed = "fixed"
+        case medianSeconds = "median_seconds"
+        case queriesPerAnswer = "queries_per_answer"
+        case evalDataScoreRight = "right"
+        case total = "total"
+        case way = "way"
+    }
+
+    public init(arm: String, fixed: Int?, medianSeconds: Double?, queriesPerAnswer: Double?, evalDataScoreRight: Int, total: Int, way: Way) {
+        self.arm = arm
+        self.fixed = fixed
+        self.medianSeconds = medianSeconds
+        self.queriesPerAnswer = queriesPerAnswer
+        self.evalDataScoreRight = evalDataScoreRight
+        self.total = total
+        self.way = way
+    }
+}
+
+public enum EvalDataMeasurementState: String, Codable {
+    case done = "done"
+    case running = "running"
+    case stopped = "stopped"
+}
+
+public enum Who: String, Codable {
+    case analyst = "analyst"
+    case both = "both"
+    case chat = "chat"
+}
+
+/// One ``data_query`` a model ran: its SQL and the rows it gave, or why it failed.
+// MARK: - EvalDataQuery
+public struct EvalDataQuery: Codable {
+    public let error: String?
+    public let rows: Int?
+    public let sql: String
+
+    public enum CodingKeys: String, CodingKey {
+        case error = "error"
+        case rows = "rows"
+        case sql = "sql"
+    }
+
+    public init(error: String?, rows: Int?, sql: String) {
+        self.error = error
+        self.rows = rows
+        self.sql = sql
+    }
+}
+
+/// One question of the set, as a person can read it before and after a measurement.
+///
+/// ``source`` is the dataset it is asked about (``shop`` or ``bank``). ``check_sql`` is the
+/// query
+/// golem runs on that dataset before a measurement; ``expected`` is what it gave, as text
+/// the
+/// way a person reads it (empty before a measurement started, and for a ``refusal``).
+// MARK: - EvalDataQuestion
+public struct EvalDataQuestion: Codable {
+    public let category: String
+    public let checkSQL: String?
+    public let expected: [String]?
+    public let kind: QuestionKind
+    public let name: String
+    public let privacy: SuggestedPrivacyEnum?
+    public let source: String
+    public let text: String
+    public let why: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case category = "category"
+        case checkSQL = "check_sql"
+        case expected = "expected"
+        case kind = "kind"
+        case name = "name"
+        case privacy = "privacy"
+        case source = "source"
+        case text = "text"
+        case why = "why"
+    }
+
+    public init(category: String, checkSQL: String?, expected: [String]?, kind: QuestionKind, name: String, privacy: SuggestedPrivacyEnum?, source: String, text: String, why: String?) {
+        self.category = category
+        self.checkSQL = checkSQL
+        self.expected = expected
+        self.kind = kind
+        self.name = name
+        self.privacy = privacy
+        self.source = source
+        self.text = text
+        self.why = why
+    }
+}
+
+/// One question played once on one arm, one way.
+///
+/// ``right`` is null for a run with no result (``pending``, ``running``, ``not_run``).
+/// ``said``
+/// is the first line of the answer and ``answer`` the whole of it, cut to 2,000 characters.
+/// ``note`` says in a short phrase what was wrong with a wrong answer. ``queries`` are the
+/// queries the lead and its analyst ran, and ``fixed`` how many failed ones a later query
+/// made
+/// good.
+// MARK: - EvalDataRun
+public struct EvalDataRun: Codable {
+    public let answer: String?
+    public let arm: String
+    public let end: End
+    public let fixed: Int?
+    public let note: String?
+    public let queries: [EvalDataRunQuery]?
+    public let question: String
+    public let evalDataRunRight: Bool?
+    public let said: String?
+    public let seconds: Double?
+    public let way: Way
+
+    public enum CodingKeys: String, CodingKey {
+        case answer = "answer"
+        case arm = "arm"
+        case end = "end"
+        case fixed = "fixed"
+        case note = "note"
+        case queries = "queries"
+        case question = "question"
+        case evalDataRunRight = "right"
+        case said = "said"
+        case seconds = "seconds"
+        case way = "way"
+    }
+
+    public init(answer: String?, arm: String, end: End, fixed: Int?, note: String?, queries: [EvalDataRunQuery]?, question: String, evalDataRunRight: Bool?, said: String?, seconds: Double?, way: Way) {
+        self.answer = answer
+        self.arm = arm
+        self.end = end
+        self.fixed = fixed
+        self.note = note
+        self.queries = queries
+        self.question = question
+        self.evalDataRunRight = evalDataRunRight
+        self.said = said
+        self.seconds = seconds
+        self.way = way
+    }
+}
+
+/// One ``data_query`` a model ran: its SQL and the rows it gave, or why it failed.
+// MARK: - EvalDataRunQuery
+public struct EvalDataRunQuery: Codable {
+    public let error: String?
+    public let rows: Int?
+    public let sql: String
+
+    public enum CodingKeys: String, CodingKey {
+        case error = "error"
+        case rows = "rows"
+        case sql = "sql"
+    }
+
+    public init(error: String?, rows: Int?, sql: String) {
+        self.error = error
+        self.rows = rows
+        self.sql = sql
+    }
+}
+
+/// How one arm did one way: ``right`` of ``total`` played, the queries for each answer, the
+/// failed queries that were fixed, and the median time of a question in seconds.
+// MARK: - EvalDataScore
+public struct EvalDataScore: Codable {
+    public let arm: String
+    public let fixed: Int?
+    public let medianSeconds: Double?
+    public let queriesPerAnswer: Double?
+    public let evalDataScoreRight: Int
+    public let total: Int
+    public let way: Way
+
+    public enum CodingKeys: String, CodingKey {
+        case arm = "arm"
+        case fixed = "fixed"
+        case medianSeconds = "median_seconds"
+        case queriesPerAnswer = "queries_per_answer"
+        case evalDataScoreRight = "right"
+        case total = "total"
+        case way = "way"
+    }
+
+    public init(arm: String, fixed: Int?, medianSeconds: Double?, queriesPerAnswer: Double?, evalDataScoreRight: Int, total: Int, way: Way) {
+        self.arm = arm
+        self.fixed = fixed
+        self.medianSeconds = medianSeconds
+        self.queriesPerAnswer = queriesPerAnswer
+        self.evalDataScoreRight = evalDataScoreRight
+        self.total = total
+        self.way = way
+    }
+}
+
+/// One line of ``evals.data.list``. ``pinned`` is the baseline of its model.
+// MARK: - EvalDataSummary
+public struct EvalDataSummary: Codable {
+    public let arms: [EvalDataSummaryArm]
+    public let costUsd: Double?
+    public let endedAt: String?
+    public let id: String
+    public let pinned: Bool?
+    public let runsPlayed: Int
+    public let runsTotal: Int
+    public let scores: [EvalDataSummaryScore]?
+    public let startedAt: String
+    public let state: EvalDataMeasurementState
+    public let stopReason: String?
+    public let who: Who
+
+    public enum CodingKeys: String, CodingKey {
+        case arms = "arms"
+        case costUsd = "cost_usd"
+        case endedAt = "ended_at"
+        case id = "id"
+        case pinned = "pinned"
+        case runsPlayed = "runs_played"
+        case runsTotal = "runs_total"
+        case scores = "scores"
+        case startedAt = "started_at"
+        case state = "state"
+        case stopReason = "stop_reason"
+        case who = "who"
+    }
+
+    public init(arms: [EvalDataSummaryArm], costUsd: Double?, endedAt: String?, id: String, pinned: Bool?, runsPlayed: Int, runsTotal: Int, scores: [EvalDataSummaryScore]?, startedAt: String, state: EvalDataMeasurementState, stopReason: String?, who: Who) {
+        self.arms = arms
+        self.costUsd = costUsd
+        self.endedAt = endedAt
+        self.id = id
+        self.pinned = pinned
+        self.runsPlayed = runsPlayed
+        self.runsTotal = runsTotal
+        self.scores = scores
+        self.startedAt = startedAt
+        self.state = state
+        self.stopReason = stopReason
+        self.who = who
+    }
+}
+
+/// An arm of a measurement and the model it ran with.
+// MARK: - EvalDataSummaryArm
+public struct EvalDataSummaryArm: Codable {
+    public let model: String
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case model = "model"
+        case name = "name"
+    }
+
+    public init(model: String, name: String) {
+        self.model = model
+        self.name = name
+    }
+}
+
+/// How one arm did one way: ``right`` of ``total`` played, the queries for each answer, the
+/// failed queries that were fixed, and the median time of a question in seconds.
+// MARK: - EvalDataSummaryScore
+public struct EvalDataSummaryScore: Codable {
+    public let arm: String
+    public let fixed: Int?
+    public let medianSeconds: Double?
+    public let queriesPerAnswer: Double?
+    public let evalDataScoreRight: Int
+    public let total: Int
+    public let way: Way
+
+    public enum CodingKeys: String, CodingKey {
+        case arm = "arm"
+        case fixed = "fixed"
+        case medianSeconds = "median_seconds"
+        case queriesPerAnswer = "queries_per_answer"
+        case evalDataScoreRight = "right"
+        case total = "total"
+        case way = "way"
+    }
+
+    public init(arm: String, fixed: Int?, medianSeconds: Double?, queriesPerAnswer: Double?, evalDataScoreRight: Int, total: Int, way: Way) {
+        self.arm = arm
+        self.fixed = fixed
+        self.medianSeconds = medianSeconds
+        self.queriesPerAnswer = queriesPerAnswer
+        self.evalDataScoreRight = evalDataScoreRight
+        self.total = total
+        self.way = way
+    }
+}
+
 /// Server → every connection: a measurement is no longer running. Not stored.
 // MARK: - EvalEndedNotification
 public struct EvalEndedNotification: Codable {
@@ -7947,7 +8594,7 @@ public struct EvalMeasurement: Codable {
     public let rules: [String: Double]?
     public let runs: [EvalMeasurementRun]
     public let startedAt: String
-    public let state: EvalMeasurementState
+    public let state: EvalDataMeasurementState
     public let stopReason: String?
 
     public enum CodingKeys: String, CodingKey {
@@ -7968,7 +8615,7 @@ public struct EvalMeasurement: Codable {
         case stopReason = "stop_reason"
     }
 
-    public init(armParams: [EvalMeasurementArmParam]?, arms: [EvalMeasurementArm], asks: [EvalMeasurementAsk]?, costUsd: Double?, endedAt: String?, golemVersion: String?, id: String, inUse: Bool?, ownRisk: Bool?, proposal: EvalMeasurementEvalProposal?, rules: [String: Double]?, runs: [EvalMeasurementRun], startedAt: String, state: EvalMeasurementState, stopReason: String?) {
+    public init(armParams: [EvalMeasurementArmParam]?, arms: [EvalMeasurementArm], asks: [EvalMeasurementAsk]?, costUsd: Double?, endedAt: String?, golemVersion: String?, id: String, inUse: Bool?, ownRisk: Bool?, proposal: EvalMeasurementEvalProposal?, rules: [String: Double]?, runs: [EvalMeasurementRun], startedAt: String, state: EvalDataMeasurementState, stopReason: String?) {
         self.armParams = armParams
         self.arms = arms
         self.asks = asks
@@ -8183,25 +8830,9 @@ public struct EvalMeasurementRun: Codable {
     }
 }
 
-public enum End: String, Codable {
-    case cancelled = "cancelled"
-    case completed = "completed"
-    case failed = "failed"
-    case notRun = "not_run"
-    case pending = "pending"
-    case running = "running"
-    case timeout = "timeout"
-}
-
 public enum RunMode: String, Codable {
     case off = "off"
     case on = "on"
-}
-
-public enum EvalMeasurementState: String, Codable {
-    case done = "done"
-    case running = "running"
-    case stopped = "stopped"
 }
 
 /// A model an arm may use instead of its own. ``size_gb`` is its size in memory, if known.
@@ -8925,7 +9556,7 @@ public struct EvalSummary: Codable {
     public let runsPlayed: Int
     public let runsTotal: Int
     public let startedAt: String
-    public let state: EvalMeasurementState
+    public let state: EvalDataMeasurementState
     public let stopReason: String?
 
     public enum CodingKeys: String, CodingKey {
@@ -8942,7 +9573,7 @@ public struct EvalSummary: Codable {
         case stopReason = "stop_reason"
     }
 
-    public init(arms: [EvalSummaryArm], costUsd: Double?, endedAt: String?, id: String, inUse: Bool?, proposes: Int?, runsPlayed: Int, runsTotal: Int, startedAt: String, state: EvalMeasurementState, stopReason: String?) {
+    public init(arms: [EvalSummaryArm], costUsd: Double?, endedAt: String?, id: String, inUse: Bool?, proposes: Int?, runsPlayed: Int, runsTotal: Int, startedAt: String, state: EvalDataMeasurementState, stopReason: String?) {
         self.arms = arms
         self.costUsd = costUsd
         self.endedAt = endedAt
@@ -9148,6 +9779,711 @@ public struct StickyAgentsDelegateNumber: Codable {
     }
 }
 
+/// ``evals.data.get``. One data measurement with its runs and how it compares.
+// MARK: - EvalsDataGetParams
+public struct EvalsDataGetParams: Codable {
+    public let id: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+    }
+
+    public init(id: String) {
+        self.id = id
+    }
+}
+
+// MARK: - EvalsDataGetResult
+public struct EvalsDataGetResult: Codable {
+    public let measurement: MeasurementClass
+
+    public enum CodingKeys: String, CodingKey {
+        case measurement = "measurement"
+    }
+
+    public init(measurement: MeasurementClass) {
+        self.measurement = measurement
+    }
+}
+
+/// A whole data measurement, as ``evals.data.get`` returns it.
+///
+/// ``runs`` holds every planned run in order, the ones not yet played as ``pending`` and the
+/// ones
+/// that will not be played as ``not_run``. ``questions`` are those of the set as they were
+/// when
+/// it started, with the expected values. ``scores`` and ``changes`` have an entry for each
+/// arm
+/// and way. ``stop_reason`` is plain text and set only when the state is ``stopped``.
+// MARK: - MeasurementClass
+public struct MeasurementClass: Codable {
+    public let armParams: [PurpleEvalArmParams]?
+    public let arms: [PurpleEvalArmUsed]
+    public let changes: [MeasurementChange]?
+    public let costUsd: Double?
+    public let endedAt: String?
+    public let golemVersion: String?
+    public let id: String
+    public let ownRisk: Bool?
+    public let pinned: Bool?
+    public let questions: [MeasurementQuestion]
+    public let runs: [MeasurementRun]
+    public let scores: [PurpleEvalDataScore]?
+    public let startedAt: String
+    public let state: EvalDataMeasurementState
+    public let stopReason: String?
+    public let who: Who
+
+    public enum CodingKeys: String, CodingKey {
+        case armParams = "arm_params"
+        case arms = "arms"
+        case changes = "changes"
+        case costUsd = "cost_usd"
+        case endedAt = "ended_at"
+        case golemVersion = "golem_version"
+        case id = "id"
+        case ownRisk = "own_risk"
+        case pinned = "pinned"
+        case questions = "questions"
+        case runs = "runs"
+        case scores = "scores"
+        case startedAt = "started_at"
+        case state = "state"
+        case stopReason = "stop_reason"
+        case who = "who"
+    }
+
+    public init(armParams: [PurpleEvalArmParams]?, arms: [PurpleEvalArmUsed], changes: [MeasurementChange]?, costUsd: Double?, endedAt: String?, golemVersion: String?, id: String, ownRisk: Bool?, pinned: Bool?, questions: [MeasurementQuestion], runs: [MeasurementRun], scores: [PurpleEvalDataScore]?, startedAt: String, state: EvalDataMeasurementState, stopReason: String?, who: Who) {
+        self.armParams = armParams
+        self.arms = arms
+        self.changes = changes
+        self.costUsd = costUsd
+        self.endedAt = endedAt
+        self.golemVersion = golemVersion
+        self.id = id
+        self.ownRisk = ownRisk
+        self.pinned = pinned
+        self.questions = questions
+        self.runs = runs
+        self.scores = scores
+        self.startedAt = startedAt
+        self.state = state
+        self.stopReason = stopReason
+        self.who = who
+    }
+}
+
+/// What one arm ran with. ``window`` is in tokens. ``at_a_time`` is how many requests the
+/// model gets at once (1 for a local model, null for a hosted one). ``helper_model`` says in
+/// plain words which model the helpers use.
+// MARK: - PurpleEvalArmParams
+public struct PurpleEvalArmParams: Codable {
+    public let atATime: Int?
+    public let helperModel: String?
+    public let model: String
+    public let name: String
+    public let window: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case atATime = "at_a_time"
+        case helperModel = "helper_model"
+        case model = "model"
+        case name = "name"
+        case window = "window"
+    }
+
+    public init(atATime: Int?, helperModel: String?, model: String, name: String, window: Int) {
+        self.atATime = atATime
+        self.helperModel = helperModel
+        self.model = model
+        self.name = name
+        self.window = window
+    }
+}
+
+/// An arm of a measurement and the model it ran with.
+// MARK: - PurpleEvalArmUsed
+public struct PurpleEvalArmUsed: Codable {
+    public let model: String
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case model = "model"
+        case name = "name"
+    }
+
+    public init(model: String, name: String) {
+        self.model = model
+        self.name = name
+    }
+}
+
+/// How one arm, one way, compares with an earlier measurement of the same model.
+///
+/// ``against`` is that measurement, ``against_at`` when it started and ``pinned`` whether it
+/// is
+/// the pinned baseline (else it is the last finished one). ``worse`` and ``better`` name the
+/// questions that became wrong and those that became right.
+// MARK: - MeasurementChange
+public struct MeasurementChange: Codable {
+    public let against: String
+    public let againstAt: String
+    public let arm: String
+    public let beforeRight: Int
+    public let beforeTotal: Int
+    public let better: [String]?
+    public let pinned: Bool?
+    public let way: Way
+    public let worse: [String]?
+
+    public enum CodingKeys: String, CodingKey {
+        case against = "against"
+        case againstAt = "against_at"
+        case arm = "arm"
+        case beforeRight = "before_right"
+        case beforeTotal = "before_total"
+        case better = "better"
+        case pinned = "pinned"
+        case way = "way"
+        case worse = "worse"
+    }
+
+    public init(against: String, againstAt: String, arm: String, beforeRight: Int, beforeTotal: Int, better: [String]?, pinned: Bool?, way: Way, worse: [String]?) {
+        self.against = against
+        self.againstAt = againstAt
+        self.arm = arm
+        self.beforeRight = beforeRight
+        self.beforeTotal = beforeTotal
+        self.better = better
+        self.pinned = pinned
+        self.way = way
+        self.worse = worse
+    }
+}
+
+/// One question of the set, as a person can read it before and after a measurement.
+///
+/// ``source`` is the dataset it is asked about (``shop`` or ``bank``). ``check_sql`` is the
+/// query
+/// golem runs on that dataset before a measurement; ``expected`` is what it gave, as text
+/// the
+/// way a person reads it (empty before a measurement started, and for a ``refusal``).
+// MARK: - MeasurementQuestion
+public struct MeasurementQuestion: Codable {
+    public let category: String
+    public let checkSQL: String?
+    public let expected: [String]?
+    public let kind: QuestionKind
+    public let name: String
+    public let privacy: SuggestedPrivacyEnum?
+    public let source: String
+    public let text: String
+    public let why: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case category = "category"
+        case checkSQL = "check_sql"
+        case expected = "expected"
+        case kind = "kind"
+        case name = "name"
+        case privacy = "privacy"
+        case source = "source"
+        case text = "text"
+        case why = "why"
+    }
+
+    public init(category: String, checkSQL: String?, expected: [String]?, kind: QuestionKind, name: String, privacy: SuggestedPrivacyEnum?, source: String, text: String, why: String?) {
+        self.category = category
+        self.checkSQL = checkSQL
+        self.expected = expected
+        self.kind = kind
+        self.name = name
+        self.privacy = privacy
+        self.source = source
+        self.text = text
+        self.why = why
+    }
+}
+
+/// One question played once on one arm, one way.
+///
+/// ``right`` is null for a run with no result (``pending``, ``running``, ``not_run``).
+/// ``said``
+/// is the first line of the answer and ``answer`` the whole of it, cut to 2,000 characters.
+/// ``note`` says in a short phrase what was wrong with a wrong answer. ``queries`` are the
+/// queries the lead and its analyst ran, and ``fixed`` how many failed ones a later query
+/// made
+/// good.
+// MARK: - MeasurementRun
+public struct MeasurementRun: Codable {
+    public let answer: String?
+    public let arm: String
+    public let end: End
+    public let fixed: Int?
+    public let note: String?
+    public let queries: [FluffyEvalDataQuery]?
+    public let question: String
+    public let evalDataRunRight: Bool?
+    public let said: String?
+    public let seconds: Double?
+    public let way: Way
+
+    public enum CodingKeys: String, CodingKey {
+        case answer = "answer"
+        case arm = "arm"
+        case end = "end"
+        case fixed = "fixed"
+        case note = "note"
+        case queries = "queries"
+        case question = "question"
+        case evalDataRunRight = "right"
+        case said = "said"
+        case seconds = "seconds"
+        case way = "way"
+    }
+
+    public init(answer: String?, arm: String, end: End, fixed: Int?, note: String?, queries: [FluffyEvalDataQuery]?, question: String, evalDataRunRight: Bool?, said: String?, seconds: Double?, way: Way) {
+        self.answer = answer
+        self.arm = arm
+        self.end = end
+        self.fixed = fixed
+        self.note = note
+        self.queries = queries
+        self.question = question
+        self.evalDataRunRight = evalDataRunRight
+        self.said = said
+        self.seconds = seconds
+        self.way = way
+    }
+}
+
+/// One ``data_query`` a model ran: its SQL and the rows it gave, or why it failed.
+// MARK: - FluffyEvalDataQuery
+public struct FluffyEvalDataQuery: Codable {
+    public let error: String?
+    public let rows: Int?
+    public let sql: String
+
+    public enum CodingKeys: String, CodingKey {
+        case error = "error"
+        case rows = "rows"
+        case sql = "sql"
+    }
+
+    public init(error: String?, rows: Int?, sql: String) {
+        self.error = error
+        self.rows = rows
+        self.sql = sql
+    }
+}
+
+/// How one arm did one way: ``right`` of ``total`` played, the queries for each answer, the
+/// failed queries that were fixed, and the median time of a question in seconds.
+// MARK: - PurpleEvalDataScore
+public struct PurpleEvalDataScore: Codable {
+    public let arm: String
+    public let fixed: Int?
+    public let medianSeconds: Double?
+    public let queriesPerAnswer: Double?
+    public let evalDataScoreRight: Int
+    public let total: Int
+    public let way: Way
+
+    public enum CodingKeys: String, CodingKey {
+        case arm = "arm"
+        case fixed = "fixed"
+        case medianSeconds = "median_seconds"
+        case queriesPerAnswer = "queries_per_answer"
+        case evalDataScoreRight = "right"
+        case total = "total"
+        case way = "way"
+    }
+
+    public init(arm: String, fixed: Int?, medianSeconds: Double?, queriesPerAnswer: Double?, evalDataScoreRight: Int, total: Int, way: Way) {
+        self.arm = arm
+        self.fixed = fixed
+        self.medianSeconds = medianSeconds
+        self.queriesPerAnswer = queriesPerAnswer
+        self.evalDataScoreRight = evalDataScoreRight
+        self.total = total
+        self.way = way
+    }
+}
+
+/// ``evals.data.list``. The data measurements kept on this machine, the newest first.
+// MARK: - EvalsDataListParams
+public struct EvalsDataListParams: Codable {
+
+    public init() {
+    }
+}
+
+// MARK: - EvalsDataListResult
+public struct EvalsDataListResult: Codable {
+    public let measurements: [MeasurementElement]?
+
+    public enum CodingKeys: String, CodingKey {
+        case measurements = "measurements"
+    }
+
+    public init(measurements: [MeasurementElement]?) {
+        self.measurements = measurements
+    }
+}
+
+/// One line of ``evals.data.list``. ``pinned`` is the baseline of its model.
+// MARK: - MeasurementElement
+public struct MeasurementElement: Codable {
+    public let arms: [FluffyEvalArmUsed]
+    public let costUsd: Double?
+    public let endedAt: String?
+    public let id: String
+    public let pinned: Bool?
+    public let runsPlayed: Int
+    public let runsTotal: Int
+    public let scores: [FluffyEvalDataScore]?
+    public let startedAt: String
+    public let state: EvalDataMeasurementState
+    public let stopReason: String?
+    public let who: Who
+
+    public enum CodingKeys: String, CodingKey {
+        case arms = "arms"
+        case costUsd = "cost_usd"
+        case endedAt = "ended_at"
+        case id = "id"
+        case pinned = "pinned"
+        case runsPlayed = "runs_played"
+        case runsTotal = "runs_total"
+        case scores = "scores"
+        case startedAt = "started_at"
+        case state = "state"
+        case stopReason = "stop_reason"
+        case who = "who"
+    }
+
+    public init(arms: [FluffyEvalArmUsed], costUsd: Double?, endedAt: String?, id: String, pinned: Bool?, runsPlayed: Int, runsTotal: Int, scores: [FluffyEvalDataScore]?, startedAt: String, state: EvalDataMeasurementState, stopReason: String?, who: Who) {
+        self.arms = arms
+        self.costUsd = costUsd
+        self.endedAt = endedAt
+        self.id = id
+        self.pinned = pinned
+        self.runsPlayed = runsPlayed
+        self.runsTotal = runsTotal
+        self.scores = scores
+        self.startedAt = startedAt
+        self.state = state
+        self.stopReason = stopReason
+        self.who = who
+    }
+}
+
+/// An arm of a measurement and the model it ran with.
+// MARK: - FluffyEvalArmUsed
+public struct FluffyEvalArmUsed: Codable {
+    public let model: String
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case model = "model"
+        case name = "name"
+    }
+
+    public init(model: String, name: String) {
+        self.model = model
+        self.name = name
+    }
+}
+
+/// How one arm did one way: ``right`` of ``total`` played, the queries for each answer, the
+/// failed queries that were fixed, and the median time of a question in seconds.
+// MARK: - FluffyEvalDataScore
+public struct FluffyEvalDataScore: Codable {
+    public let arm: String
+    public let fixed: Int?
+    public let medianSeconds: Double?
+    public let queriesPerAnswer: Double?
+    public let evalDataScoreRight: Int
+    public let total: Int
+    public let way: Way
+
+    public enum CodingKeys: String, CodingKey {
+        case arm = "arm"
+        case fixed = "fixed"
+        case medianSeconds = "median_seconds"
+        case queriesPerAnswer = "queries_per_answer"
+        case evalDataScoreRight = "right"
+        case total = "total"
+        case way = "way"
+    }
+
+    public init(arm: String, fixed: Int?, medianSeconds: Double?, queriesPerAnswer: Double?, evalDataScoreRight: Int, total: Int, way: Way) {
+        self.arm = arm
+        self.fixed = fixed
+        self.medianSeconds = medianSeconds
+        self.queriesPerAnswer = queriesPerAnswer
+        self.evalDataScoreRight = evalDataScoreRight
+        self.total = total
+        self.way = way
+    }
+}
+
+/// ``evals.data.pin``. Make a finished measurement the baseline of its model, so later ones
+/// compare with it and not with the last one. ``pinned`` false lets it go. Pinning one lets
+/// go
+/// of another that is pinned for the same model.
+// MARK: - EvalsDataPinParams
+public struct EvalsDataPinParams: Codable {
+    public let id: String
+    public let pinned: Bool?
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case pinned = "pinned"
+    }
+
+    public init(id: String, pinned: Bool?) {
+        self.id = id
+        self.pinned = pinned
+    }
+}
+
+/// ``pinned`` is what the measurement is now. The call is refused for one that did not
+/// finish.
+// MARK: - EvalsDataPinResult
+public struct EvalsDataPinResult: Codable {
+    public let pinned: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case pinned = "pinned"
+    }
+
+    public init(pinned: Bool) {
+        self.pinned = pinned
+    }
+}
+
+/// ``evals.data.plan``. What a data measurement would run and whether this machine has room
+/// for it. It reads the memory and calls no model. ``arms`` and ``models`` are as in
+/// ``evals.plan``; ``who`` sets how many runs the time and the price are for.
+// MARK: - EvalsDataPlanParams
+public struct EvalsDataPlanParams: Codable {
+    public let arms: [String]?
+    public let models: [String: String]?
+    public let who: Who?
+
+    public enum CodingKeys: String, CodingKey {
+        case arms = "arms"
+        case models = "models"
+        case who = "who"
+    }
+
+    public init(arms: [String]?, models: [String: String]?, who: Who?) {
+        self.arms = arms
+        self.models = models
+        self.who = who
+    }
+}
+
+/// The arms, and ``running``: the id of the measurement that runs now, else null (only one
+/// measurement of either kind runs at a time). ``questions`` are the 30 questions.
+// MARK: - EvalsDataPlanResult
+public struct EvalsDataPlanResult: Codable {
+    public let arms: [EvalsDataPlanResultArm]
+    public let questions: [EvalsDataPlanResultQuestion]?
+    public let running: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case arms = "arms"
+        case questions = "questions"
+        case running = "running"
+    }
+
+    public init(arms: [EvalsDataPlanResultArm], questions: [EvalsDataPlanResultQuestion]?, running: String?) {
+        self.arms = arms
+        self.questions = questions
+        self.running = running
+    }
+}
+
+/// One arm of a measurement as ``evals.plan`` sees it now.
+///
+/// ``kind`` is ``local`` for a model on this machine and ``cloud`` for a paid one. ``model``
+/// is
+/// the model it would use, and ``choices`` the others it could use. A local arm has the
+/// memory
+/// numbers and a ``verdict``; ``needed_gb`` is what the model needs at this window,
+/// ``ram_gb``
+/// the machine's memory and ``free_gb`` what is free now, each null when it could not be
+/// read.
+/// ``loaded_gb`` is what Ollama already holds in memory for that model (null when it is not
+/// loaded); it is not counted as missing. ``runnable`` is false when the arm cannot run at
+/// all,
+/// whatever the person says: a hosted model without a key, or a local model that Ollama does
+/// not
+/// have. A cloud arm has none of the memory numbers and may have ``cost_usd``, the estimate
+/// for
+/// all its runs. ``reason`` is one plain line on the verdict, or on the cost. ``asks`` is
+/// how
+/// many asks it plays (twice each: with helpers and without), and ``minutes`` a rough time
+/// for
+/// the arm.
+// MARK: - EvalsDataPlanResultArm
+public struct EvalsDataPlanResultArm: Codable {
+    public let asks: Int
+    public let choices: [PurpleEvalModelChoice]?
+    public let costUsd: Double?
+    public let freeGB: Double?
+    public let kind: EvalPlanArmKind
+    public let label: String
+    public let loadedGB: Double?
+    public let minutes: Double?
+    public let model: String
+    public let name: String
+    public let neededGB: Double?
+    public let ramGB: Double?
+    public let reason: String?
+    public let runnable: Bool?
+    public let tier: Tier
+    public let verdict: EvalPlanArmVerdict?
+    public let window: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case asks = "asks"
+        case choices = "choices"
+        case costUsd = "cost_usd"
+        case freeGB = "free_gb"
+        case kind = "kind"
+        case label = "label"
+        case loadedGB = "loaded_gb"
+        case minutes = "minutes"
+        case model = "model"
+        case name = "name"
+        case neededGB = "needed_gb"
+        case ramGB = "ram_gb"
+        case reason = "reason"
+        case runnable = "runnable"
+        case tier = "tier"
+        case verdict = "verdict"
+        case window = "window"
+    }
+
+    public init(asks: Int, choices: [PurpleEvalModelChoice]?, costUsd: Double?, freeGB: Double?, kind: EvalPlanArmKind, label: String, loadedGB: Double?, minutes: Double?, model: String, name: String, neededGB: Double?, ramGB: Double?, reason: String?, runnable: Bool?, tier: Tier, verdict: EvalPlanArmVerdict?, window: Int) {
+        self.asks = asks
+        self.choices = choices
+        self.costUsd = costUsd
+        self.freeGB = freeGB
+        self.kind = kind
+        self.label = label
+        self.loadedGB = loadedGB
+        self.minutes = minutes
+        self.model = model
+        self.name = name
+        self.neededGB = neededGB
+        self.ramGB = ramGB
+        self.reason = reason
+        self.runnable = runnable
+        self.tier = tier
+        self.verdict = verdict
+        self.window = window
+    }
+}
+
+/// A model an arm may use instead of its own. ``size_gb`` is its size in memory, if known.
+// MARK: - PurpleEvalModelChoice
+public struct PurpleEvalModelChoice: Codable {
+    public let ref: String
+    public let sizeGB: Double?
+
+    public enum CodingKeys: String, CodingKey {
+        case ref = "ref"
+        case sizeGB = "size_gb"
+    }
+
+    public init(ref: String, sizeGB: Double?) {
+        self.ref = ref
+        self.sizeGB = sizeGB
+    }
+}
+
+/// One question of the set, as a person can read it before and after a measurement.
+///
+/// ``source`` is the dataset it is asked about (``shop`` or ``bank``). ``check_sql`` is the
+/// query
+/// golem runs on that dataset before a measurement; ``expected`` is what it gave, as text
+/// the
+/// way a person reads it (empty before a measurement started, and for a ``refusal``).
+// MARK: - EvalsDataPlanResultQuestion
+public struct EvalsDataPlanResultQuestion: Codable {
+    public let category: String
+    public let checkSQL: String?
+    public let expected: [String]?
+    public let kind: QuestionKind
+    public let name: String
+    public let privacy: SuggestedPrivacyEnum?
+    public let source: String
+    public let text: String
+    public let why: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case category = "category"
+        case checkSQL = "check_sql"
+        case expected = "expected"
+        case kind = "kind"
+        case name = "name"
+        case privacy = "privacy"
+        case source = "source"
+        case text = "text"
+        case why = "why"
+    }
+
+    public init(category: String, checkSQL: String?, expected: [String]?, kind: QuestionKind, name: String, privacy: SuggestedPrivacyEnum?, source: String, text: String, why: String?) {
+        self.category = category
+        self.checkSQL = checkSQL
+        self.expected = expected
+        self.kind = kind
+        self.name = name
+        self.privacy = privacy
+        self.source = source
+        self.text = text
+        self.why = why
+    }
+}
+
+/// ``evals.data.start``. Begin a data measurement of ``arms``. The checks, ``allow_tight``
+/// and
+/// ``own_risk`` are those of ``evals.start``. It answers at once with ``EvalsStartResult``;
+/// the
+/// progress arrives as ``eval.progress`` (``mode`` ``off`` is the chat, ``on`` the analyst)
+/// and
+/// the end as ``eval.ended``. ``evals.stop``, ``evals.resume`` and ``evals.delete`` take the
+/// id
+/// of a data measurement as well.
+// MARK: - EvalsDataStartParams
+public struct EvalsDataStartParams: Codable {
+    public let allowTight: Bool?
+    public let arms: [String]
+    public let models: [String: String]?
+    public let ownRisk: Bool?
+    public let who: Who?
+
+    public enum CodingKeys: String, CodingKey {
+        case allowTight = "allow_tight"
+        case arms = "arms"
+        case models = "models"
+        case ownRisk = "own_risk"
+        case who = "who"
+    }
+
+    public init(allowTight: Bool?, arms: [String], models: [String: String]?, ownRisk: Bool?, who: Who?) {
+        self.allowTight = allowTight
+        self.arms = arms
+        self.models = models
+        self.ownRisk = ownRisk
+        self.who = who
+    }
+}
+
 /// ``evals.delete``. Delete a measurement that is not running. The numbers in
 /// ``config.toml`` stay.
 // MARK: - EvalsDeleteParams
@@ -9193,13 +10529,13 @@ public struct EvalsGetParams: Codable {
 
 // MARK: - EvalsGetResult
 public struct EvalsGetResult: Codable {
-    public let measurement: MeasurementClass
+    public let measurement: EvalsGetResultMeasurement
 
     public enum CodingKeys: String, CodingKey {
         case measurement = "measurement"
     }
 
-    public init(measurement: MeasurementClass) {
+    public init(measurement: EvalsGetResultMeasurement) {
         self.measurement = measurement
     }
 }
@@ -9222,10 +10558,10 @@ public struct EvalsGetResult: Codable {
 /// little ran to propose anything. ``in_use`` is true when its numbers were applied and
 /// still are
 /// the ones in ``config.toml``. ``cost_usd`` is what the paid arms cost.
-// MARK: - MeasurementClass
-public struct MeasurementClass: Codable {
-    public let armParams: [MeasurementArmParam]?
-    public let arms: [PurpleEvalArmUsed]
+// MARK: - EvalsGetResultMeasurement
+public struct EvalsGetResultMeasurement: Codable {
+    public let armParams: [FluffyEvalArmParams]?
+    public let arms: [TentacledEvalArmUsed]
     public let asks: [MeasurementAsk]?
     public let costUsd: Double?
     public let endedAt: String?
@@ -9235,9 +10571,9 @@ public struct MeasurementClass: Codable {
     public let ownRisk: Bool?
     public let proposal: MeasurementEvalProposal?
     public let rules: [String: Double]?
-    public let runs: [MeasurementRun]
+    public let runs: [MeasurementRunClass]
     public let startedAt: String
-    public let state: EvalMeasurementState
+    public let state: EvalDataMeasurementState
     public let stopReason: String?
 
     public enum CodingKeys: String, CodingKey {
@@ -9258,7 +10594,7 @@ public struct MeasurementClass: Codable {
         case stopReason = "stop_reason"
     }
 
-    public init(armParams: [MeasurementArmParam]?, arms: [PurpleEvalArmUsed], asks: [MeasurementAsk]?, costUsd: Double?, endedAt: String?, golemVersion: String?, id: String, inUse: Bool?, ownRisk: Bool?, proposal: MeasurementEvalProposal?, rules: [String: Double]?, runs: [MeasurementRun], startedAt: String, state: EvalMeasurementState, stopReason: String?) {
+    public init(armParams: [FluffyEvalArmParams]?, arms: [TentacledEvalArmUsed], asks: [MeasurementAsk]?, costUsd: Double?, endedAt: String?, golemVersion: String?, id: String, inUse: Bool?, ownRisk: Bool?, proposal: MeasurementEvalProposal?, rules: [String: Double]?, runs: [MeasurementRunClass], startedAt: String, state: EvalDataMeasurementState, stopReason: String?) {
         self.armParams = armParams
         self.arms = arms
         self.asks = asks
@@ -9280,8 +10616,8 @@ public struct MeasurementClass: Codable {
 /// What one arm ran with. ``window`` is in tokens. ``at_a_time`` is how many requests the
 /// model gets at once (1 for a local model, null for a hosted one). ``helper_model`` says in
 /// plain words which model the helpers use.
-// MARK: - MeasurementArmParam
-public struct MeasurementArmParam: Codable {
+// MARK: - FluffyEvalArmParams
+public struct FluffyEvalArmParams: Codable {
     public let atATime: Int?
     public let helperModel: String?
     public let model: String
@@ -9306,8 +10642,8 @@ public struct MeasurementArmParam: Codable {
 }
 
 /// An arm of a measurement and the model it ran with.
-// MARK: - PurpleEvalArmUsed
-public struct PurpleEvalArmUsed: Codable {
+// MARK: - TentacledEvalArmUsed
+public struct TentacledEvalArmUsed: Codable {
     public let model: String
     public let name: String
 
@@ -9423,8 +10759,8 @@ public struct TentacledEvalNumber: Codable {
 /// to 2,000 characters (empty when none was kept), and ``found`` and ``missing`` are the
 /// facts
 /// of the ask that it mentions and lacks.
-// MARK: - MeasurementRun
-public struct MeasurementRun: Codable {
+// MARK: - MeasurementRunClass
+public struct MeasurementRunClass: Codable {
     public let answer: String?
     public let arm: String
     public let ask: String
@@ -9476,22 +10812,22 @@ public struct EvalsListParams: Codable {
 
 // MARK: - EvalsListResult
 public struct EvalsListResult: Codable {
-    public let measurements: [MeasurementElement]?
+    public let measurements: [EvalsListResultMeasurement]?
 
     public enum CodingKeys: String, CodingKey {
         case measurements = "measurements"
     }
 
-    public init(measurements: [MeasurementElement]?) {
+    public init(measurements: [EvalsListResultMeasurement]?) {
         self.measurements = measurements
     }
 }
 
 /// One line of ``evals.list``. ``runs_played`` of ``runs_total`` are done, and ``proposes``
 /// is how many of the four numbers it measured.
-// MARK: - MeasurementElement
-public struct MeasurementElement: Codable {
-    public let arms: [FluffyEvalArmUsed]
+// MARK: - EvalsListResultMeasurement
+public struct EvalsListResultMeasurement: Codable {
+    public let arms: [StickyEvalArmUsed]
     public let costUsd: Double?
     public let endedAt: String?
     public let id: String
@@ -9500,7 +10836,7 @@ public struct MeasurementElement: Codable {
     public let runsPlayed: Int
     public let runsTotal: Int
     public let startedAt: String
-    public let state: EvalMeasurementState
+    public let state: EvalDataMeasurementState
     public let stopReason: String?
 
     public enum CodingKeys: String, CodingKey {
@@ -9517,7 +10853,7 @@ public struct MeasurementElement: Codable {
         case stopReason = "stop_reason"
     }
 
-    public init(arms: [FluffyEvalArmUsed], costUsd: Double?, endedAt: String?, id: String, inUse: Bool?, proposes: Int?, runsPlayed: Int, runsTotal: Int, startedAt: String, state: EvalMeasurementState, stopReason: String?) {
+    public init(arms: [StickyEvalArmUsed], costUsd: Double?, endedAt: String?, id: String, inUse: Bool?, proposes: Int?, runsPlayed: Int, runsTotal: Int, startedAt: String, state: EvalDataMeasurementState, stopReason: String?) {
         self.arms = arms
         self.costUsd = costUsd
         self.endedAt = endedAt
@@ -9533,8 +10869,8 @@ public struct MeasurementElement: Codable {
 }
 
 /// An arm of a measurement and the model it ran with.
-// MARK: - FluffyEvalArmUsed
-public struct FluffyEvalArmUsed: Codable {
+// MARK: - StickyEvalArmUsed
+public struct StickyEvalArmUsed: Codable {
     public let model: String
     public let name: String
 
@@ -9575,7 +10911,7 @@ public struct EvalsPlanParams: Codable {
 /// runs at a time, so while it does ``evals.start`` is refused.
 // MARK: - EvalsPlanResult
 public struct EvalsPlanResult: Codable {
-    public let arms: [ArmElement]
+    public let arms: [EvalsPlanResultArm]
     public let asks: [EvalsPlanResultAsk]?
     public let running: String?
 
@@ -9585,7 +10921,7 @@ public struct EvalsPlanResult: Codable {
         case running = "running"
     }
 
-    public init(arms: [ArmElement], asks: [EvalsPlanResultAsk]?, running: String?) {
+    public init(arms: [EvalsPlanResultArm], asks: [EvalsPlanResultAsk]?, running: String?) {
         self.arms = arms
         self.asks = asks
         self.running = running
@@ -9614,10 +10950,10 @@ public struct EvalsPlanResult: Codable {
 /// many asks it plays (twice each: with helpers and without), and ``minutes`` a rough time
 /// for
 /// the arm.
-// MARK: - ArmElement
-public struct ArmElement: Codable {
+// MARK: - EvalsPlanResultArm
+public struct EvalsPlanResultArm: Codable {
     public let asks: Int
-    public let choices: [ArmChoice]?
+    public let choices: [FluffyEvalModelChoice]?
     public let costUsd: Double?
     public let freeGB: Double?
     public let kind: EvalPlanArmKind
@@ -9654,7 +10990,7 @@ public struct ArmElement: Codable {
         case window = "window"
     }
 
-    public init(asks: Int, choices: [ArmChoice]?, costUsd: Double?, freeGB: Double?, kind: EvalPlanArmKind, label: String, loadedGB: Double?, minutes: Double?, model: String, name: String, neededGB: Double?, ramGB: Double?, reason: String?, runnable: Bool?, tier: Tier, verdict: EvalPlanArmVerdict?, window: Int) {
+    public init(asks: Int, choices: [FluffyEvalModelChoice]?, costUsd: Double?, freeGB: Double?, kind: EvalPlanArmKind, label: String, loadedGB: Double?, minutes: Double?, model: String, name: String, neededGB: Double?, ramGB: Double?, reason: String?, runnable: Bool?, tier: Tier, verdict: EvalPlanArmVerdict?, window: Int) {
         self.asks = asks
         self.choices = choices
         self.costUsd = costUsd
@@ -9676,8 +11012,8 @@ public struct ArmElement: Codable {
 }
 
 /// A model an arm may use instead of its own. ``size_gb`` is its size in memory, if known.
-// MARK: - ArmChoice
-public struct ArmChoice: Codable {
+// MARK: - FluffyEvalModelChoice
+public struct FluffyEvalModelChoice: Codable {
     public let ref: String
     public let sizeGB: Double?
 

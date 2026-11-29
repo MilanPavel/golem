@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "``evals.data.get``. One data measurement with its runs and how it compares.",
+  "properties": {
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "EvalsDataGetParams",
+  "type": "object"
+}

@@ -1,0 +1,21 @@
+{
+  "additionalProperties": false,
+  "description": "``evals.data.pin``. Make a finished measurement the baseline of its model, so later ones\ncompare with it and not with the last one. ``pinned`` false lets it go. Pinning one lets go\nof another that is pinned for the same model.",
+  "properties": {
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "pinned": {
+      "default": true,
+      "title": "Pinned",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "EvalsDataPinParams",
+  "type": "object"
+}

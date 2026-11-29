@@ -1,0 +1,140 @@
+{
+  "$defs": {
+    "EvalDataQuery": {
+      "additionalProperties": false,
+      "description": "One ``data_query`` a model ran: its SQL and the rows it gave, or why it failed.",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "rows": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rows"
+        },
+        "sql": {
+          "title": "Sql",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sql"
+      ],
+      "title": "EvalDataQuery",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One question played once on one arm, one way.\n\n``right`` is null for a run with no result (``pending``, ``running``, ``not_run``). ``said``\nis the first line of the answer and ``answer`` the whole of it, cut to 2,000 characters.\n``note`` says in a short phrase what was wrong with a wrong answer. ``queries`` are the\nqueries the lead and its analyst ran, and ``fixed`` how many failed ones a later query made\ngood.",
+  "properties": {
+    "answer": {
+      "default": "",
+      "title": "Answer",
+      "type": "string"
+    },
+    "arm": {
+      "minLength": 1,
+      "title": "Arm",
+      "type": "string"
+    },
+    "end": {
+      "enum": [
+        "completed",
+        "failed",
+        "cancelled",
+        "timeout",
+        "not_run",
+        "running",
+        "pending"
+      ],
+      "title": "End",
+      "type": "string"
+    },
+    "fixed": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Fixed",
+      "type": "integer"
+    },
+    "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+    },
+    "queries": {
+      "items": {
+        "$ref": "#/$defs/EvalDataQuery"
+      },
+      "title": "Queries",
+      "type": "array"
+    },
+    "question": {
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+    },
+    "right": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Right"
+    },
+    "said": {
+      "default": "",
+      "title": "Said",
+      "type": "string"
+    },
+    "seconds": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Seconds"
+    },
+    "way": {
+      "enum": [
+        "chat",
+        "analyst"
+      ],
+      "title": "Way",
+      "type": "string"
+    }
+  },
+  "required": [
+    "arm",
+    "way",
+    "question",
+    "end"
+  ],
+  "title": "EvalDataRun",
+  "type": "object"
+}

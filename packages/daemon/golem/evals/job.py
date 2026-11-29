@@ -13,6 +13,12 @@ play as a background job of the daemon and keeps it:
 - The proposal for ``[agents.delegate]`` is :func:`golem.evals.helpers.propose` over the runs
   that ran. ``evals.apply`` writes it with the same writer as ``agents.keep``.
 
+A measurement of data questions (:mod:`golem.evals.data_measure`) is the same job with the
+``kind`` ``data``: its slots are an arm, a way of answering (the helper mode: ``off`` the chat,
+``on`` the analyst) and a question, its runs are :class:`DataRun`, and it proposes no settings.
+It shares the folder, the one-at-a-time rule, the memory rules, stop and resume. It compares with
+the pinned baseline of the same model, or else with the last finished measurement of it.
+
 Nothing here loads a model by itself: the driver does, and tests give a scripted one.
 
 The estimates of ``evals.plan`` are rough and say so:
@@ -47,6 +53,22 @@ from pydantic import BaseModel
 
 from golem import __version__
 from golem.config import DelegateSettings, ModelPrice
+from golem.evals.data_measure import (
+    MODE_OF,
+    WHO,
+    DataAsk,
+    DataRun,
+    ask_dump,
+    ask_from_dump,
+    compare,
+    compute_expected,
+    data_run_load,
+    load_data_asks,
+    said_of,
+    score_of,
+    shown,
+    with_expected,
+)
 from golem.evals.helpers import (
     ARMS,
     MODES,
@@ -78,6 +100,13 @@ from golem_protocol.commands import (
     EvalArmParams,
     EvalArmUsed,
     EvalAsk,
+    EvalDataChange,
+    EvalDataMeasurement,
+    EvalDataQuery,
+    EvalDataQuestion,
+    EvalDataRun,
+    EvalDataScore,
+    EvalDataSummary,
     EvalMeasurement,
     EvalModelChoice,
     EvalNumber,
@@ -103,6 +132,12 @@ RUN_INPUT_TOKENS = 40_000
 RUN_OUTPUT_TOKENS = 3_000
 HELPER_COST_FACTOR = 1.25
 """The share of runs that start helpers cost this many times a run that folds, as a guess."""
+
+DATA_LOCAL_SECONDS = 25.0
+DATA_CLOUD_SECONDS = 10.0
+DATA_INPUT_TOKENS = 3_500
+DATA_OUTPUT_TOKENS = 500
+"""One data question: a few queries, so a short run. The same rough guesses as above."""
 
 MEMORY_SECONDS = 5.0
 """How often a local arm's run sends a memory reading."""
@@ -153,6 +188,10 @@ class EvalParts:
     project: Path | None = None
     local_model: Callable[[], Awaitable[str | None]] | None = None
     """The Ollama model the service uses as its local one (``ollama/name``), or None."""
+    data_asks: Callable[[], list[DataAsk]] | None = None
+    """The data questions. None: the bundled file."""
+    expected: Callable[[Sequence[DataAsk]], Awaitable[dict[str, list[Any]]]] | None = None
+    """Gives the expected cells of each question. None: run the checks with the data engine."""
 
 
 def read_memory() -> tuple[float | None, float | None]:
@@ -197,6 +236,12 @@ class Measurement:
     rules: dict[str, float] = field(default_factory=dict[str, float])
     """The four numbers of ``[agents.delegate]`` in force when it started."""
     golem_version: str | None = None
+    kind: str = "helpers"
+    """``helpers`` or ``data``. A file with no ``kind`` is a helper measurement."""
+    who: str = "chat"
+    """Data only: ``chat``, ``analyst`` or ``both``."""
+    pinned: bool = False
+    """Data only: the baseline that later measurements of the same model compare with."""
 
 
 def _arm_dump(arm: Arm) -> dict[str, Any]:
@@ -241,6 +286,9 @@ def dump(item: Measurement) -> dict[str, Any]:
         "asks": item.asks,
         "rules": item.rules,
         "golem_version": item.golem_version,
+        "kind": item.kind,
+        "who": item.who,
+        "pinned": item.pinned,
         "arms": [_arm_dump(arm) for arm in item.arms],
         "slots": [
             {
@@ -257,13 +305,17 @@ def dump(item: Measurement) -> dict[str, Any]:
 
 def load(raw: Mapping[str, Any]) -> Measurement:
     """A measurement from its JSON form. Raises ``KeyError``, ``TypeError`` or ``ValueError``."""
+    kind = str(raw.get("kind", "helpers"))
+    if kind not in ("helpers", "data"):
+        raise ValueError(f"a measurement of kind {kind!r}")
+    read = data_run_load if kind == "data" else _run_load
     slots = [
         Slot(
             arm=str(s["arm"]),
             mode=cast("Mode", s["mode"]),
             ask=str(s["ask"]),
             end=str(s["end"]),
-            run=None if s.get("run") is None else _run_load(s["run"]),
+            run=None if s.get("run") is None else read(s["run"]),
         )
         for s in raw["slots"]
     ]
@@ -283,6 +335,9 @@ def load(raw: Mapping[str, Any]) -> Measurement:
             str(k): float(v) for k, v in cast("Mapping[str, Any]", raw.get("rules") or {}).items()
         },
         golem_version=raw.get("golem_version"),
+        kind=kind,
+        who=str(raw.get("who", "chat")),
+        pinned=bool(raw.get("pinned", False)),
     )
 
 
@@ -349,16 +404,28 @@ def _local_reason(arm: Arm, check: MemoryCheck, verdict: str, machine: Machine) 
     }[verdict]
 
 
-def estimated_minutes(arm: Arm, asks: int) -> float:
+def estimated_minutes(
+    arm: Arm, asks: int, runs_each: int = len(MODES), data: bool = False
+) -> float:
     """A rough time for the arm: its runs times a fixed time for each run."""
-    seconds = LOCAL_SECONDS_PER_RUN if arm.local else CLOUD_SECONDS_PER_RUN
-    return round(asks * len(MODES) * seconds / 60, 1)
+    if data:
+        seconds = DATA_LOCAL_SECONDS if arm.local else DATA_CLOUD_SECONDS
+    else:
+        seconds = LOCAL_SECONDS_PER_RUN if arm.local else CLOUD_SECONDS_PER_RUN
+    return round(asks * runs_each * seconds / 60, 1)
 
 
-def estimated_cost(arm: Arm, asks: int, default: Arm) -> float | None:
+def estimated_cost(
+    arm: Arm, asks: int, default: Arm, runs_each: int = len(MODES), data: bool = False
+) -> float | None:
     """A rough cost in US dollars of a cloud arm's runs. None when its price is not known here."""
     if arm.local or arm.price is None or arm.lead != default.lead:
         return None
+    if data:
+        each = (
+            DATA_INPUT_TOKENS * arm.price.input + DATA_OUTPUT_TOKENS * arm.price.output
+        ) / 1_000_000
+        return round(asks * runs_each * each, 2)
     per_run = (
         RUN_INPUT_TOKENS * arm.price.input + RUN_OUTPUT_TOKENS * arm.price.output
     ) / 1_000_000
@@ -373,8 +440,14 @@ def plan_arm(
     asks: int,
     machine: Machine,
     key_found: Callable[[str], bool],
+    runs_each: int = len(MODES),
+    data: bool = False,
 ) -> EvalPlanArm:
-    """One arm as ``evals.plan`` shows it. Pure: the machine and the keys are given."""
+    """One arm as ``evals.plan`` shows it. Pure: the machine and the keys are given.
+
+    ``runs_each`` is how many times each ask is played, and ``data`` says the asks are data
+    questions, which are shorter than a helper ask.
+    """
     common: dict[str, Any] = {
         "name": arm.name,
         "label": _label(arm),
@@ -382,7 +455,7 @@ def plan_arm(
         "window": arm.window,
         "model": arm.lead,
         "asks": asks,
-        "minutes": estimated_minutes(arm, asks),
+        "minutes": estimated_minutes(arm, asks, runs_each, data),
     }
     if arm.local:
         check = memory_check(arm, machine)
@@ -404,7 +477,7 @@ def plan_arm(
             **common,
         )
     provider = arm.lead.partition("/")[0]
-    cost = estimated_cost(arm, asks, default)
+    cost = estimated_cost(arm, asks, default, runs_each, data)
     if not key_found(provider):
         reason = no_key_reason(provider)
         common["runnable"] = False
@@ -412,11 +485,17 @@ def plan_arm(
         reason = "A hosted model costs money. The cost of this one is not estimated."
     else:
         reason = f"A hosted model: about ${cost:.2f} in all, a rough guess."
+        if data:
+            reason += " The questions and the query results go to that provider."
     return EvalPlanArm(kind="cloud", cost_usd=cost, reason=reason, **common)
 
 
 def refusal_of(
-    planned: EvalPlanArm, allow_tight: bool, own_risk: bool, key_found: Callable[[str], bool]
+    planned: EvalPlanArm,
+    allow_tight: bool,
+    own_risk: bool,
+    key_found: Callable[[str], bool],
+    command: str = "helpers",
 ) -> str | None:
     """Why this arm must not run now, as a plain sentence, or None when it may.
 
@@ -437,7 +516,7 @@ def refusal_of(
         return f"{planned.name} is tight on memory and needs your yes: {planned.reason}"
     return (
         f"{planned.name} needs your own risk to run: {planned.reason} "
-        "To run it anyway, set own_risk (golem eval helpers ... --own-risk)."
+        f"To run it anyway, set own_risk (golem eval {command} ... --own-risk)."
     )
 
 
@@ -545,6 +624,84 @@ def _arms_wire(item: Measurement) -> list[EvalArmUsed]:
     return [EvalArmUsed(name=arm.name, model=arm.lead) for arm in item.arms]
 
 
+# --- data measurements on the wire ----------------------------------------------------------------
+
+
+def question_wire(ask: DataAsk) -> EvalDataQuestion:
+    """A question as a person reads it, with the values its check gave."""
+    return EvalDataQuestion(
+        name=ask.name,
+        category=ask.category,
+        text=ask.text,
+        source=ask.source,
+        kind=cast("Any", ask.kind),
+        privacy=cast("Any", ask.privacy),
+        check_sql=ask.check_sql,
+        expected=[shown(cell, ask.precision) for cell in ask.expected],
+        why=ask.why,
+    )
+
+
+def _modes_of(item: Measurement) -> list[Mode]:
+    """The ways a data measurement answers, in play order: the chat, then the analyst."""
+    return [mode for mode in MODES if any(s.mode == mode for s in item.slots)]
+
+
+def _way(mode: Mode) -> Any:
+    return WHO[mode]
+
+
+def _data_run(slot: Slot) -> DataRun | None:
+    return slot.run if isinstance(slot.run, DataRun) else None
+
+
+def _data_run_wire(slot: Slot) -> EvalDataRun:
+    run = _data_run(slot)
+    end = cast("Any", slot.end)
+    if run is None:
+        return EvalDataRun(arm=slot.arm, way=_way(slot.mode), question=slot.ask, end=end)
+    return EvalDataRun(
+        arm=slot.arm,
+        way=_way(slot.mode),
+        question=slot.ask,
+        end=end,
+        right=run.right,
+        said=said_of(run.answer),
+        answer=run.answer,
+        note=run.note,
+        seconds=max(run.seconds, 0.0),
+        queries=[
+            EvalDataQuery(sql=str(q["sql"]), rows=q.get("rows"), error=q.get("error"))
+            for q in run.queries
+        ],
+        fixed=run.fixed,
+    )
+
+
+def _data_scores(item: Measurement) -> list[EvalDataScore]:
+    out: list[EvalDataScore] = []
+    for arm in item.arms:
+        for mode in _modes_of(item):
+            runs = [
+                r
+                for s in item.slots
+                if s.arm == arm.name and s.mode == mode and (r := _data_run(s)) is not None
+            ]
+            score = score_of(runs)
+            out.append(
+                EvalDataScore(
+                    arm=arm.name,
+                    way=_way(mode),
+                    right=score.right,
+                    total=score.total,
+                    queries_per_answer=score.queries_per_answer,
+                    fixed=score.fixed,
+                    median_seconds=score.median_seconds,
+                )
+            )
+    return out
+
+
 # --- the job --------------------------------------------------------------------------------------
 
 
@@ -590,6 +747,8 @@ class EvalJobs:
             else lambda: [ask for ask in read_asks() if not ask.needs_project]
         )
         self._project = parts.project or Path.cwd().resolve()
+        self._data_asks = parts.data_asks or load_data_asks
+        self._expected = parts.expected or compute_expected
         self._items: dict[str, Measurement] = {}
         self._task: asyncio.Task[None] | None = None
         self._running: Measurement | None = None
@@ -674,9 +833,19 @@ class EvalJobs:
             return Machine()
         return await asyncio.to_thread(self._machine)
 
-    def _planned(self, arms: Sequence[Arm], machine: Machine, asks: int) -> list[EvalPlanArm]:
+    def _planned(
+        self,
+        arms: Sequence[Arm],
+        machine: Machine,
+        asks: int,
+        runs_each: int = len(MODES),
+        data: bool = False,
+    ) -> list[EvalPlanArm]:
         defaults = {arm.name: arm for arm in ARMS}
-        return [plan_arm(arm, defaults[arm.name], asks, machine, self._key_found) for arm in arms]
+        return [
+            plan_arm(arm, defaults[arm.name], asks, machine, self._key_found, runs_each, data)
+            for arm in arms
+        ]
 
     async def plan(
         self, names: Sequence[str] = (), models: Mapping[str, str] | None = None
@@ -690,12 +859,28 @@ class EvalJobs:
         """The asks of the set now, so they can be read before a measurement starts."""
         return [ask_wire(ask) for ask in self._asks()]
 
-    async def _guard(self, arms: Sequence[Arm], allow_tight: bool, own_risk: bool) -> None:
-        """Raise :class:`EvalRefused` naming every arm that must not run now."""
+    async def _guard(
+        self,
+        arms: Sequence[Arm],
+        allow_tight: bool,
+        own_risk: bool,
+        item: Measurement | None = None,
+    ) -> None:
+        """Raise :class:`EvalRefused` naming every arm that must not run now.
+
+        ``item`` is a data measurement that goes on: its own question count and ways are used.
+        """
         machine = await self._read_machine(arms)
-        planned = self._planned(arms, machine, len(self._asks()))
+        if item is None:
+            planned = self._planned(arms, machine, len(self._asks()))
+            command = "helpers"
+        else:
+            planned = self._planned(arms, machine, len(item.asks), len(_modes_of(item)), True)
+            command = "data"
         refusals = [
-            r for p in planned if (r := refusal_of(p, allow_tight, own_risk, self._key_found))
+            r
+            for p in planned
+            if (r := refusal_of(p, allow_tight, own_risk, self._key_found, command))
         ]
         if refusals:
             raise EvalRefused("\n".join(refusals))
@@ -736,6 +921,68 @@ class EvalJobs:
         self._launch(item, allow_tight, own_risk)
         return item.id
 
+    async def plan_data(
+        self, names: Sequence[str] = (), models: Mapping[str, str] | None = None, who: str = "chat"
+    ) -> tuple[list[EvalPlanArm], str | None]:
+        """The arms as they stand now, for a data measurement, and the id of the one running."""
+        modes = _modes_for(who)
+        arms = await self._arms(names, models or {})
+        machine = await self._read_machine(arms)
+        planned = self._planned(arms, machine, len(self._data_asks()), len(modes), True)
+        return planned, self.running_id()
+
+    def questions_wire(self) -> list[EvalDataQuestion]:
+        """The questions of the set now, so they can be read before a measurement starts."""
+        return [question_wire(ask) for ask in self._data_asks()]
+
+    async def start_data(
+        self,
+        names: Sequence[str],
+        models: Mapping[str, str] | None = None,
+        who: str = "chat",
+        allow_tight: bool = False,
+        own_risk: bool = False,
+    ) -> str:
+        """Begin a data measurement of ``names``. Returns its id at once; the play goes on behind.
+
+        The expected values are made first, by running each question's check on its dataset.
+        """
+        modes = _modes_for(who)
+        self._busy()
+        arms = await self._arms(names, models or {})
+        asks = self._data_asks()
+        machine = await self._read_machine(arms)
+        planned = self._planned(arms, machine, len(asks), len(modes), True)
+        refusals = [
+            r
+            for p in planned
+            if (r := refusal_of(p, allow_tight, own_risk, self._key_found, "data"))
+        ]
+        if refusals:
+            raise EvalRefused("\n".join(refusals))
+        try:
+            asks = with_expected(asks, await self._expected(asks))
+        except ValueError as exc:
+            raise EvalRefused(f"The questions could not be checked: {exc}") from exc
+        self._busy()  # another start may have got in while the checks ran
+        item = Measurement(
+            id=f"{self._clock():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}",
+            started_at=self._now(),
+            arms=arms,
+            slots=[
+                Slot(arm.name, mode, ask.name) for arm in arms for mode in modes for ask in asks
+            ],
+            own_risk=own_risk,
+            asks=[ask_dump(ask) for ask in asks],
+            golem_version=__version__,
+            kind="data",
+            who=who,
+        )
+        self._items[item.id] = item
+        self._save(item)
+        self._launch(item, allow_tight, own_risk)
+        return item.id
+
     async def resume(self, id: str, allow_tight: bool = False, own_risk: bool = False) -> str:
         """Play the runs a stopped measurement did not play. The same checks as ``start``."""
         item = self._items.get(id)
@@ -746,12 +993,18 @@ class EvalJobs:
             raise EvalRefused("Only a stopped measurement can go on.")
         left = {s.arm for s in item.slots if s.end == "not_run"}
         names = {s.ask for s in item.slots if s.end == "not_run"}
-        gone = names - {ask.name for ask in self._asks()}
-        if gone:
-            raise EvalRefused(
-                f"The ask {', '.join(sorted(gone))} no longer exists, so it cannot go on."
-            )
-        await self._guard([arm for arm in item.arms if arm.name in left], allow_tight, own_risk)
+        if item.kind == "helpers":
+            gone = names - {ask.name for ask in self._asks()}
+            if gone:
+                raise EvalRefused(
+                    f"The ask {', '.join(sorted(gone))} no longer exists, so it cannot go on."
+                )
+        await self._guard(
+            [arm for arm in item.arms if arm.name in left],
+            allow_tight,
+            own_risk,
+            item if item.kind == "data" else None,
+        )
         self._busy()
         for slot in item.slots:
             if slot.end == "not_run":
@@ -857,7 +1110,7 @@ class EvalJobs:
         why = await asyncio.to_thread(driver.unavailable, arm)
         if why is not None:
             raise _Stop(f"{arm.name} cannot run now: {why}")
-        by_name = {ask.name: ask for ask in self._asks()}
+        by_name = {ask.name: ask for ask in self._asks_of(play.item)}
         pending = iter(slots)
         current: list[Slot] = []
 
@@ -887,6 +1140,13 @@ class EvalJobs:
         await driver.play(
             arm, mode, [by_name[s.ask] for s in slots], self._project, folder, on_start, on_run
         )
+
+    def _asks_of(self, item: Measurement) -> Sequence[Ask]:
+        """The asks a measurement plays: a data one keeps its own questions, with their expected
+        values, so a change to the file does not change a measurement that went on."""
+        if item.kind == "data":
+            return [ask_from_dump(raw) for raw in item.asks]
+        return self._asks()
 
     def _why_ended(self, arm: Arm) -> str:
         """The plain reason a local arm's play ended early: Ollama stopped, or memory ran low."""
@@ -964,12 +1224,16 @@ class EvalJobs:
     def summaries(self) -> list[EvalSummary]:
         """Every kept measurement, the newest first."""
         current = self._current_numbers()
-        ordered = sorted(self._items.values(), key=lambda i: (i.started_at, i.id), reverse=True)
-        return [self._summary(item, current) for item in ordered]
+        return [self._summary(item, current) for item in self._ordered("helpers")]
+
+    def _ordered(self, kind: str) -> list[Measurement]:
+        """The measurements of one kind, the newest first."""
+        found = [i for i in self._items.values() if i.kind == kind]
+        return sorted(found, key=lambda i: (i.started_at, i.id), reverse=True)
 
     def get(self, id: str) -> EvalMeasurement | None:
         item = self._items.get(id)
-        if item is None:
+        if item is None or item.kind != "helpers":
             return None
         current = self._current_numbers()
         proposal = proposal_of(item, current)
@@ -996,6 +1260,137 @@ class EvalJobs:
             own_risk=item.own_risk,
         )
 
+    # --- data reading
+
+    def _baseline(self, item: Measurement, model: str, mode: Mode) -> Measurement | None:
+        """What ``item`` compares with for one model and way: the pinned measurement of the model,
+        else the last one that finished before it. None when there is none."""
+        found = [
+            other
+            for other in self._items.values()
+            if other.kind == "data"
+            and other.id != item.id
+            and other.state == "done"
+            and any(arm.lead == model for arm in other.arms)
+            and any(s.mode == mode for s in other.slots)
+        ]
+        pinned = [other for other in found if other.pinned]
+        if pinned:
+            return max(pinned, key=lambda i: (i.started_at, i.id))
+        earlier = [i for i in found if (i.started_at, i.id) < (item.started_at, item.id)]
+        return max(earlier, key=lambda i: (i.started_at, i.id), default=None)
+
+    @staticmethod
+    def _rights(item: Measurement, model: str, mode: Mode) -> dict[str, bool]:
+        names = {arm.name for arm in item.arms if arm.lead == model}
+        rights: dict[str, bool] = {}
+        for slot in item.slots:
+            run = _data_run(slot)
+            if slot.arm in names and slot.mode == mode and run is not None and run.ran:
+                rights[slot.ask] = run.right
+        return rights
+
+    def _changes(self, item: Measurement) -> list[EvalDataChange]:
+        out: list[EvalDataChange] = []
+        for arm in item.arms:
+            for mode in _modes_of(item):
+                base = self._baseline(item, arm.lead, mode)
+                now = {
+                    s.ask: run.right
+                    for s in item.slots
+                    if s.arm == arm.name
+                    and s.mode == mode
+                    and (run := _data_run(s)) is not None
+                    and run.ran
+                }
+                if base is None or not now:
+                    continue
+                before = self._rights(base, arm.lead, mode)
+                change = compare(now, before)
+                out.append(
+                    EvalDataChange(
+                        arm=arm.name,
+                        way=_way(mode),
+                        against=base.id,
+                        against_at=base.started_at,
+                        pinned=base.pinned,
+                        before_right=change.before_right,
+                        before_total=change.before_total,
+                        worse=list(change.worse),
+                        better=list(change.better),
+                    )
+                )
+        return out
+
+    def data_summaries(self) -> list[EvalDataSummary]:
+        """Every kept data measurement, the newest first."""
+        return [
+            EvalDataSummary(
+                id=item.id,
+                started_at=item.started_at,
+                ended_at=item.ended_at,
+                state=cast("Any", item.state),
+                stop_reason=item.stop_reason,
+                arms=_arms_wire(item),
+                who=cast("Any", item.who),
+                runs_played=sum(1 for s in item.slots if s.run is not None),
+                runs_total=len(item.slots),
+                scores=_data_scores(item),
+                pinned=item.pinned,
+                cost_usd=_cost_of(item),
+            )
+            for item in self._ordered("data")
+        ]
+
+    def data_get(self, id: str) -> EvalDataMeasurement | None:
+        item = self._items.get(id)
+        if item is None or item.kind != "data":
+            return None
+        return EvalDataMeasurement(
+            id=item.id,
+            started_at=item.started_at,
+            ended_at=item.ended_at,
+            state=cast("Any", item.state),
+            stop_reason=item.stop_reason,
+            arms=_arms_wire(item),
+            arm_params=[arm_params_wire(arm) for arm in item.arms],
+            who=cast("Any", item.who),
+            questions=[question_wire(ask_from_dump(raw)) for raw in item.asks],
+            runs=[_data_run_wire(s) for s in item.slots],
+            scores=_data_scores(item),
+            changes=self._changes(item),
+            pinned=item.pinned,
+            cost_usd=_cost_of(item),
+            golem_version=item.golem_version,
+            own_risk=item.own_risk,
+        )
+
+    def pin(self, id: str, pinned: bool = True) -> bool:
+        """Make a finished data measurement the baseline of its models, or let it go.
+
+        A baseline is one for each model, so pinning lets go of any other that is pinned for a
+        model this one has. Returns what the measurement is now.
+        """
+        item = self._items.get(id)
+        if item is None or item.kind != "data":
+            raise EvalRefused("There is no data measurement with that id.")
+        if pinned and item.state != "done":
+            raise EvalRefused("Only a measurement that finished can be the baseline.")
+        if pinned:
+            models = {arm.lead for arm in item.arms}
+            for other in self._items.values():
+                if (
+                    other.kind == "data"
+                    and other.pinned
+                    and other.id != item.id
+                    and models & {arm.lead for arm in other.arms}
+                ):
+                    other.pinned = False
+                    self._save(other)
+        item.pinned = pinned
+        self._save(item)
+        return pinned
+
     # --- apply and delete
 
     def numbers_to_apply(self, id: str) -> dict[str, float]:
@@ -1003,6 +1398,10 @@ class EvalJobs:
         item = self._items.get(id)
         if item is None:
             raise EvalRefused("There is no measurement with that id.")
+        if item.kind == "data":
+            raise EvalRefused(
+                "A data measurement proposes no settings, so there is nothing to apply."
+            )
         proposal = proposal_of(item, self._current_numbers())
         if proposal is None:
             return {}
@@ -1038,6 +1437,15 @@ class _Play:
     began: float
     index: int = 0
     ticker: asyncio.Task[None] | None = None
+
+
+def _modes_for(who: str) -> list[Mode]:
+    """The helper modes that play for ``who`` answers: the chat is ``off``, the analyst ``on``."""
+    if who == "both":
+        return list(MODES)
+    if who in MODE_OF:
+        return [MODE_OF[who]]
+    raise EvalRefused(f"Who answers is chat, analyst or both, not {who!r}.")
 
 
 def _groups(item: Measurement, todo: Sequence[Slot]) -> list[tuple[Arm, Mode, list[Slot]]]:

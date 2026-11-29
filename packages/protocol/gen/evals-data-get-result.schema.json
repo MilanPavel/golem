@@ -1,0 +1,565 @@
+{
+  "$defs": {
+    "EvalArmParams": {
+      "additionalProperties": false,
+      "description": "What one arm ran with. ``window`` is in tokens. ``at_a_time`` is how many requests the\nmodel gets at once (1 for a local model, null for a hosted one). ``helper_model`` says in\nplain words which model the helpers use.",
+      "properties": {
+        "at_a_time": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At A Time"
+        },
+        "helper_model": {
+          "default": "",
+          "title": "Helper Model",
+          "type": "string"
+        },
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "window": {
+          "minimum": 1,
+          "title": "Window",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "model",
+        "window"
+      ],
+      "title": "EvalArmParams",
+      "type": "object"
+    },
+    "EvalArmUsed": {
+      "additionalProperties": false,
+      "description": "An arm of a measurement and the model it ran with.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "model"
+      ],
+      "title": "EvalArmUsed",
+      "type": "object"
+    },
+    "EvalDataChange": {
+      "additionalProperties": false,
+      "description": "How one arm, one way, compares with an earlier measurement of the same model.\n\n``against`` is that measurement, ``against_at`` when it started and ``pinned`` whether it is\nthe pinned baseline (else it is the last finished one). ``worse`` and ``better`` name the\nquestions that became wrong and those that became right.",
+      "properties": {
+        "against": {
+          "minLength": 1,
+          "title": "Against",
+          "type": "string"
+        },
+        "against_at": {
+          "minLength": 1,
+          "title": "Against At",
+          "type": "string"
+        },
+        "arm": {
+          "minLength": 1,
+          "title": "Arm",
+          "type": "string"
+        },
+        "before_right": {
+          "minimum": 0,
+          "title": "Before Right",
+          "type": "integer"
+        },
+        "before_total": {
+          "minimum": 0,
+          "title": "Before Total",
+          "type": "integer"
+        },
+        "better": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Better",
+          "type": "array"
+        },
+        "pinned": {
+          "default": false,
+          "title": "Pinned",
+          "type": "boolean"
+        },
+        "way": {
+          "enum": [
+            "chat",
+            "analyst"
+          ],
+          "title": "Way",
+          "type": "string"
+        },
+        "worse": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Worse",
+          "type": "array"
+        }
+      },
+      "required": [
+        "arm",
+        "way",
+        "against",
+        "against_at",
+        "before_right",
+        "before_total"
+      ],
+      "title": "EvalDataChange",
+      "type": "object"
+    },
+    "EvalDataMeasurement": {
+      "additionalProperties": false,
+      "description": "A whole data measurement, as ``evals.data.get`` returns it.\n\n``runs`` holds every planned run in order, the ones not yet played as ``pending`` and the ones\nthat will not be played as ``not_run``. ``questions`` are those of the set as they were when\nit started, with the expected values. ``scores`` and ``changes`` have an entry for each arm\nand way. ``stop_reason`` is plain text and set only when the state is ``stopped``.",
+      "properties": {
+        "arm_params": {
+          "items": {
+            "$ref": "#/$defs/EvalArmParams"
+          },
+          "title": "Arm Params",
+          "type": "array"
+        },
+        "arms": {
+          "items": {
+            "$ref": "#/$defs/EvalArmUsed"
+          },
+          "title": "Arms",
+          "type": "array"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/EvalDataChange"
+          },
+          "title": "Changes",
+          "type": "array"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ended At"
+        },
+        "golem_version": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Golem Version"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "own_risk": {
+          "default": false,
+          "title": "Own Risk",
+          "type": "boolean"
+        },
+        "pinned": {
+          "default": false,
+          "title": "Pinned",
+          "type": "boolean"
+        },
+        "questions": {
+          "items": {
+            "$ref": "#/$defs/EvalDataQuestion"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/EvalDataRun"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "scores": {
+          "items": {
+            "$ref": "#/$defs/EvalDataScore"
+          },
+          "title": "Scores",
+          "type": "array"
+        },
+        "started_at": {
+          "minLength": 1,
+          "title": "Started At",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "stopped",
+            "done"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stop Reason"
+        },
+        "who": {
+          "enum": [
+            "chat",
+            "analyst",
+            "both"
+          ],
+          "title": "Who",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "started_at",
+        "state",
+        "arms",
+        "who",
+        "questions",
+        "runs"
+      ],
+      "title": "EvalDataMeasurement",
+      "type": "object"
+    },
+    "EvalDataQuery": {
+      "additionalProperties": false,
+      "description": "One ``data_query`` a model ran: its SQL and the rows it gave, or why it failed.",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "rows": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rows"
+        },
+        "sql": {
+          "title": "Sql",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sql"
+      ],
+      "title": "EvalDataQuery",
+      "type": "object"
+    },
+    "EvalDataQuestion": {
+      "additionalProperties": false,
+      "description": "One question of the set, as a person can read it before and after a measurement.\n\n``source`` is the dataset it is asked about (``shop`` or ``bank``). ``check_sql`` is the query\ngolem runs on that dataset before a measurement; ``expected`` is what it gave, as text the\nway a person reads it (empty before a measurement started, and for a ``refusal``).",
+      "properties": {
+        "category": {
+          "minLength": 1,
+          "title": "Category",
+          "type": "string"
+        },
+        "check_sql": {
+          "default": "",
+          "title": "Check Sql",
+          "type": "string"
+        },
+        "expected": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "number",
+            "text",
+            "list",
+            "refusal"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "privacy": {
+          "default": "open",
+          "enum": [
+            "open",
+            "local",
+            "schema"
+          ],
+          "title": "Privacy",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "why": {
+          "default": "",
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "category",
+        "text",
+        "source",
+        "kind"
+      ],
+      "title": "EvalDataQuestion",
+      "type": "object"
+    },
+    "EvalDataRun": {
+      "additionalProperties": false,
+      "description": "One question played once on one arm, one way.\n\n``right`` is null for a run with no result (``pending``, ``running``, ``not_run``). ``said``\nis the first line of the answer and ``answer`` the whole of it, cut to 2,000 characters.\n``note`` says in a short phrase what was wrong with a wrong answer. ``queries`` are the\nqueries the lead and its analyst ran, and ``fixed`` how many failed ones a later query made\ngood.",
+      "properties": {
+        "answer": {
+          "default": "",
+          "title": "Answer",
+          "type": "string"
+        },
+        "arm": {
+          "minLength": 1,
+          "title": "Arm",
+          "type": "string"
+        },
+        "end": {
+          "enum": [
+            "completed",
+            "failed",
+            "cancelled",
+            "timeout",
+            "not_run",
+            "running",
+            "pending"
+          ],
+          "title": "End",
+          "type": "string"
+        },
+        "fixed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Fixed",
+          "type": "integer"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "queries": {
+          "items": {
+            "$ref": "#/$defs/EvalDataQuery"
+          },
+          "title": "Queries",
+          "type": "array"
+        },
+        "question": {
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "right": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Right"
+        },
+        "said": {
+          "default": "",
+          "title": "Said",
+          "type": "string"
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seconds"
+        },
+        "way": {
+          "enum": [
+            "chat",
+            "analyst"
+          ],
+          "title": "Way",
+          "type": "string"
+        }
+      },
+      "required": [
+        "arm",
+        "way",
+        "question",
+        "end"
+      ],
+      "title": "EvalDataRun",
+      "type": "object"
+    },
+    "EvalDataScore": {
+      "additionalProperties": false,
+      "description": "How one arm did one way: ``right`` of ``total`` played, the queries for each answer, the\nfailed queries that were fixed, and the median time of a question in seconds.",
+      "properties": {
+        "arm": {
+          "minLength": 1,
+          "title": "Arm",
+          "type": "string"
+        },
+        "fixed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Fixed",
+          "type": "integer"
+        },
+        "median_seconds": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Median Seconds",
+          "type": "number"
+        },
+        "queries_per_answer": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Queries Per Answer",
+          "type": "number"
+        },
+        "right": {
+          "minimum": 0,
+          "title": "Right",
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0,
+          "title": "Total",
+          "type": "integer"
+        },
+        "way": {
+          "enum": [
+            "chat",
+            "analyst"
+          ],
+          "title": "Way",
+          "type": "string"
+        }
+      },
+      "required": [
+        "arm",
+        "way",
+        "right",
+        "total"
+      ],
+      "title": "EvalDataScore",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "measurement": {
+      "$ref": "#/$defs/EvalDataMeasurement"
+    }
+  },
+  "required": [
+    "measurement"
+  ],
+  "title": "EvalsDataGetResult",
+  "type": "object"
+}

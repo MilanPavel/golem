@@ -65,6 +65,10 @@ import type { EvalEnded } from "../../protocol/gen/eval-ended.ts";
 import type { EvalProgress } from "../../protocol/gen/eval-progress.ts";
 import type { EvalStarted } from "../../protocol/gen/eval-started.ts";
 import type { EvalsApplyResult } from "../../protocol/gen/evals-apply-result.ts";
+import type { EvalsDataPlanResult } from "../../protocol/gen/evals-data-plan-result.ts";
+import type { EvalsDataListResult } from "../../protocol/gen/evals-data-list-result.ts";
+import type { EvalsDataGetResult } from "../../protocol/gen/evals-data-get-result.ts";
+import type { EvalsDataPinResult } from "../../protocol/gen/evals-data-pin-result.ts";
 import type { EvalsDeleteResult } from "../../protocol/gen/evals-delete-result.ts";
 import type { EvalsGetResult } from "../../protocol/gen/evals-get-result.ts";
 import type { EvalsListResult } from "../../protocol/gen/evals-list-result.ts";
@@ -1515,6 +1519,115 @@ export function isEvalsListResult(value: unknown): value is EvalsListResult {
 
 export function isEvalsGetResult(value: unknown): value is EvalsGetResult {
   return isRecord(value) && isEvalMeasurement(value["measurement"]);
+}
+
+const EVAL_WAYS = ["chat", "analyst"];
+const EVAL_WHO = ["chat", "analyst", "both"];
+
+function isEvalDataQuestion(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value["name"]) &&
+    isNonEmptyString(value["category"]) &&
+    isNonEmptyString(value["text"]) &&
+    isNonEmptyString(value["source"]) &&
+    ["number", "text", "list", "refusal"].includes(String(value["kind"])) &&
+    (value["expected"] === undefined || (Array.isArray(value["expected"]) && value["expected"].every((e) => typeof e === "string")))
+  );
+}
+
+function isEvalDataScore(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value["arm"]) &&
+    EVAL_WAYS.includes(String(value["way"])) &&
+    typeof value["right"] === "number" &&
+    typeof value["total"] === "number"
+  );
+}
+
+function isEvalDataQuery(value: unknown): boolean {
+  return isRecord(value) && typeof value["sql"] === "string" && isNumberOrNull(value["rows"]);
+}
+
+function isEvalDataRun(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value["arm"]) &&
+    isNonEmptyString(value["question"]) &&
+    EVAL_WAYS.includes(String(value["way"])) &&
+    EVAL_RUN_ENDS.includes(String(value["end"])) &&
+    (value["right"] == null || typeof value["right"] === "boolean") &&
+    isNumberOrNull(value["seconds"]) &&
+    (value["queries"] === undefined || (Array.isArray(value["queries"]) && value["queries"].every(isEvalDataQuery)))
+  );
+}
+
+function isEvalDataChange(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value["arm"]) &&
+    EVAL_WAYS.includes(String(value["way"])) &&
+    isNonEmptyString(value["against"]) &&
+    isNonEmptyString(value["against_at"]) &&
+    typeof value["before_right"] === "number" &&
+    typeof value["before_total"] === "number" &&
+    Array.isArray(value["worse"]) &&
+    Array.isArray(value["better"])
+  );
+}
+
+function isEvalDataSummary(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value["id"]) &&
+    EVAL_STATES.includes(String(value["state"])) &&
+    EVAL_WHO.includes(String(value["who"])) &&
+    typeof value["runs_played"] === "number" &&
+    typeof value["runs_total"] === "number" &&
+    Array.isArray(value["arms"]) &&
+    value["arms"].every(isEvalArmUsed) &&
+    (value["scores"] === undefined || (Array.isArray(value["scores"]) && value["scores"].every(isEvalDataScore)))
+  );
+}
+
+function isEvalDataMeasurement(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value["id"]) &&
+    isNonEmptyString(value["started_at"]) &&
+    EVAL_STATES.includes(String(value["state"])) &&
+    EVAL_WHO.includes(String(value["who"])) &&
+    Array.isArray(value["arms"]) &&
+    value["arms"].every(isEvalArmUsed) &&
+    Array.isArray(value["questions"]) &&
+    value["questions"].every(isEvalDataQuestion) &&
+    Array.isArray(value["runs"]) &&
+    value["runs"].every(isEvalDataRun) &&
+    (value["scores"] === undefined || (Array.isArray(value["scores"]) && value["scores"].every(isEvalDataScore))) &&
+    (value["changes"] === undefined || (Array.isArray(value["changes"]) && value["changes"].every(isEvalDataChange)))
+  );
+}
+
+export function isEvalsDataPlanResult(value: unknown): value is EvalsDataPlanResult {
+  return (
+    isRecord(value) &&
+    Array.isArray(value["arms"]) &&
+    value["arms"].every(isEvalPlanArm) &&
+    (value["questions"] === undefined || (Array.isArray(value["questions"]) && value["questions"].every(isEvalDataQuestion)))
+  );
+}
+
+export function isEvalsDataListResult(value: unknown): value is EvalsDataListResult {
+  return isRecord(value) && (value["measurements"] === undefined || (Array.isArray(value["measurements"]) && value["measurements"].every(isEvalDataSummary)));
+}
+
+export function isEvalsDataGetResult(value: unknown): value is EvalsDataGetResult {
+  return isRecord(value) && isEvalDataMeasurement(value["measurement"]);
+}
+
+export function isEvalsDataPinResult(value: unknown): value is EvalsDataPinResult {
+  return isRecord(value) && typeof value["pinned"] === "boolean";
 }
 
 export function isEvalsApplyResult(value: unknown): value is EvalsApplyResult {

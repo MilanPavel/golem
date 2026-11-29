@@ -1,0 +1,1801 @@
+id,booked_on,payee,category,account,amount
+1,2024-01-01,Albert,groceries,main,-83.53
+2,2024-01-01,Albert,groceries,main,-67.16
+3,2024-01-01,Albert,groceries,main,-8.42
+4,2024-01-01,Landlord,rent,main,-650.00
+5,2024-01-01,Shell,fuel,main,-30.65
+6,2024-01-02,Bolt,transport,main,-17.31
+7,2024-01-02,Shell,fuel,main,-51.64
+8,2024-01-03,Albert,groceries,main,-81.11
+9,2024-01-03,Shell,fuel,main,-67.15
+10,2024-01-03,Shell,fuel,main,-50.40
+11,2024-01-03,Tesco,groceries,main,-30.53
+12,2024-01-05,Cafe Louvre,eating out,main,-24.87
+13,2024-01-06,Albert,groceries,main,-86.00
+14,2024-01-06,Cafe Louvre,eating out,main,-16.29
+15,2024-01-07,Albert,groceries,main,-26.80
+16,2024-01-07,Cafe Louvre,eating out,main,-23.15
+17,2024-01-07,Shell,,main,-67.71
+18,2024-01-08,Cafe Louvre,eating out,main,-12.01
+19,2024-01-09,Albert,groceries,main,-71.71
+20,2024-01-09,Alza,shopping,main,-296.29
+21,2024-01-09,Shell,fuel,main,-73.90
+22,2024-01-10,Cafe Louvre,eating out,main,-21.32
+23,2024-01-11,Albert,groceries,main,-57.79
+24,2024-01-11,Alza,shopping,main,-38.11
+25,2024-01-11,Dr. Max,health,main,-11.56
+26,2024-01-11,Tesco,groceries,main,-50.22
+27,2024-01-12,Albert,groceries,main,-85.55
+28,2024-01-12,Alza,,main,-168.50
+29,2024-01-13,Albert,groceries,main,-24.58
+30,2024-01-13,Albert,groceries,main,-12.63
+31,2024-01-13,Shell,fuel,main,-62.87
+32,2024-01-13,Shell,fuel,main,-51.62
+33,2024-01-14,Cafe Louvre,eating out,main,-37.18
+34,2024-01-14,Tesco,groceries,main,-60.07
+35,2024-01-15,Albert,groceries,main,-35.86
+36,2024-01-15,Albert,groceries,main,-28.84
+37,2024-01-16,Tesco,groceries,main,-41.09
+38,2024-01-17,Albert,groceries,main,-87.49
+39,2024-01-17,Alza,shopping,main,-457.92
+40,2024-01-17,Tesco,groceries,main,-17.49
+41,2024-01-18,Bolt,transport,main,-10.37
+42,2024-01-18,Shell,,main,-27.96
+43,2024-01-20,Bolt,transport,main,-13.98
+44,2024-01-20,Spotify,subscriptions,main,-9.99
+45,2024-01-21,Albert,groceries,main,-76.56
+46,2024-01-21,Alza,shopping,main,-394.38
+47,2024-01-21,Bolt,transport,main,-4.33
+48,2024-01-21,Bolt,transport,main,-3.96
+49,2024-01-21,Cafe Louvre,eating out,main,-14.26
+50,2024-01-21,Shell,fuel,main,-35.07
+51,2024-01-22,Dr. Max,health,main,-6.66
+52,2024-01-23,Tesco,groceries,main,-27.85
+53,2024-01-24,Tesco,groceries,main,-32.15
+54,2024-01-25,Albert,groceries,main,-54.28
+55,2024-01-25,Albert,groceries,main,-16.55
+56,2024-01-25,Cafe Louvre,eating out,main,-34.07
+57,2024-01-25,Cafe Louvre,eating out,main,-19.64
+58,2024-01-25,Employer,salary,main,4600.00
+59,2024-01-25,Shell,fuel,main,-54.20
+60,2024-01-25,Spotify,subscriptions,main,-9.99
+61,2024-01-25,Tesco,groceries,main,-36.03
+62,2024-01-25,Tesco,groceries,main,-32.85
+63,2024-01-25,Tesco,groceries,main,-18.99
+64,2024-01-25,Tesco,groceries,main,-11.96
+65,2024-01-26,Albert,groceries,main,-60.25
+66,2024-01-26,Albert,groceries,main,-28.07
+67,2024-01-26,Tesco,groceries,main,-57.97
+68,2024-01-26,Tesco,groceries,main,-48.48
+69,2024-01-27,Albert,groceries,main,-84.96
+70,2024-01-27,Albert,groceries,main,-74.97
+71,2024-01-27,Tesco,groceries,main,-51.27
+72,2024-01-28,Cafe Louvre,eating out,main,-22.90
+73,2024-01-28,Dr. Max,health,main,-7.46
+74,2024-01-28,Netflix,subscriptions,main,-13.99
+75,2024-01-30,Netflix,subscriptions,main,-13.99
+76,2024-01-31,Albert,groceries,main,-39.30
+77,2024-01-31,Bolt,transport,main,-9.32
+78,2024-01-31,Cafe Louvre,,main,-34.08
+79,2024-02-01,Albert,groceries,main,-65.41
+80,2024-02-01,Albert,groceries,main,-64.34
+81,2024-02-01,Landlord,rent,main,-650.00
+82,2024-02-01,Tesco,groceries,main,-64.10
+83,2024-02-01,Tesco,groceries,main,-46.52
+84,2024-02-03,Albert,groceries,main,-45.63
+85,2024-02-03,Bolt,transport,main,-12.01
+86,2024-02-03,Shell,fuel,main,-48.88
+87,2024-02-04,Albert,groceries,main,-14.33
+88,2024-02-04,Tesco,groceries,main,-39.50
+89,2024-02-05,Albert,groceries,main,-73.24
+90,2024-02-05,Albert,groceries,main,-45.61
+91,2024-02-05,Albert,groceries,main,-28.31
+92,2024-02-05,Tesco,groceries,main,-40.96
+93,2024-02-06,Shell,fuel,main,-25.79
+94,2024-02-06,Tesco,groceries,main,-28.41
+95,2024-02-07,Cafe Louvre,eating out,main,-32.27
+96,2024-02-07,Cafe Louvre,eating out,main,-20.87
+97,2024-02-07,Shell,fuel,main,-67.14
+98,2024-02-08,Albert,,main,-68.63
+99,2024-02-08,Albert,groceries,main,-72.49
+100,2024-02-08,Albert,groceries,main,-49.68
+101,2024-02-08,Shell,fuel,main,-47.79
+102,2024-02-08,Tesco,groceries,main,-29.67
+103,2024-02-09,Albert,groceries,main,-40.73
+104,2024-02-09,Albert,groceries,main,-12.55
+105,2024-02-09,Bolt,transport,main,-4.56
+106,2024-02-10,Dr. Max,health,main,-43.30
+107,2024-02-10,Tesco,groceries,main,-9.26
+108,2024-02-11,Cafe Louvre,eating out,main,-34.91
+109,2024-02-11,Cafe Louvre,eating out,main,-21.70
+110,2024-02-12,Albert,groceries,main,-9.70
+111,2024-02-12,Shell,fuel,main,-72.41
+112,2024-02-12,Spotify,subscriptions,main,-9.99
+113,2024-02-13,Albert,groceries,main,-20.43
+114,2024-02-13,Netflix,subscriptions,main,-13.99
+115,2024-02-14,Bolt,transport,main,-12.56
+116,2024-02-14,Netflix,subscriptions,main,-13.99
+117,2024-02-15,Albert,,main,-22.89
+118,2024-02-15,Bolt,transport,main,-15.45
+119,2024-02-15,Cafe Louvre,eating out,main,-26.39
+120,2024-02-15,Spotify,,main,-9.99
+121,2024-02-16,Albert,groceries,main,-12.71
+122,2024-02-16,Tesco,groceries,main,-42.43
+123,2024-02-17,Albert,groceries,main,-68.81
+124,2024-02-17,Albert,groceries,main,-30.12
+125,2024-02-17,Cafe Louvre,eating out,main,-23.21
+126,2024-02-17,Cafe Louvre,eating out,main,-9.50
+127,2024-02-17,Tesco,groceries,main,-15.15
+128,2024-02-18,Bolt,transport,main,-9.40
+129,2024-02-18,Bolt,transport,main,-5.69
+130,2024-02-19,Bolt,transport,main,-6.19
+131,2024-02-19,Netflix,subscriptions,main,-13.99
+132,2024-02-20,Albert,groceries,main,-44.22
+133,2024-02-20,Tesco,groceries,main,-69.38
+134,2024-02-21,Albert,groceries,main,-82.21
+135,2024-02-21,Albert,groceries,main,-79.92
+136,2024-02-21,IKEA,home,main,-20.66
+137,2024-02-21,Shell,fuel,main,-70.33
+138,2024-02-21,Spotify,subscriptions,main,-9.99
+139,2024-02-21,Tesco,groceries,main,-47.81
+140,2024-02-21,Tesco,groceries,main,-44.71
+141,2024-02-22,Tesco,groceries,main,-11.79
+142,2024-02-23,Albert,groceries,main,-35.89
+143,2024-02-23,Cafe Louvre,eating out,main,-27.04
+144,2024-02-23,Tesco,groceries,main,-52.49
+145,2024-02-24,Albert,,main,-73.51
+146,2024-02-25,Albert,groceries,main,-75.58
+147,2024-02-25,Albert,groceries,main,-73.21
+148,2024-02-25,Albert,groceries,main,-61.09
+149,2024-02-25,Employer,salary,main,4600.00
+150,2024-02-26,Shell,fuel,main,-41.34
+151,2024-02-27,Albert,groceries,main,-42.11
+152,2024-02-27,Alza,shopping,main,-83.03
+153,2024-02-27,Bolt,transport,main,-13.74
+154,2024-02-27,Dr. Max,health,main,-25.63
+155,2024-02-28,Albert,groceries,main,-61.29
+156,2024-02-28,Shell,fuel,main,-68.56
+157,2024-02-28,Shell,fuel,main,-66.91
+158,2024-02-29,Albert,groceries,main,-51.14
+159,2024-02-29,Albert,groceries,main,-33.28
+160,2024-03-01,Albert,groceries,main,-36.37
+161,2024-03-01,Albert,groceries,main,-11.24
+162,2024-03-01,Landlord,rent,main,-650.00
+163,2024-03-01,Tesco,groceries,main,-65.30
+164,2024-03-01,Tesco,groceries,main,-62.48
+165,2024-03-04,Albert,groceries,main,-48.24
+166,2024-03-04,Shell,fuel,main,-32.82
+167,2024-03-04,Tesco,groceries,main,-69.28
+168,2024-03-05,Netflix,,main,-13.99
+169,2024-03-05,Netflix,subscriptions,main,-13.99
+170,2024-03-06,Bolt,,main,-16.29
+171,2024-03-06,Tesco,groceries,main,-33.17
+172,2024-03-07,Albert,groceries,main,-68.47
+173,2024-03-07,Cafe Louvre,,main,-18.92
+174,2024-03-07,Cafe Louvre,eating out,main,-31.79
+175,2024-03-08,Albert,groceries,main,-83.96
+176,2024-03-08,IKEA,home,main,-324.59
+177,2024-03-09,Albert,groceries,main,-56.85
+178,2024-03-09,Tesco,groceries,main,-45.99
+179,2024-03-10,Bolt,transport,main,-11.69
+180,2024-03-10,Netflix,subscriptions,main,-13.99
+181,2024-03-11,Albert,,main,-76.43
+182,2024-03-11,Dr. Max,health,main,-15.11
+183,2024-03-12,Albert,groceries,main,-12.73
+184,2024-03-12,IKEA,home,main,-226.61
+185,2024-03-12,Shell,fuel,main,-25.31
+186,2024-03-13,IKEA,home,main,-118.47
+187,2024-03-13,Tesco,groceries,main,-8.98
+188,2024-03-14,Albert,groceries,main,-69.77
+189,2024-03-14,Albert,groceries,main,-45.10
+190,2024-03-14,Albert,groceries,main,-16.53
+191,2024-03-14,Dr. Max,health,main,-26.52
+192,2024-03-14,IKEA,home,main,-40.32
+193,2024-03-15,Dr. Max,health,main,-24.69
+194,2024-03-15,Tax office,tax,main,-310.00
+195,2024-03-16,Shell,fuel,main,-66.05
+196,2024-03-17,Alza,shopping,main,-211.63
+197,2024-03-17,Alza,shopping,main,-35.35
+198,2024-03-17,Shell,fuel,main,-61.85
+199,2024-03-18,Cafe Louvre,eating out,main,-22.38
+200,2024-03-18,Tesco,groceries,main,-25.64
+201,2024-03-19,Albert,groceries,main,-50.91
+202,2024-03-19,Alza,shopping,main,-453.78
+203,2024-03-19,Cafe Louvre,eating out,main,-27.22
+204,2024-03-19,Cafe Louvre,eating out,main,-24.80
+205,2024-03-19,Netflix,subscriptions,main,-13.99
+206,2024-03-19,Shell,fuel,main,-70.50
+207,2024-03-19,Tesco,groceries,main,-27.20
+208,2024-03-20,Albert,groceries,main,-66.92
+209,2024-03-20,Albert,groceries,main,-35.65
+210,2024-03-20,Tesco,groceries,main,-16.07
+211,2024-03-20,Tesco,groceries,main,-8.92
+212,2024-03-21,Albert,groceries,main,-48.69
+213,2024-03-22,Bolt,transport,main,-10.54
+214,2024-03-22,Bolt,transport,main,-6.19
+215,2024-03-23,Cafe Louvre,eating out,main,-23.79
+216,2024-03-23,Shell,fuel,main,-52.13
+217,2024-03-24,Albert,groceries,main,-36.79
+218,2024-03-24,Alza,shopping,main,-405.10
+219,2024-03-24,Dr. Max,health,main,-25.57
+220,2024-03-24,Netflix,subscriptions,main,-13.99
+221,2024-03-24,Tesco,,main,-43.16
+222,2024-03-24,Tesco,groceries,main,-53.02
+223,2024-03-25,Albert,groceries,main,-19.58
+224,2024-03-25,Albert,groceries,main,-8.81
+225,2024-03-25,Employer,salary,main,4600.00
+226,2024-03-25,IKEA,home,main,-138.96
+227,2024-03-26,Bolt,transport,main,-7.90
+228,2024-03-26,Shell,fuel,main,-57.11
+229,2024-03-27,Cafe Louvre,eating out,main,-27.18
+230,2024-03-28,Albert,groceries,main,-65.11
+231,2024-03-28,Albert,groceries,main,-28.44
+232,2024-03-28,Cafe Louvre,eating out,main,-27.65
+233,2024-03-28,Netflix,subscriptions,main,-13.99
+234,2024-03-28,Tesco,groceries,main,-58.93
+235,2024-03-28,Tesco,groceries,main,-51.14
+236,2024-03-28,Tesco,groceries,main,-10.22
+237,2024-03-30,Albert,groceries,main,-23.98
+238,2024-03-30,Cafe Louvre,eating out,main,-32.57
+239,2024-03-30,Netflix,subscriptions,main,-13.99
+240,2024-03-30,Shell,fuel,main,-51.92
+241,2024-03-31,Albert,groceries,main,-19.79
+242,2024-04-01,Bolt,transport,main,-9.38
+243,2024-04-01,Dr. Max,health,main,-43.07
+244,2024-04-01,Landlord,rent,main,-650.00
+245,2024-04-02,Albert,groceries,main,-54.80
+246,2024-04-02,Albert,groceries,main,-31.82
+247,2024-04-02,Tesco,groceries,main,-38.22
+248,2024-04-03,Alza,shopping,main,-261.96
+249,2024-04-04,Bolt,transport,main,-15.68
+250,2024-04-04,Bolt,transport,main,-15.38
+251,2024-04-04,Tesco,groceries,main,-58.11
+252,2024-04-06,Tesco,groceries,main,-48.90
+253,2024-04-06,Tesco,groceries,main,-41.50
+254,2024-04-07,Albert,groceries,main,-18.31
+255,2024-04-07,Tesco,groceries,main,-18.95
+256,2024-04-08,Tesco,groceries,main,-44.24
+257,2024-04-08,Tesco,groceries,main,-23.28
+258,2024-04-09,Albert,groceries,main,-75.76
+259,2024-04-10,Cafe Louvre,eating out,main,-35.05
+260,2024-04-10,Cafe Louvre,eating out,main,-17.87
+261,2024-04-11,Alza,shopping,main,-358.17
+262,2024-04-11,Bolt,transport,main,-8.94
+263,2024-04-12,Shell,fuel,main,-72.20
+264,2024-04-12,Shell,fuel,main,-54.13
+265,2024-04-13,Cafe Louvre,eating out,main,-20.83
+266,2024-04-13,Tesco,groceries,main,-60.35
+267,2024-04-14,Bolt,transport,main,-11.34
+268,2024-04-14,IKEA,home,main,-210.86
+269,2024-04-14,Netflix,subscriptions,main,-13.99
+270,2024-04-14,Spotify,subscriptions,main,-9.99
+271,2024-04-15,Albert,groceries,main,-73.83
+272,2024-04-15,Tesco,groceries,main,-15.68
+273,2024-04-16,Albert,groceries,main,-19.02
+274,2024-04-17,Tesco,,main,-21.30
+275,2024-04-18,Tesco,,main,-26.43
+276,2024-04-19,Albert,groceries,main,-85.84
+277,2024-04-19,Bolt,transport,main,-8.51
+278,2024-04-19,IKEA,home,main,-60.08
+279,2024-04-19,Shell,fuel,main,-50.07
+280,2024-04-20,Albert,groceries,main,-21.68
+281,2024-04-20,Shell,fuel,main,-63.80
+282,2024-04-21,Albert,groceries,main,-60.54
+283,2024-04-21,Albert,groceries,main,-41.52
+284,2024-04-21,Tesco,groceries,main,-67.12
+285,2024-04-21,Tesco,groceries,main,-61.76
+286,2024-04-21,Tesco,groceries,main,-10.57
+287,2024-04-22,Alza,shopping,main,-303.41
+288,2024-04-22,Alza,shopping,main,-242.30
+289,2024-04-22,Tesco,groceries,main,-61.76
+290,2024-04-23,Albert,groceries,main,-89.80
+291,2024-04-23,Tesco,groceries,main,-26.31
+292,2024-04-24,Alza,shopping,main,-497.22
+293,2024-04-24,Tesco,groceries,main,-57.86
+294,2024-04-24,Tesco,groceries,main,-27.76
+295,2024-04-24,Tesco,groceries,main,-11.25
+296,2024-04-25,Employer,salary,main,4600.00
+297,2024-04-25,Tesco,groceries,main,-53.56
+298,2024-04-27,Albert,groceries,main,-54.74
+299,2024-04-28,Albert,groceries,main,-39.07
+300,2024-04-29,Albert,groceries,main,-77.28
+301,2024-04-29,Albert,groceries,main,-70.37
+302,2024-04-29,Cafe Louvre,eating out,main,-38.64
+303,2024-04-29,Netflix,subscriptions,main,-13.99
+304,2024-04-29,Tesco,groceries,main,-14.06
+305,2024-04-30,Tesco,groceries,main,-52.89
+306,2024-05-01,Albert,groceries,main,-83.54
+307,2024-05-01,Albert,groceries,main,-27.72
+308,2024-05-01,Landlord,rent,main,-650.00
+309,2024-05-01,Shell,fuel,main,-26.24
+310,2024-05-01,Tesco,groceries,main,-61.37
+311,2024-05-02,IKEA,home,main,-20.24
+312,2024-05-02,Tesco,groceries,main,-19.50
+313,2024-05-02,Tesco,groceries,main,-15.47
+314,2024-05-03,Albert,groceries,main,-59.83
+315,2024-05-03,Albert,groceries,main,-57.52
+316,2024-05-03,Spotify,subscriptions,main,-9.99
+317,2024-05-04,Shell,fuel,main,-38.61
+318,2024-05-05,Albert,groceries,main,-14.65
+319,2024-05-07,Bolt,transport,main,-7.29
+320,2024-05-07,Tesco,groceries,main,-49.79
+321,2024-05-08,Albert,groceries,main,-17.75
+322,2024-05-08,Alza,shopping,main,-516.99
+323,2024-05-09,Bolt,transport,main,-16.66
+324,2024-05-09,Bolt,transport,main,-4.41
+325,2024-05-09,Shell,fuel,main,-49.14
+326,2024-05-09,Tesco,groceries,main,-16.51
+327,2024-05-10,Shell,fuel,main,-46.58
+328,2024-05-11,Albert,groceries,main,-75.30
+329,2024-05-11,Albert,groceries,main,-39.96
+330,2024-05-11,Albert,groceries,main,-10.03
+331,2024-05-11,Shell,fuel,main,-37.97
+332,2024-05-11,Tesco,groceries,main,-10.82
+333,2024-05-12,Bolt,transport,main,-8.87
+334,2024-05-12,Dr. Max,health,main,-23.46
+335,2024-05-13,Albert,groceries,main,-56.59
+336,2024-05-13,Albert,groceries,main,-9.40
+337,2024-05-13,Cafe Louvre,eating out,main,-28.26
+338,2024-05-13,Cafe Louvre,eating out,main,-20.52
+339,2024-05-13,IKEA,home,main,-167.76
+340,2024-05-13,Tesco,groceries,main,-64.89
+341,2024-05-13,Tesco,groceries,main,-49.93
+342,2024-05-14,Albert,groceries,main,-63.10
+343,2024-05-14,Shell,fuel,main,-55.96
+344,2024-05-15,Cafe Louvre,,main,-13.87
+345,2024-05-16,Albert,groceries,main,-71.51
+346,2024-05-16,Bolt,transport,main,-10.01
+347,2024-05-17,Cafe Louvre,eating out,main,-18.31
+348,2024-05-17,Cafe Louvre,eating out,main,-17.82
+349,2024-05-17,Dr. Max,health,main,-40.91
+350,2024-05-17,Dr. Max,health,main,-29.44
+351,2024-05-18,Albert,groceries,main,-88.05
+352,2024-05-18,Albert,groceries,main,-46.21
+353,2024-05-19,Cafe Louvre,eating out,main,-22.01
+354,2024-05-19,Shell,fuel,main,-28.96
+355,2024-05-20,Albert,groceries,main,-13.55
+356,2024-05-20,Alza,shopping,main,-83.94
+357,2024-05-20,Spotify,subscriptions,main,-9.99
+358,2024-05-20,Tesco,groceries,main,-23.51
+359,2024-05-21,Albert,groceries,main,-36.93
+360,2024-05-21,Cafe Louvre,eating out,main,-22.23
+361,2024-05-21,Shell,fuel,main,-39.72
+362,2024-05-21,Tesco,groceries,main,-31.65
+363,2024-05-21,Tesco,groceries,main,-7.00
+364,2024-05-22,Shell,fuel,main,-30.61
+365,2024-05-23,Albert,groceries,main,-69.34
+366,2024-05-23,Cafe Louvre,eating out,main,-21.12
+367,2024-05-24,Tesco,groceries,main,-11.28
+368,2024-05-25,Albert,groceries,main,-85.72
+369,2024-05-25,Albert,groceries,main,-80.12
+370,2024-05-25,Alza,shopping,main,-175.55
+371,2024-05-25,Cafe Louvre,eating out,main,-12.05
+372,2024-05-25,Employer,salary,main,4600.00
+373,2024-05-25,Tesco,groceries,main,-32.71
+374,2024-05-26,Albert,groceries,main,-72.81
+375,2024-05-26,Albert,groceries,main,-51.88
+376,2024-05-26,Shell,fuel,main,-30.66
+377,2024-05-27,Albert,groceries,main,-51.28
+378,2024-05-27,Albert,groceries,main,-42.26
+379,2024-05-27,Bolt,transport,main,-4.23
+380,2024-05-27,Cafe Louvre,eating out,main,-25.66
+381,2024-05-28,Albert,,main,-33.09
+382,2024-05-28,Cafe Louvre,eating out,main,-27.01
+383,2024-05-28,Cafe Louvre,eating out,main,-22.57
+384,2024-05-28,Shell,fuel,main,-67.75
+385,2024-05-29,Albert,groceries,main,-82.26
+386,2024-05-30,Cafe Louvre,eating out,main,-14.16
+387,2024-05-30,Cafe Louvre,eating out,main,-9.77
+388,2024-05-30,Cafe Louvre,eating out,main,-7.66
+389,2024-05-30,Tesco,groceries,main,-36.00
+390,2024-05-31,Bolt,transport,main,-12.05
+391,2024-05-31,Tesco,,main,-22.68
+392,2024-05-31,Tesco,groceries,main,-15.27
+393,2024-06-01,Landlord,rent,main,-650.00
+394,2024-06-01,Tesco,groceries,main,-47.97
+395,2024-06-01,Tesco,groceries,main,-10.50
+396,2024-06-02,Albert,groceries,main,-64.06
+397,2024-06-02,Cafe Louvre,eating out,main,-34.26
+398,2024-06-03,Alza,shopping,main,-340.08
+399,2024-06-04,Bolt,transport,main,-5.84
+400,2024-06-04,Netflix,subscriptions,main,-13.99
+401,2024-06-04,Shell,fuel,main,-66.10
+402,2024-06-05,Albert,groceries,main,-89.42
+403,2024-06-05,Cafe Louvre,eating out,main,-36.91
+404,2024-06-05,Shell,fuel,main,-55.33
+405,2024-06-06,Albert,groceries,main,-47.21
+406,2024-06-06,Tesco,groceries,main,-47.24
+407,2024-06-07,Albert,groceries,main,-33.08
+408,2024-06-07,Bolt,transport,main,-13.21
+409,2024-06-07,Bolt,transport,main,-8.66
+410,2024-06-07,Shell,fuel,main,-64.24
+411,2024-06-08,Albert,groceries,main,-67.61
+412,2024-06-08,Bolt,transport,main,-4.38
+413,2024-06-09,Albert,groceries,main,-30.31
+414,2024-06-09,Bolt,transport,main,-13.31
+415,2024-06-09,Dr. Max,health,main,-25.49
+416,2024-06-09,Shell,fuel,main,-50.62
+417,2024-06-09,Tesco,groceries,main,-49.06
+418,2024-06-09,Tesco,groceries,main,-31.19
+419,2024-06-10,Albert,groceries,main,-11.32
+420,2024-06-10,Cafe Louvre,eating out,main,-24.24
+421,2024-06-10,IKEA,home,main,-176.04
+422,2024-06-10,Tesco,groceries,main,-60.83
+423,2024-06-11,Dr. Max,health,main,-37.45
+424,2024-06-11,Tesco,groceries,main,-9.26
+425,2024-06-12,Albert,groceries,main,-55.90
+426,2024-06-14,Albert,groceries,main,-72.23
+427,2024-06-14,Tesco,groceries,main,-19.36
+428,2024-06-15,Albert,groceries,main,-65.19
+429,2024-06-16,Albert,groceries,main,-58.58
+430,2024-06-16,Bolt,transport,main,-12.42
+431,2024-06-17,Albert,groceries,main,-55.06
+432,2024-06-17,Albert,groceries,main,-14.73
+433,2024-06-17,Bolt,transport,main,-6.07
+434,2024-06-18,Shell,fuel,main,-35.85
+435,2024-06-18,Spotify,subscriptions,main,-9.99
+436,2024-06-19,Bolt,transport,main,-11.97
+437,2024-06-20,Albert,groceries,main,-16.82
+438,2024-06-20,Bolt,transport,main,-7.73
+439,2024-06-22,Tesco,groceries,main,-57.19
+440,2024-06-23,Tesco,groceries,main,-10.82
+441,2024-06-24,Albert,groceries,main,-79.93
+442,2024-06-24,Bolt,transport,main,-6.70
+443,2024-06-25,Bolt,transport,main,-15.59
+444,2024-06-25,Cafe Louvre,eating out,main,-27.27
+445,2024-06-25,Employer,salary,main,4600.00
+446,2024-06-25,Tesco,groceries,main,-20.28
+447,2024-06-26,Albert,groceries,main,-80.16
+448,2024-06-26,Albert,groceries,main,-66.85
+449,2024-06-26,Albert,groceries,main,-20.73
+450,2024-06-26,Shell,fuel,main,-29.05
+451,2024-06-27,Albert,groceries,main,-16.29
+452,2024-06-27,Tesco,groceries,main,-49.18
+453,2024-06-27,Tesco,groceries,main,-31.31
+454,2024-06-28,Albert,groceries,main,-38.48
+455,2024-06-28,Tesco,groceries,main,-6.64
+456,2024-06-30,Albert,groceries,main,-22.23
+457,2024-06-30,Cafe Louvre,eating out,main,-15.98
+458,2024-06-30,Shell,fuel,main,-42.75
+459,2024-06-30,Tesco,groceries,main,-64.93
+460,2024-07-01,Albert,groceries,main,-40.87
+461,2024-07-01,Albert,groceries,main,-30.83
+462,2024-07-01,Cafe Louvre,eating out,main,-18.68
+463,2024-07-01,Landlord,rent,main,-650.00
+464,2024-07-01,Shell,fuel,main,-50.34
+465,2024-07-02,IKEA,home,main,-194.42
+466,2024-07-04,Shell,fuel,main,-48.95
+467,2024-07-04,Tesco,groceries,main,-20.31
+468,2024-07-05,Alza,,main,-273.97
+469,2024-07-05,Bolt,transport,main,-8.18
+470,2024-07-05,Spotify,subscriptions,main,-9.99
+471,2024-07-06,Albert,groceries,main,-43.29
+472,2024-07-06,Cafe Louvre,eating out,main,-34.31
+473,2024-07-06,Shell,fuel,main,-64.59
+474,2024-07-07,Bolt,transport,main,-16.48
+475,2024-07-07,Cafe Louvre,eating out,main,-16.90
+476,2024-07-08,Albert,groceries,main,-25.97
+477,2024-07-08,Albert,groceries,main,-22.86
+478,2024-07-08,Alza,shopping,main,-83.73
+479,2024-07-08,Spotify,subscriptions,main,-9.99
+480,2024-07-10,IKEA,home,main,-102.24
+481,2024-07-12,Tesco,groceries,main,-13.67
+482,2024-07-13,Albert,groceries,main,-44.68
+483,2024-07-14,Albert,groceries,main,-47.06
+484,2024-07-14,Tesco,groceries,main,-48.39
+485,2024-07-16,Albert,,main,-21.84
+486,2024-07-16,Albert,groceries,main,-88.93
+487,2024-07-17,Bolt,transport,main,-15.33
+488,2024-07-17,IKEA,home,main,-83.19
+489,2024-07-17,Tesco,groceries,main,-13.01
+490,2024-07-18,Shell,fuel,main,-56.44
+491,2024-07-18,Tesco,groceries,main,-37.42
+492,2024-07-19,Shell,fuel,main,-37.27
+493,2024-07-20,Albert,groceries,main,-51.86
+494,2024-07-20,Albert,groceries,main,-41.83
+495,2024-07-20,Dr. Max,health,main,-29.91
+496,2024-07-20,Shell,fuel,main,-74.36
+497,2024-07-20,Tesco,groceries,main,-67.00
+498,2024-07-21,Albert,groceries,main,-44.91
+499,2024-07-21,Cafe Louvre,eating out,main,-6.55
+500,2024-07-23,Bolt,transport,main,-11.21
+501,2024-07-24,Albert,groceries,main,-65.10
+502,2024-07-24,Tesco,groceries,main,-52.41
+503,2024-07-24,Tesco,groceries,main,-44.20
+504,2024-07-25,Bolt,transport,main,-10.06
+505,2024-07-25,Employer,salary,main,4600.00
+506,2024-07-25,Tesco,groceries,main,-7.12
+507,2024-07-26,Albert,groceries,main,-80.38
+508,2024-07-26,Dr. Max,health,main,-25.56
+509,2024-07-26,Tesco,groceries,main,-55.90
+510,2024-07-27,Cafe Louvre,eating out,main,-29.45
+511,2024-07-27,Shell,fuel,main,-69.87
+512,2024-07-27,Tesco,groceries,main,-41.14
+513,2024-07-28,Albert,groceries,main,-80.35
+514,2024-07-28,Alza,shopping,main,-310.26
+515,2024-07-28,Alza,shopping,main,-225.29
+516,2024-07-28,Shell,fuel,main,-37.29
+517,2024-07-29,Alza,shopping,main,-69.36
+518,2024-07-29,Cafe Louvre,eating out,main,-32.39
+519,2024-07-29,Dr. Max,health,main,-35.72
+520,2024-07-29,Shell,fuel,main,-62.73
+521,2024-07-30,Albert,groceries,main,-80.35
+522,2024-07-30,Albert,groceries,main,-73.58
+523,2024-07-30,Albert,groceries,main,-32.20
+524,2024-07-30,Albert,groceries,main,-12.48
+525,2024-07-31,Tesco,groceries,main,-63.18
+526,2024-08-01,Cafe Louvre,eating out,main,-33.12
+527,2024-08-01,Cafe Louvre,eating out,main,-7.22
+528,2024-08-01,Landlord,rent,main,-650.00
+529,2024-08-01,Tesco,,main,-69.20
+530,2024-08-01,Tesco,groceries,main,-62.88
+531,2024-08-01,Tesco,groceries,main,-38.16
+532,2024-08-02,Tesco,groceries,main,-37.67
+533,2024-08-02,Tesco,groceries,main,-35.44
+534,2024-08-03,Cafe Louvre,eating out,main,-24.10
+535,2024-08-03,Tesco,groceries,main,-60.20
+536,2024-08-04,Albert,groceries,main,-39.10
+537,2024-08-04,Albert,groceries,main,-12.39
+538,2024-08-05,Albert,groceries,main,-78.22
+539,2024-08-05,Albert,groceries,main,-22.56
+540,2024-08-05,Tesco,groceries,main,-40.93
+541,2024-08-05,Tesco,groceries,main,-17.99
+542,2024-08-06,Alza,shopping,main,-367.07
+543,2024-08-06,Cafe Louvre,eating out,main,-35.95
+544,2024-08-06,Cafe Louvre,eating out,main,-32.86
+545,2024-08-07,Alza,shopping,main,-300.46
+546,2024-08-07,Bolt,transport,main,-17.22
+547,2024-08-07,Tesco,groceries,main,-31.53
+548,2024-08-07,Tesco,groceries,main,-6.64
+549,2024-08-08,Alza,shopping,main,-503.27
+550,2024-08-08,Shell,fuel,main,-25.77
+551,2024-08-08,Tesco,groceries,main,-55.03
+552,2024-08-09,Tesco,groceries,main,-61.22
+553,2024-08-10,Tesco,groceries,main,-25.36
+554,2024-08-11,Tesco,groceries,main,-28.53
+555,2024-08-12,Tesco,groceries,main,-11.37
+556,2024-08-13,Albert,groceries,main,-28.92
+557,2024-08-13,Albert,groceries,main,-13.89
+558,2024-08-13,Albert,groceries,main,-9.94
+559,2024-08-13,Bolt,transport,main,-15.42
+560,2024-08-13,Netflix,subscriptions,main,-13.99
+561,2024-08-13,Tesco,groceries,main,-51.96
+562,2024-08-14,Cafe Louvre,eating out,main,-8.33
+563,2024-08-15,Albert,groceries,main,-46.84
+564,2024-08-15,Albert,groceries,main,-34.07
+565,2024-08-15,Albert,groceries,main,-12.38
+566,2024-08-15,Bolt,transport,main,-15.83
+567,2024-08-15,Shell,fuel,main,-51.36
+568,2024-08-15,Shell,fuel,main,-43.56
+569,2024-08-15,Spotify,subscriptions,main,-9.99
+570,2024-08-16,Albert,groceries,main,-14.23
+571,2024-08-16,Cafe Louvre,eating out,main,-33.89
+572,2024-08-16,Cafe Louvre,eating out,main,-6.93
+573,2024-08-16,Shell,fuel,main,-73.14
+574,2024-08-16,Tesco,groceries,main,-55.87
+575,2024-08-17,Albert,groceries,main,-30.98
+576,2024-08-17,Tesco,groceries,main,-63.64
+577,2024-08-18,Cafe Louvre,eating out,main,-5.96
+578,2024-08-18,Tesco,groceries,main,-64.22
+579,2024-08-18,Tesco,groceries,main,-50.60
+580,2024-08-21,Albert,groceries,main,-23.53
+581,2024-08-21,Bolt,transport,main,-7.86
+582,2024-08-21,Cafe Louvre,,main,-24.54
+583,2024-08-22,Albert,groceries,main,-83.79
+584,2024-08-22,Tesco,groceries,main,-39.63
+585,2024-08-22,Tesco,groceries,main,-38.98
+586,2024-08-23,Albert,groceries,main,-52.69
+587,2024-08-23,Dr. Max,health,main,-40.19
+588,2024-08-23,Tesco,groceries,main,-28.81
+589,2024-08-23,Tesco,groceries,main,-7.25
+590,2024-08-24,Albert,groceries,main,-28.10
+591,2024-08-24,Albert,groceries,main,-11.90
+592,2024-08-24,Bolt,transport,main,-6.03
+593,2024-08-24,Cafe Louvre,,main,-8.97
+594,2024-08-24,Tesco,groceries,main,-50.86
+595,2024-08-25,Albert,groceries,main,-16.44
+596,2024-08-25,Employer,salary,main,4600.00
+597,2024-08-27,Albert,groceries,main,-62.57
+598,2024-08-27,Albert,groceries,main,-49.25
+599,2024-08-27,Albert,groceries,main,-13.38
+600,2024-08-27,Cafe Louvre,,main,-25.67
+601,2024-08-27,Cafe Louvre,eating out,main,-30.08
+602,2024-08-27,Tesco,groceries,main,-29.96
+603,2024-08-28,Bolt,transport,main,-16.84
+604,2024-08-28,Bolt,transport,main,-4.22
+605,2024-08-28,Tesco,groceries,main,-45.59
+606,2024-08-29,Bolt,transport,main,-4.87
+607,2024-08-30,Albert,groceries,main,-78.41
+608,2024-08-30,Albert,groceries,main,-66.60
+609,2024-08-30,Alza,shopping,main,-283.44
+610,2024-08-31,IKEA,home,main,-245.99
+611,2024-09-01,Landlord,rent,main,-650.00
+612,2024-09-01,Shell,fuel,main,-42.54
+613,2024-09-01,Tesco,groceries,main,-62.04
+614,2024-09-01,Tesco,groceries,main,-37.24
+615,2024-09-02,Albert,groceries,main,-89.53
+616,2024-09-03,Netflix,subscriptions,main,-13.99
+617,2024-09-03,Netflix,subscriptions,main,-13.99
+618,2024-09-04,Dr. Max,,main,-34.66
+619,2024-09-04,Dr. Max,health,main,-32.34
+620,2024-09-04,Shell,fuel,main,-29.58
+621,2024-09-04,Tesco,groceries,main,-69.75
+622,2024-09-05,Tesco,groceries,main,-65.55
+623,2024-09-06,Albert,groceries,main,-49.54
+624,2024-09-06,Bolt,transport,main,-4.56
+625,2024-09-06,Shell,fuel,main,-52.96
+626,2024-09-08,Cafe Louvre,eating out,main,-34.75
+627,2024-09-08,Tesco,groceries,main,-18.71
+628,2024-09-09,Cafe Louvre,eating out,main,-13.55
+629,2024-09-09,Tesco,groceries,main,-41.43
+630,2024-09-10,Bolt,transport,main,-15.71
+631,2024-09-10,IKEA,home,main,-320.05
+632,2024-09-12,Albert,groceries,main,-85.68
+633,2024-09-13,Albert,groceries,main,-74.21
+634,2024-09-13,Albert,groceries,main,-68.89
+635,2024-09-13,Tesco,,main,-51.44
+636,2024-09-13,Tesco,groceries,main,-12.54
+637,2024-09-14,Bolt,transport,main,-9.24
+638,2024-09-14,IKEA,,main,-307.40
+639,2024-09-15,Albert,groceries,main,-10.62
+640,2024-09-15,Tax office,tax,main,-310.00
+641,2024-09-16,Albert,groceries,main,-25.33
+642,2024-09-16,Albert,groceries,main,-15.09
+643,2024-09-16,Bolt,transport,main,-7.28
+644,2024-09-16,Cafe Louvre,eating out,main,-35.67
+645,2024-09-16,Tesco,groceries,main,-20.10
+646,2024-09-17,Albert,groceries,main,-43.84
+647,2024-09-17,Albert,groceries,main,-43.84
+648,2024-09-17,Albert,groceries,main,-32.85
+649,2024-09-17,Bolt,transport,main,-13.12
+650,2024-09-17,Tesco,groceries,main,-14.61
+651,2024-09-18,Albert,,main,-53.89
+652,2024-09-18,Albert,groceries,main,-8.45
+653,2024-09-19,Albert,groceries,main,-64.27
+654,2024-09-19,Albert,groceries,main,-38.29
+655,2024-09-19,Tesco,groceries,main,-15.18
+656,2024-09-20,Albert,groceries,main,-59.46
+657,2024-09-20,IKEA,home,main,-251.00
+658,2024-09-20,Netflix,subscriptions,main,-13.99
+659,2024-09-20,Shell,fuel,main,-68.97
+660,2024-09-21,Albert,groceries,main,-65.43
+661,2024-09-22,Spotify,subscriptions,main,-9.99
+662,2024-09-23,Netflix,subscriptions,main,-13.99
+663,2024-09-24,Bolt,transport,main,-11.54
+664,2024-09-24,Tesco,,main,-45.12
+665,2024-09-25,Cafe Louvre,eating out,main,-37.10
+666,2024-09-25,Employer,salary,main,4600.00
+667,2024-09-25,Shell,fuel,main,-68.38
+668,2024-09-25,Spotify,subscriptions,main,-9.99
+669,2024-09-26,Albert,groceries,main,-13.84
+670,2024-09-26,Dr. Max,health,main,-14.67
+671,2024-09-26,Dr. Max,health,main,-7.02
+672,2024-09-26,IKEA,home,main,-154.42
+673,2024-09-26,Tesco,groceries,main,-9.81
+674,2024-09-27,Albert,groceries,main,-9.87
+675,2024-09-27,Cafe Louvre,eating out,main,-21.45
+676,2024-09-28,Cafe Louvre,eating out,main,-12.09
+677,2024-09-28,Tesco,groceries,main,-7.89
+678,2024-09-29,Albert,groceries,main,-55.57
+679,2024-09-29,Albert,groceries,main,-46.52
+680,2024-09-29,Tesco,groceries,main,-42.33
+681,2024-09-30,Tesco,groceries,main,-13.87
+682,2024-10-01,Bolt,transport,main,-5.25
+683,2024-10-01,Landlord,rent,main,-650.00
+684,2024-10-02,Bolt,transport,main,-16.72
+685,2024-10-03,Albert,groceries,main,-12.28
+686,2024-10-03,Cafe Louvre,eating out,main,-33.57
+687,2024-10-03,Shell,fuel,main,-40.72
+688,2024-10-04,Albert,groceries,main,-28.92
+689,2024-10-04,IKEA,home,main,-210.97
+690,2024-10-04,Spotify,subscriptions,main,-9.99
+691,2024-10-05,Alza,shopping,main,-493.00
+692,2024-10-05,Bolt,transport,main,-5.15
+693,2024-10-06,Tesco,groceries,main,-30.04
+694,2024-10-07,Albert,groceries,main,-59.05
+695,2024-10-07,Albert,groceries,main,-13.54
+696,2024-10-07,Alza,shopping,main,-153.92
+697,2024-10-07,Cafe Louvre,eating out,main,-36.95
+698,2024-10-07,Tesco,,main,-27.45
+699,2024-10-07,Tesco,groceries,main,-45.45
+700,2024-10-07,Tesco,groceries,main,-10.19
+701,2024-10-07,Tesco,groceries,main,-8.31
+702,2024-10-08,Albert,groceries,main,-71.08
+703,2024-10-09,Shell,fuel,main,-43.06
+704,2024-10-09,Tesco,groceries,main,-19.32
+705,2024-10-10,Albert,groceries,main,-23.08
+706,2024-10-12,Bolt,transport,main,-3.12
+707,2024-10-12,Shell,fuel,main,-51.83
+708,2024-10-12,Shell,fuel,main,-37.39
+709,2024-10-13,Shell,fuel,main,-48.54
+710,2024-10-13,Tesco,,main,-30.59
+711,2024-10-13,Tesco,groceries,main,-16.18
+712,2024-10-14,Albert,groceries,main,-58.48
+713,2024-10-14,Tesco,groceries,main,-26.41
+714,2024-10-15,Cafe Louvre,eating out,main,-7.79
+715,2024-10-15,Dr. Max,health,main,-4.10
+716,2024-10-16,Alza,shopping,main,-346.60
+717,2024-10-17,Alza,shopping,main,-395.19
+718,2024-10-17,Spotify,subscriptions,main,-9.99
+719,2024-10-17,Tesco,groceries,main,-63.12
+720,2024-10-18,Cafe Louvre,eating out,main,-12.05
+721,2024-10-18,Dr. Max,health,main,-38.55
+722,2024-10-18,Shell,,main,-25.40
+723,2024-10-18,Shell,fuel,main,-69.25
+724,2024-10-19,Albert,groceries,main,-21.76
+725,2024-10-19,Bolt,transport,main,-13.65
+726,2024-10-19,Bolt,transport,main,-11.63
+727,2024-10-19,Cafe Louvre,,main,-27.57
+728,2024-10-19,Shell,fuel,main,-52.52
+729,2024-10-20,Albert,groceries,main,-85.29
+730,2024-10-20,Cafe Louvre,eating out,main,-23.52
+731,2024-10-21,Cafe Louvre,eating out,main,-25.62
+732,2024-10-21,IKEA,home,main,-188.31
+733,2024-10-22,Albert,groceries,main,-88.93
+734,2024-10-22,Cafe Louvre,eating out,main,-32.35
+735,2024-10-22,Cafe Louvre,eating out,main,-31.27
+736,2024-10-22,Shell,fuel,main,-43.23
+737,2024-10-23,Albert,groceries,main,-70.64
+738,2024-10-23,Albert,groceries,main,-50.18
+739,2024-10-23,Albert,groceries,main,-39.13
+740,2024-10-23,Albert,groceries,main,-25.52
+741,2024-10-23,Alza,shopping,main,-173.72
+742,2024-10-23,Cafe Louvre,eating out,main,-34.60
+743,2024-10-24,Alza,shopping,main,-104.64
+744,2024-10-24,Cafe Louvre,eating out,main,-31.30
+745,2024-10-24,Shell,fuel,main,-31.75
+746,2024-10-25,Employer,salary,main,4600.00
+747,2024-10-26,Alza,shopping,main,-500.33
+748,2024-10-26,Tesco,groceries,main,-28.54
+749,2024-10-27,Albert,groceries,main,-64.99
+750,2024-10-27,Dr. Max,health,main,-7.56
+751,2024-10-27,IKEA,home,main,-321.01
+752,2024-10-28,Cafe Louvre,eating out,main,-13.48
+753,2024-10-29,Albert,groceries,main,-72.85
+754,2024-10-29,Dr. Max,health,main,-21.42
+755,2024-10-30,Dr. Max,health,main,-23.02
+756,2024-10-30,Shell,fuel,main,-54.94
+757,2024-10-31,Albert,groceries,main,-41.40
+758,2024-10-31,Albert,groceries,main,-8.47
+759,2024-10-31,Tesco,groceries,main,-14.52
+760,2024-11-01,Albert,groceries,main,-86.88
+761,2024-11-01,Albert,groceries,main,-78.15
+762,2024-11-01,Albert,groceries,main,-44.66
+763,2024-11-01,Albert,groceries,main,-20.31
+764,2024-11-01,Alza,shopping,main,-119.11
+765,2024-11-01,Dr. Max,,main,-4.63
+766,2024-11-01,Landlord,rent,main,-650.00
+767,2024-11-02,Albert,groceries,main,-63.85
+768,2024-11-02,Cafe Louvre,eating out,main,-30.73
+769,2024-11-02,Cafe Louvre,eating out,main,-18.88
+770,2024-11-02,Tesco,groceries,main,-56.81
+771,2024-11-02,Tesco,groceries,main,-9.13
+772,2024-11-03,Albert,groceries,main,-78.15
+773,2024-11-03,Cafe Louvre,eating out,main,-33.82
+774,2024-11-04,Bolt,transport,main,-7.20
+775,2024-11-04,Spotify,subscriptions,main,-9.99
+776,2024-11-04,Tesco,groceries,main,-18.33
+777,2024-11-05,Albert,groceries,main,-65.93
+778,2024-11-05,Cafe Louvre,eating out,main,-18.50
+779,2024-11-05,Shell,fuel,main,-69.35
+780,2024-11-06,Alza,shopping,main,-114.90
+781,2024-11-06,Spotify,subscriptions,main,-9.99
+782,2024-11-09,Albert,groceries,main,-56.85
+783,2024-11-09,Shell,fuel,main,-53.36
+784,2024-11-09,Tesco,groceries,main,-11.47
+785,2024-11-10,Cafe Louvre,eating out,main,-39.15
+786,2024-11-10,Cafe Louvre,eating out,main,-11.14
+787,2024-11-11,Alza,shopping,main,-431.78
+788,2024-11-11,Alza,shopping,main,-268.05
+789,2024-11-11,IKEA,,main,-332.23
+790,2024-11-13,Cafe Louvre,eating out,main,-35.87
+791,2024-11-15,Cafe Louvre,eating out,main,-9.74
+792,2024-11-16,Albert,groceries,main,-38.72
+793,2024-11-16,Shell,,main,-32.67
+794,2024-11-17,Cafe Louvre,eating out,main,-29.05
+795,2024-11-17,Dr. Max,health,main,-31.44
+796,2024-11-17,Shell,fuel,main,-39.84
+797,2024-11-17,Tesco,groceries,main,-43.98
+798,2024-11-18,Alza,shopping,main,-363.55
+799,2024-11-18,Alza,shopping,main,-131.68
+800,2024-11-18,Shell,fuel,main,-53.09
+801,2024-11-18,Tesco,groceries,main,-26.87
+802,2024-11-19,Albert,groceries,main,-69.13
+803,2024-11-19,Tesco,,main,-25.62
+804,2024-11-20,Tesco,groceries,main,-43.12
+805,2024-11-21,Shell,fuel,main,-67.25
+806,2024-11-21,Tesco,groceries,main,-49.03
+807,2024-11-22,Albert,groceries,main,-14.23
+808,2024-11-22,Cafe Louvre,eating out,main,-39.85
+809,2024-11-22,Shell,fuel,main,-34.39
+810,2024-11-22,Tesco,groceries,main,-49.44
+811,2024-11-23,Albert,groceries,main,-49.30
+812,2024-11-24,Dr. Max,,main,-29.69
+813,2024-11-24,IKEA,home,main,-18.04
+814,2024-11-25,Albert,groceries,main,-23.77
+815,2024-11-25,Employer,salary,main,4600.00
+816,2024-11-25,Shell,fuel,main,-60.36
+817,2024-11-26,Albert,groceries,main,-24.93
+818,2024-11-26,Cafe Louvre,eating out,main,-23.86
+819,2024-11-26,Netflix,subscriptions,main,-13.99
+820,2024-11-26,Shell,fuel,main,-57.30
+821,2024-11-27,Albert,groceries,main,-57.09
+822,2024-11-27,Albert,groceries,main,-30.05
+823,2024-11-27,Tesco,groceries,main,-60.17
+824,2024-11-28,Albert,groceries,main,-89.49
+825,2024-11-28,Dr. Max,health,main,-19.59
+826,2024-11-28,Shell,fuel,main,-50.46
+827,2024-11-28,Tesco,groceries,main,-40.55
+828,2024-11-30,Albert,groceries,main,-47.82
+829,2024-11-30,Cafe Louvre,eating out,main,-12.68
+830,2024-12-01,Dr. Max,health,main,-23.78
+831,2024-12-01,Landlord,rent,main,-650.00
+832,2024-12-02,Albert,groceries,main,-89.19
+833,2024-12-03,Albert,groceries,main,-75.82
+834,2024-12-03,Albert,groceries,main,-72.10
+835,2024-12-03,Alza,shopping,main,-412.16
+836,2024-12-03,Bolt,transport,main,-4.68
+837,2024-12-03,Cafe Louvre,eating out,main,-5.11
+838,2024-12-03,Dr. Max,,main,-34.74
+839,2024-12-03,IKEA,home,main,-317.32
+840,2024-12-04,Albert,groceries,main,-84.16
+841,2024-12-04,Albert,groceries,main,-41.00
+842,2024-12-04,Bolt,transport,main,-17.55
+843,2024-12-06,Tesco,groceries,main,-48.17
+844,2024-12-07,Bolt,transport,main,-7.73
+845,2024-12-07,Cafe Louvre,eating out,main,-39.43
+846,2024-12-07,IKEA,home,main,-156.23
+847,2024-12-07,Tesco,groceries,main,-58.84
+848,2024-12-08,Tesco,groceries,main,-13.30
+849,2024-12-09,Albert,groceries,main,-73.82
+850,2024-12-09,Cafe Louvre,eating out,main,-35.98
+851,2024-12-09,Cafe Louvre,eating out,main,-15.80
+852,2024-12-09,Shell,fuel,main,-36.52
+853,2024-12-10,Shell,fuel,main,-63.71
+854,2024-12-11,Cafe Louvre,eating out,main,-37.55
+855,2024-12-12,Albert,groceries,main,-88.15
+856,2024-12-12,IKEA,home,main,-188.72
+857,2024-12-13,Albert,groceries,main,-69.69
+858,2024-12-13,Albert,groceries,main,-19.34
+859,2024-12-13,Bolt,transport,main,-14.07
+860,2024-12-13,Netflix,subscriptions,main,-13.99
+861,2024-12-13,Netflix,subscriptions,main,-13.99
+862,2024-12-14,Dr. Max,health,main,-10.54
+863,2024-12-15,Albert,groceries,main,-87.49
+864,2024-12-15,Albert,groceries,main,-48.39
+865,2024-12-15,IKEA,home,main,-220.64
+866,2024-12-16,Albert,groceries,main,-19.88
+867,2024-12-16,Bolt,transport,main,-17.29
+868,2024-12-17,Albert,groceries,main,-17.45
+869,2024-12-17,Tesco,groceries,main,-44.82
+870,2024-12-18,Albert,groceries,main,-84.71
+871,2024-12-18,Albert,groceries,main,-27.73
+872,2024-12-19,Albert,groceries,main,-18.67
+873,2024-12-19,Albert,groceries,main,-15.15
+874,2024-12-19,Tesco,groceries,main,-68.94
+875,2024-12-20,Cafe Louvre,eating out,main,-31.41
+876,2024-12-20,Shell,fuel,main,-74.77
+877,2024-12-20,Spotify,subscriptions,main,-9.99
+878,2024-12-21,IKEA,home,main,-234.42
+879,2024-12-21,Shell,fuel,main,-57.45
+880,2024-12-21,Tesco,groceries,main,-7.25
+881,2024-12-22,Albert,groceries,main,-79.84
+882,2024-12-22,IKEA,home,main,-297.98
+883,2024-12-22,Tesco,groceries,main,-41.51
+884,2024-12-23,Albert,groceries,main,-27.68
+885,2024-12-23,Alza,shopping,main,-302.06
+886,2024-12-23,Cafe Louvre,eating out,main,-34.00
+887,2024-12-25,Albert,groceries,main,-19.53
+888,2024-12-25,Cafe Louvre,eating out,main,-39.66
+889,2024-12-25,Employer,salary,main,4600.00
+890,2024-12-25,IKEA,,main,-111.15
+891,2024-12-26,Albert,groceries,main,-36.99
+892,2024-12-26,Shell,fuel,main,-54.10
+893,2024-12-26,Spotify,subscriptions,main,-9.99
+894,2024-12-26,Tesco,groceries,main,-17.99
+895,2024-12-27,Albert,groceries,main,-65.52
+896,2024-12-27,Tesco,groceries,main,-57.34
+897,2024-12-27,Tesco,groceries,main,-51.14
+898,2024-12-28,Alza,shopping,main,-65.90
+899,2024-12-28,Cafe Louvre,,main,-11.72
+900,2024-12-28,Tesco,groceries,main,-67.54
+901,2024-12-29,Alza,shopping,main,-422.40
+902,2024-12-30,Bolt,transport,main,-8.66
+903,2024-12-30,Bolt,transport,main,-5.79
+904,2024-12-30,Tesco,groceries,main,-67.03
+905,2024-12-31,Shell,fuel,main,-69.86
+906,2025-01-01,Landlord,rent,main,-650.00
+907,2025-01-01,Tesco,groceries,main,-55.52
+908,2025-01-02,Albert,groceries,main,-69.57
+909,2025-01-03,Cafe Louvre,eating out,main,-30.11
+910,2025-01-03,Cafe Louvre,eating out,main,-10.82
+911,2025-01-05,IKEA,home,main,-98.71
+912,2025-01-05,Shell,fuel,main,-45.96
+913,2025-01-06,Alza,shopping,main,-302.24
+914,2025-01-06,Netflix,subscriptions,main,-13.99
+915,2025-01-06,Tesco,groceries,main,-54.05
+916,2025-01-08,Alza,shopping,main,-320.97
+917,2025-01-08,Tesco,groceries,main,-25.13
+918,2025-01-09,Albert,groceries,main,-57.30
+919,2025-01-09,Alza,shopping,main,-55.56
+920,2025-01-09,Cafe Louvre,eating out,main,-33.89
+921,2025-01-10,Tesco,groceries,main,-33.06
+922,2025-01-11,Bolt,transport,main,-11.33
+923,2025-01-11,Cafe Louvre,eating out,main,-31.71
+924,2025-01-11,Spotify,subscriptions,main,-9.99
+925,2025-01-12,Albert,groceries,main,-66.18
+926,2025-01-12,Tesco,groceries,main,-51.93
+927,2025-01-13,Albert,groceries,main,-14.38
+928,2025-01-13,Shell,fuel,main,-27.42
+929,2025-01-14,Tesco,groceries,main,-22.28
+930,2025-01-15,Albert,groceries,main,-43.61
+931,2025-01-15,Bolt,transport,main,-5.57
+932,2025-01-15,Cafe Louvre,eating out,main,-9.47
+933,2025-01-15,Spotify,subscriptions,main,-9.99
+934,2025-01-16,Shell,fuel,main,-35.24
+935,2025-01-17,Albert,groceries,main,-33.64
+936,2025-01-17,Albert,groceries,main,-19.17
+937,2025-01-17,Spotify,subscriptions,main,-9.99
+938,2025-01-17,Tesco,groceries,main,-58.99
+939,2025-01-17,Tesco,groceries,main,-10.49
+940,2025-01-19,Cafe Louvre,eating out,main,-38.11
+941,2025-01-19,Shell,fuel,main,-38.53
+942,2025-01-20,Albert,groceries,main,-21.50
+943,2025-01-20,Albert,groceries,main,-11.87
+944,2025-01-20,Tesco,groceries,main,-66.17
+945,2025-01-20,Tesco,groceries,main,-48.31
+946,2025-01-22,Albert,groceries,main,-86.74
+947,2025-01-22,Dr. Max,health,main,-11.91
+948,2025-01-22,Tesco,groceries,main,-46.92
+949,2025-01-23,Shell,fuel,main,-26.11
+950,2025-01-24,Albert,groceries,main,-81.89
+951,2025-01-24,Albert,groceries,main,-57.68
+952,2025-01-24,Cafe Louvre,eating out,main,-21.47
+953,2025-01-25,Bolt,transport,main,-10.71
+954,2025-01-25,Employer,salary,main,4600.00
+955,2025-01-25,Tesco,groceries,main,-50.29
+956,2025-01-25,Tesco,groceries,main,-17.53
+957,2025-01-26,Dr. Max,health,main,-26.56
+958,2025-01-26,Shell,fuel,main,-44.13
+959,2025-01-27,Albert,groceries,main,-33.55
+960,2025-01-27,Alza,shopping,main,-498.98
+961,2025-01-27,Netflix,subscriptions,main,-13.99
+962,2025-01-27,Tesco,groceries,main,-67.69
+963,2025-01-28,Albert,groceries,main,-73.41
+964,2025-01-28,Albert,groceries,main,-50.24
+965,2025-01-28,Alza,shopping,main,-400.30
+966,2025-01-28,Shell,fuel,main,-37.48
+967,2025-01-28,Tesco,groceries,main,-48.58
+968,2025-01-29,Shell,fuel,main,-43.11
+969,2025-01-29,Shell,fuel,main,-39.70
+970,2025-01-30,Bolt,transport,main,-13.17
+971,2025-01-30,Bolt,transport,main,-12.95
+972,2025-01-30,Netflix,,main,-13.99
+973,2025-01-30,Shell,fuel,main,-65.78
+974,2025-01-30,Tesco,groceries,main,-30.12
+975,2025-01-30,Tesco,groceries,main,-28.30
+976,2025-01-31,Shell,fuel,main,-39.54
+977,2025-02-01,Alza,shopping,main,-132.24
+978,2025-02-01,Landlord,rent,main,-650.00
+979,2025-02-01,Tesco,groceries,main,-60.82
+980,2025-02-02,Albert,groceries,main,-33.04
+981,2025-02-02,Albert,groceries,main,-13.30
+982,2025-02-02,Netflix,subscriptions,main,-13.99
+983,2025-02-02,Tesco,groceries,main,-58.06
+984,2025-02-04,Bolt,transport,main,-14.58
+985,2025-02-04,Shell,fuel,main,-36.85
+986,2025-02-05,Cafe Louvre,eating out,main,-5.50
+987,2025-02-06,Albert,groceries,main,-75.93
+988,2025-02-06,Cafe Louvre,eating out,main,-25.20
+989,2025-02-06,Dr. Max,health,main,-40.80
+990,2025-02-07,Albert,groceries,main,-69.40
+991,2025-02-07,Spotify,subscriptions,main,-9.99
+992,2025-02-07,Tesco,groceries,main,-35.04
+993,2025-02-08,Albert,groceries,main,-79.79
+994,2025-02-08,Albert,groceries,main,-71.24
+995,2025-02-08,Albert,groceries,main,-66.02
+996,2025-02-08,Albert,groceries,main,-42.67
+997,2025-02-08,Bolt,transport,main,-6.48
+998,2025-02-09,Albert,groceries,main,-79.40
+999,2025-02-09,Alza,shopping,main,-493.77
+1000,2025-02-09,IKEA,home,main,-66.94
+1001,2025-02-10,Albert,groceries,main,-82.70
+1002,2025-02-10,Cafe Louvre,eating out,main,-35.89
+1003,2025-02-10,Cafe Louvre,eating out,main,-33.11
+1004,2025-02-10,Cafe Louvre,eating out,main,-26.65
+1005,2025-02-10,Spotify,subscriptions,main,-9.99
+1006,2025-02-10,Tesco,groceries,main,-34.80
+1007,2025-02-11,Albert,groceries,main,-81.10
+1008,2025-02-11,Alza,shopping,main,-449.94
+1009,2025-02-11,Alza,shopping,main,-289.46
+1010,2025-02-11,Shell,fuel,main,-55.47
+1011,2025-02-12,Albert,,main,-17.93
+1012,2025-02-12,Netflix,subscriptions,main,-13.99
+1013,2025-02-12,Shell,fuel,main,-44.36
+1014,2025-02-13,Shell,fuel,main,-44.86
+1015,2025-02-13,Spotify,subscriptions,main,-9.99
+1016,2025-02-13,Tesco,groceries,main,-37.38
+1017,2025-02-14,Tesco,groceries,main,-29.64
+1018,2025-02-15,Albert,groceries,main,-77.24
+1019,2025-02-15,Cafe Louvre,eating out,main,-9.26
+1020,2025-02-16,Alza,shopping,main,-374.77
+1021,2025-02-16,Bolt,transport,main,-12.98
+1022,2025-02-16,Dr. Max,health,main,-22.58
+1023,2025-02-16,Shell,fuel,main,-30.22
+1024,2025-02-17,Albert,groceries,main,-9.85
+1025,2025-02-17,Tesco,groceries,main,-38.69
+1026,2025-02-19,Albert,groceries,main,-85.13
+1027,2025-02-19,Albert,groceries,main,-65.62
+1028,2025-02-19,Shell,fuel,main,-50.76
+1029,2025-02-20,Bolt,transport,main,-4.81
+1030,2025-02-20,Netflix,subscriptions,main,-13.99
+1031,2025-02-20,Shell,fuel,main,-46.20
+1032,2025-02-20,Spotify,subscriptions,main,-9.99
+1033,2025-02-21,Shell,fuel,main,-72.20
+1034,2025-02-21,Tesco,groceries,main,-57.61
+1035,2025-02-22,Albert,groceries,main,-41.07
+1036,2025-02-22,Cafe Louvre,eating out,main,-18.41
+1037,2025-02-22,Tesco,groceries,main,-38.82
+1038,2025-02-23,Cafe Louvre,eating out,main,-38.73
+1039,2025-02-23,Tesco,groceries,main,-69.71
+1040,2025-02-24,Albert,groceries,main,-36.77
+1041,2025-02-24,Shell,fuel,main,-56.13
+1042,2025-02-24,Tesco,groceries,main,-56.80
+1043,2025-02-25,Bolt,transport,main,-14.50
+1044,2025-02-25,Employer,salary,main,4600.00
+1045,2025-02-25,Shell,fuel,main,-73.81
+1046,2025-02-26,Cafe Louvre,eating out,main,-26.26
+1047,2025-02-26,IKEA,home,main,-177.16
+1048,2025-02-26,Tesco,groceries,main,-31.09
+1049,2025-02-27,Bolt,transport,main,-8.52
+1050,2025-02-28,Albert,groceries,main,-11.36
+1051,2025-02-28,Alza,shopping,main,-407.57
+1052,2025-02-28,Cafe Louvre,eating out,main,-23.61
+1053,2025-02-28,Cafe Louvre,eating out,main,-12.25
+1054,2025-02-28,Dr. Max,health,main,-5.48
+1055,2025-02-28,Netflix,subscriptions,main,-13.99
+1056,2025-02-28,Shell,fuel,main,-70.26
+1057,2025-03-01,Bolt,transport,main,-4.90
+1058,2025-03-01,Landlord,rent,main,-650.00
+1059,2025-03-02,Shell,fuel,main,-38.03
+1060,2025-03-02,Tesco,groceries,main,-31.92
+1061,2025-03-03,Cafe Louvre,eating out,main,-27.29
+1062,2025-03-04,Bolt,transport,main,-9.73
+1063,2025-03-04,Tesco,groceries,main,-58.81
+1064,2025-03-04,Tesco,groceries,main,-35.05
+1065,2025-03-05,Shell,fuel,main,-70.10
+1066,2025-03-05,Spotify,subscriptions,main,-9.99
+1067,2025-03-05,Tesco,groceries,main,-54.57
+1068,2025-03-05,Tesco,groceries,main,-42.10
+1069,2025-03-06,Cafe Louvre,eating out,main,-11.16
+1070,2025-03-06,Tesco,groceries,main,-37.70
+1071,2025-03-07,Cafe Louvre,eating out,main,-26.09
+1072,2025-03-07,Tesco,groceries,main,-53.62
+1073,2025-03-08,Dr. Max,health,main,-19.52
+1074,2025-03-08,Tesco,groceries,main,-35.48
+1075,2025-03-09,Albert,groceries,main,-85.94
+1076,2025-03-09,Albert,groceries,main,-10.91
+1077,2025-03-10,Albert,groceries,main,-78.91
+1078,2025-03-10,Albert,groceries,main,-29.42
+1079,2025-03-10,Cafe Louvre,eating out,main,-37.10
+1080,2025-03-10,Cafe Louvre,eating out,main,-23.05
+1081,2025-03-10,Tesco,groceries,main,-63.00
+1082,2025-03-11,Albert,groceries,main,-72.27
+1083,2025-03-11,Cafe Louvre,eating out,main,-30.85
+1084,2025-03-11,Tesco,groceries,main,-64.14
+1085,2025-03-11,Tesco,groceries,main,-15.12
+1086,2025-03-12,Bolt,transport,main,-15.75
+1087,2025-03-12,Bolt,transport,main,-5.02
+1088,2025-03-13,Albert,groceries,main,-28.82
+1089,2025-03-13,Netflix,subscriptions,main,-13.99
+1090,2025-03-13,Tesco,groceries,main,-8.05
+1091,2025-03-14,Tesco,groceries,main,-26.94
+1092,2025-03-15,Shell,fuel,main,-44.01
+1093,2025-03-15,Tax office,tax,main,-310.00
+1094,2025-03-16,Cafe Louvre,eating out,main,-31.81
+1095,2025-03-17,Albert,groceries,main,-40.81
+1096,2025-03-17,Albert,groceries,main,-32.75
+1097,2025-03-17,Albert,groceries,main,-21.94
+1098,2025-03-17,Shell,fuel,main,-26.07
+1099,2025-03-18,Tesco,groceries,main,-32.73
+1100,2025-03-19,Cafe Louvre,,main,-9.08
+1101,2025-03-19,Dr. Max,health,main,-6.89
+1102,2025-03-19,Tesco,groceries,main,-67.35
+1103,2025-03-23,Albert,groceries,main,-83.56
+1104,2025-03-23,Bolt,transport,main,-6.69
+1105,2025-03-23,Cafe Louvre,eating out,main,-39.18
+1106,2025-03-23,Shell,fuel,main,-70.46
+1107,2025-03-24,Alza,shopping,main,-395.62
+1108,2025-03-24,Shell,fuel,main,-39.13
+1109,2025-03-24,Spotify,subscriptions,main,-9.99
+1110,2025-03-25,Albert,groceries,main,-86.65
+1111,2025-03-25,Albert,groceries,main,-74.23
+1112,2025-03-25,Cafe Louvre,eating out,main,-33.71
+1113,2025-03-25,Employer,salary,main,4600.00
+1114,2025-03-25,Spotify,subscriptions,main,-9.99
+1115,2025-03-25,Tesco,groceries,main,-63.85
+1116,2025-03-25,Tesco,groceries,main,-30.90
+1117,2025-03-26,Shell,fuel,main,-52.89
+1118,2025-03-27,Dr. Max,health,main,-39.36
+1119,2025-03-29,Albert,groceries,main,-81.97
+1120,2025-03-29,Cafe Louvre,eating out,main,-24.63
+1121,2025-03-29,Netflix,subscriptions,main,-13.99
+1122,2025-03-30,Bolt,transport,main,-15.57
+1123,2025-03-30,Bolt,transport,main,-7.57
+1124,2025-03-30,Bolt,transport,main,-5.68
+1125,2025-03-30,Cafe Louvre,eating out,main,-9.97
+1126,2025-03-30,Shell,fuel,main,-62.49
+1127,2025-03-31,Dr. Max,health,main,-35.47
+1128,2025-03-31,Netflix,subscriptions,main,-13.99
+1129,2025-03-31,Tesco,groceries,main,-32.54
+1130,2025-03-31,Tesco,groceries,main,-15.42
+1131,2025-04-01,Albert,groceries,main,-77.25
+1132,2025-04-01,Albert,groceries,main,-32.92
+1133,2025-04-01,Albert,groceries,main,-25.67
+1134,2025-04-01,Landlord,rent,main,-650.00
+1135,2025-04-01,Shell,fuel,main,-27.83
+1136,2025-04-02,Alza,,main,-88.90
+1137,2025-04-03,Bolt,transport,main,-6.71
+1138,2025-04-03,Shell,fuel,main,-45.95
+1139,2025-04-04,Albert,groceries,main,-74.52
+1140,2025-04-04,Albert,groceries,main,-20.08
+1141,2025-04-04,Bolt,transport,main,-17.96
+1142,2025-04-05,Dr. Max,health,main,-42.48
+1143,2025-04-06,Albert,,main,-82.36
+1144,2025-04-06,Albert,groceries,main,-58.61
+1145,2025-04-06,Alza,shopping,main,-288.50
+1146,2025-04-07,Alza,shopping,main,-378.10
+1147,2025-04-07,Spotify,subscriptions,main,-9.99
+1148,2025-04-08,Albert,groceries,main,-8.50
+1149,2025-04-08,Shell,fuel,main,-67.31
+1150,2025-04-09,Albert,groceries,main,-30.83
+1151,2025-04-09,Bolt,transport,main,-14.83
+1152,2025-04-09,Shell,fuel,main,-64.38
+1153,2025-04-10,Albert,groceries,main,-38.23
+1154,2025-04-10,Albert,groceries,main,-12.27
+1155,2025-04-10,Bolt,transport,main,-3.66
+1156,2025-04-10,Shell,fuel,main,-49.42
+1157,2025-04-10,Shell,fuel,main,-29.48
+1158,2025-04-10,Tesco,groceries,main,-22.19
+1159,2025-04-12,Albert,groceries,main,-59.79
+1160,2025-04-13,Shell,fuel,main,-35.73
+1161,2025-04-13,Spotify,subscriptions,main,-9.99
+1162,2025-04-13,Tesco,groceries,main,-56.40
+1163,2025-04-14,Albert,groceries,main,-78.67
+1164,2025-04-14,Albert,groceries,main,-75.56
+1165,2025-04-14,Albert,groceries,main,-50.00
+1166,2025-04-14,Albert,groceries,main,-11.66
+1167,2025-04-15,Cafe Louvre,,main,-38.17
+1168,2025-04-16,Albert,groceries,main,-19.33
+1169,2025-04-17,Albert,groceries,main,-56.44
+1170,2025-04-17,Bolt,transport,main,-13.91
+1171,2025-04-17,Bolt,transport,main,-8.52
+1172,2025-04-18,Albert,groceries,main,-24.70
+1173,2025-04-18,Albert,groceries,main,-23.25
+1174,2025-04-19,Albert,groceries,main,-8.28
+1175,2025-04-19,Cafe Louvre,eating out,main,-29.82
+1176,2025-04-19,Spotify,,main,-9.99
+1177,2025-04-19,Tesco,groceries,main,-48.03
+1178,2025-04-19,Tesco,groceries,main,-28.50
+1179,2025-04-20,Albert,groceries,main,-42.60
+1180,2025-04-20,Alza,shopping,main,-483.96
+1181,2025-04-20,Tesco,groceries,main,-21.27
+1182,2025-04-21,Albert,groceries,main,-25.33
+1183,2025-04-21,Shell,fuel,main,-47.34
+1184,2025-04-21,Tesco,groceries,main,-56.84
+1185,2025-04-21,Tesco,groceries,main,-37.25
+1186,2025-04-22,Albert,groceries,main,-47.05
+1187,2025-04-22,Cafe Louvre,eating out,main,-18.64
+1188,2025-04-22,Netflix,subscriptions,main,-13.99
+1189,2025-04-22,Shell,fuel,main,-40.84
+1190,2025-04-22,Spotify,subscriptions,main,-9.99
+1191,2025-04-22,Tesco,groceries,main,-32.28
+1192,2025-04-23,Albert,groceries,main,-86.90
+1193,2025-04-23,Albert,groceries,main,-43.73
+1194,2025-04-23,Alza,shopping,main,-53.65
+1195,2025-04-23,Cafe Louvre,eating out,main,-8.86
+1196,2025-04-23,Tesco,groceries,main,-67.72
+1197,2025-04-23,Tesco,groceries,main,-10.69
+1198,2025-04-24,Albert,groceries,main,-47.72
+1199,2025-04-24,Cafe Louvre,eating out,main,-34.08
+1200,2025-04-25,Employer,salary,main,4600.00
+1201,2025-04-25,IKEA,home,main,-95.89
+1202,2025-04-25,Shell,fuel,main,-44.00
+1203,2025-04-25,Tesco,groceries,main,-34.44
+1204,2025-04-25,Tesco,groceries,main,-19.70
+1205,2025-04-27,Albert,groceries,main,-89.14
+1206,2025-04-27,Bolt,transport,main,-5.65
+1207,2025-04-27,Cafe Louvre,eating out,main,-23.62
+1208,2025-04-28,Albert,groceries,main,-66.10
+1209,2025-04-28,Albert,groceries,main,-22.40
+1210,2025-04-29,Alza,shopping,main,-304.03
+1211,2025-04-29,Cafe Louvre,eating out,main,-18.39
+1212,2025-04-29,Cafe Louvre,eating out,main,-15.80
+1213,2025-04-30,Albert,groceries,main,-80.43
+1214,2025-04-30,Bolt,transport,main,-6.63
+1215,2025-04-30,Tesco,groceries,main,-47.14
+1216,2025-05-01,Landlord,rent,main,-650.00
+1217,2025-05-02,Tesco,groceries,main,-66.61
+1218,2025-05-03,Albert,groceries,main,-42.57
+1219,2025-05-03,Cafe Louvre,eating out,main,-38.00
+1220,2025-05-03,Cafe Louvre,eating out,main,-13.06
+1221,2025-05-04,Albert,groceries,main,-68.49
+1222,2025-05-05,Cafe Louvre,eating out,main,-32.16
+1223,2025-05-05,Shell,fuel,main,-49.99
+1224,2025-05-05,Tesco,groceries,main,-59.29
+1225,2025-05-06,Cafe Louvre,eating out,main,-24.84
+1226,2025-05-06,Tesco,groceries,main,-22.36
+1227,2025-05-08,Albert,groceries,main,-57.95
+1228,2025-05-08,Albert,groceries,main,-34.38
+1229,2025-05-08,Bolt,transport,main,-11.81
+1230,2025-05-08,Tesco,groceries,main,-68.42
+1231,2025-05-09,Bolt,transport,main,-11.72
+1232,2025-05-09,Spotify,subscriptions,main,-9.99
+1233,2025-05-09,Tesco,,main,-59.53
+1234,2025-05-09,Tesco,groceries,main,-53.53
+1235,2025-05-10,Bolt,transport,main,-9.41
+1236,2025-05-10,Cafe Louvre,,main,-11.95
+1237,2025-05-11,Albert,groceries,main,-36.37
+1238,2025-05-11,Tesco,groceries,main,-35.75
+1239,2025-05-12,Albert,,main,-71.79
+1240,2025-05-12,Netflix,subscriptions,main,-13.99
+1241,2025-05-13,Albert,groceries,main,-84.63
+1242,2025-05-13,Albert,groceries,main,-81.42
+1243,2025-05-13,Albert,groceries,main,-59.93
+1244,2025-05-13,Albert,groceries,main,-43.52
+1245,2025-05-13,Cafe Louvre,eating out,main,-32.55
+1246,2025-05-14,Albert,groceries,main,-46.97
+1247,2025-05-14,Alza,shopping,main,-312.70
+1248,2025-05-15,Albert,groceries,main,-80.11
+1249,2025-05-15,Alza,shopping,main,-326.87
+1250,2025-05-15,Cafe Louvre,eating out,main,-36.76
+1251,2025-05-15,Cafe Louvre,eating out,main,-18.36
+1252,2025-05-15,Netflix,subscriptions,main,-13.99
+1253,2025-05-15,Shell,fuel,main,-65.08
+1254,2025-05-16,Shell,fuel,main,-26.38
+1255,2025-05-16,Tesco,groceries,main,-46.48
+1256,2025-05-17,Albert,,main,-69.82
+1257,2025-05-17,Albert,groceries,main,-58.73
+1258,2025-05-17,Dr. Max,,main,-35.93
+1259,2025-05-18,Bolt,transport,main,-3.81
+1260,2025-05-18,Cafe Louvre,eating out,main,-6.63
+1261,2025-05-18,Shell,fuel,main,-56.58
+1262,2025-05-19,Albert,,main,-40.51
+1263,2025-05-19,Cafe Louvre,,main,-36.83
+1264,2025-05-20,Tesco,groceries,main,-49.71
+1265,2025-05-21,Albert,groceries,main,-85.48
+1266,2025-05-21,IKEA,home,main,-210.50
+1267,2025-05-21,Spotify,subscriptions,main,-9.99
+1268,2025-05-21,Tesco,groceries,main,-19.32
+1269,2025-05-22,Cafe Louvre,eating out,main,-30.40
+1270,2025-05-22,Cafe Louvre,eating out,main,-14.20
+1271,2025-05-23,Alza,shopping,main,-494.49
+1272,2025-05-23,IKEA,home,main,-201.51
+1273,2025-05-23,Tesco,groceries,main,-25.56
+1274,2025-05-25,Bolt,transport,main,-13.44
+1275,2025-05-25,Employer,salary,main,4600.00
+1276,2025-05-25,Tesco,groceries,main,-48.86
+1277,2025-05-27,Tesco,groceries,main,-50.11
+1278,2025-05-27,Tesco,groceries,main,-14.47
+1279,2025-05-28,Albert,groceries,main,-24.90
+1280,2025-05-29,Spotify,subscriptions,main,-9.99
+1281,2025-05-29,Tesco,groceries,main,-8.66
+1282,2025-05-30,Albert,groceries,main,-39.79
+1283,2025-05-30,Shell,fuel,main,-25.58
+1284,2025-05-30,Tesco,groceries,main,-66.42
+1285,2025-05-31,Spotify,subscriptions,main,-9.99
+1286,2025-06-01,Albert,groceries,main,-37.92
+1287,2025-06-01,Cafe Louvre,eating out,main,-20.61
+1288,2025-06-01,Landlord,rent,main,-650.00
+1289,2025-06-01,Spotify,subscriptions,main,-9.99
+1290,2025-06-01,Tesco,groceries,main,-33.29
+1291,2025-06-02,Bolt,transport,main,-16.77
+1292,2025-06-02,Spotify,subscriptions,main,-9.99
+1293,2025-06-03,Spotify,subscriptions,main,-9.99
+1294,2025-06-03,Tesco,groceries,main,-15.82
+1295,2025-06-04,Albert,groceries,main,-26.86
+1296,2025-06-04,Albert,groceries,main,-10.91
+1297,2025-06-04,Cafe Louvre,eating out,main,-32.54
+1298,2025-06-05,Albert,,main,-26.12
+1299,2025-06-05,Albert,groceries,main,-79.34
+1300,2025-06-05,Alza,shopping,main,-178.40
+1301,2025-06-05,Bolt,transport,main,-13.14
+1302,2025-06-05,Dr. Max,health,main,-32.81
+1303,2025-06-05,Tesco,groceries,main,-51.26
+1304,2025-06-06,Cafe Louvre,eating out,main,-29.08
+1305,2025-06-06,Dr. Max,health,main,-31.72
+1306,2025-06-06,Spotify,subscriptions,main,-9.99
+1307,2025-06-07,Cafe Louvre,eating out,main,-13.62
+1308,2025-06-08,Netflix,subscriptions,main,-13.99
+1309,2025-06-09,Bolt,transport,main,-5.78
+1310,2025-06-09,Netflix,subscriptions,main,-13.99
+1311,2025-06-11,Albert,groceries,main,-59.39
+1312,2025-06-11,Cafe Louvre,eating out,main,-38.32
+1313,2025-06-12,Albert,groceries,main,-81.87
+1314,2025-06-12,Albert,groceries,main,-23.43
+1315,2025-06-13,Albert,groceries,main,-61.98
+1316,2025-06-14,Cafe Louvre,eating out,main,-36.47
+1317,2025-06-14,Cafe Louvre,eating out,main,-19.32
+1318,2025-06-14,Tesco,groceries,main,-51.57
+1319,2025-06-15,Dr. Max,health,main,-38.37
+1320,2025-06-15,Shell,fuel,main,-70.82
+1321,2025-06-17,Albert,groceries,main,-22.78
+1322,2025-06-17,Bolt,transport,main,-13.53
+1323,2025-06-17,Shell,fuel,main,-55.92
+1324,2025-06-18,Albert,groceries,main,-88.71
+1325,2025-06-18,Albert,groceries,main,-79.02
+1326,2025-06-18,Albert,groceries,main,-77.86
+1327,2025-06-18,Alza,shopping,main,-437.58
+1328,2025-06-18,Dr. Max,health,main,-20.65
+1329,2025-06-18,Shell,fuel,main,-63.56
+1330,2025-06-19,Netflix,subscriptions,main,-13.99
+1331,2025-06-20,IKEA,home,main,-214.21
+1332,2025-06-21,Albert,groceries,main,-84.04
+1333,2025-06-22,Albert,groceries,main,-67.70
+1334,2025-06-22,Dr. Max,health,main,-43.44
+1335,2025-06-23,Albert,groceries,main,-13.55
+1336,2025-06-23,Alza,shopping,main,-206.64
+1337,2025-06-23,Cafe Louvre,eating out,main,-34.38
+1338,2025-06-23,Tesco,,main,-46.63
+1339,2025-06-24,Albert,groceries,main,-48.16
+1340,2025-06-24,Bolt,transport,main,-8.95
+1341,2025-06-24,Cafe Louvre,eating out,main,-31.38
+1342,2025-06-24,Tesco,groceries,main,-38.49
+1343,2025-06-25,Albert,groceries,main,-9.60
+1344,2025-06-25,Cafe Louvre,eating out,main,-13.10
+1345,2025-06-25,Employer,salary,main,4600.00
+1346,2025-06-25,Tesco,groceries,main,-36.54
+1347,2025-06-26,Albert,groceries,main,-56.25
+1348,2025-06-26,Albert,groceries,main,-38.34
+1349,2025-06-26,Shell,fuel,main,-35.75
+1350,2025-06-26,Spotify,subscriptions,main,-9.99
+1351,2025-06-26,Tesco,groceries,main,-60.70
+1352,2025-06-27,Albert,groceries,main,-60.63
+1353,2025-06-27,Alza,shopping,main,-275.82
+1354,2025-06-27,Dr. Max,health,main,-16.77
+1355,2025-06-28,Cafe Louvre,eating out,main,-28.22
+1356,2025-06-29,Bolt,transport,main,-7.60
+1357,2025-07-01,Landlord,rent,main,-650.00
+1358,2025-07-01,Netflix,subscriptions,main,-13.99
+1359,2025-07-01,Shell,fuel,main,-39.61
+1360,2025-07-02,Cafe Louvre,eating out,main,-7.71
+1361,2025-07-02,Netflix,subscriptions,main,-13.99
+1362,2025-07-03,Cafe Louvre,eating out,main,-35.84
+1363,2025-07-03,Shell,fuel,main,-67.48
+1364,2025-07-04,Albert,groceries,main,-52.79
+1365,2025-07-05,Albert,groceries,main,-75.54
+1366,2025-07-06,Albert,groceries,main,-84.52
+1367,2025-07-06,Spotify,subscriptions,main,-9.99
+1368,2025-07-07,Albert,groceries,main,-82.88
+1369,2025-07-07,Alza,shopping,main,-32.16
+1370,2025-07-07,Cafe Louvre,eating out,main,-27.30
+1371,2025-07-07,Spotify,subscriptions,main,-9.99
+1372,2025-07-07,Tesco,groceries,main,-56.24
+1373,2025-07-08,Cafe Louvre,,main,-29.76
+1374,2025-07-09,Albert,groceries,main,-73.58
+1375,2025-07-09,Albert,groceries,main,-54.67
+1376,2025-07-10,Tesco,groceries,main,-56.72
+1377,2025-07-11,Spotify,subscriptions,main,-9.99
+1378,2025-07-12,Shell,fuel,main,-32.64
+1379,2025-07-13,Tesco,groceries,main,-69.05
+1380,2025-07-14,Albert,groceries,main,-66.26
+1381,2025-07-14,Albert,groceries,main,-41.44
+1382,2025-07-14,Shell,fuel,main,-66.33
+1383,2025-07-15,Albert,groceries,main,-80.53
+1384,2025-07-15,Shell,fuel,main,-74.65
+1385,2025-07-15,Shell,fuel,main,-65.70
+1386,2025-07-15,Tesco,groceries,main,-33.08
+1387,2025-07-16,Albert,,main,-29.57
+1388,2025-07-17,Albert,groceries,main,-34.39
+1389,2025-07-17,Dr. Max,health,main,-13.93
+1390,2025-07-18,Albert,groceries,main,-67.17
+1391,2025-07-18,Bolt,transport,main,-17.66
+1392,2025-07-19,Bolt,transport,main,-11.13
+1393,2025-07-19,Shell,fuel,main,-36.03
+1394,2025-07-20,Albert,groceries,main,-84.43
+1395,2025-07-20,Alza,shopping,main,-88.75
+1396,2025-07-20,Tesco,groceries,main,-69.39
+1397,2025-07-21,Albert,groceries,main,-21.73
+1398,2025-07-21,Shell,fuel,main,-36.51
+1399,2025-07-21,Tesco,groceries,main,-23.84
+1400,2025-07-22,Albert,groceries,main,-79.34
+1401,2025-07-22,Albert,groceries,main,-66.23
+1402,2025-07-23,Albert,groceries,main,-16.17
+1403,2025-07-23,Alza,shopping,main,-465.81
+1404,2025-07-24,Dr. Max,health,main,-18.48
+1405,2025-07-25,Albert,groceries,main,-89.28
+1406,2025-07-25,Albert,groceries,main,-73.13
+1407,2025-07-25,Employer,salary,main,4600.00
+1408,2025-07-25,Tesco,groceries,main,-11.14
+1409,2025-07-26,Shell,fuel,main,-37.75
+1410,2025-07-28,Albert,groceries,main,-84.07
+1411,2025-07-28,Albert,groceries,main,-52.45
+1412,2025-07-28,Cafe Louvre,eating out,main,-11.95
+1413,2025-07-28,Tesco,groceries,main,-27.48
+1414,2025-07-30,Albert,groceries,main,-63.80
+1415,2025-07-30,Albert,groceries,main,-35.39
+1416,2025-07-30,Cafe Louvre,eating out,main,-37.16
+1417,2025-07-30,Cafe Louvre,eating out,main,-18.05
+1418,2025-07-30,Dr. Max,health,main,-17.04
+1419,2025-08-01,Cafe Louvre,eating out,main,-35.46
+1420,2025-08-01,Landlord,rent,main,-650.00
+1421,2025-08-01,Tesco,groceries,main,-68.80
+1422,2025-08-02,Tesco,groceries,main,-13.21
+1423,2025-08-03,Albert,groceries,main,-35.45
+1424,2025-08-03,Albert,groceries,main,-32.32
+1425,2025-08-03,Cafe Louvre,eating out,main,-34.00
+1426,2025-08-03,Cafe Louvre,eating out,main,-21.46
+1427,2025-08-03,Netflix,subscriptions,main,-13.99
+1428,2025-08-03,Tesco,groceries,main,-42.79
+1429,2025-08-04,Dr. Max,health,main,-5.85
+1430,2025-08-05,Albert,groceries,main,-76.10
+1431,2025-08-05,Albert,groceries,main,-71.23
+1432,2025-08-05,Albert,groceries,main,-49.17
+1433,2025-08-05,Albert,groceries,main,-33.27
+1434,2025-08-05,Cafe Louvre,,main,-20.42
+1435,2025-08-05,Netflix,subscriptions,main,-13.99
+1436,2025-08-05,Netflix,subscriptions,main,-13.99
+1437,2025-08-06,Albert,groceries,main,-71.30
+1438,2025-08-06,Alza,shopping,main,-113.38
+1439,2025-08-06,Cafe Louvre,eating out,main,-36.01
+1440,2025-08-06,Tesco,groceries,main,-30.93
+1441,2025-08-07,Albert,groceries,main,-22.53
+1442,2025-08-07,Cafe Louvre,eating out,main,-34.54
+1443,2025-08-07,Tesco,groceries,main,-65.14
+1444,2025-08-08,Bolt,transport,main,-17.62
+1445,2025-08-08,Cafe Louvre,eating out,main,-39.42
+1446,2025-08-08,Tesco,groceries,main,-56.61
+1447,2025-08-09,Alza,shopping,main,-37.71
+1448,2025-08-09,IKEA,home,main,-289.01
+1449,2025-08-10,Alza,shopping,main,-45.20
+1450,2025-08-10,Bolt,transport,main,-13.89
+1451,2025-08-10,Tesco,groceries,main,-68.23
+1452,2025-08-10,Tesco,groceries,main,-65.43
+1453,2025-08-10,Tesco,groceries,main,-26.78
+1454,2025-08-11,Albert,groceries,main,-25.30
+1455,2025-08-11,Alza,,main,-486.36
+1456,2025-08-11,Bolt,transport,main,-10.96
+1457,2025-08-11,Netflix,subscriptions,main,-13.99
+1458,2025-08-11,Tesco,groceries,main,-54.25
+1459,2025-08-11,Tesco,groceries,main,-31.61
+1460,2025-08-11,Tesco,groceries,main,-16.37
+1461,2025-08-12,Albert,groceries,main,-45.68
+1462,2025-08-13,Albert,groceries,main,-9.58
+1463,2025-08-13,Tesco,groceries,main,-52.18
+1464,2025-08-14,Cafe Louvre,eating out,main,-39.81
+1465,2025-08-14,IKEA,home,main,-323.40
+1466,2025-08-14,Shell,fuel,main,-30.77
+1467,2025-08-15,Albert,groceries,main,-12.26
+1468,2025-08-15,Tesco,groceries,main,-22.50
+1469,2025-08-16,Tesco,groceries,main,-18.50
+1470,2025-08-17,Cafe Louvre,eating out,main,-17.01
+1471,2025-08-17,Shell,fuel,main,-63.82
+1472,2025-08-18,Bolt,transport,main,-11.49
+1473,2025-08-18,Dr. Max,health,main,-15.18
+1474,2025-08-18,Tesco,groceries,main,-36.52
+1475,2025-08-19,Tesco,,main,-27.20
+1476,2025-08-20,Bolt,,main,-3.43
+1477,2025-08-20,Netflix,subscriptions,main,-13.99
+1478,2025-08-21,Tesco,groceries,main,-26.69
+1479,2025-08-21,Tesco,groceries,main,-6.39
+1480,2025-08-23,Shell,fuel,main,-27.89
+1481,2025-08-23,Tesco,groceries,main,-30.36
+1482,2025-08-24,Albert,groceries,main,-70.42
+1483,2025-08-24,Cafe Louvre,,main,-29.02
+1484,2025-08-24,Cafe Louvre,eating out,main,-36.66
+1485,2025-08-25,Bolt,transport,main,-15.17
+1486,2025-08-25,Cafe Louvre,eating out,main,-20.68
+1487,2025-08-25,Employer,salary,main,4600.00
+1488,2025-08-25,Spotify,subscriptions,main,-9.99
+1489,2025-08-26,Albert,groceries,main,-28.45
+1490,2025-08-26,Dr. Max,health,main,-4.50
+1491,2025-08-26,IKEA,home,main,-161.65
+1492,2025-08-27,Albert,groceries,main,-89.79
+1493,2025-08-27,Netflix,subscriptions,main,-13.99
+1494,2025-08-27,Netflix,subscriptions,main,-13.99
+1495,2025-08-27,Spotify,subscriptions,main,-9.99
+1496,2025-08-28,Spotify,subscriptions,main,-9.99
+1497,2025-08-28,Tesco,groceries,main,-6.12
+1498,2025-08-29,Albert,groceries,main,-16.36
+1499,2025-08-29,Spotify,subscriptions,main,-9.99
+1500,2025-08-30,IKEA,home,main,-278.28
+1501,2025-08-30,Shell,fuel,main,-57.36
+1502,2025-08-30,Tesco,groceries,main,-53.43
+1503,2025-08-31,Albert,groceries,main,-38.70
+1504,2025-08-31,Alza,shopping,main,-360.78
+1505,2025-09-01,Landlord,rent,main,-650.00
+1506,2025-09-03,Cafe Louvre,eating out,main,-10.57
+1507,2025-09-03,Cafe Louvre,eating out,main,-8.92
+1508,2025-09-03,Tesco,groceries,main,-69.25
+1509,2025-09-04,IKEA,home,main,-91.04
+1510,2025-09-05,Albert,groceries,main,-8.63
+1511,2025-09-05,Shell,fuel,main,-61.04
+1512,2025-09-05,Tesco,groceries,main,-11.91
+1513,2025-09-06,Spotify,subscriptions,main,-9.99
+1514,2025-09-06,Tesco,groceries,main,-52.09
+1515,2025-09-06,Tesco,groceries,main,-27.40
+1516,2025-09-07,Albert,groceries,main,-9.54
+1517,2025-09-07,Bolt,transport,main,-5.91
+1518,2025-09-07,Tesco,groceries,main,-64.29
+1519,2025-09-07,Tesco,groceries,main,-35.96
+1520,2025-09-09,Tesco,groceries,main,-51.07
+1521,2025-09-11,Albert,,main,-43.89
+1522,2025-09-11,Albert,groceries,main,-23.02
+1523,2025-09-11,Albert,groceries,main,-10.24
+1524,2025-09-11,Tesco,groceries,main,-18.38
+1525,2025-09-12,Alza,shopping,main,-416.93
+1526,2025-09-13,Bolt,transport,main,-9.48
+1527,2025-09-13,Spotify,subscriptions,main,-9.99
+1528,2025-09-14,Tesco,groceries,main,-60.42
+1529,2025-09-15,Albert,groceries,main,-76.77
+1530,2025-09-15,Cafe Louvre,eating out,main,-16.85
+1531,2025-09-15,Tax office,tax,main,-310.00
+1532,2025-09-16,Alza,shopping,main,-102.12
+1533,2025-09-16,Cafe Louvre,eating out,main,-27.77
+1534,2025-09-16,Shell,fuel,main,-44.01
+1535,2025-09-16,Spotify,subscriptions,main,-9.99
+1536,2025-09-16,Tesco,groceries,main,-29.57
+1537,2025-09-16,Tesco,groceries,main,-8.52
+1538,2025-09-17,Albert,groceries,main,-57.05
+1539,2025-09-17,Bolt,transport,main,-15.40
+1540,2025-09-17,Tesco,groceries,main,-58.51
+1541,2025-09-18,Albert,groceries,main,-48.43
+1542,2025-09-18,Bolt,transport,main,-11.24
+1543,2025-09-18,Tesco,groceries,main,-14.15
+1544,2025-09-19,Albert,groceries,main,-62.09
+1545,2025-09-19,Albert,groceries,main,-49.76
+1546,2025-09-19,Bolt,transport,main,-6.41
+1547,2025-09-19,Netflix,subscriptions,main,-13.99
+1548,2025-09-19,Netflix,subscriptions,main,-13.99
+1549,2025-09-19,Shell,fuel,main,-47.86
+1550,2025-09-19,Tesco,groceries,main,-67.05
+1551,2025-09-21,Albert,groceries,main,-31.12
+1552,2025-09-21,Bolt,,main,-14.68
+1553,2025-09-21,Tesco,groceries,main,-43.48
+1554,2025-09-22,IKEA,home,main,-279.95
+1555,2025-09-22,Tesco,groceries,main,-10.44
+1556,2025-09-23,Albert,groceries,main,-80.60
+1557,2025-09-23,Netflix,subscriptions,main,-13.99
+1558,2025-09-23,Tesco,groceries,main,-15.51
+1559,2025-09-24,IKEA,,main,-52.79
+1560,2025-09-25,Albert,groceries,main,-56.33
+1561,2025-09-25,Bolt,transport,main,-17.64
+1562,2025-09-25,Bolt,transport,main,-15.61
+1563,2025-09-25,Cafe Louvre,eating out,main,-39.09
+1564,2025-09-25,Employer,salary,main,4600.00
+1565,2025-09-26,Albert,groceries,main,-67.08
+1566,2025-09-26,Cafe Louvre,eating out,main,-24.62
+1567,2025-09-26,Netflix,subscriptions,main,-13.99
+1568,2025-09-26,Shell,fuel,main,-62.35
+1569,2025-09-27,Albert,groceries,main,-8.22
+1570,2025-09-27,Bolt,transport,main,-14.32
+1571,2025-09-27,Bolt,transport,main,-5.24
+1572,2025-09-28,Albert,,main,-15.99
+1573,2025-09-28,Albert,groceries,main,-17.42
+1574,2025-09-28,Albert,groceries,main,-12.97
+1575,2025-09-28,Dr. Max,,main,-33.45
+1576,2025-09-29,Albert,groceries,main,-13.51
+1577,2025-09-29,Cafe Louvre,eating out,main,-39.80
+1578,2025-09-30,Albert,groceries,main,-73.36
+1579,2025-10-01,Albert,groceries,main,-10.33
+1580,2025-10-01,Landlord,rent,main,-650.00
+1581,2025-10-01,Shell,fuel,main,-31.35
+1582,2025-10-02,IKEA,home,main,-178.55
+1583,2025-10-02,Netflix,subscriptions,main,-13.99
+1584,2025-10-03,Tesco,groceries,main,-19.18
+1585,2025-10-04,Bolt,transport,main,-15.87
+1586,2025-10-04,Bolt,transport,main,-3.84
+1587,2025-10-05,Bolt,transport,main,-12.12
+1588,2025-10-05,Bolt,transport,main,-3.11
+1589,2025-10-05,Cafe Louvre,eating out,main,-24.76
+1590,2025-10-06,Albert,groceries,main,-26.81
+1591,2025-10-07,Shell,fuel,main,-60.19
+1592,2025-10-07,Tesco,groceries,main,-54.47
+1593,2025-10-08,Albert,groceries,main,-55.46
+1594,2025-10-08,Albert,groceries,main,-50.34
+1595,2025-10-09,Alza,shopping,main,-360.14
+1596,2025-10-09,Cafe Louvre,eating out,main,-17.43
+1597,2025-10-10,IKEA,home,main,-328.84
+1598,2025-10-11,Bolt,transport,main,-12.36
+1599,2025-10-11,Dr. Max,health,main,-21.48
+1600,2025-10-12,IKEA,home,main,-252.39
+1601,2025-10-13,Albert,groceries,main,-85.08
+1602,2025-10-13,Albert,groceries,main,-74.97
+1603,2025-10-13,Alza,shopping,main,-380.86
+1604,2025-10-13,Spotify,subscriptions,main,-9.99
+1605,2025-10-13,Tesco,groceries,main,-46.97
+1606,2025-10-14,Bolt,transport,main,-14.20
+1607,2025-10-14,Tesco,groceries,main,-40.44
+1608,2025-10-14,Tesco,groceries,main,-22.92
+1609,2025-10-16,Bolt,transport,main,-15.92
+1610,2025-10-17,Albert,groceries,main,-19.33
+1611,2025-10-18,Albert,groceries,main,-50.37
+1612,2025-10-18,Cafe Louvre,eating out,main,-11.09
+1613,2025-10-19,Albert,groceries,main,-80.36
+1614,2025-10-19,Cafe Louvre,eating out,main,-12.83
+1615,2025-10-19,Tesco,groceries,main,-39.00
+1616,2025-10-20,Cafe Louvre,eating out,main,-29.21
+1617,2025-10-20,Shell,fuel,main,-39.88
+1618,2025-10-21,Albert,groceries,main,-23.39
+1619,2025-10-21,Bolt,transport,main,-10.54
+1620,2025-10-21,Cafe Louvre,eating out,main,-21.46
+1621,2025-10-21,Cafe Louvre,eating out,main,-9.22
+1622,2025-10-22,Albert,groceries,main,-45.30
+1623,2025-10-22,Tesco,groceries,main,-26.58
+1624,2025-10-23,Cafe Louvre,eating out,main,-37.76
+1625,2025-10-24,Cafe Louvre,eating out,main,-34.88
+1626,2025-10-24,Dr. Max,health,main,-34.00
+1627,2025-10-24,IKEA,home,main,-44.07
+1628,2025-10-25,Dr. Max,health,main,-34.06
+1629,2025-10-25,Employer,salary,main,4600.00
+1630,2025-10-25,Tesco,groceries,main,-45.86
+1631,2025-10-25,Tesco,groceries,main,-39.93
+1632,2025-10-25,Tesco,groceries,main,-38.51
+1633,2025-10-25,Tesco,groceries,main,-18.40
+1634,2025-10-26,Albert,groceries,main,-75.03
+1635,2025-10-27,Alza,shopping,main,-314.56
+1636,2025-10-29,Albert,groceries,main,-35.44
+1637,2025-10-29,Cafe Louvre,eating out,main,-34.88
+1638,2025-10-29,Dr. Max,health,main,-40.49
+1639,2025-10-29,Tesco,groceries,main,-19.47
+1640,2025-10-29,Tesco,groceries,main,-12.53
+1641,2025-10-30,Albert,groceries,main,-74.15
+1642,2025-10-30,Dr. Max,health,main,-13.48
+1643,2025-10-30,Tesco,groceries,main,-54.74
+1644,2025-10-31,Albert,groceries,main,-26.01
+1645,2025-10-31,Alza,shopping,main,-490.46
+1646,2025-11-01,Cafe Louvre,eating out,main,-17.30
+1647,2025-11-01,Cafe Louvre,eating out,main,-11.82
+1648,2025-11-01,Landlord,rent,main,-650.00
+1649,2025-11-01,Tesco,groceries,main,-49.40
+1650,2025-11-03,Albert,groceries,main,-78.02
+1651,2025-11-03,Albert,groceries,main,-33.24
+1652,2025-11-03,Dr. Max,health,main,-36.27
+1653,2025-11-04,Alza,shopping,main,-217.52
+1654,2025-11-04,Cafe Louvre,eating out,main,-18.53
+1655,2025-11-04,Shell,fuel,main,-36.76
+1656,2025-11-04,Tesco,,main,-25.48
+1657,2025-11-05,Bolt,transport,main,-12.91
+1658,2025-11-05,Tesco,groceries,main,-43.64
+1659,2025-11-06,Albert,groceries,main,-62.10
+1660,2025-11-06,Albert,groceries,main,-61.60
+1661,2025-11-06,Bolt,transport,main,-16.16
+1662,2025-11-06,Bolt,transport,main,-14.32
+1663,2025-11-06,Tesco,groceries,main,-61.89
+1664,2025-11-06,Tesco,groceries,main,-54.14
+1665,2025-11-06,Tesco,groceries,main,-49.85
+1666,2025-11-06,Tesco,groceries,main,-38.01
+1667,2025-11-06,Tesco,groceries,main,-15.99
+1668,2025-11-07,Tesco,groceries,main,-63.28
+1669,2025-11-08,Albert,groceries,main,-89.76
+1670,2025-11-08,Albert,groceries,main,-46.12
+1671,2025-11-08,Alza,shopping,main,-492.90
+1672,2025-11-08,Tesco,groceries,main,-57.35
+1673,2025-11-09,Cafe Louvre,eating out,main,-6.15
+1674,2025-11-09,Tesco,groceries,main,-50.93
+1675,2025-11-09,Tesco,groceries,main,-27.41
+1676,2025-11-10,Albert,groceries,main,-65.29
+1677,2025-11-11,Albert,groceries,main,-49.04
+1678,2025-11-11,Albert,groceries,main,-39.50
+1679,2025-11-12,Bolt,transport,main,-9.36
+1680,2025-11-12,Shell,fuel,main,-46.84
+1681,2025-11-13,Albert,groceries,main,-74.29
+1682,2025-11-13,Netflix,subscriptions,main,-13.99
+1683,2025-11-13,Tesco,groceries,main,-56.08
+1684,2025-11-13,Tesco,groceries,main,-9.02
+1685,2025-11-14,Alza,shopping,main,-43.73
+1686,2025-11-14,Spotify,subscriptions,main,-9.99
+1687,2025-11-16,Albert,,main,-53.45
+1688,2025-11-16,Tesco,groceries,main,-30.08
+1689,2025-11-17,Albert,groceries,main,-35.00
+1690,2025-11-17,Albert,groceries,main,-13.54
+1691,2025-11-17,Albert,groceries,main,-11.14
+1692,2025-11-17,Tesco,groceries,main,-15.65
+1693,2025-11-18,Albert,groceries,main,-89.82
+1694,2025-11-18,Alza,shopping,main,-186.93
+1695,2025-11-18,Bolt,transport,main,-8.13
+1696,2025-11-19,Shell,fuel,main,-41.96
+1697,2025-11-20,Cafe Louvre,eating out,main,-15.52
+1698,2025-11-21,Bolt,transport,main,-8.63
+1699,2025-11-21,Tesco,,main,-62.92
+1700,2025-11-21,Tesco,groceries,main,-54.38
+1701,2025-11-22,IKEA,home,main,-102.80
+1702,2025-11-22,Shell,fuel,main,-66.29
+1703,2025-11-22,Spotify,subscriptions,main,-9.99
+1704,2025-11-22,Tesco,groceries,main,-24.79
+1705,2025-11-22,Tesco,groceries,main,-17.66
+1706,2025-11-22,Tesco,groceries,main,-12.26
+1707,2025-11-25,Employer,salary,main,4600.00
+1708,2025-11-26,Albert,,main,-30.73
+1709,2025-11-26,Albert,groceries,main,-68.60
+1710,2025-11-27,Cafe Louvre,eating out,main,-29.64
+1711,2025-11-27,IKEA,home,main,-265.43
+1712,2025-11-28,Albert,groceries,main,-63.27
+1713,2025-11-28,Cafe Louvre,eating out,main,-17.93
+1714,2025-11-28,IKEA,home,main,-242.85
+1715,2025-11-28,Tesco,groceries,main,-67.00
+1716,2025-11-29,Albert,groceries,main,-87.16
+1717,2025-11-29,Albert,groceries,main,-86.30
+1718,2025-11-29,Netflix,subscriptions,main,-13.99
+1719,2025-11-30,Alza,shopping,main,-464.19
+1720,2025-11-30,Cafe Louvre,eating out,main,-33.44
+1721,2025-11-30,Cafe Louvre,eating out,main,-7.51
+1722,2025-11-30,Shell,fuel,main,-53.49
+1723,2025-12-01,Cafe Louvre,eating out,main,-23.08
+1724,2025-12-01,Landlord,rent,main,-650.00
+1725,2025-12-01,Shell,fuel,main,-47.61
+1726,2025-12-01,Tesco,groceries,main,-63.25
+1727,2025-12-01,Tesco,groceries,main,-33.28
+1728,2025-12-03,Bolt,transport,main,-8.21
+1729,2025-12-05,Albert,groceries,main,-8.61
+1730,2025-12-05,Cafe Louvre,eating out,main,-17.47
+1731,2025-12-05,Spotify,subscriptions,main,-9.99
+1732,2025-12-05,Tesco,groceries,main,-9.75
+1733,2025-12-06,Albert,groceries,main,-54.60
+1734,2025-12-06,Cafe Louvre,eating out,main,-31.86
+1735,2025-12-06,Cafe Louvre,eating out,main,-28.88
+1736,2025-12-06,Tesco,groceries,main,-52.52
+1737,2025-12-06,Tesco,groceries,main,-7.06
+1738,2025-12-07,Albert,groceries,main,-83.45
+1739,2025-12-07,Albert,groceries,main,-30.74
+1740,2025-12-07,Albert,groceries,main,-22.46
+1741,2025-12-07,Bolt,transport,main,-8.24
+1742,2025-12-07,Cafe Louvre,eating out,main,-11.85
+1743,2025-12-07,Netflix,subscriptions,main,-13.99
+1744,2025-12-07,Tesco,groceries,main,-14.99
+1745,2025-12-08,Albert,groceries,main,-15.29
+1746,2025-12-08,Alza,shopping,main,-52.13
+1747,2025-12-08,Bolt,transport,main,-12.04
+1748,2025-12-08,Tesco,groceries,main,-59.70
+1749,2025-12-09,Albert,groceries,main,-24.40
+1750,2025-12-09,Dr. Max,health,main,-44.89
+1751,2025-12-09,Tesco,groceries,main,-57.86
+1752,2025-12-09,Tesco,groceries,main,-47.57
+1753,2025-12-10,Albert,groceries,main,-26.94
+1754,2025-12-10,Tesco,groceries,main,-16.24
+1755,2025-12-11,Alza,shopping,main,-148.42
+1756,2025-12-11,Dr. Max,,main,-12.20
+1757,2025-12-11,Tesco,groceries,main,-48.88
+1758,2025-12-12,Albert,groceries,main,-10.63
+1759,2025-12-13,Tesco,groceries,main,-49.76
+1760,2025-12-13,Tesco,groceries,main,-37.45
+1761,2025-12-13,Tesco,groceries,main,-34.98
+1762,2025-12-14,Albert,groceries,main,-65.65
+1763,2025-12-14,Bolt,transport,main,-10.43
+1764,2025-12-14,Dr. Max,health,main,-10.34
+1765,2025-12-15,Cafe Louvre,eating out,main,-27.32
+1766,2025-12-16,Cafe Louvre,eating out,main,-19.99
+1767,2025-12-17,Albert,groceries,main,-67.02
+1768,2025-12-17,Albert,groceries,main,-26.80
+1769,2025-12-17,Cafe Louvre,eating out,main,-17.54
+1770,2025-12-19,Albert,groceries,main,-53.13
+1771,2025-12-19,Albert,groceries,main,-16.61
+1772,2025-12-20,Tesco,groceries,main,-50.81
+1773,2025-12-21,Cafe Louvre,eating out,main,-18.37
+1774,2025-12-21,Dr. Max,health,main,-36.84
+1775,2025-12-22,Albert,groceries,main,-29.53
+1776,2025-12-22,Spotify,subscriptions,main,-9.99
+1777,2025-12-22,Tesco,groceries,main,-63.42
+1778,2025-12-22,Tesco,groceries,main,-24.18
+1779,2025-12-24,Albert,groceries,main,-67.26
+1780,2025-12-25,Albert,groceries,main,-44.41
+1781,2025-12-25,Bolt,transport,main,-12.25
+1782,2025-12-25,Employer,salary,main,4600.00
+1783,2025-12-25,Shell,fuel,main,-49.85
+1784,2025-12-26,Albert,groceries,main,-84.85
+1785,2025-12-26,Bolt,transport,main,-7.53
+1786,2025-12-26,Cafe Louvre,eating out,main,-12.60
+1787,2025-12-26,Tesco,groceries,main,-31.91
+1788,2025-12-26,Tesco,groceries,main,-9.84
+1789,2025-12-27,Shell,fuel,main,-66.04
+1790,2025-12-28,Albert,groceries,main,-43.45
+1791,2025-12-28,Cafe Louvre,eating out,main,-15.43
+1792,2025-12-29,Alza,shopping,main,-470.24
+1793,2025-12-29,Dr. Max,health,main,-32.00
+1794,2025-12-29,Shell,fuel,main,-58.83
+1795,2025-12-29,Shell,fuel,main,-25.90
+1796,2025-12-29,Tesco,,main,-56.70
+1797,2025-12-30,Albert,groceries,main,-75.48
+1798,2025-12-30,Albert,groceries,main,-62.44
+1799,2025-12-30,Netflix,subscriptions,main,-13.99
+1800,2025-12-30,Tesco,groceries,main,-13.87

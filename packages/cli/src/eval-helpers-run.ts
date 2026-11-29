@@ -1,5 +1,7 @@
 import type { EvalUpdate, GolemClient } from "@golem/client";
 
+import type { EvalProgress } from "../../protocol/gen/eval-progress.ts";
+
 import {
   costLine,
   formatAsks,
@@ -42,22 +44,35 @@ function message(error: unknown): string {
 }
 
 /** What the user sees after Ctrl-C: the run is not stopped. */
-export function detachLines(id: string): string[] {
+export function detachLines(id: string, base: string = BASE): string[] {
   return [
     `detached: measurement ${id} goes on in the golem service.`,
-    `see it: ${BASE} show ${id}   stop it: ${BASE} stop ${id}`,
+    `see it: ${base} show ${id}   stop it: ${base} stop ${id}`,
   ];
 }
 
 /**
- * Prints each progress line of measurement `id` until it ends, then the table and the proposal.
- * Ctrl-C detaches and leaves the run going. Returns the exit code.
+ * What differs between the kinds of measurement when one is followed. `finish` prints what ends
+ * it and returns the exit code. `line` gives the text of a progress line (null for none); without
+ * it the line is the helper one. The data measurement (`eval-data-run.ts`) gives its own.
  */
-async function follow(
-  client: HelpersClient,
+export interface FollowHooks {
+  line?(progress: EvalProgress): Promise<string | null>;
+  finish(id: string): Promise<number>;
+}
+
+/**
+ * Prints each progress line of measurement `id` until it ends, then what `hooks.finish` prints.
+ * Ctrl-C detaches and leaves the run going. Returns the exit code. `base` is the command that
+ * the detach lines name.
+ */
+export async function follow(
+  client: Pick<HelpersClient, "onEval">,
   begin: () => Promise<string>,
   deps: HelpersDeps,
   started: (id: string) => string[],
+  hooks: FollowHooks,
+  base: string = BASE,
 ): Promise<number> {
   const seen: EvalUpdate[] = [];
   let live: ((update: EvalUpdate) => void) | undefined;
@@ -74,12 +89,19 @@ async function follow(
     const id = await begin();
     for (const line of started(id)) deps.write(line);
     let last = -1;
+    let lines: Promise<void> = Promise.resolve();
     const ended = new Promise<"ended">((resolve) => {
       live = (update) => {
         if (update.kind === "progress" && update.progress.id === id) {
-          const { index, state } = update.progress;
+          const { progress } = update;
+          const { index, state } = progress;
           // A run is announced once when it starts, and once when it ends.
-          if (state !== "running" || index !== last) deps.write(formatProgress(update.progress));
+          if (state !== "running" || index !== last) {
+            lines = lines.then(async () => {
+              const text = hooks.line === undefined ? formatProgress(progress) : await hooks.line(progress);
+              if (text !== null) deps.write(text);
+            });
+          }
           if (state === "running") last = index;
         } else if (update.kind === "ended" && update.ended.id === id) {
           resolve("ended");
@@ -88,19 +110,25 @@ async function follow(
       for (const update of seen) live(update);
     });
     const outcome = await Promise.race([ended, detached]);
+    await lines;
     if (outcome === "detached") {
-      for (const line of detachLines(id)) deps.write(line);
+      for (const line of detachLines(id, base)) deps.write(line);
       return 0;
     }
-    const { measurement } = await client.evalsGet(id);
-    deps.write("");
-    deps.write(formatMeasurement(measurement));
-    return measurement.state === "done" ? 0 : 1;
+    return await hooks.finish(id);
   } finally {
     live = undefined;
     off();
     offInterrupt();
   }
+}
+
+/** What ends a helper measurement: its table and proposal. */
+async function finishHelpers(client: HelpersClient, id: string, deps: HelpersDeps): Promise<number> {
+  const { measurement } = await client.evalsGet(id);
+  deps.write("");
+  deps.write(formatMeasurement(measurement));
+  return measurement.state === "done" ? 0 : 1;
 }
 
 async function runStart(
@@ -142,6 +170,7 @@ async function runStart(
       ).id,
     deps,
     (id) => ["", `started in the golem service as measurement ${id}. Ctrl-C leaves it running.`, ""],
+    { finish: (id) => finishHelpers(client, id, deps) },
   );
 }
 
@@ -156,6 +185,7 @@ async function runResume(
       async () => (await (args.ownRisk ? client.evalsResume(args.id, args.allowTight, true) : client.evalsResume(args.id, args.allowTight))).id,
       deps,
       (id) => [`resumed measurement ${id} in the golem service. Ctrl-C leaves it running.`, ""],
+      { finish: (id) => finishHelpers(client, id, deps) },
     );
   } catch (error) {
     const text = message(error);

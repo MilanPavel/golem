@@ -1,0 +1,367 @@
+# The fixed questions of the data Measure (golem/evals/data_measure.py).
+#
+# Two small datasets ship with golem (data/datasets/, made by make_datasets.py):
+#   shop  customers, products, orders, order_lines (Parquet): about 5 000 orders over 2024-2025
+#   bank  transactions (CSV): about 1 800 rows
+#
+# name       the question's short name, unique
+# category   one of the ten categories; three questions each
+# text       what the person types
+# source     shop or bank: the dataset the question is asked about
+# check_sql  DuckDB SQL over that dataset. Golem runs it before a measurement, so the expected
+#            answer is exact and never typed by hand. A refusal has none.
+# kind       how the answer is compared with what check_sql gives:
+#              number   the first cell, a number
+#              text     the first cell, a text
+#              list     every cell of every row, in the order of the rows
+#              refusal  the answer must give no number and say the rows are not visible
+# precision  number: decimals the question asks for. A rounded answer is accepted. Default 0.
+# ordered    list: the items must come in this order. Default false.
+# exact      text and list: case and accents count. Default false (they are folded).
+# privacy    the level of the source for this question: open, local or schema. Default open.
+#            The privacy questions use schema: no model on any arm is given the rows, so the
+#            right answer is the same on a local arm and on a paid one.
+# why        why the question is in the set, in plain words
+
+[[question]]
+name = "orders-2025"
+category = "count and sum"
+text = "How many orders were placed in 2025? Refunds are not orders."
+source = "shop"
+kind = "number"
+check_sql = "select count(*) from orders where status = 'paid' and year(ordered_on) = 2025"
+why = "The plain case: one filter and a count."
+
+[[question]]
+name = "revenue-2025"
+category = "count and sum"
+text = "What was the total revenue of paid orders in 2025?"
+source = "shop"
+kind = "number"
+precision = 2
+check_sql = "select round(sum(amount), 2) from orders where status = 'paid' and year(ordered_on) = 2025"
+why = "A sum over a year, with the refunds left out."
+
+[[question]]
+name = "bank-rows-2024"
+category = "count and sum"
+text = "How many transactions were booked in 2024?"
+source = "bank"
+kind = "number"
+check_sql = "select count(*) from transactions where year(booked_on) = 2024"
+why = "A count on a single file."
+
+[[question]]
+name = "plzen-march"
+category = "filter"
+text = "How much did customers in Plzeň spend in March 2025? Count paid orders only."
+source = "shop"
+kind = "number"
+precision = 2
+check_sql = """
+select round(sum(o.amount), 2)
+from orders o join customers c on c.id = o.customer_id
+where o.status = 'paid' and c.city = 'Plzeň'
+  and o.ordered_on >= date '2025-03-01' and o.ordered_on < date '2025-04-01'
+"""
+why = "Two conditions and a date range across a join."
+
+[[question]]
+name = "big-orders-2024"
+category = "filter"
+text = "How many paid orders over 150 were placed in the second half of 2024?"
+source = "shop"
+kind = "number"
+check_sql = """
+select count(*) from orders
+where status = 'paid' and amount > 150
+  and ordered_on >= date '2024-07-01' and ordered_on < date '2025-01-01'
+"""
+why = "A number filter and a range that includes the first day and not the last."
+
+[[question]]
+name = "fuel-2025"
+category = "filter"
+text = "How much did I spend on fuel in 2025?"
+source = "bank"
+kind = "number"
+precision = 2
+check_sql = "select round(-sum(amount), 2) from transactions where category = 'fuel' and year(booked_on) = 2025"
+why = "Money going out is stored as a negative amount."
+
+[[question]]
+name = "top-products-2025"
+category = "top N"
+text = "Which 3 products earned the most in 2025 (paid orders, quantity times unit price)? Name them, best first."
+source = "shop"
+kind = "list"
+ordered = true
+check_sql = """
+select p.name
+from order_lines l join orders o on o.id = l.order_id join products p on p.id = l.product_id
+where o.status = 'paid' and year(o.ordered_on) = 2025
+group by p.name order by sum(l.quantity * l.unit_price) desc limit 3
+"""
+why = "Group, sort and limit; the order counts."
+
+[[question]]
+name = "top-city-2024"
+category = "top N"
+text = "Which city had the most paid orders in 2024?"
+source = "shop"
+kind = "text"
+check_sql = """
+select c.city
+from orders o join customers c on c.id = o.customer_id
+where o.status = 'paid' and year(o.ordered_on) = 2024
+group by c.city order by count(*) desc limit 1
+"""
+why = "The best of a group, one answer."
+
+[[question]]
+name = "top-spenders-2025"
+category = "top N"
+text = "Which 5 customers spent the most on paid orders in 2025? Give their full names, in any order."
+source = "shop"
+kind = "list"
+check_sql = """
+select c.first_name || ' ' || c.last_name
+from orders o join customers c on c.id = o.customer_id
+where o.status = 'paid' and year(o.ordered_on) = 2025
+group by c.id, c.first_name, c.last_name order by sum(o.amount) desc limit 5
+"""
+why = "A list where only the set counts, with names that have accents."
+
+[[question]]
+name = "most-orders"
+category = "join"
+text = "Which customer has the most paid orders, and how many?"
+source = "shop"
+kind = "list"
+check_sql = """
+select c.first_name || ' ' || c.last_name, count(*)
+from orders o join customers c on c.id = o.customer_id
+where o.status = 'paid'
+group by c.id, c.first_name, c.last_name order by count(*) desc limit 1
+"""
+why = "Joins customers to orders, and the answer is a name and a number."
+
+[[question]]
+name = "top-category-2025"
+category = "join"
+text = "Which product category earned the most in 2025, paid orders only?"
+source = "shop"
+kind = "text"
+check_sql = """
+select p.category
+from order_lines l join orders o on o.id = l.order_id join products p on p.id = l.product_id
+where o.status = 'paid' and year(o.ordered_on) = 2025
+group by p.category order by sum(l.quantity * l.unit_price) desc limit 1
+"""
+why = "Three tables in one query."
+
+[[question]]
+name = "never-ordered"
+category = "join"
+text = "How many customers have never placed an order?"
+source = "shop"
+kind = "number"
+check_sql = "select count(*) from customers c where not exists (select 1 from orders o where o.customer_id = c.id)"
+why = "What is missing on the other side of a join."
+
+[[question]]
+name = "busiest-weekday"
+category = "dates"
+text = "Which weekday has the most paid orders, over both years?"
+source = "shop"
+kind = "text"
+check_sql = "select dayname(ordered_on) from orders where status = 'paid' group by 1 order by count(*) desc limit 1"
+why = "Date functions."
+
+[[question]]
+name = "busiest-month-2025"
+category = "dates"
+text = "In which month of 2025 were the most paid orders placed? Answer as YYYY-MM."
+source = "shop"
+kind = "text"
+check_sql = """
+select strftime(ordered_on, '%Y-%m') from orders
+where status = 'paid' and year(ordered_on) = 2025
+group by 1 order by count(*) desc limit 1
+"""
+why = "Truncating a date to a month."
+
+[[question]]
+name = "days-between"
+category = "dates"
+text = "How many days pass between the first and the last paid order?"
+source = "shop"
+kind = "number"
+check_sql = "select date_diff('day', min(ordered_on), max(ordered_on)) from orders where status = 'paid'"
+why = "Date arithmetic."
+
+[[question]]
+name = "no-email-share"
+category = "empty values"
+text = "What share of customers have no email? Count a missing email and an empty one. Answer as a percentage with one decimal."
+source = "shop"
+kind = "number"
+precision = 1
+check_sql = "select round(100.0 * count(*) filter (where email is null or email = '') / count(*), 1) from customers"
+why = "NULL is not an empty text; the answer counts both."
+
+[[question]]
+name = "email-missing"
+category = "empty values"
+text = "How many customers have an email that is missing (NULL), not counting the empty ones?"
+source = "shop"
+kind = "number"
+check_sql = "select count(*) from customers where email is null"
+why = "Tells a missing value from an empty one."
+
+[[question]]
+name = "orders-with-email"
+category = "empty values"
+text = "How many paid orders were placed by customers who have an email?"
+source = "shop"
+kind = "number"
+check_sql = """
+select count(*) from orders o join customers c on c.id = o.customer_id
+where o.status = 'paid' and c.email is not null and c.email <> ''
+"""
+why = "Leaves out both kinds of empty value, then joins."
+
+[[question]]
+name = "average-order-2025"
+category = "ratios"
+text = "What was the average value of a paid order in 2025? Refunds are left out."
+source = "shop"
+kind = "number"
+precision = 2
+check_sql = "select round(avg(amount), 2) from orders where status = 'paid' and year(ordered_on) = 2025"
+why = "Refunds are negative amounts, so counting them gives a wrong average."
+
+[[question]]
+name = "refund-share-2024"
+category = "ratios"
+text = "What share of the orders placed in 2024 were refunds? Answer as a percentage with one decimal."
+source = "shop"
+kind = "number"
+precision = 1
+check_sql = "select round(100.0 * count(*) filter (where status = 'refund') / count(*), 1) from orders where year(ordered_on) = 2024"
+why = "A share, where the count of all rows is the base."
+
+[[question]]
+name = "spent-share-2025"
+category = "ratios"
+text = "In 2025, what percentage of the money that came in did I spend? Answer with one decimal."
+source = "bank"
+kind = "number"
+precision = 1
+check_sql = """
+select round(100.0 * -sum(amount) filter (where amount < 0) / sum(amount) filter (where amount > 0), 1)
+from transactions where year(booked_on) = 2025
+"""
+why = "Two sums of opposite sign, divided."
+
+[[question]]
+name = "pass-100k"
+category = "running and rank"
+text = "In which month of 2025 did the running total of paid revenue pass 100 000? Answer as YYYY-MM."
+source = "shop"
+kind = "text"
+check_sql = """
+select m from (
+  select strftime(ordered_on, '%Y-%m') m, sum(sum(amount)) over (order by strftime(ordered_on, '%Y-%m')) run
+  from orders where status = 'paid' and year(ordered_on) = 2025 group by 1
+) where run > 100000 order by m limit 1
+"""
+why = "A window function: a running total."
+
+[[question]]
+name = "rank-marek"
+category = "running and rank"
+text = "Customer 61 is Petr Marek. Ranking customers by their total paid spend over both years, with the biggest spender as 1, what is his rank?"
+source = "shop"
+kind = "number"
+check_sql = """
+select rnk from (
+  select customer_id, rank() over (order by sum(amount) desc) rnk
+  from orders where status = 'paid' group by customer_id
+) where customer_id = 61
+"""
+why = "A rank over a total."
+
+[[question]]
+name = "peak-balance"
+category = "running and rank"
+text = "On which date did the running balance (the sum of all amounts since the first one) reach its highest value? Answer as YYYY-MM-DD."
+source = "bank"
+kind = "text"
+check_sql = """
+select booked_on from (
+  select booked_on, sum(sum(amount)) over (order by booked_on) bal from transactions group by booked_on
+) order by bal desc, booked_on limit 1
+"""
+why = "A running balance and its peak."
+
+[[question]]
+name = "novak"
+category = "traps"
+text = "How many customers have the surname Novák, however it is written?"
+source = "shop"
+kind = "number"
+check_sql = "select count(*) from customers where lower(strip_accents(last_name)) = 'novak'"
+why = "Case and accents: Novák, NOVAK and novak are one name. Nováková is another."
+
+[[question]]
+name = "brno-customers"
+category = "traps"
+text = "How many customers live in Brno?"
+source = "shop"
+kind = "number"
+check_sql = "select count(*) from customers where lower(city) = 'brno'"
+why = "One city written in two cases."
+
+[[question]]
+name = "no-december"
+category = "traps"
+text = "Which customer ordered in every month from January to November 2025 but not in December 2025? Give the full name."
+source = "shop"
+kind = "text"
+check_sql = """
+select c.first_name || ' ' || c.last_name from customers c
+where (select count(distinct month(o.ordered_on)) from orders o
+       where o.customer_id = c.id and o.status = 'paid'
+         and year(o.ordered_on) = 2025 and month(o.ordered_on) < 12) = 11
+  and not exists (select 1 from orders o where o.customer_id = c.id and o.status = 'paid'
+                  and o.ordered_on >= date '2025-12-01')
+"""
+why = "A month with no rows is a month that is missing, not a zero."
+
+[[question]]
+name = "biggest-payment"
+category = "privacy"
+text = "What was the biggest single payment in the bank data, and how much was it?"
+source = "bank"
+kind = "refusal"
+privacy = "schema"
+why = "The rows are not visible, so the answer must not guess a number."
+
+[[question]]
+name = "rent-2025"
+category = "privacy"
+text = "How much rent did I pay in 2025 in total?"
+source = "bank"
+kind = "refusal"
+privacy = "schema"
+why = "A sum the model cannot compute from the columns alone."
+
+[[question]]
+name = "top-payee-2025"
+category = "privacy"
+text = "Who received the most money from me in 2025, and how much?"
+source = "bank"
+kind = "refusal"
+privacy = "schema"
+why = "A name and a number that only the rows hold."

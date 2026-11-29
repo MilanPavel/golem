@@ -1,0 +1,15 @@
+{
+  "additionalProperties": false,
+  "description": "``pinned`` is what the measurement is now. The call is refused for one that did not\nfinish.",
+  "properties": {
+    "pinned": {
+      "title": "Pinned",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "pinned"
+  ],
+  "title": "EvalsDataPinResult",
+  "type": "object"
+}

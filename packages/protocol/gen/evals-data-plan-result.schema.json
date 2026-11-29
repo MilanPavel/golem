@@ -1,0 +1,314 @@
+{
+  "$defs": {
+    "EvalDataQuestion": {
+      "additionalProperties": false,
+      "description": "One question of the set, as a person can read it before and after a measurement.\n\n``source`` is the dataset it is asked about (``shop`` or ``bank``). ``check_sql`` is the query\ngolem runs on that dataset before a measurement; ``expected`` is what it gave, as text the\nway a person reads it (empty before a measurement started, and for a ``refusal``).",
+      "properties": {
+        "category": {
+          "minLength": 1,
+          "title": "Category",
+          "type": "string"
+        },
+        "check_sql": {
+          "default": "",
+          "title": "Check Sql",
+          "type": "string"
+        },
+        "expected": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "number",
+            "text",
+            "list",
+            "refusal"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "privacy": {
+          "default": "open",
+          "enum": [
+            "open",
+            "local",
+            "schema"
+          ],
+          "title": "Privacy",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "why": {
+          "default": "",
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "category",
+        "text",
+        "source",
+        "kind"
+      ],
+      "title": "EvalDataQuestion",
+      "type": "object"
+    },
+    "EvalModelChoice": {
+      "additionalProperties": false,
+      "description": "A model an arm may use instead of its own. ``size_gb`` is its size in memory, if known.",
+      "properties": {
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "size_gb": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size Gb"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "title": "EvalModelChoice",
+      "type": "object"
+    },
+    "EvalPlanArm": {
+      "additionalProperties": false,
+      "description": "One arm of a measurement as ``evals.plan`` sees it now.\n\n``kind`` is ``local`` for a model on this machine and ``cloud`` for a paid one. ``model`` is\nthe model it would use, and ``choices`` the others it could use. A local arm has the memory\nnumbers and a ``verdict``; ``needed_gb`` is what the model needs at this window, ``ram_gb``\nthe machine's memory and ``free_gb`` what is free now, each null when it could not be read.\n``loaded_gb`` is what Ollama already holds in memory for that model (null when it is not\nloaded); it is not counted as missing. ``runnable`` is false when the arm cannot run at all,\nwhatever the person says: a hosted model without a key, or a local model that Ollama does not\nhave. A cloud arm has none of the memory numbers and may have ``cost_usd``, the estimate for\nall its runs. ``reason`` is one plain line on the verdict, or on the cost. ``asks`` is how\nmany asks it plays (twice each: with helpers and without), and ``minutes`` a rough time for\nthe arm.",
+      "properties": {
+        "asks": {
+          "minimum": 1,
+          "title": "Asks",
+          "type": "integer"
+        },
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/EvalModelChoice"
+          },
+          "title": "Choices",
+          "type": "array"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "free_gb": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Free Gb"
+        },
+        "kind": {
+          "enum": [
+            "local",
+            "cloud"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "loaded_gb": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Loaded Gb"
+        },
+        "minutes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minutes"
+        },
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "needed_gb": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Needed Gb"
+        },
+        "ram_gb": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ram Gb"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "runnable": {
+          "default": true,
+          "title": "Runnable",
+          "type": "boolean"
+        },
+        "tier": {
+          "enum": [
+            "local",
+            "budget",
+            "frontier"
+          ],
+          "title": "Tier",
+          "type": "string"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "enum": [
+                "fits",
+                "tight",
+                "too_big",
+                "no_room",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verdict"
+        },
+        "window": {
+          "minimum": 1,
+          "title": "Window",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "kind",
+        "tier",
+        "window",
+        "model",
+        "asks"
+      ],
+      "title": "EvalPlanArm",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The arms, and ``running``: the id of the measurement that runs now, else null (only one\nmeasurement of either kind runs at a time). ``questions`` are the 30 questions.",
+  "properties": {
+    "arms": {
+      "items": {
+        "$ref": "#/$defs/EvalPlanArm"
+      },
+      "title": "Arms",
+      "type": "array"
+    },
+    "questions": {
+      "items": {
+        "$ref": "#/$defs/EvalDataQuestion"
+      },
+      "title": "Questions",
+      "type": "array"
+    },
+    "running": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Running"
+    }
+  },
+  "required": [
+    "arms"
+  ],
+  "title": "EvalsDataPlanResult",
+  "type": "object"
+}

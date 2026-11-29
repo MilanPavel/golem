@@ -1,0 +1,55 @@
+{
+  "additionalProperties": false,
+  "description": "How one arm did one way: ``right`` of ``total`` played, the queries for each answer, the\nfailed queries that were fixed, and the median time of a question in seconds.",
+  "properties": {
+    "arm": {
+      "minLength": 1,
+      "title": "Arm",
+      "type": "string"
+    },
+    "fixed": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Fixed",
+      "type": "integer"
+    },
+    "median_seconds": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Median Seconds",
+      "type": "number"
+    },
+    "queries_per_answer": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Queries Per Answer",
+      "type": "number"
+    },
+    "right": {
+      "minimum": 0,
+      "title": "Right",
+      "type": "integer"
+    },
+    "total": {
+      "minimum": 0,
+      "title": "Total",
+      "type": "integer"
+    },
+    "way": {
+      "enum": [
+        "chat",
+        "analyst"
+      ],
+      "title": "Way",
+      "type": "string"
+    }
+  },
+  "required": [
+    "arm",
+    "way",
+    "right",
+    "total"
+  ],
+  "title": "EvalDataScore",
+  "type": "object"
+}
