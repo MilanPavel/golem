@@ -173,12 +173,13 @@ export function v1Routes(opts: V1Options): ServeRoute {
   };
   const table = Object.entries(handlers).map(([key, handler]) => {
     const at = key.indexOf(" ");
-    return { method: key.slice(0, at), parts: key.slice(at + 1).split("/"), handler };
+    return { method: key.slice(0, at), template: key.slice(at + 1), parts: key.slice(at + 1).split("/"), handler };
   });
   /** The route of a path: its handler for the method, whether the path is known at all, and its `:name` parts. */
-  function find(method: string, path: string): { known: boolean; handler?: V1Handler; params: Record<string, string> } {
+  function find(method: string, path: string): { known: boolean; template?: string; handler?: V1Handler; params: Record<string, string> } {
     const segments = path.split("/");
     let known = false;
+    let template: string | undefined;
     for (const route of table) {
       if (route.parts.length !== segments.length) continue;
       const params: Record<string, string> = {};
@@ -195,9 +196,10 @@ export function v1Routes(opts: V1Options): ServeRoute {
       });
       if (!fits) continue;
       known = true;
-      if (route.method === method) return { known, handler: route.handler, params };
+      template = route.template;
+      if (route.method === method) return { known, template, handler: route.handler, params };
     }
-    return { known, params: {} };
+    return { known, ...(template === undefined ? {} : { template }), params: {} };
   }
   const good = new Map<string, { app: AppIdentity; until: number }>();
   const limits = opts.limits instanceof KeyLimits ? opts.limits : new KeyLimits({ now, ...opts.limits });
@@ -218,6 +220,9 @@ export function v1Routes(opts: V1Options): ServeRoute {
     const url = new URL(req.url);
     const path = url.pathname;
     if (path !== "/v1" && !path.startsWith("/v1/")) return null;
+    // The label of the request in the metrics: the template of the path, never the path.
+    const found = find(req.method === "HEAD" ? "GET" : req.method, path);
+    ctx.route = found.template ?? "unmatched";
     const key = bearerKey(req.headers);
     if (key === null) return unauthorized(ctx);
     let app: AppIdentity | null;
@@ -228,9 +233,11 @@ export function v1Routes(opts: V1Options): ServeRoute {
     }
     if (app === null) return unauthorized(ctx);
     const slowDown = limits.request(app.id);
-    if (slowDown !== null) return problem({ ...tooManyOf(slowDown), requestId: ctx.requestId });
+    if (slowDown !== null) {
+      ctx.metrics.refusal(slowDown.limit);
+      return problem({ ...tooManyOf(slowDown), requestId: ctx.requestId });
+    }
 
-    const found = find(req.method === "HEAD" ? "GET" : req.method, path);
     if (!found.known) return fail(404, "not_found", "Not found", "there is nothing at this path", ctx);
     const handler = found.handler;
     if (handler === undefined) return fail(405, "invalid_request", "Method not allowed", "this path does not take that method", ctx);
@@ -255,8 +262,17 @@ export function v1Routes(opts: V1Options): ServeRoute {
     let place: { release: () => void } | null = null;
     if (streams(req.method, path, body)) {
       const taken = limits.stream(app.id);
-      if ("limit" in taken) return problem({ ...tooManyOf(taken), requestId: ctx.requestId });
-      place = taken;
+      if ("limit" in taken) {
+        ctx.metrics.refusal(taken.limit);
+        return problem({ ...tooManyOf(taken), requestId: ctx.requestId });
+      }
+      const gauge = ctx.metrics.streamOpened();
+      place = {
+        release: () => {
+          taken.release();
+          gauge();
+        },
+      };
     }
     try {
       let res = await handler({ req, ctx, app, body, daemon: opts.daemon, params: found.params });
@@ -271,7 +287,10 @@ export function v1Routes(opts: V1Options): ServeRoute {
     } catch (error) {
       place?.release();
       const limited = daemonLimit(error);
-      if (limited !== null) return problem({ ...limited, requestId: ctx.requestId });
+      if (limited !== null) {
+        ctx.metrics.refusal(limited.extra.limit);
+        return problem({ ...limited, requestId: ctx.requestId });
+      }
       if (error instanceof RpcError) {
         return fail(502, "internal_error", "Daemon error", "the daemon refused or failed the call", ctx);
       }

@@ -52,6 +52,11 @@ def test_the_events_are_kept_for_thirty_days_unless_the_app_says_otherwise() -> 
         ServeSettings(keep_events_days=-1)
 
 
+def test_metrics_is_off_unless_the_app_turns_it_on() -> None:
+    assert ServeSettings().metrics is False
+    assert ServeSettings(metrics=True).metrics is True
+
+
 def test_required_names_an_input_the_workflow_declares() -> None:
     from golem.workflow import workflow
 

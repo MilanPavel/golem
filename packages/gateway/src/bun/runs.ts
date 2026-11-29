@@ -39,6 +39,13 @@ function fail(
   return problem({ status, code, title, detail, requestId: ctx.requestId, ...(headers === undefined ? {} : { headers }), ...(extra === undefined ? {} : { extra }) });
 }
 
+/** Tell the metrics a run was seen in a final state (they only count a run this gateway started). Returns the run. */
+function seen(ctx: ServeContext, run: Record<string, unknown>): Record<string, unknown> {
+  const state = run["status"] as ApiState;
+  if (isTerminal(state)) ctx.metrics.runEnded(String(run["id"]), state);
+  return run;
+}
+
 const notFound = (ctx: ServeContext): Response => fail(404, "not_found", "Not found", "There is no run with this id.", ctx);
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -130,7 +137,7 @@ function startRun(): V1Handler {
     try {
       started = (await daemon.call(app.id, "workflow.start", start)) as typeof started;
     } catch (error) {
-      const limited = limitResponse(error, ctx.requestId);
+      const limited = limitResponse(error, ctx.requestId, ctx.metrics);
       if (limited !== null) return limited;
       if (error instanceof RpcError && error.code === INVALID_PARAMS && isRecord(error.data)) {
         const code = error.data["code"];
@@ -153,6 +160,8 @@ function startRun(): V1Handler {
     }
     const id = String(started.workflow_run_id);
     const run = toRun(await readStatus(daemon, app.id, id, user), user);
+    if (started.replayed !== true) ctx.metrics.runStarted(name, id);
+    seen(ctx, run);
     return jsonRun(run, { status: started.replayed === true ? 200 : 202, headers: { Location: `/v1/runs/${encodeURIComponent(id)}` } });
   };
 }
@@ -163,7 +172,7 @@ function getRun(): V1Handler {
     const who = userOf(req, ctx);
     if ("error" in who) return who.error;
     try {
-      return jsonRun(toRun(await readStatus(daemon, app.id, params["id"] ?? "", who.user), who.user));
+      return jsonRun(seen(ctx, toRun(await readStatus(daemon, app.id, params["id"] ?? "", who.user), who.user)));
     } catch (error) {
       const missing = asNotFound(error, ctx);
       if (missing !== null) return missing;
@@ -190,7 +199,7 @@ function cancelRun(): V1Handler {
         await new Promise((resolve) => setTimeout(resolve, CANCEL_POLL_MS));
         status = await readStatus(daemon, app.id, id, who.user);
       }
-      return jsonRun({ ...toRun(status, who.user), canceled_by_this_call: stopped.cancelled === true });
+      return jsonRun({ ...seen(ctx, toRun(status, who.user)), canceled_by_this_call: stopped.cancelled === true });
     } catch (error) {
       const missing = asNotFound(error, ctx);
       if (missing !== null) return missing;
@@ -236,7 +245,7 @@ function resumeRun(): V1Handler {
         return fail(422, "answer_invalid", "An answer is not valid", `\`verdict\` is one of ${VERDICTS.join(", ")}.`, ctx);
       }
       await daemon.call(app.id, "workflow.review.answer_all", { workflow_run_id: id, answers, principal: who.user });
-      return jsonRun(toRun(await readStatus(daemon, app.id, id, who.user), who.user), { status: 202, headers: { Location: `/v1/runs/${encodeURIComponent(id)}` } });
+      return jsonRun(seen(ctx, toRun(await readStatus(daemon, app.id, id, who.user), who.user)), { status: 202, headers: { Location: `/v1/runs/${encodeURIComponent(id)}` } });
     } catch (error) {
       if (error instanceof RpcError && error.code === INVALID_PARAMS) {
         const code = isRecord(error.data) ? error.data["code"] : undefined;
@@ -308,6 +317,13 @@ const asLogged = (v: unknown): LoggedEvent | null =>
   isRecord(v) && typeof v["seq"] === "number" && typeof v["name"] === "string" && isRecord(v["params"]) ? (v as unknown as LoggedEvent) : null;
 
 /** `GET /v1/runs/:id/events`: server-sent events, resumed after a sequence number, ended after the run's end. */
+/** The final state a run's ending event stands for. */
+const ENDING_STATE: Record<string, ApiState> = {
+  "workflow.run.done": "completed",
+  "workflow.run.failed": "failed",
+  "workflow.run.cancelled": "canceled",
+};
+
 function streamEvents(opts: RunsOptions): V1Handler {
   const keepaliveMs = opts.keepaliveMs ?? KEEPALIVE_MS;
   return async ({ req, ctx, app, daemon, params }) => {
@@ -348,6 +364,7 @@ function streamEvents(opts: RunsOptions): V1Handler {
         const api = toApiEvent(e);
         if (api !== null) controller?.enqueue(encoder.encode(sseFrame(api)));
         if (isEnding(e.name)) {
+          ctx.metrics.runEnded(id, ENDING_STATE[e.name] ?? "failed");
           finish();
           return;
         }
@@ -381,6 +398,7 @@ function streamEvents(opts: RunsOptions): V1Handler {
         const got = (await opened.call("workflow.status", { workflow_run_id: id, principal: who.user })) as { run?: unknown; reviews?: unknown[]; steps?: unknown[] };
         if (!isRecord(got.run)) throw new Error("the daemon sent no run");
         state = toRun({ run: got.run, ...(Array.isArray(got.reviews) ? { reviews: got.reviews } : {}) }, who.user)["status"] as ApiState;
+        if (isTerminal(state)) ctx.metrics.runEnded(id, state);
       }
       let after = from.after;
       for (let first = true; ; first = false) {

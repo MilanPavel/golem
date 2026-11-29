@@ -25,7 +25,7 @@ In serve mode golem runs in a container behind your app. Your app's backend call
 | Retries | `Idempotency-Key` on a request that starts a run. |
 | Errors | `application/problem+json` with `code` and `request_id`. Branch on `code`. |
 | Limits | `429` with `Retry-After` and the name of the limit. See [Limits](#limits). |
-| Tracing | `X-Request-Id` on every response. A valid `traceparent` you send is echoed, stored with the run (or the chat session) and shown in its trace. |
+| Tracing | `X-Request-Id` on every response. A valid `traceparent` you send is echoed, stored with the run (or the chat session) and shown in its trace, and its trace id is on every gateway log line of the request. An invalid one is ignored. |
 
 What the app folder holds, and how to start the container, is on [What goes in /app](../ops/app-folder.md).
 
@@ -276,3 +276,4 @@ One user, or one leaked key, cannot run up the bill or starve the others. You se
 | `GET /v1/usage?user=` | What one user, or the key without `user`, has spent today (UTC) and the limits. See [Limits](#limits). |
 | `DELETE /v1/users/{user}` | Delete everything held about one user. |
 | `GET /healthz`, `GET /readyz` | No key needed. |
+| `GET /metrics` | Prometheus text. Off unless `[serve] metrics = true`; needs a key. See [Watching a served golem](../ops/watching.md). |

@@ -393,6 +393,7 @@ For `golem serve` ([ADR-064](../adr/064-serve-mode.md)). Only your own file sets
 | `drain_seconds` | `25` | After SIGTERM, how long open requests and streams may finish before golem stops. 0 to 3600 |
 | `ask` | `"deny"` | Who answers an ask: `"deny"` (nobody, at once) or `"app"` (the app's own user). `"owner"` is not in version 1, and `golem serve check` refuses it |
 | `keep_events_days` | `30` | How long the stored events of a run that has ended are kept in full. After that the daemon trims the run to its end events, and a caller that asks for older ones gets `410 events_expired` ([the API](../api/serve.md#events-that-expire)). `0` keeps them for ever. 0 to 36500 |
+| `metrics` | `false` | `true` turns on `GET /metrics` in the serve listener, for Prometheus. It needs a key of the app ([Watching a served golem](../ops/watching.md)) |
 
 The whole folder is described on [What goes in /app](../ops/app-folder.md).
 

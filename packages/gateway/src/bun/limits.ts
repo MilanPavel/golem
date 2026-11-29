@@ -4,6 +4,7 @@
 
 import { RpcError } from "../daemon-rpc.ts";
 import { problem, type ProblemCode } from "../problem.ts";
+import type { Metrics } from "./metrics.ts";
 
 export const DEFAULT_REQUESTS_PER_MINUTE = 600;
 export const DEFAULT_STREAMS_AT_ONCE = 64;
@@ -181,7 +182,9 @@ export function daemonLimit(error: unknown): TooMany | null {
 }
 
 /** `daemonLimit` as a response, or null when the error is not a refusal of a limit. */
-export function limitResponse(error: unknown, requestId: string): Response | null {
+export function limitResponse(error: unknown, requestId: string, metrics?: Metrics): Response | null {
   const found = daemonLimit(error);
-  return found === null ? null : problem({ ...found, requestId });
+  if (found === null) return null;
+  metrics?.refusal(found.extra.limit);
+  return problem({ ...found, requestId });
 }
