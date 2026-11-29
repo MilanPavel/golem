@@ -1,0 +1,191 @@
+/* "One agent, two lives" and "For you": the second part of the home page (step 23.2).
+   Everything is under .gh, like home.css, and reads the same tokens. */
+
+/* ---------- one agent, two lives ---------- */
+.gh .split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.gh .split > div {
+  padding: 90px clamp(28px, 5vw, 80px) 104px;
+  position: relative;
+  overflow: hidden;
+}
+.gh .split .in {
+  position: relative;
+  max-width: 500px;
+}
+.gh .split .clay .in {
+  margin-left: auto;
+}
+.gh .split h3 {
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  font-size: clamp(28px, 3vw, 42px);
+  line-height: 1.05;
+  letter-spacing: normal;
+}
+.gh .split .clay h3 {
+  font-family: var(--serif);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.gh .split .code h3 {
+  font: 700 clamp(32px, 3.5vw, 50px) / 0.95 var(--disp);
+  text-transform: uppercase;
+  color: #e9fbef;
+}
+.gh .split p {
+  color: var(--mut);
+  margin: 16px 0 0;
+  line-height: 1.55;
+}
+.gh .split .clay p {
+  font-family: var(--serif);
+  font-size: 17.5px;
+}
+.gh .split .code p {
+  font-size: 14.5px;
+}
+.gh .split ul {
+  list-style: none;
+  padding: 0;
+  margin: 22px 0 28px;
+  display: grid;
+  gap: 9px;
+  font-size: 14.5px;
+}
+.gh .split li {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+}
+.gh .split li::before {
+  content: "✓";
+  color: var(--acc);
+  font-weight: 700;
+}
+.gh .split .code li::before {
+  content: ">";
+}
+
+/* ---------- for you ---------- */
+.gh .feat {
+  display: grid;
+  grid-template-columns: minmax(300px, 410px) 1fr;
+  gap: 44px;
+  margin-top: 56px;
+  align-items: start;
+}
+.gh .flist {
+  display: grid;
+  gap: 2px;
+}
+.gh .flist button {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: block;
+  padding: 14px 16px 15px;
+  border-left: 3px solid transparent;
+}
+.gh .flist button:hover {
+  background: #f7eedc66;
+}
+.gh .flist button:focus-visible {
+  outline: 2px solid var(--clay-ink);
+  outline-offset: -2px;
+}
+.gh .flist button[aria-selected="true"] {
+  border-left-color: var(--clay);
+  background: var(--paper-hi);
+  box-shadow: 0 1px 0 var(--line);
+}
+.gh .flist b {
+  font: 600 17px/1.2 var(--ui);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.gh .flist p {
+  margin: 6px 0 0;
+  font: 400 14.5px/1.5 var(--serif);
+  color: var(--mut);
+  display: none;
+}
+.gh .flist button[aria-selected="true"] p {
+  display: block;
+}
+.gh .flist .num {
+  font: 500 11px/1 var(--mono);
+  color: var(--faint);
+  width: 18px;
+}
+.gh .win {
+  background: #15120f;
+  border: 1.5px solid var(--sepia);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 30px 60px -20px #3b2a1a88,
+    8px 8px 0 #3b2a1a22;
+  position: sticky;
+  top: calc(var(--vp-nav-height) + 24px);
+}
+.gh .win .bar {
+  display: flex;
+  gap: 7px;
+  padding: 11px 13px;
+  border-bottom: 1px solid #2c2621;
+  align-items: center;
+}
+.gh .win .bar i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #e58474;
+}
+.gh .win .bar i:nth-child(2) {
+  background: #e2b655;
+}
+.gh .win .bar i:nth-child(3) {
+  background: #86b57f;
+}
+.gh .win .bar span {
+  margin-left: 10px;
+  font: 500 12px/1 var(--mono);
+  color: #8f877e;
+}
+.gh .win video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1600 / 960;
+  background: #15120f;
+}
+
+@media (max-width: 920px) {
+  .gh .split,
+  .gh .feat {
+    grid-template-columns: 1fr;
+  }
+  .gh .split .vtear {
+    display: none;
+  }
+  .gh .split .clay .in {
+    margin: 0;
+  }
+  .gh .win {
+    position: static;
+  }
+}
+@media (max-width: 480px) {
+  .gh .split > div {
+    padding: 64px 22px 80px;
+  }
+  .gh .feat {
+    gap: 28px;
+    margin-top: 40px;
+  }
+}
