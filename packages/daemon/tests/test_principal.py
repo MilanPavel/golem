@@ -438,9 +438,9 @@ async def test_webhook_deliveries_are_one_keys_own_and_an_owner_has_no_key(
 
 
 async def test_user_delete_and_export_are_one_keys_one_principals_own(short_home: Path) -> None:
-    """``serve.user.delete`` and ``serve.user.export`` take the user of this key only: another
-    user is untouched and unseen, so is the same user id under another key, and an owner has no
-    key to act for."""
+    """``serve.user.delete`` and ``serve.user.export`` take one user of the app, whatever key made
+    their data: any key of the deployment may do either, another user is untouched and unseen,
+    and an owner has no key to act for."""
     serve_home(short_home)
     _write(short_home / "workflows", "adder.py", TWO_STEPS)
     app, task = await start_daemon(short_home)
@@ -464,20 +464,21 @@ async def test_user_delete_and_export_are_one_keys_one_principals_own(short_home
             started[(label, user)] = str(got["workflow_run_id"])
             await _until(_AsPrincipal(peer, user), started[(label, user)], "done")  # type: ignore[arg-type]
 
-        async def export_ids(peer: RpcClient, user: str) -> list[object]:
+        async def export_ids(peer: RpcClient, user: str) -> list[str]:
             got = rpc_result(
                 await peer.call("serve.user.export", {"principal": user, "part": "runs"})
             )
-            return [r["id"] for r in cast(list[dict[str, object]], got["items"])]
+            return [str(r["id"]) for r in cast(list[dict[str, object]], got["items"])]
 
-        # the export of u1 holds u1's run of this key and nothing of u2's or of the other key's
-        assert await export_ids(first, "u1") == [started[("first", "u1")]]
-        assert await export_ids(second, "u1") == [started[("second", "u1")]]
-        # deleting u1 under the first key leaves u2 and the second key's u1 whole
+        # the export of u1 holds u1's runs under both keys, from either key, and nothing of u2's
+        both = sorted([started[("first", "u1")], started[("second", "u1")]])
+        assert sorted(await export_ids(first, "u1")) == both
+        assert sorted(await export_ids(second, "u1")) == both
+        # deleting u1 through the first key removes it under both and leaves u2 whole
         rpc_result(await first.call("serve.user.delete", {"principal": "u1"}))
         for label, peer, user, kept in (
             ("first", first, "u2", True),
-            ("second", second, "u1", True),
+            ("second", second, "u1", False),
             ("first", first, "u1", False),
         ):
             reply = await peer.call(

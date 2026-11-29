@@ -366,7 +366,7 @@ export function verify(secret: string, headers: Headers, body: string): boolean 
 
 ## Users: delete, export and keep_days
 
-Your users can ask you to erase what you hold about them, or to hand it over. Two calls do it, for one `user` of the key you call with:
+Your users can ask you to erase what you hold about them, or to hand it over. Two calls do it, for one `user` of your app:
 
 ```sh
 curl -X DELETE "$GOLEM/v1/users/u_8f2c" -H "Authorization: Bearer $KEY"      # 202
@@ -375,7 +375,7 @@ curl "$GOLEM/v1/users/u_8f2c/export" -H "Authorization: Bearer $KEY" -o u_8f2c.j
 
 - **Delete** cancels the user's runs that have not ended (a run that waits for a review too), then removes everything in the table below. It is done when it answers `202`. Do not wait for anything else. It is idempotent: a second call answers the same, `{"user": "u_8f2c", "deleted": true}`, whether or not anything was left.
 - **Export** is one JSON document, streamed, with the same set: `user`, `exported_at`, `runs` (each with its steps, outputs, reviews, events and webhook deliveries), `chats` (each with its messages) and `usage` (totals, by day). It changes nothing.
-- Both are for **this key's user only**. The same user id under another key is another user: it is not deleted, not exported and not seen.
+- A user is a user id of the app, **across all its keys**. Keys are interchangeable credentials that get rotated, so any key may delete or export a user, including data made under a key that has been revoked. What you started yourself, with no key, is never touched.
 - Each call writes one audit line to golem's log, as JSON: `event` (`user.delete` or `user.export`), `key` (the key id), `user` and counts. It never holds content.
 - A user with nothing held is not an error: delete answers `202`, export has empty lists.
 
@@ -392,10 +392,10 @@ curl "$GOLEM/v1/users/u_8f2c/export" -H "Authorization: Bearer $KEY" -o u_8f2c.j
 | `sessions`, `events`, `runs` | Each chat of the user, the headless session of each of their runs, and the helpers of both: every message, tool call and result | Removed |
 | `artifacts`, `file_changes`, `blobs` | Tables and file changes a session kept, and the prompt texts only that user's sessions used | Removed. A prompt that other sessions share stays |
 | `routine_runs` | A row that points at one of the user's runs | Removed |
-| `model_calls`, `model_outcomes` | One row for each model call: model, tokens, cost, day | Kept as numbers. The session and run ids are cut, and the key id is written in, so the key's spend of the day does not drop |
+| `model_calls`, `model_outcomes` | One row for each model call: model, tokens, cost, day | Kept as numbers. The session and run ids are cut, and the key id that made the call is written in, so each key's spend of the day does not drop |
 | `checkpoints.db` | The model's memory of each session | Removed |
 | `memory.db` | Memories written in the user's sessions | Removed |
-| Output files | A file a run marked with `run.output`, when it is under `/data` and is not golem's own file (a definition, a database, a log). A file outside `/data` is the workflow's own and is never touched | Deleted |
+| Output files | A file a run marked with `run.output`, when it is under `/data`, is not golem's own file (a definition, a database, a log), and no run of anyone else marks it too. A file outside `/data` is the workflow's own and is never touched | Deleted |
 | Copies and query results of helpers | A folder or a Parquet file that a session made | Removed with the session |
 | The log | The audit line of a delete or export, and `request_id`s. golem logs no content | Kept |
 | Your app | Webhook bodies already sent, and every answer you stored | golem cannot reach them |
@@ -416,7 +416,7 @@ A copy of `golem.db` that golem made before an upgrade (`golem.db.bak-N`) is a c
 | `GET /v1/models` | The agents of the app. |
 | `GET /v1/usage?user=` | What one user, or the key without `user`, has spent today (UTC) and the limits. See [Limits](#limits). |
 | `GET /v1/webhooks/deliveries?status=&limit=` | The latest webhook deliveries of this key's runs, to see what is stuck. See [Webhooks](#webhooks). |
-| `DELETE /v1/users/{user}` | Delete everything held about one user of this key. `202`. See [Users](#users-delete-export-and-keep-days). |
+| `DELETE /v1/users/{user}` | Delete everything held about one user of the app. `202`. See [Users](#users-delete-export-and-keep-days). |
 | `GET /v1/users/{user}/export` | Everything held about one user as one JSON document. See [Users](#users-delete-export-and-keep-days). |
 | `GET /healthz`, `GET /readyz` | No key needed. |
 | `GET /metrics` | Prometheus text. Off unless `[serve] metrics = true`; needs a key. See [Watching a served golem](../ops/watching.md). |

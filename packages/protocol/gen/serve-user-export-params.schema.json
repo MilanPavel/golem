@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``serve.user.export``: one page of what golem holds about an app user (step 21.14). An app\nconnection only, and only the key's own.\n\nThe document is read in three parts, ``runs`` and ``chats`` a page at a time (``after`` is the\n``next`` of the page before) and ``usage`` at once.",
+  "description": "``serve.user.export``: one page of what golem holds about an app user (step 21.14). An app\nconnection only. A user is the app's, whatever key made their data.\n\nThe document is read in three parts, ``runs`` and ``chats`` a page at a time (``after`` is the\n``next`` of the page before) and ``usage`` at once.",
   "properties": {
     "after": {
       "anyOf": [

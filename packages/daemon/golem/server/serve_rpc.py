@@ -183,10 +183,10 @@ def _user_data(ctx: RequestContext) -> tuple[UserData, str]:
 async def serve_user_delete(
     ctx: RequestContext, params: ServeUserDeleteParams
 ) -> ServeUserDeleteResult:
-    """Delete everything golem holds about one user of this key: their runs (cancelled first), run
-    events, reviews, chats, idempotency records, webhook deliveries and output files. Model calls
-    stay as numbers with no user. A user of another key is not touched, and a user with nothing
-    left answers with counts of 0."""
+    """Delete everything golem holds about one user of the app, under any of its keys: their runs
+    (cancelled first), run events, reviews, chats, idempotency records, webhook deliveries and
+    output files. Model calls stay as numbers with no user, each with the key that made it. A
+    user with nothing left answers with counts of 0."""
     data, key_id = _user_data(ctx)
     principal = principal_of(ctx, params.principal)
     assert principal is not None
@@ -196,7 +196,7 @@ async def serve_user_delete(
 async def serve_user_export(
     ctx: RequestContext, params: ServeUserExportParams
 ) -> ServeUserExportResult:
-    """One page of what golem holds about one user of this key. The first page of ``runs`` writes
+    """One page of what golem holds about one user of the app. The first page of ``runs`` writes
     the audit line of the export."""
     data, key_id = _user_data(ctx)
     principal = principal_of(ctx, params.principal)
@@ -204,12 +204,12 @@ async def serve_user_export(
     try:
         if params.part == "runs":
             if params.after is None:
-                data.audit_export(key_id, principal, await data.counts_of(key_id, principal))
-            items, more = await data.export_runs(key_id, principal, params.after, params.limit)
+                data.audit_export(key_id, principal, await data.counts_of(principal))
+            items, more = await data.export_runs(principal, params.after, params.limit)
         elif params.part == "chats":
-            items, more = await data.export_chats(key_id, principal, params.after, params.limit)
+            items, more = await data.export_chats(principal, params.after, params.limit)
         else:
-            items, more = [await data.export_usage(key_id, principal)], None
+            items, more = [await data.export_usage(principal)], None
     except ValueError as exc:
         raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
     return ServeUserExportResult(items=items, next=more)

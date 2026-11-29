@@ -1,5 +1,5 @@
 // `DELETE /v1/users/:user` and `GET /v1/users/:user/export` (ADR-064, step 21.14): erase or export everything golem holds
-// about one user of the app. The daemon does the work (`serve.user.delete`, `serve.user.export`) for the key's own user only.
+// about one user of the app. The daemon does the work (`serve.user.delete`, `serve.user.export`) for a user of the app, under any of its keys.
 // The export is one JSON document, streamed: the runs and the chats come a page at a time from the daemon, so a user with a
 // lot of history never sits in memory whole.
 
