@@ -76,6 +76,7 @@ For someone who wants to change golem.
 | Serve mode: the agent behind your app | [vision/serve-mode.md](vision/serve-mode.md) | |
 | Core features | [vision/core.md](vision/core.md) | |
 | Security | [vision/security.md](vision/security.md) | |
+| Serve API (planned, not built): the contract of serve mode | [api/serve.md](api/serve.md) | [#2015](https://github.com/MilanPavel/golem/issues/2015) |
 | The roadmap | [roadmap.md](roadmap.md) | |
 | Decisions (ADRs), by topic | [adr/README.md](adr/README.md) | [#295](https://github.com/MilanPavel/golem/issues/295) |
 

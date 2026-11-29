@@ -205,6 +205,7 @@ const sidebar: DefaultTheme.Sidebar = [
         ],
       },
       { text: "Roadmap", link: "/roadmap" },
+      { text: "Serve API (planned)", link: "/api/serve" },
       {
         text: "Decisions (ADRs)",
         link: "/adr/README",

@@ -67,7 +67,8 @@ An Architecture Decision Record (ADR) is a short note of one choice: what was de
 | [061](061-memory.md) | golem keeps long-term memory in `memory.db`, recalls it inside a small budget, and never sends it somewhere less private than the chat | proposed | 2026-11-19 |
 | [062](062-workflows.md) | Workflows on `golem.workflow`: your code decides the order, golem keeps every step | proposed | 2026-11-24 |
 | [063](063-data-engine.md) | SQL over your files runs in DuckDB in a worker process, read-only by construction, with its extensions installed once | proposed | 2026-11-26 |
+| [064](064-serve-mode.md) | Serve mode: one app per deployment, runs before chat, and an HTTP API that is a profile of existing standards | proposed | 2026-11-29 |
 
 How the running code fits together is in [../architecture.md](../architecture.md).
 
-New records use [template.md](template.md). Number the next file `064-….md` and add a row here.
+New records use [template.md](template.md). Number the next file `065-….md` and add a row here.

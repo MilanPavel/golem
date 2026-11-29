@@ -1,0 +1,1220 @@
+openapi: 3.1.0
+info:
+  title: golem serve API
+  version: 1.0.0
+  summary: The HTTP API of golem in serve mode, version 1.
+  description: |
+    **Planned. Not implemented yet.** Nothing in this document runs today. It is the contract
+    that the serve-mode tickets (Phase 21, steps 21.7 to 21.11, and 22.10) build against. It
+    changes only by adding.
+
+    A deployment of golem in serve mode serves one app. The app's backend calls this API on a
+    private network with a key. The API is not for browsers and has no CORS.
+
+    The decisions behind it are in ADR-064 (`docs/adr/064-serve-mode.md`).
+
+    Terms:
+
+    - A **run** is one run of a workflow. It is started for one **user**: the app's own id for
+      a person. The key proves the app. The user in the request is trusted, and the daemon
+      keeps one user's runs apart from another's.
+    - An **interrupt** is a question the run waits on. In version 1 it is a review: the
+      workflow asked a person to look at a draft.
+    - A **problem** is an error, as `application/problem+json` (RFC 9457).
+
+    Run states are `submitted`, `working`, `input-required`, `completed`, `failed` and
+    `canceled`. ADR-064 maps golem's own run states to them.
+servers:
+  - url: http://golem.internal:7480
+    description: A private network address. Serve mode does not face the internet in version 1.
+security:
+  - bearerAuth: []
+tags:
+  - name: runs
+    description: Workflow runs.
+  - name: chat
+    description: OpenAI chat completions. An agent is a model.
+  - name: models
+    description: The agents of the app.
+  - name: users
+    description: Data held about one user.
+  - name: health
+    description: Probes. No key needed.
+
+paths:
+  /v1/workflows/{name}/runs:
+    post:
+      operationId: startRun
+      tags: [runs]
+      summary: Start a run of a workflow.
+      description: |
+        Answers `202` at once, with `Location: /v1/runs/{id}` and the run. The run is then
+        `submitted` or `working`.
+
+        The same `Idempotency-Key` with the same body returns the same run. The same key with
+        another body answers `409` with code `idempotency_conflict`. A key is kept for 24 hours.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowName"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Traceparent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartRunRequest"
+            examples:
+              reply:
+                summary: Draft a reply for one user
+                value:
+                  input:
+                    ticket: "T-1042"
+                  user: "u_8f2c"
+                  metadata:
+                    source: "helpdesk"
+      responses:
+        "202":
+          description: The run was accepted.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Run"
+              examples:
+                started:
+                  $ref: "#/components/examples/RunSubmitted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /v1/runs:
+    get:
+      operationId: listRuns
+      tags: [runs]
+      summary: List runs, newest first.
+      parameters:
+        - name: user
+          in: query
+          description: Only the runs of this user.
+          schema:
+            type: string
+        - name: status
+          in: query
+          description: Only the runs in this state.
+          schema:
+            $ref: "#/components/schemas/RunStatus"
+        - name: after
+          in: query
+          description: A cursor. Pass the `next` of the last page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: One page of runs.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v1/runs/{id}:
+    get:
+      operationId: getRun
+      tags: [runs]
+      summary: The run.
+      description: Poll this until `status` is `completed`, `failed` or `canceled`. A run of another key answers `404`, never `403`.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: The run.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Run"
+              examples:
+                waiting:
+                  $ref: "#/components/examples/RunInputRequired"
+                done:
+                  $ref: "#/components/examples/RunCompleted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v1/runs/{id}/events:
+    get:
+      operationId: streamRunEvents
+      tags: [runs]
+      summary: Follow a run as server-sent events.
+      description: |
+        Each event has `id:` (its sequence number in the run, starting at 1), `event:` (its
+        type) and `data:` (JSON, the `data` of `RunEvent`). A stream starts at the first event,
+        or after `Last-Event-ID`, or after `starting_after`. The stream ends after the terminal
+        event (`run.status` with `completed`, `failed` or `canceled`). A run that waits on an
+        interrupt keeps the stream open.
+
+        A comment line (`: keepalive`) is sent every 15 seconds.
+
+        ```
+        id: 4
+        event: run.interrupt
+        data: {"id":"review:reply","kind":"review","title":"Send this reply?","ask":"Look at the reply before it goes out.","draft":"Hello ..."}
+        ```
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/LastEventId"
+        - name: starting_after
+          in: query
+          description: Send only the events after this sequence number. The same as `Last-Event-ID`. When both are given, `Last-Event-ID` wins.
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: The event stream.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Server-sent events. The `data` of each is the matching schema in `RunEvent`.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "410":
+          $ref: "#/components/responses/Gone"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v1/runs/{id}/cancel:
+    post:
+      operationId: cancelRun
+      tags: [runs]
+      summary: Cancel a run.
+      description: Idempotent. A run that has ended is returned as it is, with `200`. A run that is cancelled ends as `canceled`.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: The run, after the cancel.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Run"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v1/runs/{id}/resume:
+    post:
+      operationId: resumeRun
+      tags: [runs]
+      summary: Answer the open interrupts of a run.
+      description: |
+        The body must answer every open interrupt of the run, each by its `id`, else `422` with
+        code `answers_incomplete`. An answer for an id that is not open, or an `edit` with no
+        `text`, is `422` with code `answer_invalid`. A run that is not `input-required` answers
+        `409` with code `run_not_waiting`.
+
+        The run then continues. The answer is `202` with the run.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResumeRequest"
+            examples:
+              approve:
+                summary: Approve the draft as it is
+                value:
+                  answers:
+                    - id: "review:reply"
+                      verdict: approve
+              edit:
+                summary: Send a changed version
+                value:
+                  answers:
+                    - id: "review:reply"
+                      verdict: edit
+                      text: "Hello Ana, your refund is on its way."
+              reject:
+                summary: Reject the draft
+                value:
+                  answers:
+                    - id: "review:reply"
+                      verdict: reject
+                      text: "Wrong tone."
+      responses:
+        "202":
+          description: The answers were saved. The run continues.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Run"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v1/chat/completions:
+    post:
+      operationId: createChatCompletion
+      tags: [chat]
+      summary: Chat with an agent, in the OpenAI shape.
+      description: |
+        `model` names an agent (see `GET /v1/models`). The end user goes in `safety_identifier`,
+        or in `user`. When both are given, `safety_identifier` wins. A request with neither is
+        refused with code `user_required`.
+
+        Supported: `model`, `messages` (roles `system`, `user` and `assistant`; text content as
+        a string or as `text` parts), `stream`, `stream_options.include_usage`, `temperature`,
+        `top_p`, `max_tokens`, `max_completion_tokens`, `stop`, `safety_identifier`, `user`.
+
+        Refused with `400`: `tools`, `tool_choice`, `functions`, `function_call` and
+        `parallel_tool_calls` (code `tools_not_supported`: the client does not run tools in
+        version 1); messages with role `tool` or `function`; image, audio and file parts;
+        `n` other than 1; `logprobs`; `response_format` other than `text`; `modalities`,
+        `audio`, `prediction` (code `unsupported_parameter`). golem does not drop a field it
+        does not support, so a client never thinks it was honored.
+
+        With `stream: true` the answer is `text/event-stream`: `data:` lines of
+        `ChatCompletionChunk`, then `data: [DONE]`.
+      parameters:
+        - $ref: "#/components/parameters/Traceparent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatCompletionRequest"
+            examples:
+              hello:
+                value:
+                  model: support
+                  messages:
+                    - role: user
+                      content: "Where is my order?"
+                  safety_identifier: "u_8f2c"
+      responses:
+        "200":
+          description: The completion.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatCompletion"
+            text/event-stream:
+              schema:
+                type: string
+                description: "Lines of `data:` with a `ChatCompletionChunk` as JSON, then `data: [DONE]`."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /v1/models:
+    get:
+      operationId: listModels
+      tags: [models]
+      summary: The agents of the app.
+      description: Each agent file of the app is a model. The model behind an agent is not shown.
+      responses:
+        "200":
+          description: The agents.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /v1/users/{user}:
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Delete everything held about one user.
+      description: Runs, sessions and usage of this user. Idempotent. The key must be one that may delete users.
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted, or there was nothing to delete.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /healthz:
+    get:
+      operationId: getHealth
+      tags: [health]
+      summary: The process is alive.
+      security: []
+      responses:
+        "200":
+          description: Alive.
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples: [ok]
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /readyz:
+    get:
+      operationId: getReady
+      tags: [health]
+      summary: The daemon is up and the app loaded. It answers 503 while draining.
+      security: []
+      responses:
+        "200":
+          description: Ready.
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples: [ok]
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: "gk_<random><checksum>"
+      description: |
+        A key of the app, `Authorization: Bearer gk_...`. A key is shown once and kept as a
+        digest. It can be revoked. A missing or bad key answers `401`.
+
+  parameters:
+    WorkflowName:
+      name: name
+      in: path
+      required: true
+      description: The name of a workflow of the app.
+      schema:
+        type: string
+    RunId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        examples: [run_7Hq2Kd9x]
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: A string the caller makes up for this request. Send it on every creating `POST` so a retry does not start a second run.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      description: W3C Trace Context. golem keeps it and passes it on.
+      schema:
+        type: string
+        examples: ["00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"]
+    LastEventId:
+      name: Last-Event-ID
+      in: header
+      required: false
+      description: The `id` of the last event the client got. The stream goes on after it.
+      schema:
+        type: integer
+        minimum: 0
+
+  headers:
+    Location:
+      description: Where the run is, `/v1/runs/{id}`.
+      schema:
+        type: string
+    XRequestId:
+      description: The id of this request. A caller's own `X-Request-Id` is kept, else golem makes one. It is also `request_id` in a problem.
+      schema:
+        type: string
+    RetryAfter:
+      description: Seconds to wait before the next try.
+      schema:
+        type: integer
+        minimum: 0
+
+  responses:
+    BadRequest:
+      description: The request is malformed or asks for what version 1 does not do.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: "https://golem.dev/problems/tools-not-supported"
+            title: Tools are not supported
+            status: 400
+            detail: "This API does not run tools for the client. Remove `tools` from the request."
+            code: tools_not_supported
+            request_id: req_01
+    Unauthorized:
+      description: The key is missing or wrong.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+        WWW-Authenticate:
+          schema:
+            type: string
+            examples: ["Bearer"]
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: "https://golem.dev/problems/invalid-key"
+            title: Invalid key
+            status: 401
+            detail: The key is missing, wrong or revoked.
+            code: invalid_key
+            request_id: req_02
+    NotFound:
+      description: |
+        There is no such thing, or it belongs to another key or another user. The two cases
+        look the same, and the answer is never `403`.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: "https://golem.dev/problems/not-found"
+            title: Not found
+            status: 404
+            detail: There is no run with this id.
+            code: not_found
+            request_id: req_03
+    Conflict:
+      description: The request does not fit the state of the run, or an idempotency key was used with another body.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: "https://golem.dev/problems/idempotency-conflict"
+            title: Idempotency key reused
+            status: 409
+            detail: This Idempotency-Key was used with a different body.
+            code: idempotency_conflict
+            request_id: req_04
+    Gone:
+      description: The events asked for are no longer kept.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unprocessable:
+      description: The request is well formed but cannot be done.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: "https://golem.dev/problems/answers-incomplete"
+            title: Every open question needs an answer
+            status: 422
+            detail: "The run waits on review:reply. Answer it."
+            code: answers_incomplete
+            request_id: req_05
+    TooManyRequests:
+      description: A limit or a budget is reached.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: "https://golem.dev/problems/rate-limited"
+            title: Too many requests
+            status: 429
+            detail: Try again in 3 seconds.
+            code: rate_limited
+            request_id: req_06
+    BadGateway:
+      description: A model endpoint failed or did not answer.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unavailable:
+      description: golem is draining, not ready, or too busy. Try again.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/XRequestId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+
+  examples:
+    RunSubmitted:
+      summary: A run just accepted
+      value:
+        id: run_7Hq2Kd9x
+        workflow: draft_reply
+        user: u_8f2c
+        status: submitted
+        created_at: "2026-12-01T09:00:00Z"
+        updated_at: "2026-12-01T09:00:00Z"
+        interrupts: []
+        usage:
+          input_tokens: 0
+          output_tokens: 0
+          cost_usd: 0
+        metadata:
+          source: helpdesk
+    RunInputRequired:
+      summary: A run that waits on a review
+      value:
+        id: run_7Hq2Kd9x
+        workflow: draft_reply
+        user: u_8f2c
+        status: input-required
+        created_at: "2026-12-01T09:00:00Z"
+        updated_at: "2026-12-01T09:00:07Z"
+        interrupts:
+          - id: "review:reply"
+            kind: review
+            title: Send this reply?
+            ask: Look at the reply before it goes out.
+            draft: "Hello Ana, your refund is on its way."
+        usage:
+          input_tokens: 812
+          output_tokens: 96
+          cost_usd: 0.0021
+        metadata:
+          source: helpdesk
+    RunCompleted:
+      summary: A run that finished
+      value:
+        id: run_7Hq2Kd9x
+        workflow: draft_reply
+        user: u_8f2c
+        status: completed
+        created_at: "2026-12-01T09:00:00Z"
+        updated_at: "2026-12-01T09:01:12Z"
+        output:
+          result:
+            sent: true
+          items:
+            - position: 0
+              title: Reply
+              summary: Reply sent to Ana.
+              value: "Hello Ana, your refund is on its way."
+        interrupts: []
+        usage:
+          input_tokens: 940
+          output_tokens: 131
+          cost_usd: 0.0026
+        metadata:
+          source: helpdesk
+
+  schemas:
+    RunStatus:
+      type: string
+      enum: [submitted, working, input-required, completed, failed, canceled]
+      description: |
+        `submitted`: accepted, not started. `working`: running. `input-required`: waits on one
+        or more interrupts. `completed`, `failed` and `canceled` are terminal.
+
+    StartRunRequest:
+      type: object
+      required: [input, user]
+      additionalProperties: false
+      properties:
+        input:
+          type: object
+          description: The inputs of the workflow, by name. They are checked against the workflow's `inputs`.
+          additionalProperties: true
+        user:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: The app's own id for the person this run is for.
+        metadata:
+          type: object
+          description: Up to 16 string pairs the app wants back on the run.
+          maxProperties: 16
+          additionalProperties:
+            type: string
+            maxLength: 512
+
+    Usage:
+      type: object
+      required: [input_tokens, output_tokens, cost_usd]
+      properties:
+        input_tokens:
+          type: integer
+          minimum: 0
+        output_tokens:
+          type: integer
+          minimum: 0
+        cost_usd:
+          type: number
+          minimum: 0
+
+    Interrupt:
+      type: object
+      required: [id, kind, title, ask, draft]
+      properties:
+        id:
+          type: string
+          description: The step key of the review. Answers name it.
+        kind:
+          type: string
+          enum: [review]
+        title:
+          type: string
+        ask:
+          type: string
+          description: The question the workflow asked.
+        draft:
+          description: The JSON the workflow gave `run.review`, whole.
+
+    RunOutputItem:
+      type: object
+      required: [position]
+      properties:
+        position:
+          type: integer
+          minimum: 0
+          description: Its place among the run's outputs. A client keeps one for each position.
+        title:
+          type: [string, "null"]
+        summary:
+          type: [string, "null"]
+        value:
+          description: The JSON the run marked. Left out when large; then `size` is set.
+        size:
+          type: integer
+          minimum: 0
+          description: The length of the value as JSON, when it is left out.
+
+    RunOutput:
+      type: object
+      required: [items]
+      properties:
+        result:
+          description: What the workflow function returned, or null.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunOutputItem"
+
+    RunError:
+      type: object
+      required: [message]
+      properties:
+        code:
+          type: string
+          description: A stable string. `workflow_failed` when the workflow's own code raised.
+        message:
+          type: string
+
+    Run:
+      type: object
+      required: [id, workflow, user, status, created_at, updated_at, interrupts, usage, metadata]
+      properties:
+        id:
+          type: string
+        workflow:
+          type: string
+        user:
+          type: string
+        status:
+          $ref: "#/components/schemas/RunStatus"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        output:
+          $ref: "#/components/schemas/RunOutput"
+        error:
+          $ref: "#/components/schemas/RunError"
+        interrupts:
+          type: array
+          description: The open interrupts. Not empty only when `status` is `input-required`.
+          items:
+            $ref: "#/components/schemas/Interrupt"
+        usage:
+          $ref: "#/components/schemas/Usage"
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+
+    RunList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Run"
+        next:
+          type: [string, "null"]
+          description: The cursor for `after`. Null on the last page.
+
+    ResumeAnswer:
+      type: object
+      required: [id, verdict]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: The `id` of an open interrupt.
+        verdict:
+          type: string
+          enum: [approve, edit, reject]
+          description: |
+            golem's own verdicts. `approve`: the draft as it is. `edit`: `text` replaces the
+            draft, so it is required. `reject`: the workflow decides what that means.
+        text:
+          type: string
+    ResumeRequest:
+      type: object
+      required: [answers]
+      additionalProperties: false
+      properties:
+        answers:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ResumeAnswer"
+
+    EventRunStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/RunStatus"
+    EventStepStarted:
+      type: object
+      required: [key, kind, title, attempts]
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+          enum: [step, agent, review, notify, llm, tool, skill]
+        title:
+          type: string
+        group:
+          type: [string, "null"]
+        item:
+          type: [string, "null"]
+        attempts:
+          type: integer
+          minimum: 1
+    EventStepFinished:
+      type: object
+      required: [key, kind, title, status]
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+          enum: [step, agent, review, notify, llm, tool, skill]
+        title:
+          type: string
+        status:
+          type: string
+          enum: [done, failed, skipped, in_doubt]
+          description: golem's step states. `in_doubt` is a step with a key that may have had its effect before a restart.
+        error:
+          type: [string, "null"]
+        cost_usd:
+          type: [number, "null"]
+        line:
+          type: [string, "null"]
+          description: A one-line form of the step's result. The result itself is not in the stream.
+    RunEvent:
+      type: object
+      description: |
+        One server-sent event. On the wire the fields are `id:`, `event:` and `data:`. This
+        schema shows them as one object. Model text deltas are not in the runs stream in version 1.
+        `run.status` and `run.error` carry `EventRunStatus` and `RunError`, `step.started`
+        carries `EventStepStarted`, `step.finished` carries `EventStepFinished`, `run.interrupt`
+        carries `Interrupt` and `run.output` carries `RunOutputItem`.
+      required: [id, event, data]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          description: The sequence number in the run.
+        event:
+          type: string
+          enum: [run.status, step.started, step.finished, run.interrupt, run.output, run.error]
+        data:
+          oneOf:
+            - $ref: "#/components/schemas/EventRunStatus"
+            - $ref: "#/components/schemas/EventStepStarted"
+            - $ref: "#/components/schemas/EventStepFinished"
+            - $ref: "#/components/schemas/Interrupt"
+            - $ref: "#/components/schemas/RunOutputItem"
+            - $ref: "#/components/schemas/RunError"
+
+    ProblemCode:
+      type: string
+      description: A stable short string. A client branches on it, never on `title` or `detail`. New codes are only added.
+      enum:
+        - invalid_request
+        - invalid_key
+        - not_found
+        - workflow_not_found
+        - model_not_found
+        - input_invalid
+        - idempotency_conflict
+        - idempotency_in_progress
+        - run_not_waiting
+        - answers_incomplete
+        - answer_invalid
+        - user_required
+        - tools_not_supported
+        - unsupported_parameter
+        - payload_too_large
+        - unsupported_media_type
+        - events_expired
+        - rate_limited
+        - budget_exceeded
+        - upstream_error
+        - draining
+        - not_ready
+        - internal_error
+    Problem:
+      type: object
+      description: RFC 9457 problem details, with `code` and `request_id`.
+      required: [type, title, status, detail, code, request_id]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          $ref: "#/components/schemas/ProblemCode"
+        request_id:
+          type: string
+          description: The same as the `X-Request-Id` of the response.
+
+    ChatMessageTextPart:
+      type: object
+      required: [type, text]
+      properties:
+        type:
+          type: string
+          enum: [text]
+        text:
+          type: string
+    ChatMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [system, user, assistant]
+        content:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                $ref: "#/components/schemas/ChatMessageTextPart"
+        name:
+          type: string
+    ChatCompletionRequest:
+      type: object
+      required: [model, messages]
+      description: |
+        The supported subset of OpenAI Chat Completions. A field not listed here is refused
+        with `400`, not dropped. See the operation for the list of refusals.
+      additionalProperties: false
+      properties:
+        model:
+          type: string
+          description: The name of an agent.
+        messages:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        stream:
+          type: boolean
+          default: false
+        stream_options:
+          type: object
+          additionalProperties: false
+          properties:
+            include_usage:
+              type: boolean
+        temperature:
+          type: number
+          minimum: 0
+          maximum: 2
+        top_p:
+          type: number
+          minimum: 0
+          maximum: 1
+        max_tokens:
+          type: integer
+          minimum: 1
+        max_completion_tokens:
+          type: integer
+          minimum: 1
+        stop:
+          oneOf:
+            - type: string
+            - type: array
+              maxItems: 4
+              items:
+                type: string
+        safety_identifier:
+          type: string
+          description: The end user. Preferred over `user`.
+        user:
+          type: string
+          description: The end user, in the older OpenAI field.
+    ChatCompletionUsage:
+      type: object
+      required: [prompt_tokens, completion_tokens, total_tokens]
+      properties:
+        prompt_tokens:
+          type: integer
+        completion_tokens:
+          type: integer
+        total_tokens:
+          type: integer
+    ChatCompletionChoice:
+      type: object
+      required: [index, message, finish_reason]
+      properties:
+        index:
+          type: integer
+        message:
+          type: object
+          required: [role, content]
+          properties:
+            role:
+              type: string
+              enum: [assistant]
+            content:
+              type: string
+        finish_reason:
+          type: string
+          enum: [stop, length]
+    ChatCompletion:
+      type: object
+      required: [id, object, created, model, choices]
+      properties:
+        id:
+          type: string
+        object:
+          type: string
+          enum: [chat.completion]
+        created:
+          type: integer
+        model:
+          type: string
+          description: The agent's name, as in the request.
+        choices:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatCompletionChoice"
+        usage:
+          $ref: "#/components/schemas/ChatCompletionUsage"
+    ChatCompletionChunkChoice:
+      type: object
+      required: [index, delta]
+      properties:
+        index:
+          type: integer
+        delta:
+          type: object
+          properties:
+            role:
+              type: string
+              enum: [assistant]
+            content:
+              type: string
+        finish_reason:
+          type: [string, "null"]
+          enum: [stop, length, null]
+    ChatCompletionChunk:
+      type: object
+      required: [id, object, created, model, choices]
+      properties:
+        id:
+          type: string
+        object:
+          type: string
+          enum: [chat.completion.chunk]
+        created:
+          type: integer
+        model:
+          type: string
+        choices:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatCompletionChunkChoice"
+        usage:
+          description: Set on the last chunk when `stream_options.include_usage` is true.
+          oneOf:
+            - $ref: "#/components/schemas/ChatCompletionUsage"
+            - type: "null"
+
+    Model:
+      type: object
+      required: [id, object, created, owned_by]
+      properties:
+        id:
+          type: string
+          description: The agent's name. Use it as `model`.
+        object:
+          type: string
+          enum: [model]
+        created:
+          type: integer
+        owned_by:
+          type: string
+          enum: [app]
+        description:
+          type: string
+          description: The agent's own description, from its file.
+    ModelList:
+      type: object
+      required: [object, data]
+      properties:
+        object:
+          type: string
+          enum: [list]
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Model"
