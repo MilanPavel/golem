@@ -3,12 +3,17 @@
 // `routes` is the seam where the `/v1` API (bearer keys, runs, chat) plugs in.
 
 import { connectRpc } from "../daemon-rpc.ts";
-import { problem, requestId } from "../problem.ts";
+import { problem, requestId, traceparent } from "../problem.ts";
 import { unixDaemon } from "./unix-daemon.ts";
+
+export { callDaemon, unixAppDaemon, v1Routes } from "./v1.ts";
+export type { AppDaemon, AppIdentity, V1Options } from "./v1.ts";
 
 /** What a request is told about itself. */
 export interface ServeContext {
   requestId: string;
+  /** The caller's valid W3C `traceparent`, or null. The daemon has no field for it yet, so a route logs or echoes it. */
+  traceparent: string | null;
 }
 
 /** A route of the API. Return null for a path it does not own. It may return a streaming body. */
@@ -119,7 +124,7 @@ export function startServeListener(opts: ServeListenerOptions): ServeListener {
     }
     if (draining) return drainingProblem(id);
     for (const route of routes) {
-      const res = await route(req, { requestId: id });
+      const res = await route(req, { requestId: id, traceparent: traceparent(req.headers) });
       if (res !== null) return res;
     }
     return problem({ status: 404, code: "not_found", title: "Not found", detail: "there is nothing at this path", requestId: id });
@@ -140,7 +145,17 @@ export function startServeListener(opts: ServeListenerOptions): ServeListener {
       }
       const path = new URL(req.url).pathname;
       if ((path !== "/healthz" && path !== "/readyz") || res.status !== 200) {
-        log({ level: res.status >= 500 ? "warn" : "info", msg: "request", request_id: id, method: req.method, path, status: res.status, ms: Date.now() - started });
+        const trace = traceparent(req.headers);
+        log({
+          level: res.status >= 500 ? "warn" : "info",
+          msg: "request",
+          request_id: id,
+          ...(trace === null ? {} : { traceparent: trace }),
+          method: req.method,
+          path,
+          status: res.status,
+          ms: Date.now() - started,
+        });
       }
       return counted(res, () => {
         open -= 1;

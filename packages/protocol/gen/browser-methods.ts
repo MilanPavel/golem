@@ -201,6 +201,7 @@ export const LOCAL_ONLY_METHODS: ReadonlySet<string> = new Set([
   "auth.set",
   "config.raw.set_protected",
   "connection.identify",
+  "connection.identify_app",
   "device.pair.request",
   "device.sync",
   "eval.routing",
@@ -208,6 +209,10 @@ export const LOCAL_ONLY_METHODS: ReadonlySet<string> = new Set([
   "model.check",
   "relay.dh",
   "relay.sign",
+  "serve.key.check",
+  "serve.key.create",
+  "serve.key.list",
+  "serve.key.revoke",
   "skill.create_protected",
   "skill.write_protected",
 ]);

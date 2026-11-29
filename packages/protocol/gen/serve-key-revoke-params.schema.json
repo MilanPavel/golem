@@ -1,0 +1,17 @@
+{
+  "additionalProperties": false,
+  "description": "``serve.key.revoke``. ``key`` is an id, or the name of an active key. Local only.",
+  "properties": {
+    "key": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "ServeKeyRevokeParams",
+  "type": "object"
+}

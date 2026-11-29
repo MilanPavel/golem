@@ -494,4 +494,18 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "ALTER TABLE workflow_runs ADD COLUMN source_text TEXT",
         "ALTER TABLE workflow_steps ADD COLUMN reused_from TEXT",
     ),
+    (
+        # Serve mode: the keys of the app (ADR-064). Only the SHA-256 digest of a key is kept.
+        """
+        CREATE TABLE app_keys (
+            key_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            digest BLOB NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            last_used_at TEXT,
+            revoked_at TEXT
+        )
+        """,
+    ),
 )

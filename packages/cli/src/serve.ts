@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { createConnection } from "node:net";
 
 import { resolveSocketPath } from "@golem/client/node";
-import { startServeListener, daemonReadiness, type ServeListener, type ServeLogEvent } from "@golem/gateway/serve";
+import { callDaemon, daemonReadiness, startServeListener, unixAppDaemon, v1Routes, type ServeListener, type ServeLogEvent } from "@golem/gateway/serve";
 
 import type { DaemonCommand } from "./daemon-locator.ts";
 
@@ -22,13 +22,70 @@ export const DEFAULT_DRAIN_SECONDS = 25;
 const SOCKET_WAIT_MS = 60_000;
 const DAEMON_STOP_MS = 20_000;
 
-export type ServeCommand = "run" | "check";
+export type KeysCommand = { keys: "create"; name: string } | { keys: "list" } | { keys: "revoke"; key: string };
+export type ServeCommand = "run" | "check" | KeysCommand;
 
-/** `golem serve` and `golem serve check`; null for anything else. */
+/** `golem serve`, `golem serve check` and `golem serve keys ...`; null for anything else. */
 export function parseServeArgs(args: string[]): ServeCommand | null {
   if (args.length === 0) return "run";
   if (args.length === 1 && args[0] === "check") return "check";
+  if (args[0] === "keys") {
+    const [, sub, ...rest] = args;
+    if (sub === "list" && rest.length === 0) return { keys: "list" };
+    if (sub === "create" && rest.length >= 2 && rest[0] === "--name") {
+      const name = rest.slice(1).join(" ").trim();
+      return name === "" ? null : { keys: "create", name };
+    }
+    const [key] = rest;
+    if (sub === "revoke" && rest.length === 1 && key !== undefined && !key.startsWith("-")) return { keys: "revoke", key };
+  }
   return null;
+}
+
+interface AppKeyInfo {
+  id: string;
+  name: string;
+  kind: string;
+  created_at: string;
+  last_used_at?: string | null;
+  revoked_at?: string | null;
+}
+
+function minute(iso: string): string {
+  return iso.slice(0, 16).replace("T", " ");
+}
+
+/** The keys as lines, active ones first. A key itself is never listed: it is shown once, at creation. */
+export function formatKeys(keys: readonly AppKeyInfo[]): string {
+  if (keys.length === 0) return "There are no keys. Make one with: golem serve keys create --name <name>";
+  return keys
+    .map((k) => {
+      const state = k.revoked_at != null ? `revoked ${minute(k.revoked_at)}` : "active";
+      const used = k.last_used_at != null ? `used ${minute(k.last_used_at)}` : "never used";
+      return `${k.id}  ${k.name}  ${k.kind}  ${state}  ${used}`;
+    })
+    .join("\n");
+}
+
+/** `golem serve keys create|list|revoke`: the owner's calls on the daemon's socket. */
+export async function runServeKeys(command: KeysCommand, socketPath: string = resolveSocketPath()): Promise<number> {
+  try {
+    if (command.keys === "create") {
+      const made = (await callDaemon(socketPath, "serve.key.create", { name: command.name })) as { key: string; info: AppKeyInfo };
+      process.stdout.write(`${made.key}\n`);
+      process.stderr.write(`Key ${made.info.id} (${made.info.name}). This is the only time it is shown: keep it now.\n`);
+    } else if (command.keys === "list") {
+      const listed = (await callDaemon(socketPath, "serve.key.list", {})) as { keys: AppKeyInfo[] };
+      process.stdout.write(`${formatKeys(listed.keys)}\n`);
+    } else {
+      const done = (await callDaemon(socketPath, "serve.key.revoke", { key: command.key })) as { key: AppKeyInfo; revoked: boolean };
+      process.stdout.write(`${done.key.name} (${done.key.id}) ${done.revoked ? "revoked" : "was already revoked"}\n`);
+    }
+    return 0;
+  } catch (error) {
+    process.stderr.write(`golem serve keys: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
 }
 
 export interface Listen {
@@ -144,9 +201,8 @@ async function stopDaemon(child: ChildProcess, ms: number): Promise<void> {
 
 /**
  * `golem serve`. The daemon runs as a child (stdout and stderr shared, so both processes log to the same
- * stream). As process 1 this process receives the container's signals, and reaps its child. A container
- * should still run it under an init (`docker run --init`) when the daemon's own children (MCP servers)
- * may outlive it.
+ * stream). It reaps its own child only. The image runs it under tini, which reaps the daemon's children
+ * (MCP servers); any other container should use an init too (`docker run --init`).
  */
 export async function runServe(daemon: DaemonCommand, env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const listen = parseListen(env["GOLEM_LISTEN"]);
@@ -193,7 +249,7 @@ export async function runServe(daemon: DaemonCommand, env: NodeJS.ProcessEnv = p
     return 0;
   }
   try {
-    listener = startServeListener({ host: listen.host, port: listen.port, ready: daemonReadiness(socketPath), log });
+    listener = startServeListener({ host: listen.host, port: listen.port, ready: daemonReadiness(socketPath), routes: [v1Routes({ daemon: unixAppDaemon(socketPath) })], log });
   } catch (error) {
     log({ level: "error", msg: error instanceof Error && error.message.includes("EADDRINUSE") ? "the listen address is in use" : "the listener did not start" });
     await stopDaemon(child, DAEMON_STOP_MS);

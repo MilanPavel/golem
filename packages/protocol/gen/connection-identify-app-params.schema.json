@@ -1,0 +1,17 @@
+{
+  "additionalProperties": false,
+  "description": "``connection.identify_app``. The gateway names the app key a connection speaks for.\n\nFrom then on the daemon answers only the methods an app may call (``APP_METHODS``), however\nthe line got to the socket. There is no way back.",
+  "properties": {
+    "key_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Key Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key_id"
+  ],
+  "title": "ConnectionIdentifyAppParams",
+  "type": "object"
+}

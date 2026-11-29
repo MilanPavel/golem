@@ -2681,6 +2681,103 @@ class ConnectionIdentifyResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class ConnectionIdentifyAppParams(BaseModel):
+    """``connection.identify_app``. The gateway names the app key a connection speaks for.
+
+    From then on the daemon answers only the methods an app may call (``APP_METHODS``), however
+    the line got to the socket. There is no way back.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key_id: str = Field(min_length=1, max_length=64)
+
+
+class ConnectionIdentifyAppResult(BaseModel):
+    """Empty. An unknown or revoked key gets an error instead."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class AppKeyInfo(BaseModel):
+    """One key of the app. The key itself is never shown again after it was made."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str
+    name: str
+    kind: str
+    created_at: str
+    last_used_at: str | None = None
+    revoked_at: str | None = None
+
+
+class ServeKeyCreateParams(BaseModel):
+    """``serve.key.create``. Make a key called ``name``. Local only."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1, max_length=64)
+
+
+class ServeKeyCreateResult(BaseModel):
+    """``key`` is the secret, shown this once. ``info`` is what is kept."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: str
+    info: AppKeyInfo
+
+
+class ServeKeyListParams(BaseModel):
+    """``serve.key.list``. Local only."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class ServeKeyListResult(BaseModel):
+    """Active keys first, then revoked ones."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    keys: list[AppKeyInfo]
+
+
+class ServeKeyRevokeParams(BaseModel):
+    """``serve.key.revoke``. ``key`` is an id, or the name of an active key. Local only."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: str = Field(min_length=1, max_length=64)
+
+
+class ServeKeyRevokeResult(BaseModel):
+    """``revoked`` is false when the key was already revoked."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: AppKeyInfo
+    revoked: bool
+
+
+class ServeKeyCheckParams(BaseModel):
+    """``serve.key.check``. The gateway asks whether a presented key is good. Local only."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: str = Field(max_length=512, repr=False)
+
+
+class ServeKeyCheckResult(BaseModel):
+    """``valid`` is false, with no id, for a key that is malformed, unknown or revoked."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    valid: bool
+    id: str | None = None
+    kind: str | None = None
+
+
 class DeviceChanged(BaseModel):
     """The registry, the open pairings, or ``[relay] url`` changed. Call ``device.sync`` again."""
 
@@ -8060,6 +8157,7 @@ __all__ = [
     "AgentsSetLimitsResult",
     "AgentsSetWishParams",
     "AgentsSetWishResult",
+    "AppKeyInfo",
     "ApprovalRespondParams",
     "ApprovalRespondResult",
     "ArtifactReadParams",
@@ -8111,6 +8209,8 @@ __all__ = [
     "ConfigRawSetParams",
     "ConfigRouting",
     "ConfigRule",
+    "ConnectionIdentifyAppParams",
+    "ConnectionIdentifyAppResult",
     "ConnectionIdentifyParams",
     "ConnectionIdentifyResult",
     "CostDayRow",
@@ -8482,6 +8582,14 @@ __all__ = [
     "RuntimeInstallParams",
     "RuntimeInstallResult",
     "RuntimeName",
+    "ServeKeyCheckParams",
+    "ServeKeyCheckResult",
+    "ServeKeyCreateParams",
+    "ServeKeyCreateResult",
+    "ServeKeyListParams",
+    "ServeKeyListResult",
+    "ServeKeyRevokeParams",
+    "ServeKeyRevokeResult",
     "SessionAttachParams",
     "SessionAttachResult",
     "SessionCloseParams",

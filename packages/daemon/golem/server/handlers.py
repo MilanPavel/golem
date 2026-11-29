@@ -203,6 +203,13 @@ from golem.server.routines import (
     run_list,
 )
 from golem.server.routing_edit import routing_get, routing_set
+from golem.server.serve_rpc import (
+    connection_identify_app,
+    serve_key_check,
+    serve_key_create,
+    serve_key_list,
+    serve_key_revoke,
+)
 from golem.server.skills_edit import (
     skill_create,
     skill_create_protected,
@@ -312,6 +319,7 @@ from golem_protocol.commands import (
     ConfigRawSetParams,
     ConfigRouting,
     ConfigRule,
+    ConnectionIdentifyAppParams,
     ConnectionIdentifyParams,
     CostAgentRow,
     CostDayRow,
@@ -507,6 +515,10 @@ from golem_protocol.commands import (
     RunListParams,
     RuntimeInstallCancelParams,
     RuntimeInstallParams,
+    ServeKeyCheckParams,
+    ServeKeyCreateParams,
+    ServeKeyListParams,
+    ServeKeyRevokeParams,
     SessionAttachParams,
     SessionAttachResult,
     SessionCloseParams,
@@ -2736,4 +2748,17 @@ def standard_methods() -> dict[str, Method]:
         "connection.identify": Method(
             "connection.identify", ConnectionIdentifyParams, False, connection_identify
         ),
+        # Serve mode (ADR-064): the keys of the app, and the identity of a connection that speaks
+        # for one. The identity comes before hello, like the device's.
+        "connection.identify_app": Method(
+            "connection.identify_app", ConnectionIdentifyAppParams, False, connection_identify_app
+        ),
+        "serve.key.create": Method(
+            "serve.key.create", ServeKeyCreateParams, True, serve_key_create
+        ),
+        "serve.key.list": Method("serve.key.list", ServeKeyListParams, True, serve_key_list),
+        "serve.key.revoke": Method(
+            "serve.key.revoke", ServeKeyRevokeParams, True, serve_key_revoke
+        ),
+        "serve.key.check": Method("serve.key.check", ServeKeyCheckParams, True, serve_key_check),
     }

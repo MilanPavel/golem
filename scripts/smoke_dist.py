@@ -123,6 +123,8 @@ def main() -> int:
 
         if run_daemon(daemon, env, home, "web", FIRST_START_LIMIT_S, web) is None:
             return 1
+        if not check_golem_serve(tree, env, home):
+            return 1
         if sys.platform == "darwin" and not check_web_job(tree, env):
             return 1
     finally:
@@ -318,7 +320,9 @@ def check_web_job(tree: Path, env: dict[str, str]) -> bool:
             [str(golem), "web", "install"], env=job_env, capture_output=True, text=True, timeout=30
         )
         if install.returncode != 0:
-            problems.append(f"golem web install exited {install.returncode}: {install.stderr.strip()}")
+            problems.append(
+                f"golem web install exited {install.returncode}: {install.stderr.strip()}"
+            )
         elif not plist.is_file():
             problems.append("golem web install wrote no plist")
         else:
@@ -331,10 +335,16 @@ def check_web_job(tree: Path, env: dict[str, str]) -> bool:
             if f"bootstrap gui/{os.getuid()} {plist}" not in calls:
                 problems.append(f"launchctl bootstrap was not called: {calls!r}")
         uninstall = subprocess.run(
-            [str(golem), "web", "uninstall"], env=job_env, capture_output=True, text=True, timeout=30
+            [str(golem), "web", "uninstall"],
+            env=job_env,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         if uninstall.returncode != 0:
-            problems.append(f"golem web uninstall exited {uninstall.returncode}: {uninstall.stderr.strip()}")
+            problems.append(
+                f"golem web uninstall exited {uninstall.returncode}: {uninstall.stderr.strip()}"
+            )
         if plist.exists():
             problems.append("golem web uninstall left the plist behind")
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
@@ -343,6 +353,88 @@ def check_web_job(tree: Path, env: dict[str, str]) -> bool:
         print(f"web install: {problem}", file=sys.stderr)
     if not problems:
         print("web install ok")
+    return not problems
+
+
+def free_port() -> int:
+    with closing(socket.socket()) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def check_golem_serve(tree: Path, env: dict[str, str], config_home: Path) -> bool:
+    """``golem serve`` answers /healthz, wants a key under /v1, makes keys, and stops on SIGTERM."""
+    golem = tree / "bin" / "golem"
+    home = Path(tempfile.mkdtemp(prefix="gv", dir="/tmp"))
+    (home / "run").mkdir()
+    (home / "config.toml").write_text(
+        (config_home / "config.toml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    port = free_port()
+    serve_env = {**env, "GOLEM_HOME": str(home), "GOLEM_LISTEN": f"127.0.0.1:{port}"}
+    serve_env.pop("GOLEM_APP", None)
+    serve_env.pop("GOLEM_RUN", None)
+    base = f"http://127.0.0.1:{port}"
+    proc = subprocess.Popen(
+        [str(golem), "serve"], env=serve_env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+    )
+    problems: list[str] = []
+    try:
+        deadline = time.monotonic() + FIRST_START_LIMIT_S
+        up = False
+        while time.monotonic() < deadline and proc.poll() is None:
+            try:
+                up = http_get(f"{base}/healthz")[0] == 200
+            except OSError:
+                up = False
+            if up:
+                break
+            time.sleep(0.2)
+        if not up:
+            problems.append("golem serve did not answer /healthz")
+        else:
+            try:
+                http_get(f"{base}/v1/models")
+                problems.append("/v1/models without a key was not refused")
+            except urllib.error.HTTPError as exc:
+                if exc.code != 401 or exc.headers.get("WWW-Authenticate") != "Bearer":
+                    problems.append(f"/v1/models without a key answered {exc.code}")
+            made = subprocess.run(
+                [str(golem), "serve", "keys", "create", "--name", "smoke"],
+                env=serve_env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            key = made.stdout.strip()
+            if made.returncode != 0 or not key.startswith("gk_app_"):
+                problems.append(f"golem serve keys create failed: {made.stderr.strip()}")
+            else:
+                request = urllib.request.Request(
+                    f"{base}/v1/models", headers={"Authorization": f"Bearer {key}"}
+                )
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    listed = json.loads(response.read())
+                if listed.get("object") != "list":
+                    problems.append(f"/v1/models with a key answered {listed!r}")
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        problems.append(f"golem serve check failed: {exc}")
+    finally:
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+        try:
+            code = proc.wait(timeout=40)
+            if code != 0:
+                problems.append(f"golem serve exited {code} on SIGTERM")
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+            problems.append("golem serve did not stop on SIGTERM")
+    for problem in problems:
+        print(f"golem serve: {problem}", file=sys.stderr)
+    if not problems:
+        print("golem serve ok")
     return not problems
 
 

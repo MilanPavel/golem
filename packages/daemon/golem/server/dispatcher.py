@@ -11,7 +11,8 @@ from typing import Any, cast
 
 from pydantic import BaseModel, ValidationError
 
-from golem.modes import REFUSED_IN_SERVE, refused
+from golem.app_keys import key_active
+from golem.modes import REFUSED_FOR_APP, REFUSED_IN_SERVE, refused, refused_for_app
 from golem.server.connection import ClientConnection
 from golem.server.state import DaemonState
 from golem_protocol.rpc import RpcErrorBody, RpcFailure, RpcRequest, RpcSuccess
@@ -155,6 +156,18 @@ class Dispatcher:
         if method is None:
             await send_failure(connection, METHOD_NOT_FOUND, "method not found", request.id)
             return
+        if connection.app is not None:
+            not_for_app = refused_for_app(request.method)
+            if not_for_app is not None:
+                await send_failure(connection, REFUSED_FOR_APP, not_for_app, request.id)
+                return
+            if not await key_active(state.app_keys, connection.app):
+                await send_failure(
+                    connection, REFUSED_FOR_APP, "key revoked", request.id, {"reason": "revoked"}
+                )
+                await connection.flush(REVOKED_FLUSH_SECONDS)
+                connection.abort()
+                return
         why = refused(state.caps, request.method)
         if why is not None:
             await send_failure(connection, REFUSED_IN_SERVE, why, request.id)
