@@ -12,6 +12,7 @@ import { runRoutes, type RunsOptions } from "./runs.ts";
 import type { ServeContext, ServeRoute } from "./serve.ts";
 import { unixDaemon } from "./unix-daemon.ts";
 import { usageRoute } from "./usage.ts";
+import { deleteUserRoute, exportUserRoute } from "./users.ts";
 import { webhookDeliveriesRoute } from "./webhooks.ts";
 
 /** What a key of the app is, as the daemon says. */
@@ -170,6 +171,8 @@ export function v1Routes(opts: V1Options): ServeRoute {
     "POST /v1/chat/completions": chatCompletions(),
     "GET /v1/usage": usageRoute(),
     "GET /v1/webhooks/deliveries": webhookDeliveriesRoute(),
+    "DELETE /v1/users/:user": deleteUserRoute(),
+    "GET /v1/users/:user/export": exportUserRoute(now),
     ...runRoutes(opts.runs),
     ...opts.routes,
   };

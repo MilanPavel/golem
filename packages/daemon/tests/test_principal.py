@@ -435,3 +435,64 @@ async def test_webhook_deliveries_are_one_keys_own_and_an_owner_has_no_key(
     finally:
         await owner.close()
         await stop_daemon(app, task)
+
+
+async def test_user_delete_and_export_are_one_keys_one_principals_own(short_home: Path) -> None:
+    """``serve.user.delete`` and ``serve.user.export`` take the user of this key only: another
+    user is untouched and unseen, so is the same user id under another key, and an owner has no
+    key to act for."""
+    serve_home(short_home)
+    _write(short_home / "workflows", "adder.py", TWO_STEPS)
+    app, task = await start_daemon(short_home)
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        await owner.call("workflow.list", {}, timeout=20)
+        first = await _app_client(app, owner, "newmonday")
+        second = await _app_client(app, owner, "other")
+        started: dict[tuple[str, str], str] = {}
+        for label, peer, user in (
+            ("first", first, "u1"),
+            ("first", first, "u2"),
+            ("second", second, "u1"),
+        ):
+            got = rpc_result(
+                await peer.call(
+                    "workflow.start", {"name": "adder", "principal": user, "inputs": {}}
+                )
+            )
+            started[(label, user)] = str(got["workflow_run_id"])
+            await _until(_AsPrincipal(peer, user), started[(label, user)], "done")  # type: ignore[arg-type]
+
+        async def export_ids(peer: RpcClient, user: str) -> list[object]:
+            got = rpc_result(
+                await peer.call("serve.user.export", {"principal": user, "part": "runs"})
+            )
+            return [r["id"] for r in cast(list[dict[str, object]], got["items"])]
+
+        # the export of u1 holds u1's run of this key and nothing of u2's or of the other key's
+        assert await export_ids(first, "u1") == [started[("first", "u1")]]
+        assert await export_ids(second, "u1") == [started[("second", "u1")]]
+        # deleting u1 under the first key leaves u2 and the second key's u1 whole
+        rpc_result(await first.call("serve.user.delete", {"principal": "u1"}))
+        for label, peer, user, kept in (
+            ("first", first, "u2", True),
+            ("second", second, "u1", True),
+            ("first", first, "u1", False),
+        ):
+            reply = await peer.call(
+                "workflow.status", {"workflow_run_id": started[(label, user)], "principal": user}
+            )
+            assert ("error" not in reply) is kept
+        # a principal is required, and an owner (no key) may do neither
+        for method, extra in (("serve.user.delete", {}), ("serve.user.export", {"part": "runs"})):
+            assert error_code(await first.call(method, extra)) == INVALID_PARAMS
+            assert (
+                error_code(await owner.call(method, {"principal": "u1", **extra})) == INVALID_PARAMS
+            )
+        assert {"serve.user.delete", "serve.user.export"} <= APP_METHODS
+        await first.close()
+        await second.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)

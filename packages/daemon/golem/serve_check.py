@@ -41,6 +41,7 @@ def check_app(paths: GolemPaths) -> list[str]:
     if settings is not None:
         problems.extend(_ask(settings))
         problems.extend(_limits(settings))
+        problems.extend(_keep(settings))
         problems.extend(_webhooks(settings))
         problems.extend(_models(settings))
         problems.extend(_secrets(settings))
@@ -112,6 +113,27 @@ def _limits(settings: GolemSettings) -> list[str]:
             f"key_usd_per_day ({key}); the key's limit is reached first"
         )
     return problems
+
+
+def _keep(settings: GolemSettings) -> list[str]:
+    """``keep_events_days`` may not be longer than ``keep_days``: the events would outlive their
+    run. 0 keeps events for ever, so with ``keep_days`` set it is longer than any number."""
+    serve = settings.serve
+    if serve.keep_days == 0:
+        return []
+    events = serve.keep_events_days
+    if events == 0:
+        return [
+            f"config.toml: [serve] keep_events_days = 0 keeps events for ever, longer than "
+            f"keep_days ({serve.keep_days}); set it to {serve.keep_days} or less"
+        ]
+    if events > serve.keep_days:
+        return [
+            f"config.toml: [serve] keep_events_days ({events}) is longer than keep_days "
+            f"({serve.keep_days}); the events would outlive their run, so set it to "
+            f"{serve.keep_days} or less"
+        ]
+    return []
 
 
 def _webhooks(settings: GolemSettings) -> list[str]:

@@ -244,6 +244,8 @@ class Usage:
             )
             by_run = "r.app_key_id = ?"
             args = (f"app:{key_id}", key_id, key_id)
+        # A call whose user was deleted has no session or run any more; it keeps its key.
+        kept = " OR c.app_key_id = ?" if key_id is not None else ""
         day = datetime.fromisoformat(utc_day).date()
         near = ((day - timedelta(days=1)).isoformat(), (day + timedelta(days=1)).isoformat())
         row = await self._database.fetch_one(
@@ -252,8 +254,8 @@ class Usage:
             "COALESCE((SELECT h.root_session_id FROM sessions h WHERE h.session_id = c.session_id),"
             f" c.session_id) IN (SELECT s.session_id FROM sessions s WHERE {owned})"
             " OR c.run_id IN (SELECT r.workflow_run_id FROM workflow_runs r"
-            f" WHERE {by_run}))",
-            (*near, utc_day, *args),
+            f" WHERE {by_run}){kept})",
+            (*near, utc_day, *args, *([key_id] if key_id is not None else [])),
         )
         return 0.0 if row is None else float(row[0])
 

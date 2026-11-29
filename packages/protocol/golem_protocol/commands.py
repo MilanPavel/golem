@@ -2921,6 +2921,59 @@ class ServeWebhookDeliveriesResult(BaseModel):
     deliveries: list[ServeWebhookDelivery]
 
 
+class ServeUserDeleteParams(BaseModel):
+    """``serve.user.delete``: remove everything golem holds about one app user (step 21.14). An app
+    connection only, and only the key's own: a user of another key is untouched.
+
+    The user's runs that have not ended are cancelled first. The answer is the same when there is
+    nothing left to delete.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    principal: Principal
+
+
+class ServeUserDeleteResult(BaseModel):
+    """What went. ``counts`` has a number for each kind of thing removed (``runs``, ``run_events``,
+    ``reviews``, ``sessions``, ``session_events``, ``idempotency_keys``, ``webhook_deliveries``,
+    ``memories``, ``files``). Never the content."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    user: str
+    counts: dict[str, int]
+
+
+ServeUserExportPart = Literal["runs", "chats", "usage"]
+
+
+class ServeUserExportParams(BaseModel):
+    """``serve.user.export``: one page of what golem holds about an app user (step 21.14). An app
+    connection only, and only the key's own.
+
+    The document is read in three parts, ``runs`` and ``chats`` a page at a time (``after`` is the
+    ``next`` of the page before) and ``usage`` at once.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    principal: Principal
+    part: ServeUserExportPart
+    after: str | None = None
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+class ServeUserExportResult(BaseModel):
+    """``items`` are the runs or chats of the page, or one usage object. ``next`` is the cursor of
+    the page after, None at the end."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    items: list[dict[str, Any]]
+    next: str | None = None
+
+
 class DeviceChanged(BaseModel):
     """The registry, the open pairings, or ``[relay] url`` changed. Call ``device.sync`` again."""
 

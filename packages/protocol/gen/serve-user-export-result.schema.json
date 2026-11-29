@@ -1,0 +1,31 @@
+{
+  "additionalProperties": false,
+  "description": "``items`` are the runs or chats of the page, or one usage object. ``next`` is the cursor of\nthe page after, None at the end.",
+  "properties": {
+    "items": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "next": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Next"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "ServeUserExportResult",
+  "type": "object"
+}

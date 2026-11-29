@@ -1,0 +1,23 @@
+{
+  "additionalProperties": false,
+  "description": "What went. ``counts`` has a number for each kind of thing removed (``runs``, ``run_events``,\n``reviews``, ``sessions``, ``session_events``, ``idempotency_keys``, ``webhook_deliveries``,\n``memories``, ``files``). Never the content.",
+  "properties": {
+    "counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Counts",
+      "type": "object"
+    },
+    "user": {
+      "title": "User",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user",
+    "counts"
+  ],
+  "title": "ServeUserDeleteResult",
+  "type": "object"
+}
