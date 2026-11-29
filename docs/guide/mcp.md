@@ -177,7 +177,7 @@ golem never keeps a token in the file. `golem mcp add <name> --url <url> --token
 ```toml
 [mcp.github]
 url = "https://api.githubcopilot.com/mcp/"
-headers = { Authorization = "Bearer keychain:mcp/github" }
+headers = { Authorization = "Bearer secret:mcp/github" }
 ```
 
 ```bash
@@ -218,7 +218,7 @@ A project's `.golem/config.toml` can add servers for chats in that folder, once 
 | `tools` | all | `include` and `exclude` patterns for the tools the model gets, see above |
 | `approval` | `"ask"` | `"read-only"` runs the tools the server marks read-only without asking (balanced and autopilot); `"allow"` runs every call without asking. Your own rules come first |
 
-- **Secrets.** A value in `env` or `headers` can name a Keychain secret, `keychain:mcp/<name>`, alone or inside the text. A name that looks like a secret, such as `GITHUB_TOKEN`, must.
+- **Secrets.** A value in `env` or `headers` can name a Keychain secret, `secret:mcp/<name>`, alone or inside the text. A name that looks like a secret, such as `GITHUB_TOKEN`, must.
 - **Names.** A server name may use letters, digits, and `-`.
 - **Checks.** `golem doctor` checks that each server's command is found and its secrets are stored. When the daemon is running, it also says whether each server is running or why it failed.
 

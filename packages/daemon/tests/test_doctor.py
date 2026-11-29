@@ -379,7 +379,8 @@ def test_golem_doctor_prints_the_checks_as_json(
 ) -> None:
     monkeypatch.setenv("GOLEM_HOME", str(tmp_path / "home"))
     monkeypatch.setattr("golem.doctor.MacPlatform", FakePlatform)
-    monkeypatch.setattr("golem.secrets.KeychainSecrets", MemorySecrets)
+    monkeypatch.setattr("golem.modes.KeychainSecrets", MemorySecrets)
+    monkeypatch.delenv("GOLEM_SECRETS", raising=False)
     assert main(["doctor"]) == 0
     printed = json.loads(capsys.readouterr().out)
     names = [check["name"] for check in printed]

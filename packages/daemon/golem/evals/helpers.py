@@ -939,7 +939,7 @@ def provider_key(provider: str) -> str | None:
     Callers must never print, log or store the value.
     """
     from golem.models.keys import ProviderKeys
-    from golem.secrets import KeychainSecrets
+    from golem.modes import secret_store
 
     preset = PRESETS.get(provider)
     if preset is not None and preset.api_key_env:
@@ -947,7 +947,7 @@ def provider_key(provider: str) -> str | None:
         if found:
             return found
     try:
-        return ProviderKeys(KeychainSecrets()).get(provider) or None
+        return ProviderKeys(secret_store()).get(provider) or None
     except Exception:
         return None
 

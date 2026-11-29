@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from golem.config import GolemSettings, Mode
-from golem.secrets import EnvSecrets, KeychainSecrets, SecretStore
+from golem.secrets import EnvSecrets, KeychainSecrets, SecretStore, reads_environment
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,9 +310,16 @@ def capabilities(settings: GolemSettings) -> Capabilities:
     return MODES[settings.mode]
 
 
-def secret_store(caps: Capabilities) -> SecretStore:
-    """The Keychain, or for a golem without one, the environment (read-only)."""
-    return KeychainSecrets() if caps.keychain else EnvSecrets()
+def secret_store(caps: Capabilities | None = None) -> SecretStore:
+    """The one choice of secret store: the Keychain, or files and variables (read-only).
+
+    The read-only store is used when the mode has no Keychain, and when
+    ``GOLEM_SECRETS=env`` asks for it. Without ``caps`` the personal mode's row is used.
+    """
+    caps = caps or PERSONAL
+    if caps.keychain and not reads_environment():
+        return KeychainSecrets()
+    return EnvSecrets()
 
 
 __all__ = [
