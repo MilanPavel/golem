@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Models and routing: a card that shows each job going to the cheapest model that can do it.
+// Models and routing: a card that shows each job going to the cheapest model that fits the job.
 // The state is a function of one number, how many jobs have been asked. The server draws it after
 // nine jobs, the first browser render is the same, and the loop starts only after mount, and only
 // while the card is on screen and the tab is visible. With reduced motion it stays at nine.
@@ -35,7 +35,7 @@ const RULES = [
     h: "You set how it routes",
     p: "Keep a chat local only, pin it to one model, or let golem step up when a small model struggles. It asks before it pays.",
   },
-  { h: "A budget it keeps to", p: "Set a daily limit. golem routes inside it and tells you when a job would go past it." },
+  { h: "A budget it keeps to", p: "Set a daily limit. Once it is spent, golem stays on your computer, or asks you before it goes past." },
 ];
 
 const asked = ref(9); // jobs asked so far
@@ -90,7 +90,7 @@ onUnmounted(() => stop());
       <h2>Your models.<br /><em>Open source, hosted, or both.</em></h2>
       <p class="lede">
         The choice is yours. Run an open-source model on your own hardware, for free, with nothing leaving it. Start on a
-        hosted frontier model if you prefer. Or use both, and let routing send each job to the cheapest model that can do it.
+        hosted frontier model if you prefer. Or use both, and let routing send each job to the cheapest model that fits the job.
       </p>
 
       <div ref="card" class="rt" role="group" aria-label="How golem routes jobs" aria-describedby="rt-desc">
@@ -105,7 +105,7 @@ onUnmounted(() => stop());
         </div>
         <div class="rt-cols">
           <div v-for="(c, l) in COLS" :key="l" class="rt-c" :class="{ hit: last[1] === l }">
-            <h4>{{ c.h }}</h4>
+            <h3>{{ c.h }}</h3>
             <p>{{ c.p }}</p>
             <div class="dots" :class="`l${l}`" aria-hidden="true">
               <i v-for="k in counts[l]" :key="k"></i>
@@ -125,7 +125,7 @@ onUnmounted(() => stop());
 
       <div class="rules">
         <div v-for="r in RULES" :key="r.h">
-          <h4>{{ r.h }}</h4>
+          <h3>{{ r.h }}</h3>
           <p>{{ r.p }}</p>
         </div>
       </div>

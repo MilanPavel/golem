@@ -79,18 +79,18 @@ const standards = [
   {
     name: "The serve API",
     by: "in progress",
-    text: "One OpenAPI 3.1 document. Errors as RFC 9457 problem details, <code>Idempotency-Key</code> on retries, W3C Trace Context, Standard Webhooks, Prometheus metrics, an OCI image.",
+    text: "One OpenAPI 3.1 document. Errors as RFC 9457 problem details, <code>Idempotency-Key</code> on retries, W3C Trace Context, an OCI image. Coming: Standard Webhooks and Prometheus metrics.",
   },
 ];
 
 const own = [
-  { name: "The agent loop", slug: "agent-loop", n: "01", text: "Model, tool, model again, with every step written to disk before the next." },
-  { name: "Permissions", slug: "permissions", n: "07", text: "Rules that say allow, ask, or deny for each tool call, and “owner” in serve mode." },
-  { name: "Sandboxes", slug: "sandboxes", n: "08", text: "The sandbox of the operating system, with golem deciding what a command may read, write, and reach." },
-  { name: "The router", slug: "models", n: "11", text: "Which model gets which request, and what it may cost." },
-  { name: "Sessions", slug: "sessions", n: "04", text: "A log on disk that a crash or a restart continues from." },
-  { name: "Memory", slug: "memory", n: "12", text: "What golem keeps about you between chats, in files you can read and edit." },
-  { name: "Workflows and helpers", slug: "helpers", n: "13", text: "Plain Python functions of saved steps, and second agents for one job." },
+  { name: "The agent loop", slug: "agent-loop", text: "Model, tool, model again, with every step written to disk before the next." },
+  { name: "Permissions", slug: "permissions", text: "Rules that say allow, ask, or deny for each tool call." },
+  { name: "Sandboxes", slug: "sandboxes", text: "On a Mac, the sandbox of the operating system, with golem deciding what a command may read, write, and reach." },
+  { name: "The router", slug: "models", text: "Which model gets which request, and what it may cost." },
+  { name: "Sessions", slug: "sessions", text: "A log on disk that a crash or a restart continues from." },
+  { name: "Memory", slug: "memory", text: "What golem keeps about you between chats, in files you can read and edit." },
+  { name: "Workflows and helpers", slug: "helpers", text: "Plain Python functions of saved steps, and second agents for one job." },
 ];
 
 let observer: IntersectionObserver | undefined;
@@ -179,7 +179,6 @@ onUnmounted(() => observer?.disconnect());
           <div v-for="o in own" :key="o.slug" class="r">
             <b>
               <a :href="withBase(`/architecture/${o.slug}`)">{{ o.name }}</a>
-              <small>chapter {{ o.n }}</small>
             </b>
             <p>{{ o.text }}</p>
           </div>

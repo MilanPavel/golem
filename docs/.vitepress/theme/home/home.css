@@ -24,13 +24,13 @@
   --sepia2: #5c3d22;
   --umber: #2a1408;
   --clay: #c4783a;
-  --clay-ink: #94501e;
+  --clay-ink: #8a4a1a;
   --body: #9c6b3c;
   --black: #020603;
   --g: #19f27a;
   --g-ink: #cff5d8;
   --g-muted: #74b88a;
-  --g-faint: #3e7350;
+  --g-faint: #5a9a72;
   --g-line: #10301b;
   --g-line2: #1e5a34;
   --hi: #d6f84a;
@@ -60,6 +60,7 @@
   font-size: 0.9em;
 }
 .gh h1,
+.gh .hh,
 .gh h2 {
   border: 0;
   padding: 0;
@@ -83,7 +84,7 @@
   --bg: var(--paper);
   --fg: var(--umber);
   --mut: #5f4a36;
-  --faint: #8a7257;
+  --faint: #6e5940;
   --line: #3b2a1a2e;
   --line2: #3b2a1a55;
   --acc: var(--clay-ink);
@@ -247,7 +248,7 @@
   font-weight: 500;
 }
 .gh .clay .cap.r {
-  opacity: 0.55;
+  opacity: 0.85;
 }
 .gh .code .cap.l {
   color: #e9dcc4;
@@ -263,7 +264,7 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   font-style: normal;
-  opacity: 0.7;
+  opacity: 0.85;
   margin-top: 8px;
 }
 
@@ -311,7 +312,7 @@
   box-shadow: 0 0 22px #9dffb8;
 }
 
-.gh h1 {
+.gh .hh {
   margin: 76px 0 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -322,18 +323,18 @@
   line-height: 1.04;
   font-weight: 600;
 }
-.gh h1 span {
+.gh .hh span {
   white-space: nowrap;
 }
-.gh h1 .l {
+.gh .hh .l {
   text-align: right;
   font-family: var(--serif);
   letter-spacing: -0.02em;
 }
-.gh h1 .l em {
+.gh .hh .l em {
   font-weight: 500;
 }
-.gh h1 .r {
+.gh .hh .r {
   text-align: left;
   font-family: var(--disp);
   font-weight: 700;
@@ -342,23 +343,23 @@
   font-size: 1.12em;
   line-height: 0.95;
 }
-.gh .clay h1 .r {
+.gh .clay .hh .r {
   color: var(--sepia2);
 }
-.gh .code h1 .l {
+.gh .code .hh .l {
   color: #f1e6d2;
 }
-.gh .code h1 .r {
+.gh .code .hh .r {
   color: #e9fbef;
 }
-.gh .code h1 .r b {
+.gh .code .hh .r b {
   color: var(--g);
   text-shadow: 0 0 22px #19f27a77;
 }
-.gh h1 b {
+.gh .hh b {
   font-weight: inherit;
 }
-.gh .clay h1 .l em {
+.gh .clay .hh .l em {
   color: var(--clay-ink);
 }
 .gh .sub {
@@ -417,7 +418,7 @@
   color: var(--g);
 }
 .gh .inst span {
-  opacity: 0.6;
+  opacity: 0.75;
   font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -493,7 +494,7 @@
   margin-top: 16px;
   font: 500 12px/1.5 var(--mono);
   letter-spacing: 0.06em;
-  opacity: 0.7;
+  opacity: 0.85;
 }
 .gh .plat a {
   text-underline-offset: 3px;
@@ -520,10 +521,11 @@
   box-shadow: 0 4px 16px #000a, 0 0 0 5px #f7eedc2e;
   transition: box-shadow 0.2s;
 }
-.gh .grip:hover,
-.gh .grip:focus-visible {
+.gh .grip:hover {
   box-shadow: 0 4px 16px #000a, 0 0 0 9px #f7eedc40;
-  outline: none;
+}
+.gh .grip:focus-visible {
+  box-shadow: 0 4px 16px #000a, 0 0 0 3px #fff, 0 0 0 6px #2a1408;
 }
 .gh .sky {
   position: absolute;
@@ -748,7 +750,7 @@
 }
 
 @media (max-width: 920px) {
-  .gh h1 span {
+  .gh .hh span {
     white-space: normal;
   }
   .gh .stage {
@@ -760,13 +762,13 @@
   .gh .gol {
     margin: auto;
   }
-  .gh h1 {
+  .gh .hh {
     grid-template-columns: 1fr;
     gap: 10px;
     margin-top: 44px;
   }
-  .gh h1 .l,
-  .gh h1 .r {
+  .gh .hh .l,
+  .gh .hh .r {
     text-align: center;
   }
   .gh .more {
@@ -777,6 +779,9 @@
   }
 }
 @media (max-width: 480px) {
+  .gh .sky {
+    display: none;
+  }
   .gh .hmain {
     padding-inline: 18px;
   }
@@ -793,5 +798,22 @@
   }
   .gh .dl {
     transition: none;
+  }
+}
+
+/* Focus: a two-tone ring (white inside, dark outside), visible on parchment and on black alike. */
+.gh :focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2a1408;
+}
+
+/* Reduced motion: nothing moves. The scripts draw the final state; this stops what CSS animates. */
+@media (prefers-reduced-motion: reduce) {
+  .gh *,
+  .gh *::before,
+  .gh *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -168,7 +168,7 @@ onUnmounted(() => stopAll());
       </svg>
       <HeroBody layer="clay" />
     </div>
-    <div ref="code" class="layer code" aria-hidden="true">
+    <div ref="code" class="layer code" aria-hidden="true" inert>
       <HomeRain class="dim" />
       <HeroBody layer="code" />
     </div>

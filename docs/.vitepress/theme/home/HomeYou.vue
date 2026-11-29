@@ -29,7 +29,7 @@ const F = [
   {
     t: "Workflows",
     clip: "workflows",
-    p: "A Python function of steps, for the job that comes back every Monday. Every step is saved, so a restart never repeats finished work, and a step that acts on the world acts once.",
+    p: "A Python function of steps, for the job that comes back every Monday. Every step is saved, so a restart never repeats finished work.",
   },
   {
     t: "Helpers",
@@ -44,7 +44,7 @@ const F = [
   {
     t: "Skills",
     clip: "skills",
-    p: "A skill is a folder with instructions and scripts for one kind of job. golem loads it only when the job calls for it, so it costs nothing until then. Write your own, or let golem draft one from a chat that went well.",
+    p: "A skill is a folder with instructions and scripts for one kind of job. golem loads it only when the job calls for it, so it costs nothing until then. Write your own, or ask golem to write one.",
   },
   {
     t: "MCP servers",
@@ -69,8 +69,10 @@ const still = ref(false);
 const clip = () => F[current.value]?.clip ?? "search";
 const alt = () => `${F[current.value]?.t}. ${F[current.value]?.p}`;
 
+/** true while the clip's window is on screen: the clip plays only then. */
+let inView = false;
 function play() {
-  if (!still.value) void video.value?.play().catch(() => undefined);
+  if (!still.value && inView) void video.value?.play().catch(() => undefined);
 }
 
 async function choose(i: number, focus = false) {
@@ -94,6 +96,7 @@ function onKey(e: KeyboardEvent, i: number) {
 }
 
 let seen: IntersectionObserver | undefined;
+let shown: IntersectionObserver | undefined;
 onMounted(() => {
   still.value = reducedMotion();
   if (!section.value) return;
@@ -107,8 +110,20 @@ onMounted(() => {
     { rootMargin: "600px 0px" },
   );
   seen.observe(section.value);
+  const win = document.getElementById("you-panel");
+  if (win) {
+    shown = new IntersectionObserver((e) => {
+      inView = e.some((x) => x.isIntersecting);
+      if (inView) play();
+      else video.value?.pause();
+    });
+    shown.observe(win);
+  }
 });
-onUnmounted(() => seen?.disconnect());
+onUnmounted(() => {
+  seen?.disconnect();
+  shown?.disconnect();
+});
 </script>
 
 <template>
@@ -116,7 +131,7 @@ onUnmounted(() => seen?.disconnect());
     <div class="clay">
       <div class="in">
         <div class="eye">For you</div>
-        <h3>A personal agent with a serious harness.</h3>
+        <h2>A personal agent with a serious harness.</h2>
         <p>
           It works in the folder you open it in, in your terminal or your browser. Everything is kept on your computer,
           and it asks first.
@@ -136,7 +151,7 @@ onUnmounted(() => seen?.disconnect());
       <HomeRain style="opacity: 0.16" />
       <div class="in">
         <div class="eye">For your apps <span class="chip now">in progress</span></div>
-        <h3>The agent behind an application.</h3>
+        <h2>The agent behind an application.</h2>
         <p>
           Serve mode deploys the same agent files and workflows on a server. Your app's users talk to it. The models
           stay outside.

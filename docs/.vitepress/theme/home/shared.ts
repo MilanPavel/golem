@@ -106,9 +106,9 @@ export function downloads(v: string): Record<OS, Download> {
   const ver = v ? ` · v${v}` : "";
   return {
     mac: { title: "Download for macOS", sub: `Apple silicon${ver}`, href: "/install", site: true, cmd: true },
-    linux: { title: "Download for Linux", sub: `x64 or arm64${ver}`, href: `${RELEASES}/latest`, site: false, cmd: false },
-    windows: { title: "Get golem for macOS or Linux", sub: "not on Windows yet", href: RELEASES, site: false, cmd: false },
-    other: { title: "Get golem", sub: `macOS and Linux${ver}`, href: RELEASES, site: false, cmd: false },
+    linux: { title: "Download for Linux", sub: "servers and trying · x64 or arm64", href: `${RELEASES}/latest`, site: false, cmd: false },
+    windows: { title: "Get golem for macOS", sub: "not on Windows yet", href: RELEASES, site: false, cmd: false },
+    other: { title: "Get golem", sub: `macOS · Linux for servers${ver}`, href: RELEASES, site: false, cmd: false },
   };
 }
 
