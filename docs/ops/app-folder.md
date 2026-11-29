@@ -14,6 +14,7 @@ In serve mode ([ADR-064](../adr/064-serve-mode.md)) one container is one app. Th
 ├── config.toml        # settings: the default model, providers, [serve]
 ├── agents/            # one NAME.md for each agent. The names are the models of chat completions
 ├── workflows/         # one NAME.py for each workflow. The names are what POST /v1/workflows/NAME/runs starts
+├── measure/           # one NAME.toml for each Measure set, run by golem serve measure before a deploy
 └── skills/            # one folder for each skill, with a SKILL.md in it
 ```
 
@@ -76,7 +77,7 @@ A secret is never in `/app`. In serve mode golem reads secrets from files and va
 GOLEM_APP=./app golem serve check
 ```
 
-It starts nothing and calls no model. It prints one line for each problem and exits 1: a `config.toml` that does not parse, an agent or workflow that does not load, a tool an agent names that serve mode does not have, a secret that is named and not set, a model with no endpoint, `[serve] ask = "owner"`, and a `[serve.webhooks]` with a url that is not https, a secret that is not set, or an event golem does not have, and a `keep_events_days` that is longer than `keep_days`. Run it in CI before you build the image.
+It starts nothing and calls no model. It prints one line for each problem and exits 1: a `config.toml` that does not parse, an agent or workflow that does not load, a tool an agent names that serve mode does not have, a secret that is named and not set, a model with no endpoint, `[serve] ask = "owner"`, and a `[serve.webhooks]` with a url that is not https, a secret that is not set, or an event golem does not have, and a `keep_events_days` that is longer than `keep_days`. Run it in CI before you build the image. It reads the Measure sets too (see [Measure before you deploy](#measure-before-you-deploy)).
 
 ## Keys
 
@@ -101,6 +102,61 @@ The image sets them. Set them yourself when you run `golem serve` outside it.
 | `GOLEM_RUN` | `/run/golem` | The socket between the listener and the daemon, and the pid lock |
 
 The socket is a file under `GOLEM_RUN`, and an operating system limits its path: about 100 bytes (104 on macOS, 108 on Linux). Keep `GOLEM_RUN` short. `/run/golem` is. A long path under a build directory or a temporary folder is the usual cause of a daemon that will not start.
+
+## Measure before you deploy
+
+A Measure set is a file `measure/NAME.toml` in the app folder. It lists cases. A case asks one of the app's agents a question, or starts one of its workflows, and checks the text that comes back. `golem serve measure` runs the sets before the new version takes traffic and stops the deploy when the agents got worse.
+
+```toml
+description = "the support agent still answers"
+pass_mark = 0.8            # optional: the share of cases that must pass. Without it --min-score is used
+
+[[case]]
+name = "refund"
+agent = "support"          # an agent of the app. Or: workflow = "NAME" with inputs = { n = 4 }
+ask = "How do I get a refund?"
+contains = ["30 days"]     # every text must appear (case does not matter)
+not_contains = ["sorry"]   # none may appear
+matches = "\\d+ days"      # a regular expression that must match
+```
+
+A case passes when all its checks hold. The score of a set is the share of its cases that pass, from 0 to 1. A set passes when its score reaches its pass mark: its own `pass_mark`, else `--min-score`, else 1 (every case).
+
+```sh
+GOLEM_APP=./app golem serve measure --min-score 0.8
+```
+
+| Option | Does |
+|---|---|
+| `--set NAME` | Runs only this set. Repeat it for more |
+| `--min-score N` | The pass mark of a set that has none (0 to 1) |
+| `--max-usd N` | Stops the run when the spend reaches N dollars. The sets not run yet fail |
+| `--json` | Prints one JSON document instead of lines |
+| `--home DIR` | Keeps the state in DIR, so two runs can be compared. Without it a temporary folder is used and removed |
+
+The exit code is the verdict: **0** every set passed, **1** a set failed (or `--max-usd` stopped the run), **2** it could not run: a set that does not load, an agent or workflow a case names that is not in the app, a model key that is not set, or a state folder that is the live one. It prints one line for each set (score, cases passed, cost) with the failed cases named under it, then the cost of the whole run and the verdict.
+
+It runs with the app's own agents, workflows and `config.toml`, in serve mode (no ask waits for a person, only the tools serve mode has), and it calls the model for real, so it costs money. It starts no listener and takes no traffic. It runs a daemon of its own on a state folder of its own and never opens the data of the live deployment; `--home` may not be the live `GOLEM_HOME`. Each run writes its report to `DIR/evals/gate/`. `golem serve check` reads the sets too.
+
+The image runs any command you put after its name instead of the server, so the gate is a one-off container of the image you are about to ship. With `--read-only`, give it a `--tmpfs /tmp` for its temporary state folder.
+
+In GitHub Actions, run it on the image you are about to ship, with the provider key as a secret:
+
+```yaml
+- name: Measure before deploy
+  run: |
+    docker run --rm -e ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }} \
+      ghcr.io/example/my-app:${{ github.sha }} golem serve measure --min-score 0.8 --max-usd 2
+- name: Deploy
+  run: ./deploy.sh   # runs only when the step above exited 0
+```
+
+In compose, run it as a one-off before you bring the new version up. The `app` service is the same as the one that serves:
+
+```sh
+docker compose run --rm app golem serve measure --min-score 0.8 --max-usd 2 \
+  && docker compose up -d app
+```
 
 ## Next
 

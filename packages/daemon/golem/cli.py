@@ -61,6 +61,14 @@ def _parser() -> argparse.ArgumentParser:
     app_check = sub.add_parser("serve-check")  # hidden: `golem serve check` calls it
     app_check.set_defaults(func=_serve_check)
 
+    measure = sub.add_parser("serve-measure")  # hidden: `golem serve measure` calls it
+    measure.add_argument("--set", dest="sets", action="append", default=[])
+    measure.add_argument("--min-score", type=float, default=None)
+    measure.add_argument("--max-usd", type=float, default=None)
+    measure.add_argument("--json", action="store_true")
+    measure.add_argument("--home", default=None)
+    measure.set_defaults(func=_serve_measure)
+
     worker = sub.add_parser("data-worker")  # hidden: the daemon starts it, see golem.data.client
     worker.set_defaults(func=_data_worker)
 
@@ -220,6 +228,23 @@ def _serve_check(_args: argparse.Namespace) -> int:
     if not problems:
         print("ok")
     return 1 if problems else 0
+
+
+def _serve_measure(args: argparse.Namespace) -> int:
+    """Run the app's Measure sets. Exit 0 pass, 1 a set failed, 2 it could not run."""
+    from pathlib import Path
+
+    from golem.serve_measure import Options, run_measure
+
+    return run_measure(
+        Options(
+            sets=tuple(args.sets),
+            min_score=args.min_score,
+            max_usd=args.max_usd,
+            json=args.json,
+            home=None if args.home is None else Path(args.home),
+        )
+    )
 
 
 def _install(_args: argparse.Namespace) -> int:

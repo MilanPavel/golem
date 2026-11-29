@@ -23,12 +23,64 @@ const SOCKET_WAIT_MS = 60_000;
 const DAEMON_STOP_MS = 20_000;
 
 export type KeysCommand = { keys: "create"; name: string } | { keys: "list" } | { keys: "revoke"; key: string };
-export type ServeCommand = "run" | "check" | KeysCommand;
+export interface MeasureArgs {
+  sets: string[];
+  minScore?: number;
+  maxUsd?: number;
+  json: boolean;
+  home?: string;
+}
+export interface MeasureCommand {
+  measure: MeasureArgs;
+}
+export type ServeCommand = "run" | "check" | KeysCommand | MeasureCommand;
+
+/** A number from 0 to `max`, or null. */
+function numberIn(text: string | undefined, max: number): number | null {
+  if (text === undefined || !/^\d+(\.\d+)?$/.test(text)) return null;
+  const n = Number(text);
+  return n <= max ? n : null;
+}
+
+/** `golem serve measure [--set NAME]... [--min-score 0..1] [--max-usd N] [--json] [--home DIR]`; null when it is not that. */
+export function parseMeasureArgs(args: string[]): MeasureArgs | null {
+  const out: MeasureArgs = { sets: [], json: false };
+  for (let i = 0; i < args.length; i++) {
+    const flag = args[i];
+    const value = args[i + 1];
+    if (flag === "--json") {
+      out.json = true;
+    } else if (flag === "--set" && value !== undefined && value !== "" && !value.startsWith("-")) {
+      out.sets.push(value);
+      i++;
+    } else if (flag === "--min-score") {
+      const n = numberIn(value, 1);
+      if (n === null) return null;
+      out.minScore = n;
+      i++;
+    } else if (flag === "--max-usd") {
+      const n = numberIn(value, Number.MAX_SAFE_INTEGER);
+      if (n === null) return null;
+      out.maxUsd = n;
+      i++;
+    } else if (flag === "--home" && value !== undefined && value !== "" && !value.startsWith("-")) {
+      out.home = value;
+      i++;
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
 
 /** `golem serve`, `golem serve check` and `golem serve keys ...`; null for anything else. */
 export function parseServeArgs(args: string[]): ServeCommand | null {
   if (args.length === 0) return "run";
   if (args.length === 1 && args[0] === "check") return "check";
+  if (args[0] === "measure") {
+    const measure = parseMeasureArgs(args.slice(1));
+    return measure === null ? null : { measure };
+  }
   if (args[0] === "keys") {
     const [, sub, ...rest] = args;
     if (sub === "list" && rest.length === 0) return { keys: "list" };
@@ -198,6 +250,31 @@ export function runServeCheck(daemon: DaemonCommand, env: NodeJS.ProcessEnv = pr
     return 1;
   }
   return done.status ?? 1;
+}
+
+/** The arguments of the daemon's hidden `serve-measure` command. */
+export function measureDaemonArgs(m: MeasureArgs): string[] {
+  const out = ["serve-measure"];
+  for (const name of m.sets) out.push("--set", name);
+  if (m.minScore !== undefined) out.push("--min-score", String(m.minScore));
+  if (m.maxUsd !== undefined) out.push("--max-usd", String(m.maxUsd));
+  if (m.json) out.push("--json");
+  if (m.home !== undefined) out.push("--home", m.home);
+  return out;
+}
+
+/**
+ * `golem serve measure`: the app's Measure sets, run by a daemon of their own on a state folder of their own
+ * (a temporary one unless `--home`). No listener, and the live deployment's data is never opened. Exit 0 when
+ * every set passes, 1 when one does not, 2 when it could not run.
+ */
+export function runServeMeasure(daemon: DaemonCommand, measure: MeasureArgs, env: NodeJS.ProcessEnv = process.env): number {
+  const done = spawnSync(daemon.command, [...daemon.args, ...measureDaemonArgs(measure)], { env: serveEnv(env), stdio: "inherit" });
+  if (done.error !== undefined) {
+    process.stderr.write(`golem serve measure: ${done.error.message}\n`);
+    return 2;
+  }
+  return done.status ?? 2;
 }
 
 function socketAnswers(path: string): Promise<boolean> {

@@ -19,6 +19,7 @@ from golem.models.router import ModelConfigError, ModelRouter
 from golem.modes import SERVE, secret_store
 from golem.paths import GolemPaths
 from golem.secrets import EnvSecrets, ref_name, resolve
+from golem.serve_measure import check_sets
 from golem.serve_webhooks import (
     known_events,
     secret_problem,
@@ -38,6 +39,7 @@ def check_app(paths: GolemPaths) -> list[str]:
     serve_tools = _serve_tools(settings)
     problems.extend(_agents(paths, serve_tools))
     problems.extend(_workflows(paths))
+    problems.extend(check_sets(paths))
     if settings is not None:
         problems.extend(_ask(settings))
         problems.extend(_limits(settings))

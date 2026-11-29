@@ -67,7 +67,7 @@ import { DEFAULT_WEB_PORT, parseWebArgs, parseWebJobArgs, type WebArgs } from ".
 import { DEFAULT_WEB_DEPS, launchDeps, runWeb, runWebLogout } from "./web-command.ts";
 import { chooseTarget, readOpenIn } from "./open-target.ts";
 import { noBrowser, routeDefault, TUI_HINT } from "./dispatch.ts";
-import { parseServeArgs, runServe, runServeCheck, runServeKeys } from "./serve.ts";
+import { parseServeArgs, runServe, runServeCheck, runServeKeys, runServeMeasure } from "./serve.ts";
 import { findLiveQuietly, type WebDeps } from "./web-live.ts";
 import {
   installWebJob,
@@ -116,7 +116,7 @@ const USAGE =
   "       golem coding bench <profile-or-model> [--task <name>]\n" +
   "       golem web [--port N] [--no-open] [--json] (the same as golem) | golem web serve [--port N]\n" +
   "       golem web install [--port N] | golem web uninstall | golem web logout\n" +
-  "       golem serve (GOLEM_LISTEN, default 0.0.0.0:8080) | golem serve check\n" +
+  "       golem serve (GOLEM_LISTEN, default 0.0.0.0:8080) | golem serve check | golem serve measure [--set <name>] [--min-score 0..1] [--max-usd <n>] [--json] [--home <dir>]\n" +
   "       golem serve keys create --name <name> | golem serve keys list | golem serve keys revoke <id-or-name>";
 
 // exitCode, not exit(): exit() drops output a pipe has not read yet.
@@ -268,10 +268,11 @@ async function run(args: string[]): Promise<number> {
   }
   if (command === "serve") {
     const parsed = parseServeArgs(rest);
-    if (parsed !== null && typeof parsed === "object") return runServeKeys(parsed);
+    if (parsed !== null && typeof parsed === "object" && "keys" in parsed) return runServeKeys(parsed);
     if (parsed !== null) {
       const daemon = locateOrSay();
-      if (daemon === null) return 1;
+      if (daemon === null) return typeof parsed === "object" ? 2 : 1;
+      if (typeof parsed === "object") return runServeMeasure(daemon, parsed.measure);
       return parsed === "check" ? runServeCheck(daemon) : runServe(daemon);
     }
   }
