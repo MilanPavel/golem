@@ -290,9 +290,56 @@ jobs:
         if: steps.filter.outputs.run == 'true'
         run: just dist && just smoke-dist
 
+  # The golem image (packaging/docker): build the Linux archive, build the image from it, run it
+  # with /app read-only and a /data volume, and chat once against the fake model inside it. Part of
+  # the required check, so it always runs; the filter step skips the build on a pull request that
+  # leaves the dist path and the image alone.
+  golem-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Does this change touch the dist path or the image?
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --depth=1 origin "$BASE_SHA"
+          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(packages/|skills/|packaging/docker/|scripts/(dist|package|version|smoke_dist|smoke_image)|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|\.github/(workflows/ci\.yml|actions/setup/))'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The dist path and the image are untouched, so the image is not built."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: ./.github/actions/setup
+        if: steps.filter.outputs.run == 'true'
+
+      - name: Build the archive
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          tree=$(just dist | tail -n 1)
+          archive=$(just package "$tree" | tail -n 1)
+          cp "$archive" packaging/docker/golem-amd64.tar.gz
+
+      - name: Build the image
+        if: steps.filter.outputs.run == 'true'
+        run: docker build --build-arg TARGETARCH=amd64 --build-arg REVISION="$GITHUB_SHA" -t golem:ci packaging/docker
+
+      - name: Run it, chat once, and check what it wrote
+        if: steps.filter.outputs.run == 'true'
+        run: python3 scripts/smoke_image.py golem:ci
+
   check:
     if: always()
-    needs: [gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux]
+    needs: [gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux, golem-image]
     runs-on: ubuntu-24.04
     steps:
       - name: Every part passed

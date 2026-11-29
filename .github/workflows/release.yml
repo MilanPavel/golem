@@ -290,3 +290,60 @@ jobs:
             gh pr create --head "$branch" --title "golem $version" \
               --body "golem $version, from https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG. Merge when the test workflow passes."
           fi
+
+  # The image, for linux/amd64 and linux/arm64, from the two Linux archives that `build` made
+  # (they exist once the Linux legs of `build` are in; see archive-linux-* above). It runs after
+  # the archives are smoke-tested, and pushes to GHCR. Only a real tag proves the push.
+  image:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: packaging/docker
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: archive-linux-*
+          path: ${{ runner.temp }}/archives
+          merge-multiple: true
+
+      - name: Put the archives in the build context
+        run: |
+          set -eu
+          cp "$RUNNER_TEMP"/archives/golem-*-linux-x64.tar.gz packaging/docker/golem-amd64.tar.gz
+          cp "$RUNNER_TEMP"/archives/golem-*-linux-arm64.tar.gz packaging/docker/golem-arm64.tar.gz
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # A stable tag also moves `latest`; a prerelease (a `-` in the tag) does not.
+      - name: The image's tags
+        id: tags
+        run: |
+          set -eu
+          image="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          version=${TAG#v}
+          tags="$image:$version"
+          case "$version" in *-*) ;; *) tags="$tags,$image:latest" ;; esac
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: packaging/docker
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            REVISION=${{ github.sha }}
