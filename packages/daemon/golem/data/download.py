@@ -287,12 +287,12 @@ async def _hops(
     network: Network,
 ) -> AsyncGenerator[httpx.Response]:
     """The final response of ``url``. A redirect is followed on the same host only."""
-    from golem.tools.web import MAX_REDIRECTS
+    from golem.tools.web import MAX_REDIRECTS, pinned_stream
 
     host = urlsplit(url).hostname
     for _ in range(MAX_REDIRECTS + 1):
-        await _vet(url, rules, network)
-        async with client.stream(method, url, headers=headers) as response:
+        addresses = await _vet(url, rules, network)
+        async with pinned_stream(client, method, url, addresses, headers=headers) as response:
             if response.is_redirect and "location" in response.headers:
                 target = _vet_url(urljoin(url, response.headers["location"]), rules)
                 if urlsplit(target).hostname != host:
@@ -319,12 +319,12 @@ def _vet_url(raw: str, rules: Rules) -> str:
         raise Refused(_sentence(str(exc))) from exc
 
 
-async def _vet(url: str, rules: Rules, network: Network) -> None:
+async def _vet(url: str, rules: Rules, network: Network) -> list[str]:
     from golem.tools.registry import ToolError
     from golem.tools.web import guard_public
 
     try:
-        await guard_public(url, allow_private=rules.allow_private, resolve=network.resolve)
+        return await guard_public(url, allow_private=rules.allow_private, resolve=network.resolve)
     except ToolError as exc:
         raise Refused(_sentence(str(exc))) from exc
 
