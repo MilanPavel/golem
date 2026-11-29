@@ -623,8 +623,9 @@ paths:
         and drafts, chats and their messages, idempotency records, webhook deliveries and the output
         files their runs marked (what golem stores, and what it keeps, is in the table "What golem
         stores about a user" on the Serve API page). Usage stays as totals with no user id, so a
-        key's spend of the day does not drop. Only this key's user is touched: the same id under
-        another key is another user.
+        key's spend of the day does not drop. A user is a user id of the app, across all its keys
+        (keys get rotated), so data made under a revoked key goes too. What you started yourself,
+        with no key, is not touched. A file that another run also marks as an output is kept.
 
         It is done when the call answers. It is idempotent: a second call answers the same, whether
         or not anything was left. Any key of the app may call it. Each call writes one audit line
@@ -668,7 +669,7 @@ paths:
       description: |
         The same set that `DELETE /v1/users/{user}` removes, as one document that is streamed: the
         runs, each with its steps, outputs, reviews, events and webhook deliveries; the chats with
-        their messages; and the usage totals by day. Only this key's user is exported. It reads
+        their messages; and the usage totals by day. A user is a user id of the app, across all its keys. It reads
         and removes nothing. The call writes one audit line to golem's log (key id, user, counts).
 
         A user with nothing held is not an error: the lists are empty.

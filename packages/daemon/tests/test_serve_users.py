@@ -1,6 +1,6 @@
 """Step 21.14: delete a user, export a user, and the sweep of ``keep_days``.
 
-The delete test fills two users under one key and one under another with a row in every table
+The delete test fills a user under two keys, and two other users, with a row in every table
 that can hold a user's data, deletes one, and then reads every table of ``golem.db`` and the
 outputs to prove nothing of that user is left and everything else is whole.
 """
@@ -283,14 +283,24 @@ async def test_delete_removes_one_user_from_every_table_and_nothing_else(
             )
         }
         a, b = keys["first"], keys["second"]
-        # gone and keep are users of key a; gone is also a user of key b, which stays whole.
-        people = [(first, a, "gone"), (first, a, "keep"), (second, b, "gone")]
+        # gone is a user of the app under both keys and goes whole; keep and other stay whole.
+        people = [
+            (first, a, "gone"),
+            (first, a, "keep"),
+            (second, b, "gone"),
+            (second, b, "other"),
+        ]
         for peer, _key, user in people:
             for _ in range(2):
                 await _done(peer, await _start(peer, user), user)
         # and a run of the user that is still going when the delete comes
         busy = await _start(first, "gone", "slow")
         await _done(first, busy, "gone", "running")
+        # the owner's own run, even if it names the same user, is not an app user's
+        yours = rpc_result(
+            await owner.call("workflow.start", {"name": "adder", "principal": "gone", "inputs": {}})
+        )
+        await _until(owner, str(yours["workflow_run_id"]), "done")
 
         con = _connect(app)
         seeded: dict[tuple[str, str], dict[str, Any]] = {}
@@ -326,8 +336,12 @@ async def test_delete_removes_one_user_from_every_table_and_nothing_else(
             )
 
         target = seeded[(a, "gone")]
-        ids = [*target["runs"], busy, target["chat"], target["helper"], target["chat_run"]]
-        markers = [*ids, target["secret"]]
+        second_target = seeded[(b, "gone")]
+        assert str(yours["workflow_run_id"]) not in target["runs"] + second_target["runs"]
+        ids: list[str] = [busy]
+        for found in (target, second_target):
+            ids += [*found["runs"], found["chat"], found["helper"], found["chat_run"]]
+        markers = [*ids, target["secret"], second_target["secret"]]
 
         audit_log = logging.getLogger("golem.serve.audit")
         lines = _Lines()
@@ -336,9 +350,9 @@ async def test_delete_removes_one_user_from_every_table_and_nothing_else(
         assert gone["user"] == "gone"
         counts = cast(dict[str, int], gone["counts"])
         assert set(counts) == set(COUNT_NAMES)
-        assert counts["runs"] == 3 and counts["sessions"] == 2 and counts["files"] == 1
-        assert counts["memories"] == 1 and counts["idempotency_keys"] == 1
-        assert counts["reviews"] == 1 and counts["webhook_deliveries"] == 1
+        assert counts["runs"] == 5 and counts["sessions"] == 4 and counts["files"] == 2
+        assert counts["memories"] == 2 and counts["idempotency_keys"] == 2
+        assert counts["reviews"] == 2 and counts["webhook_deliveries"] == 2
         assert counts["run_events"] > 0 and counts["session_events"] >= 4
 
         # the audit line has the key, the user and the counts, never the content
@@ -375,32 +389,48 @@ async def test_delete_removes_one_user_from_every_table_and_nothing_else(
         assert len(calls) == 3
         assert all(c[0] is None and c[1] is None and c[2] == a for c in calls)
         assert sum(c[3] for c in calls) == 1.0
-        assert len(after["model_outcomes"]) == len(before["model_outcomes"])
+        # the same user's calls under the second key stay with the second key, whoever deleted
+        calls = con.execute(
+            "SELECT session_id, run_id, app_key_id, cost_usd FROM model_calls"
+            " WHERE call_id IN (?, ?, ?)",
+            ("call_b_gone_app", "call_b_gone_hel", "call_run_b_gone"),
+        ).fetchall()
+        assert len(calls) == 3
+        assert all(c[0] is None and c[1] is None and c[2] == b for c in calls)
+        assert con.execute("SELECT COUNT(*) FROM model_outcomes").fetchone()[0] == 4
         # blobs: the user's own are gone, the one two sessions share stays
         names = {r[0] for r in con.execute("SELECT sha256 FROM blobs")}
         assert "shared-prompt-sha" in names and "prompt-a_gone" not in names
         # 3. outputs: the file under the state folder went; one outside it, and the others', stay
-        assert not target["made"].exists()
-        assert target["kept"].exists()
+        for found in (target, second_target):
+            assert not found["made"].exists()
+            assert found["kept"].exists()
         for key_user, found in seeded.items():
-            if key_user != (a, "gone"):
+            if key_user not in ((a, "gone"), (b, "gone")):
                 assert found["made"].exists() and found["kept"].exists()
         # 4. memories of the user's sessions went, the others stay
         assert await memory.store.get(f"m_{a}_gone") is None
         assert await memory.store.get(f"m_{a}_keep") is not None
-        assert await memory.store.get(f"m_{b}_gone") is not None
-        # 5. the user's key still counts what it spent today, and the other user can still be read
-        usage = rpc_result(await first.call("serve.usage", {}))
-        assert cast(float, usage["cost_usd"]) == pytest.approx(2.0)
+        assert await memory.store.get(f"m_{b}_gone") is None
+        assert await memory.store.get(f"m_{b}_other") is not None
+        # 5. each key still counts what it spent today, deleted user or not
+        for peer in (first, second):
+            usage = rpc_result(await peer.call("serve.usage", {}))
+            assert cast(float, usage["cost_usd"]) == pytest.approx(2.0)
 
         # a second call answers the same, with nothing to delete
         again = rpc_result(await first.call("serve.user.delete", {"principal": "gone"}))
         assert again["user"] == "gone"
         assert set(cast(dict[str, int], again["counts"]).values()) == {0}
         assert _dump(con) == after
-        # the user of the other key, with the same id, is still readable
-        mine = rpc_result(await second.call("workflow.runs", {"principal": "gone"}))
-        assert len(cast(list[object], mine["runs"])) == 2
+        # the owner's run is whole
+        assert (
+            con.execute(
+                "SELECT COUNT(*) FROM workflow_runs WHERE workflow_run_id = ?",
+                (yours["workflow_run_id"],),
+            ).fetchone()[0]
+            == 1
+        )
         con.close()
         await first.close()
         await second.close()
@@ -453,8 +483,10 @@ async def test_export_has_the_runs_events_chats_and_usage_of_one_user(short_home
                     return items
 
         runs = await read(first, "runs", 2)  # two pages
-        assert sorted(r["id"] for r in runs) == sorted(mine)
+        assert len(runs) == 4 and set(mine) < {r["id"] for r in runs}
         for run in runs:
+            if run["id"] not in mine:
+                continue
             counted = con.execute(
                 "SELECT COUNT(*) FROM workflow_events WHERE workflow_run_id = ?", (run["id"],)
             ).fetchone()[0]
@@ -462,14 +494,17 @@ async def test_export_has_the_runs_events_chats_and_usage_of_one_user(short_home
             assert [e["seq"] for e in run["events"]] == list(range(1, counted + 1))
             assert run["status"] == "done" and len(run["steps"]) == 2
         chats = await read(first, "chats", 5)
-        assert [c["id"] for c in chats] == ["s_export_chat"]
+        assert [c["id"] for c in chats] == ["s_export_chat", "s_other_chat"]
         assert chats[0]["messages"] == [{"role": "user", "text": "SECRET-export", "at": NOW}]
         usage = (await read(first, "usage", 1))[0]
-        assert usage["calls"] == 2 and usage["cost_usd"] == 0.5
-        # the other key's user of the same id is its own
+        assert usage["calls"] == 4 and usage["cost_usd"] == 1.0
+        # a user is the app's, across its keys: the second key exports the same document
         theirs = await read(second, "runs", 10)
-        assert len(theirs) == 1 and theirs[0]["id"] not in mine
-        assert [c["id"] for c in await read(second, "chats", 10)] == ["s_other_chat"]
+        assert len(theirs) == 4 and set(mine) < {r["id"] for r in theirs}
+        assert sorted(c["id"] for c in await read(second, "chats", 10)) == [
+            "s_export_chat",
+            "s_other_chat",
+        ]
         # nothing was removed by exporting
         assert con.execute("SELECT COUNT(*) FROM workflow_runs").fetchone()[0] == 5
         bad = await first.call(
@@ -527,6 +562,101 @@ async def test_the_sweep_removes_ended_runs_older_than_keep_days_with_a_moved_cl
         assert set((await data.sweep(0)).values()) == {0}
         assert await _status(peer, going, "u1") == "running"
         await peer.call("workflow.cancel", {"workflow_run_id": going, "principal": "u1"})
+        await peer.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
+
+
+async def test_data_made_under_a_revoked_key_is_deleted_through_another_key(
+    short_home: Path,
+) -> None:
+    serve_home(short_home)
+    _write(short_home / "workflows", "adder.py", TWO_STEPS)
+    app, task = await start_daemon(short_home)
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        await owner.call("workflow.list", {}, timeout=20)
+        old = await _app_client(app, owner, "old")
+        run_id = await _start(old, "u1")
+        await _done(old, run_id, "u1")
+        rpc_result(await owner.call("serve.key.revoke", {"key": "old"}))
+        new = await _app_client(app, owner, "new")
+        exported = rpc_result(
+            await new.call("serve.user.export", {"principal": "u1", "part": "runs"})
+        )
+        assert [r["id"] for r in cast(list[dict[str, Any]], exported["items"])] == [run_id]
+        counts = cast(
+            dict[str, int],
+            rpc_result(await new.call("serve.user.delete", {"principal": "u1"}))["counts"],
+        )
+        assert counts["runs"] == 1
+        con = _connect(app)
+        assert con.execute("SELECT COUNT(*) FROM workflow_runs").fetchone()[0] == 0
+        con.close()
+        await old.close()
+        await new.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_file_that_another_run_marks_too_is_kept_until_the_last_one_goes(
+    short_home: Path,
+) -> None:
+    serve_home(short_home)
+    _write(short_home / "workflows", "adder.py", TWO_STEPS)
+    app, task = await start_daemon(short_home)
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        await owner.call("workflow.list", {}, timeout=20)
+        peer = await _app_client(app, owner, "first")
+        shared = short_home / "outputs" / "report.txt"
+        shared.parent.mkdir(parents=True)
+        shared.write_text("for two", encoding="utf-8")
+        runs: dict[str, str] = {}
+        for user in ("u1", "u2"):
+            runs[user] = await _start(peer, user)
+            await _done(peer, runs[user], user)
+        yours = rpc_result(await owner.call("workflow.start", {"name": "adder", "inputs": {}}))
+        await _until(owner, str(yours["workflow_run_id"]), "done")
+        con = _connect(app)
+        for run_id in (*runs.values(), str(yours["workflow_run_id"])):
+            con.execute(
+                "INSERT INTO workflow_outputs (workflow_run_id, position, title, value_json)"
+                " VALUES (?, 1, 't', ?)",
+                (run_id, json.dumps(str(shared))),
+            )
+        con.commit()
+        # u1 and u2 mark it, and so does your own run: deleting one user keeps it
+        rpc_result(await peer.call("serve.user.delete", {"principal": "u1"}))
+        assert shared.exists()
+        gone = rpc_result(await peer.call("serve.user.delete", {"principal": "u2"}))
+        assert shared.exists()  # your own run still marks it
+        assert cast(dict[str, int], gone["counts"])["files"] == 0
+        con.execute(
+            "DELETE FROM workflow_outputs WHERE workflow_run_id = ?", (yours["workflow_run_id"],)
+        )
+        con.commit()
+        # two users only: the first delete keeps it, the second removes it
+        again: dict[str, str] = {}
+        for user in ("u3", "u4"):
+            again[user] = await _start(peer, user)
+            await _done(peer, again[user], user)
+            con.execute(
+                "INSERT INTO workflow_outputs (workflow_run_id, position, title, value_json)"
+                " VALUES (?, 1, 't', ?)",
+                (again[user], json.dumps(str(shared))),
+            )
+            con.commit()
+        rpc_result(await peer.call("serve.user.delete", {"principal": "u3"}))
+        assert shared.exists()
+        last = rpc_result(await peer.call("serve.user.delete", {"principal": "u4"}))
+        assert not shared.exists()
+        assert cast(dict[str, int], last["counts"])["files"] == 1
+        con.close()
         await peer.close()
     finally:
         await owner.close()

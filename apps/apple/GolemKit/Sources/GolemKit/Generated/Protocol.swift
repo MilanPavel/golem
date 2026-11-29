@@ -28033,7 +28033,9 @@ public struct ServeUsageResult: Codable {
 
 /// ``serve.user.delete``: remove everything golem holds about one app user (step 21.14). An
 /// app
-/// connection only, and only the key's own: a user of another key is untouched.
+/// connection only. A user is the app's, whatever key made their data, so any key of the app
+/// may
+/// delete one.
 ///
 /// The user's runs that have not ended are cancelled first. The answer is the same when
 /// there is
@@ -28074,7 +28076,7 @@ public struct ServeUserDeleteResult: Codable {
 
 /// ``serve.user.export``: one page of what golem holds about an app user (step 21.14). An
 /// app
-/// connection only, and only the key's own.
+/// connection only. A user is the app's, whatever key made their data.
 ///
 /// The document is read in three parts, ``runs`` and ``chats`` a page at a time (``after``
 /// is the

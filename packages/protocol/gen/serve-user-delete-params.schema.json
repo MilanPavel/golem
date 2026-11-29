@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``serve.user.delete``: remove everything golem holds about one app user (step 21.14). An app\nconnection only, and only the key's own: a user of another key is untouched.\n\nThe user's runs that have not ended are cancelled first. The answer is the same when there is\nnothing left to delete.",
+  "description": "``serve.user.delete``: remove everything golem holds about one app user (step 21.14). An app\nconnection only. A user is the app's, whatever key made their data, so any key of the app may\ndelete one.\n\nThe user's runs that have not ended are cancelled first. The answer is the same when there is\nnothing left to delete.",
   "properties": {
     "principal": {
       "maxLength": 128,

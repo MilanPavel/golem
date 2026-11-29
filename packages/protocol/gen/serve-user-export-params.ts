@@ -7,7 +7,7 @@ export type Principal = string;
 
 /**
  * ``serve.user.export``: one page of what golem holds about an app user (step 21.14). An app
- * connection only, and only the key's own.
+ * connection only. A user is the app's, whatever key made their data.
  *
  * The document is read in three parts, ``runs`` and ``chats`` a page at a time (``after`` is the
  * ``next`` of the page before) and ``usage`` at once.

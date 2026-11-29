@@ -1,9 +1,11 @@
 """What golem holds about an app user: delete, export, and old data (ADR-064, step 21.14).
 
-One user is one ``principal`` under one app key. Their things are found by two sets: the runs
-(``workflow_runs`` with that principal and key) and the sessions (their chats, whose origin is
-``app:<key>``, the headless session of each run, the sessions of the run's steps, and every
-helper of those). Every other table is reached from these two ids.
+One user is one ``principal``, the app's own id for a person, across every key of the app: keys are
+interchangeable credentials and get rotated, so data made under a revoked key is still the user's.
+Their things are found by two sets: the runs (``workflow_runs`` with that principal and a key) and
+the sessions (their chats, whose origin is ``app:<key>``, the headless session of each run, the
+sessions of the run's steps, and every helper of those). Every other table is reached from these
+two ids.
 
 :data:`USER_TABLES` and :data:`SHARED_TABLES` name every table of ``golem.db``, and a test fails for
 a table in neither, so a new table cannot hold a user's data without a decision here. The page
@@ -83,6 +85,23 @@ LIVE = ("pending", "running", "waiting")
 
 Reader = Database | Transaction
 
+_ROOT = (
+    "COALESCE((SELECT h.root_session_id FROM sessions h"
+    " WHERE h.session_id = model_calls.session_id), model_calls.session_id)"
+)
+CUT_CALLS = (
+    "UPDATE model_calls SET session_id = NULL, run_id = NULL, app_key_id = COALESCE("
+    "(SELECT substr(s.origin, 5) FROM sessions s WHERE s.origin LIKE 'app:%'"
+    f" AND s.session_id = {_ROOT}),"
+    f" (SELECT r.app_key_id FROM workflow_runs r WHERE r.session_id = {_ROOT}),"
+    " (SELECT r.app_key_id FROM workflow_runs r WHERE r.workflow_run_id = model_calls.run_id),"
+    " (SELECT substr(s.origin, 5) FROM runs c JOIN sessions s ON s.session_id = c.session_id"
+    " WHERE c.run_id = model_calls.run_id AND s.origin LIKE 'app:%'),"
+    " app_key_id)"
+)
+"""Cuts a call loose from its user and writes the key that made it, found through its session (or
+that session's lead) or its run. Add a ``WHERE``."""
+
 
 def _marks(count: int) -> str:
     return ", ".join("?" for _ in range(count))
@@ -107,9 +126,8 @@ async def _in(reader: Reader, sql: str, ids: Sequence[str], *more: object) -> li
 
 @dataclass(slots=True)
 class Scope:
-    """The things of one user, or of the old data of one key."""
+    """The things of one user, or of the old data of the app."""
 
-    key: str
     runs: list[str] = field(default_factory=list[str])
     chats: list[str] = field(default_factory=list[str])
     """The user's chat sessions (origin ``app:<key>``)."""
@@ -161,21 +179,21 @@ async def _widen(reader: Reader, scope: Scope) -> Scope:
     return scope
 
 
-async def scope_of_user(reader: Reader, key: str, principal: str) -> Scope:
-    """The runs and sessions of ``principal`` under ``key``. A user of another key is not in it."""
+async def scope_of_user(reader: Reader, principal: str) -> Scope:
+    """The runs and sessions of ``principal`` under any key. What you started yourself (no key) is
+    not in it."""
     scope = Scope(
-        key,
         runs=await _column(
             reader,
-            "SELECT workflow_run_id FROM workflow_runs WHERE principal = ? AND app_key_id = ?"
-            " ORDER BY created_at, workflow_run_id",
-            (principal, key),
+            "SELECT workflow_run_id FROM workflow_runs WHERE principal = ?"
+            " AND app_key_id IS NOT NULL ORDER BY created_at, workflow_run_id",
+            (principal,),
         ),
         chats=await _column(
             reader,
-            "SELECT session_id FROM sessions WHERE principal = ? AND origin = ?"
+            "SELECT session_id FROM sessions WHERE principal = ? AND origin LIKE 'app:%'"
             " ORDER BY created_at, session_id",
-            (principal, f"app:{key}"),
+            (principal,),
         ),
     )
     return await _widen(reader, scope)
@@ -185,26 +203,23 @@ def _stamp(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat()
 
 
-async def scopes_older_than(reader: Reader, cutoff: datetime) -> list[Scope]:
-    """One scope for each app key with runs that ended, or chats last used, before ``cutoff``."""
-    by_key: dict[str, Scope] = {}
+async def scope_older_than(reader: Reader, cutoff: datetime) -> Scope:
+    """The runs of any key that ended, and the app chats last used, before ``cutoff``."""
+    scope = Scope()
     runs = await reader.fetch_all(
-        "SELECT workflow_run_id, app_key_id FROM workflow_runs WHERE app_key_id IS NOT NULL"
+        "SELECT workflow_run_id FROM workflow_runs WHERE app_key_id IS NOT NULL"
         f" AND status IN ({_marks(len(ENDED))}) AND finished_at IS NOT NULL"
         " AND datetime(finished_at) < datetime(?)",
         (*ENDED, _stamp(cutoff)),
     )
-    for row in runs:
-        by_key.setdefault(str(row[1]), Scope(str(row[1]))).runs.append(str(row[0]))
+    scope.runs = [str(row[0]) for row in runs]
     chats = await reader.fetch_all(
-        "SELECT session_id, origin FROM sessions WHERE origin LIKE 'app:%'"
+        "SELECT session_id FROM sessions WHERE origin LIKE 'app:%'"
         " AND datetime(updated_at) < datetime(?)",
         (_stamp(cutoff),),
     )
-    for row in chats:
-        key = str(row[1])[4:]
-        by_key.setdefault(key, Scope(key)).chats.append(str(row[0]))
-    return [await _widen(reader, scope) for scope in by_key.values()]
+    scope.chats = [str(row[0]) for row in chats]
+    return await _widen(reader, scope)
 
 
 class UserData:
@@ -238,13 +253,14 @@ class UserData:
     # Delete
 
     async def delete_user(self, key: str, principal: str) -> dict[str, int]:
-        """Everything of ``principal`` under ``key`` is gone. Idempotent: counts of 0 when nothing
-        is left. The runs that have not ended are cancelled first."""
+        """Everything of ``principal``, under any key, is gone. ``key`` is the key that made the
+        call, for the audit line. Idempotent: counts of 0 when nothing is left. The runs that have
+        not ended are cancelled first."""
         async with self._lock:
             await self._cancel_runs(
-                await self._column_of_live(key, principal)
+                await self._column_of_live(principal)
             )  # then look again: a run may have started
-            scope = await scope_of_user(self._database, key, principal)
+            scope = await scope_of_user(self._database, principal)
             counts = await self._erase(scope)
         log.info(
             "user deleted",
@@ -252,12 +268,12 @@ class UserData:
         )
         return counts
 
-    async def _column_of_live(self, key: str, principal: str) -> list[str]:
+    async def _column_of_live(self, principal: str) -> list[str]:
         return await _column(
             self._database,
-            "SELECT workflow_run_id FROM workflow_runs WHERE principal = ? AND app_key_id = ?"
-            f" AND status IN ({_marks(len(LIVE))})",
-            (principal, key, *LIVE),
+            "SELECT workflow_run_id FROM workflow_runs WHERE principal = ?"
+            f" AND app_key_id IS NOT NULL AND status IN ({_marks(len(LIVE))})",
+            (principal, *LIVE),
         )
 
     async def _cancel_runs(self, run_ids: Sequence[str]) -> None:
@@ -307,6 +323,7 @@ class UserData:
         """The files the runs marked as outputs (``run.output``) that golem may delete: a file
         under the state folder, and not a definition, a database or a log."""
         found: list[Path] = []
+        mine = set(run_ids)
         for value in await _in(
             self._database,
             "SELECT value_json FROM workflow_outputs WHERE workflow_run_id IN ({})",
@@ -317,15 +334,42 @@ class UserData:
             except ValueError:
                 continue
             path = self._deletable(marked)
-            if path is not None and path not in found:
+            if path is not None and path not in found and not await self._shared(path, mine):
                 found.append(path)
         return found
 
-    def _deletable(self, marked: object) -> Path | None:
+    async def _shared(self, path: Path, mine: set[str]) -> bool:
+        """Whether a run outside ``mine`` (another user's, or yours) marks ``path`` as an output
+        too. Such a file is kept."""
+        rows = await self._database.fetch_all(
+            "SELECT workflow_run_id, value_json FROM workflow_outputs WHERE value_json LIKE ?",
+            (f"%{path.name}%",),
+        )
+        for row in rows:
+            if str(row[0]) in mine:
+                continue
+            try:
+                other = self._resolved(json.loads(row[1]))
+            except ValueError:
+                continue
+            if other == path:
+                return True
+        return False
+
+    @staticmethod
+    def _resolved(marked: object) -> Path | None:
         if not isinstance(marked, str) or not Path(marked).is_absolute():
             return None
         try:
-            target = Path(marked).resolve()
+            return Path(marked).resolve()
+        except (OSError, RuntimeError):
+            return None
+
+    def _deletable(self, marked: object) -> Path | None:
+        target = self._resolved(marked)
+        if target is None:
+            return None
+        try:
             home = self._home.resolve()
             protected = [p.resolve() for p in self._keep()]
         except (OSError, RuntimeError):
@@ -378,29 +422,16 @@ class UserData:
                 sessions,
             )
         )
-        for chunk in _chunks(runs):
-            marks = _marks(len(chunk))
-            await tx.execute(
-                "UPDATE model_calls SET app_key_id = ?, session_id = NULL, run_id = NULL"
-                f" WHERE run_id IN ({marks})",
-                (scope.key, *chunk),
-            )
-        for chunk in _chunks(sessions):
-            marks = _marks(len(chunk))
-            await tx.execute(
-                "UPDATE model_calls SET app_key_id = ?, session_id = NULL, run_id = NULL"
-                f" WHERE session_id IN ({marks})",
-                (scope.key, *chunk),
-            )
+        # Model calls stay as numbers: no session, no run, and the key that made each call.
+        for column, ids in (("run_id", runs), ("session_id", sessions), ("run_id", chat_runs)):
+            for chunk in _chunks(ids):
+                await tx.execute(
+                    f"{CUT_CALLS} WHERE {column} IN ({_marks(len(chunk))})", tuple(chunk)
+                )
         for chunk in _chunks(chat_runs):
-            marks = _marks(len(chunk))
             await tx.execute(
-                "UPDATE model_calls SET app_key_id = ?, session_id = NULL, run_id = NULL"
-                f" WHERE run_id IN ({marks})",
-                (scope.key, *chunk),
-            )
-            await tx.execute(
-                f"UPDATE model_outcomes SET run_id = NULL WHERE run_id IN ({marks})", tuple(chunk)
+                f"UPDATE model_outcomes SET run_id = NULL WHERE run_id IN ({_marks(len(chunk))})",
+                tuple(chunk),
             )
         await remove("webhook_deliveries", "workflow_run_id", runs, "webhook_deliveries")
         await remove("idempotency_keys", "workflow_run_id", runs, "idempotency_keys")
@@ -464,14 +495,11 @@ class UserData:
             return total
         async with self._lock:
             cutoff = self.clock() - timedelta(days=keep_days)
-            for scope in await scopes_older_than(self._database, cutoff):
-                counts = await self._erase(scope)
-                for name, number in counts.items():
-                    total[name] += number
-                log.info(
-                    "old data removed",
-                    extra={"audit": {"event": "sweep", "key": scope.key, **counts}},
-                )
+            counts = await self._erase(await scope_older_than(self._database, cutoff))
+            for name, number in counts.items():
+                total[name] += number
+            if any(counts.values()):
+                log.info("old data removed", extra={"audit": {"event": "sweep", **counts}})
         return total
 
     # Export
@@ -482,9 +510,9 @@ class UserData:
             extra={"audit": {"event": "user.export", "key": key, "user": principal, **counts}},
         )
 
-    async def counts_of(self, key: str, principal: str) -> dict[str, int]:
+    async def counts_of(self, principal: str) -> dict[str, int]:
         """How many runs, run events and chats a user has: what an export of them holds."""
-        scope = await scope_of_user(self._database, key, principal)
+        scope = await scope_of_user(self._database, principal)
         events = 0
         for chunk in _chunks(scope.runs):
             row = await self._database.fetch_one(
@@ -496,10 +524,10 @@ class UserData:
         return {"runs": len(scope.runs), "run_events": events, "chats": len(scope.chats)}
 
     async def export_runs(
-        self, key: str, principal: str, after: str | None, limit: int
+        self, principal: str, after: str | None, limit: int
     ) -> tuple[list[dict[str, Any]], str | None]:
         """One page of the user's runs, oldest first, each with what belongs to it."""
-        where, params = "principal = ? AND app_key_id = ?", [principal, key]
+        where, params = "principal = ? AND app_key_id IS NOT NULL", [principal]
         if after is not None:
             created, run_id = _from_cursor(after)
             where += " AND (created_at, workflow_run_id) > (?, ?)"
@@ -617,10 +645,10 @@ class UserData:
         }
 
     async def export_chats(
-        self, key: str, principal: str, after: str | None, limit: int
+        self, principal: str, after: str | None, limit: int
     ) -> tuple[list[dict[str, Any]], str | None]:
         """One page of the user's chats, oldest first, each with its messages."""
-        where, params = "principal = ? AND origin = ?", [principal, f"app:{key}"]
+        where, params = "principal = ? AND origin LIKE 'app:%'", [principal]
         if after is not None:
             created, session_id = _from_cursor(after)
             where += " AND (created_at, session_id) > (?, ?)"
@@ -656,9 +684,9 @@ class UserData:
             str(last["created_at"]), str(last["session_id"])
         )
 
-    async def export_usage(self, key: str, principal: str) -> dict[str, Any]:
+    async def export_usage(self, principal: str) -> dict[str, Any]:
         """What the user's recorded model calls add up to, by day."""
-        scope = await scope_of_user(self._database, key, principal)
+        scope = await scope_of_user(self._database, principal)
         chat_runs = await _in(
             self._database, "SELECT run_id FROM runs WHERE session_id IN ({})", scope.sessions
         )
@@ -755,5 +783,5 @@ __all__ = [
     "Scope",
     "UserData",
     "scope_of_user",
-    "scopes_older_than",
+    "scope_older_than",
 ]
