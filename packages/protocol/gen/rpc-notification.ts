@@ -293,6 +293,7 @@ export type Code =
       | 'rate_limited'
       | 'no_credit'
       | 'auth_failed'
+      | 'unsupported_parameter'
     )
   | null;
 export type Hint = string | null;
@@ -1793,6 +1794,8 @@ export interface RunFailedEvent {
  * folder stays on this Mac and a hosted model was about to be called, so nothing was sent.
  * ``rate_limited``, ``no_credit`` and ``auth_failed``: a hosted provider answered with a
  * rate limit, no credit left, or a refused key, and no other model was allowed.
+ * ``unsupported_parameter``: the provider refused a call option of ``serve.chat.run``
+ * (``temperature``, ``top_p``, ``max_tokens`` or ``stop``); the message names it.
  *
  * This interface was referenced by `RpcNotification`'s JSON-Schema
  * via the `definition` "RunFailedData".

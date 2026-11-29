@@ -15,12 +15,14 @@ graph state.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+import re
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 import httpx
 from langchain_core.language_models import BaseChatModel
@@ -117,6 +119,16 @@ _OLLAMA_OPENAI_URLS = frozenset(
         "http://localhost:11434/v1",
     }
 )
+
+
+CALL_OPTION = "serve_call"
+"""The key in a session's options that only ``serve.chat.run`` sets. Without it a session sends no
+call option to a model: an Ollama model gets its options as before, any other model none."""
+
+STOP_OPTION = "stop"
+"""The key in a session's options for the stop strings of a call, as a JSON list in a string."""
+
+_OPENAI_REASONING = re.compile(r"^(o\d|gpt-5)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -392,6 +404,56 @@ class ModelRouter:
                 "stream_usage": True,
             },
         )
+
+    def unsupported_call_option(
+        self, profile: str, fields: Iterable[str]
+    ) -> tuple[str, str] | None:
+        """The first of ``fields`` (``temperature``, ``top_p``, ``max_tokens``, ``stop``) that
+        ``profile`` cannot take on a single call, with the reason, or None.
+
+        A test double takes all of them. The rules are the providers' own: a Claude model takes
+        ``temperature`` or ``top_p``, not both, and an OpenAI reasoning model takes neither of
+        them nor ``stop``.
+        """
+        wanted = set(fields)
+        if self._model is not None:
+            return None
+        try:
+            resolved = self.resolve(profile)
+        except ModelConfigError:
+            return None
+        kind = resolved.provider.kind
+        if kind == "anthropic" and {"temperature", "top_p"} <= wanted:
+            return "top_p", "a Claude model takes `temperature` or `top_p`, not both"
+        if kind == "openai" and _OPENAI_REASONING.match(resolved.model_id):
+            for field in ("temperature", "top_p", "stop"):
+                if field in wanted:
+                    return field, f"{resolved.model_id} is a reasoning model and does not take it"
+        return None
+
+    def call_kwargs(self, profile: str, overrides: Mapping[str, float | str]) -> dict[str, Any]:
+        """What one model call is given besides the messages: the call options in ``overrides``.
+
+        Only a session that ``serve.chat.run`` marked with :data:`CALL_OPTION` is given any; for
+        every other session this is empty. An Ollama model has ``temperature``, ``top_p`` and
+        ``num_predict`` in :meth:`ollama_options` already, so it is given only ``stop``. Any other
+        model is given all four, under the names its client takes on a call.
+        """
+        found: dict[str, Any] = {}
+        if CALL_OPTION not in overrides:
+            return found
+        stop = overrides.get(STOP_OPTION)
+        if isinstance(stop, str):
+            found["stop"] = json.loads(stop)
+        if self.kind(profile) == "ollama":
+            return found
+        for name in ("temperature", "top_p"):
+            if name in overrides:
+                found[name] = overrides[name]
+        predict = overrides.get("num_predict")
+        if isinstance(predict, (int, float)) and predict > 0:
+            found["max_tokens"] = int(predict)
+        return found
 
     def ollama_options(
         self, model_id: str, overrides: Mapping[str, float | str] | None

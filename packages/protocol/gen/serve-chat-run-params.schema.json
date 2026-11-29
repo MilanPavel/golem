@@ -29,6 +29,19 @@
   "additionalProperties": false,
   "description": "``serve.chat.run``: one stateless chat completion of an app's agent (ADR-064, step 21.11).\n\n``model`` is the name of an agent of the app. ``messages`` is the history the caller sent: the\nlast one is the user message the turn runs, the ones before it seed a new session, and each\n``system`` message is added to the agent's own instructions, never replacing them. The method\nmakes a session owned by ``principal`` (origin ``app:<key id>``), runs the turn, and answers\nwhen it ends. While it runs, the text the assistant writes goes to this connection only as\n``event`` notifications of type ``message.delta``; tool activity and thinking do not. A\nconnection that closes before the answer cancels the turn. An app connection only.",
   "properties": {
+    "max_tokens": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Max Tokens"
+    },
     "messages": {
       "items": {
         "$ref": "#/$defs/ServeChatMessage"
@@ -56,6 +69,50 @@
       ],
       "default": null,
       "title": "Principal"
+    },
+    "stop": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Stop"
+    },
+    "temperature": {
+      "anyOf": [
+        {
+          "maximum": 2,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Temperature"
+    },
+    "top_p": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Top P"
     },
     "traceparent": {
       "anyOf": [

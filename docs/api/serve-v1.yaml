@@ -410,10 +410,14 @@ paths:
         a string or as `text` parts), `stream`, `stream_options.include_usage`, `metadata`,
         `safety_identifier` and `user`.
 
-        Accepted and checked, but not applied in version 1: `temperature`, `top_p`, `max_tokens`,
-        `max_completion_tokens` and `stop`. The daemon has no per-call model options yet, so the
-        model runs with the agent's own settings. They are not refused, because SDKs send them
-        by habit; a later version applies them, by adding to this contract only.
+        Applied to the model call: `temperature`, `top_p`, `max_tokens` (or `max_completion_tokens`;
+        the smaller when both are sent) and `stop` (up to 4 strings). The agent's own `max-tokens`
+        is a ceiling, so the smaller limit wins, and `finish_reason` is `length` when the limit cut
+        the answer. A setting the model of the agent cannot take (`top_p` together with `temperature`
+        on a Claude model, `temperature`, `top_p` or `stop` on an OpenAI reasoning model) is refused
+        with `400` and code `unsupported_parameter`, naming the field. Those two are golem's own
+        checks; a provider may refuse more, and when it answers `400` and names one of the four
+        settings, the answer is `unsupported_parameter` with that field too.
 
         Refused with `400`: `tools`, `tool_choice`, `functions`, `function_call` and
         `parallel_tool_calls`, and `tool_calls` or `function_call` inside a message (code

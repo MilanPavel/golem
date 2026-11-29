@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
 from typing import Literal
 
 UnreachableCode = Literal[
@@ -33,6 +35,41 @@ class ModelUnreachable(Exception):
         self.provider = provider
         self.hint = hint
         self.code: UnreachableCode = code
+
+
+class CallOptionRefused(Exception):
+    """The provider answered 400 and named one of the call options of ``serve.chat.run``."""
+
+    def __init__(self, field: str) -> None:
+        super().__init__(f"{field}: the model of this agent cannot take it")
+        self.field = field
+        self.message = str(self)
+        self.code: Literal["unsupported_parameter"] = "unsupported_parameter"
+
+
+_CALL_FIELDS = (
+    ("temperature", "temperature"),
+    ("top_p", "top_p"),
+    ("max_completion_tokens", "max_tokens"),
+    ("max_tokens", "max_tokens"),
+    ("stop", "stop"),
+)
+
+
+def refused_call_option(exc: BaseException, sent: Iterable[str]) -> CallOptionRefused | None:
+    """The refusal when ``exc`` is a provider's 400 that names a call option golem sent.
+
+    ``sent`` are the names of the keyword arguments of the call. A 400 that names none of them
+    is not a refusal of an option, so None.
+    """
+    if _status(exc) != 400:
+        return None
+    wanted = set(sent)
+    text = _body(exc)
+    for named, field in _CALL_FIELDS:
+        if field in wanted and re.search(rf"\b{named}\b", text):
+            return CallOptionRefused(field)
+    return None
 
 
 class ContextFull(Exception):

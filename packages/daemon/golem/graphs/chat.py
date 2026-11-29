@@ -112,6 +112,7 @@ from golem.models.errors import (
     failure_note,
     failure_of,
     provider_error,
+    refused_call_option,
     retry_after,
     retry_delay,
 )
@@ -1114,6 +1115,7 @@ def open_chat(
             response: AIMessage | None = None
             streamed = _Streamed()
             chat = router.chat_model(profile, overrides, local_only=local_only)
+            call = router.call_kwargs(profile, overrides)
             before = chat.callbacks
             chat.callbacks = [streamed]
             arrived: float | None = None
@@ -1146,7 +1148,7 @@ def open_chat(
                                 "line": router.resolve(profile).model_id,
                             }
                         )
-                    return await binder.invoke(profile, chat, sent, schemas)
+                    return await binder.invoke(profile, chat, sent, schemas, call)
 
             try:
                 provided = router.provider_line(profile)
@@ -2087,6 +2089,24 @@ class _ToolBinder:
         model: BaseChatModel,
         messages: Sequence[BaseMessage],
         schemas: list[dict[str, object]],
+        call: Mapping[str, Any] | None = None,
+    ) -> AIMessage:
+        """Ask ``model``; ``call`` is what this one call is given besides the messages."""
+        try:
+            return await self._invoke(profile, model, messages, schemas, dict(call or {}))
+        except Exception as exc:
+            refused = refused_call_option(exc, call or ())
+            if refused is None:
+                raise
+            raise refused from exc
+
+    async def _invoke(
+        self,
+        profile: str,
+        model: BaseChatModel,
+        messages: Sequence[BaseMessage],
+        schemas: list[dict[str, object]],
+        extra: dict[str, Any],
     ) -> AIMessage:
         if schemas and profile not in self._refused:
             try:
@@ -2095,13 +2115,13 @@ class _ToolBinder:
                 bound = None
             if bound is not None:
                 try:
-                    return _ai(await bound.ainvoke(list(messages)))
+                    return _ai(await bound.ainvoke(list(messages), **extra))
                 except Exception as exc:
                     if "does not support tools" not in str(exc).lower():
                         raise
                     log.info("profile %s does not take tools; asking without them", profile)
                     self._refused.add(profile)
-        return _ai(await model.ainvoke(list(messages)))
+        return _ai(await model.ainvoke(list(messages), **extra))
 
 
 def _lower_when_spilled(router: ModelRouter, profile: str, loaded: Loaded) -> None:

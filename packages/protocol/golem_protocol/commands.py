@@ -2827,6 +2827,15 @@ class ServeChatRunParams(BaseModel):
     traceparent: str | None = Field(default=None, min_length=1, max_length=256)
     """The caller's W3C ``traceparent``. It is stored with the session (``session.created``) and
     shown by ``trace.get``."""
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    top_p: float | None = Field(default=None, ge=0, le=1)
+    max_tokens: int | None = Field(default=None, ge=1)
+    """The most tokens of one model call. The agent's own ``max-tokens`` is a ceiling: the smaller
+    of the two applies."""
+    stop: list[str] | None = Field(default=None, max_length=4)
+    """Up to four strings the model stops at. These four fields are the caller's own call options
+    (step 21.11); a model that cannot take one is refused with ``reason`` ``unsupported_parameter``
+    and the ``field``."""
 
 
 class ServeChatUsage(BaseModel):
