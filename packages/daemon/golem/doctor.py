@@ -39,7 +39,12 @@ from golem.models.router import (
 )
 from golem.modes import capabilities
 from golem.paths import GolemPaths
-from golem.secrets import SecretStoreError
+from golem.secrets import (
+    EnvSecrets,
+    SecretStore,
+    SecretStoreError,
+    ref_name,
+)
 from golem_protocol.commands import McpListResult, McpServer
 from golem_protocol.version import PROTOCOL_MAJOR
 
@@ -145,6 +150,7 @@ def run_checks(
     keys: KeyStore,
     secrets: Secrets = lambda _name: None,
     *,
+    store: SecretStore | None = None,
     live_mcp: Sequence[McpServer] | None = None,
     probe_mcp: bool = False,
 ) -> list[Check]:
@@ -153,7 +159,8 @@ def run_checks(
     ``secrets`` reads the ``mcp/…`` secrets MCP servers name. ``live_mcp`` is
     what the running daemon says about its servers, so a server shows how it
     is doing and not only that its command exists. ``probe_mcp`` tries each
-    enabled server instead, as ``mcp.test`` does.
+    enabled server instead, as ``mcp.test`` does. ``store`` adds one line per
+    secret the settings name, saying where it was found and never its value.
     """
     checks = [service_check(platform)]
     socket = socket_check(paths)
@@ -167,6 +174,8 @@ def run_checks(
             checks.extend(probe_checks(settings, secrets))
         else:
             checks.extend(mcp_checks(settings, platform, secrets, live_mcp))
+        if store is not None:
+            checks.extend(secret_checks(settings, store))
     checks.append(disk_check(paths, platform))
     checks.append(folders_check(paths))
     return checks
@@ -325,6 +334,45 @@ def mcp_checks(
             )
             continue
         checks.append(Check(label, "ok", f"runs {found}", part="tools"))
+    return checks
+
+
+def secret_names(settings: GolemSettings) -> list[str]:
+    """Every secret the settings name, as ``mcp/<name>`` or ``data/<name>``, sorted."""
+    names = {name for server in settings.mcp.values() for name in server.secrets}
+    for source in settings.data.sources.values():
+        if source.password is not None:
+            names.add(ref_name(source.password))
+    return sorted(names)
+
+
+def secret_checks(settings: GolemSettings, store: SecretStore) -> list[Check]:
+    """One line per secret the settings name: where it resolved, never what it is."""
+    checks: list[Check] = []
+    for name in secret_names(settings):
+        label = f"secret {name}"
+        try:
+            if isinstance(store, EnvSecrets):
+                found = store.locate(name)
+                if found.problem:
+                    checks.append(Check(label, "warn", found.problem, part="tools"))
+                if found.source == "file":
+                    detail = f"from the file {store.directory / store.filename(name)}"
+                elif found.source == "variable":
+                    detail = f"from the variable {store.variable(name)}"
+                else:
+                    detail = (
+                        f"missing: put it in {store.directory / store.filename(name)} "
+                        f"or set {store.variable(name)}"
+                    )
+                ok = found.source != "missing"
+            else:
+                ok = bool(store.get(name))
+                detail = "in the Keychain" if ok else f"missing: run golem auth set {name}"
+        except SecretStoreError as exc:
+            checks.append(Check(label, "fail", str(exc), part="tools"))
+            continue
+        checks.append(Check(label, "ok" if ok else "fail", detail, part="tools"))
     return checks
 
 

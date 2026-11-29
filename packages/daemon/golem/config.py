@@ -41,6 +41,7 @@ from pydantic_settings import (
 
 from golem.paths import resolve_paths
 from golem.routines import ScheduleError, parse_schedule
+from golem.secrets import PREFIX_PATTERN, PREFIXES
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 ModelProvider = Literal["anthropic", "openai", "openai_compat"]
@@ -435,7 +436,7 @@ DATA_SOURCE_NAME = r"^[A-Za-z][A-Za-z0-9_]{0,31}$"
 """A source name: letters, digits and ``_``, starting with a letter. Tables of SQL use it."""
 DATA_RESERVED = frozenset({"golem"})
 """Names a user's source may not take: ``golem`` is the built-in source."""
-DATA_SECRET = re.compile(r"^keychain:data/([A-Za-z0-9][A-Za-z0-9._-]*)$")
+DATA_SECRET = re.compile(rf"^{PREFIX_PATTERN}data/([A-Za-z0-9][A-Za-z0-9._-]*)$")
 
 DataPrivacyLevel = Literal["open", "local", "schema"]
 DataRefresh = Literal["daily", "weekly"]
@@ -494,7 +495,7 @@ class DataSourceSettings(BaseModel):
         if self.snapshot and self.resolved_kind not in ("postgres", "mysql"):
             raise ValueError("snapshot is for a Postgres or MySQL database")
         if self.password is not None and DATA_SECRET.match(self.password) is None:
-            raise ValueError("password is only keychain:data/<name>, never the password itself")
+            raise ValueError("password is only secret:data/<name>, never the password itself")
         return self
 
     @property
@@ -532,7 +533,7 @@ def check_data_sources(sources: Mapping[str, DataSourceSettings]) -> None:
         if source.password is not None:
             found = DATA_SECRET.match(source.password)
             if found is None or found.group(1) != name:
-                raise ValueError(f"{name}: password must be keychain:data/{name}")
+                raise ValueError(f"{name}: password must be secret:data/{name}")
 
 
 def split_data_table(table: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -909,7 +910,7 @@ class WebSettings(BaseModel):
     search: Literal["duckduckgo", "off"] = "duckduckgo"
 
 
-MCP_SECRET = re.compile(r"keychain:(mcp/[A-Za-z0-9][A-Za-z0-9._-]*)")
+MCP_SECRET = re.compile(rf"{PREFIX_PATTERN}(mcp/[A-Za-z0-9][A-Za-z0-9._-]*)")
 """A secret an MCP setting names. Only ``mcp/…``: a server never gets a model provider's key."""
 
 McpEnabled = bool | Literal["on_demand"]
@@ -1014,18 +1015,18 @@ class McpServerSettings(BaseModel):
                 raise ValueError(f"{name!r} is not a variable name in env_passthrough")
             if SECRET_KEY.search(name):
                 raise ValueError(
-                    f"{name} looks like a secret: set it in env as keychain:mcp/<name> "
+                    f"{name} looks like a secret: set it in env as secret:mcp/<name> "
                     "instead of passing it through"
                 )
         for table in (self.env, self.headers):
             for key, value in table.items():
                 if SECRET_KEY.search(key) and MCP_SECRET.search(value) is None:
                     raise ValueError(
-                        f"{key} looks like a secret: set it to keychain:mcp/<name> and store "
+                        f"{key} looks like a secret: set it to secret:mcp/<name> and store "
                         "the value with golem auth set mcp/<name>"
                     )
-                if "keychain:" in value and MCP_SECRET.search(value) is None:
-                    raise ValueError(f"{key} names a secret outside mcp/: use keychain:mcp/<name>")
+                if any(p in value for p in PREFIXES) and MCP_SECRET.search(value) is None:
+                    raise ValueError(f"{key} names a secret outside mcp/: use secret:mcp/<name>")
         return self
 
     @property

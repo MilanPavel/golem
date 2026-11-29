@@ -11,7 +11,8 @@ service ``golem``; elsewhere it is whatever ``keyring`` finds. A secret has a na
 - ``relay/<name>``: the Mac's keys for the phone relay, ``relay/identity`` and ``relay/noise``
   (ADR-051). The daemon makes them and never returns them.
 
-A setting that needs a secret holds a :data:`SecretRef`, ``keychain:<name>``,
+A setting that needs a secret holds a :data:`SecretRef`, ``secret:<name>``
+(``keychain:<name>`` means the same),
 and the daemon resolves it when it uses it. A config file never holds the
 secret itself.
 """
@@ -25,8 +26,9 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable, Generator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Protocol
+from typing import Annotated, Literal, Protocol
 
 from pydantic import AfterValidator
 
@@ -39,6 +41,11 @@ SERVICE = "golem"
 # upgrade (ADR-021).
 WAIT_NOTICE_SECONDS = 0.5
 KEYCHAIN_PREFIX = "keychain:"
+SECRET_PREFIX = "secret:"
+"""The neutral prefix. It means the same as :data:`KEYCHAIN_PREFIX` wherever one is read."""
+PREFIXES = (SECRET_PREFIX, KEYCHAIN_PREFIX)
+PREFIX_PATTERN = r"(?:secret|keychain):"
+"""The prefixes as a regular expression, for settings that hold a reference inside a text."""
 
 _NAME = re.compile(r"^(provider|mcp|data|hook|relay)/[A-Za-z0-9][A-Za-z0-9._-]*$")
 """Provider accounts have no ``/``, so they never meet the other namespaces' accounts."""
@@ -69,16 +76,23 @@ def account(name: str) -> str:
 
 
 def _ref(value: str) -> str:
-    if not value.startswith(KEYCHAIN_PREFIX):
+    prefix = next((p for p in PREFIXES if value.startswith(p)), None)
+    if prefix is None:
         raise ValueError(
-            f"a secret is set as {KEYCHAIN_PREFIX}<name>, never inline; store it with golem auth"
+            f"a secret is set as {SECRET_PREFIX}<name>, never inline; store it with golem auth"
         )
-    check_name(value.removeprefix(KEYCHAIN_PREFIX))
+    check_name(value.removeprefix(prefix))
     return value
 
 
+def ref_name(ref: str) -> str:
+    """The secret name in a :data:`SecretRef`, with either prefix."""
+    prefix = next(p for p in PREFIXES if _ref(ref).startswith(p))
+    return ref.removeprefix(prefix)
+
+
 SecretRef = Annotated[str, AfterValidator(_ref)]
-"""A setting that points at a secret: ``keychain:mcp/github``."""
+"""A setting that points at a secret: ``secret:mcp/github`` or ``keychain:mcp/github``."""
 
 
 class SecretStore(Protocol):
@@ -93,7 +107,7 @@ class SecretStore(Protocol):
 
 def resolve(ref: str, store: SecretStore) -> str:
     """The secret a :data:`SecretRef` names. Raises :class:`SecretMissingError`."""
-    name = _ref(ref).removeprefix(KEYCHAIN_PREFIX)
+    name = ref_name(ref)
     value = store.get(name)
     if not value:
         raise SecretMissingError(f"no secret {name} in the Keychain")
@@ -358,43 +372,125 @@ class MemorySecrets:
         return self.secrets.pop(check_name(name), None) is not None
 
 
-class EnvSecrets:
-    """A read-only store over the environment, for a golem without a Keychain (serve mode).
+SECRETS_DIR = "/run/secrets"
+SECRETS_DIR_VARIABLE = "GOLEM_SECRETS_DIR"
+SECRETS_CHOICE_VARIABLE = "GOLEM_SECRETS"
+READ_ONLY_MESSAGE = "this golem reads secrets from the environment"
 
-    ``mcp/github`` is read from ``GOLEM_SECRET_MCP_GITHUB``.
+SecretSource = Literal["file", "variable", "keychain", "missing"]
+
+
+@dataclass(frozen=True, slots=True)
+class Located:
+    """Where a secret came from. Never the value. ``problem`` names a file that was skipped."""
+
+    source: SecretSource
+    problem: str | None = None
+
+
+class EnvSecrets:
+    """A read-only store for a golem without a Keychain: files first, then variables.
+
+    ``mcp/github`` is read from the file ``$GOLEM_SECRETS_DIR/mcp_github`` (the
+    name lower-cased, every character outside ``a-z0-9`` made ``_``; the folder
+    is ``/run/secrets`` unless set), then from ``GOLEM_SECRET_MCP_GITHUB`` (upper
+    case). A file's trailing newline is dropped. A file that is unreadable, or
+    that resolves outside the folder, is skipped.
     """
 
-    def __init__(self, environ: Mapping[str, str] | None = None) -> None:
+    def __init__(
+        self, environ: Mapping[str, str] | None = None, secrets_dir: Path | str | None = None
+    ) -> None:
         self._environ = os.environ if environ is None else environ
+        self._dir = secrets_dir
 
     @staticmethod
     def variable(name: str) -> str:
         return "GOLEM_SECRET_" + re.sub(r"[^A-Za-z0-9]", "_", check_name(name)).upper()
 
+    @staticmethod
+    def filename(name: str) -> str:
+        return re.sub(r"[^a-z0-9]", "_", check_name(name).lower())
+
+    @property
+    def directory(self) -> Path:
+        return Path(self._dir or self._environ.get(SECRETS_DIR_VARIABLE) or SECRETS_DIR)
+
+    def _read_file(self, name: str) -> tuple[str | None, str | None]:
+        """``(value, problem)``. Neither is set when there is no such file."""
+        folder = self.directory
+        path = folder / self.filename(name)
+        try:
+            if not path.exists() and not path.is_symlink():
+                return None, None
+            real = path.resolve(strict=True)
+            if not real.is_relative_to(folder.resolve(strict=True)):
+                return None, f"{path} points outside {folder}, so it is ignored"
+            if not real.is_file():
+                return None, f"{path} is not a file, so it is ignored"
+            text = real.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else "not text"
+            return None, f"{path} cannot be read ({reason}), so it is ignored"
+        text = text.removesuffix("\n").removesuffix("\r")
+        return (text, None) if text else (None, None)
+
+    def locate(self, name: str) -> Located:
+        """Where ``name`` is found, for ``golem doctor``."""
+        value, problem = self._read_file(name)
+        if value is not None:
+            return Located("file")
+        if self._environ.get(self.variable(name)):
+            return Located("variable", problem)
+        return Located("missing", problem)
+
     def get(self, name: str) -> str | None:
+        value, _ = self._read_file(name)
+        if value is not None:
+            return value
         return self._environ.get(self.variable(name)) or None
 
     def set(self, name: str, value: str) -> None:
-        raise SecretStoreError(f"{self.variable(name)} is read from the environment; set it there")
+        check_name(name)
+        raise SecretStoreError(
+            f"{READ_ONLY_MESSAGE}: put {name} in {self.directory}/{self.filename(name)} "
+            f"or in {self.variable(name)}"
+        )
 
     def delete(self, name: str) -> bool:
+        check_name(name)
         raise SecretStoreError(
-            f"{self.variable(name)} is read from the environment; unset it there"
+            f"{READ_ONLY_MESSAGE}: remove {name} from {self.directory}/{self.filename(name)} "
+            f"or from {self.variable(name)}"
         )
+
+
+def reads_environment(environ: Mapping[str, str] | None = None) -> bool:
+    """True when ``GOLEM_SECRETS=env`` asks for the read-only store."""
+    env = os.environ if environ is None else environ
+    return env.get(SECRETS_CHOICE_VARIABLE, "").strip().lower() == "env"
 
 
 __all__ = [
     "KEYCHAIN_PREFIX",
+    "PREFIXES",
+    "PREFIX_PATTERN",
+    "READ_ONLY_MESSAGE",
+    "SECRET_PREFIX",
     "SERVICE",
     "EnvSecrets",
     "KeychainSecrets",
+    "Located",
     "MemorySecrets",
     "SecretMissingError",
     "SecretRef",
+    "SecretSource",
     "SecretStore",
     "SecretStoreError",
     "SecurityRunner",
     "account",
     "check_name",
+    "reads_environment",
+    "ref_name",
     "resolve",
 ]

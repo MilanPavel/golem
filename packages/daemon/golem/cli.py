@@ -148,7 +148,7 @@ def _coding_bench(args: argparse.Namespace) -> int:
     from golem.config import load_settings
     from golem.models.keys import ProviderKeys
     from golem.models.router import ModelConfigError, ModelRouter
-    from golem.secrets import KeychainSecrets
+    from golem.modes import secret_store
 
     wanted = cast("str | None", args.task)
     tasks = [task for task in TASKS if wanted is None or task.name == wanted]
@@ -157,7 +157,7 @@ def _coding_bench(args: argparse.Namespace) -> int:
         return 1
     paths = resolve_paths()
     settings = load_settings(home=paths.home, project_dir=paths.home)
-    router = ModelRouter(settings, home=paths.home, keys=ProviderKeys(KeychainSecrets()))
+    router = ModelRouter(settings, home=paths.home, keys=ProviderKeys(secret_store()))
     try:
         model = router.chat_model(cast(str, args.model))
     except ModelConfigError as exc:
@@ -227,15 +227,16 @@ def _doctor(args: argparse.Namespace) -> int:
     """Print the checks as one JSON array. The CLI decides the exit code."""
     from golem.doctor import MacPlatform, live_mcp, run_checks
     from golem.models.keys import ProviderKeys
-    from golem.secrets import KeychainSecrets
+    from golem.modes import secret_store
 
-    secrets = KeychainSecrets()
+    secrets = secret_store()
     paths = resolve_paths()
     checks = run_checks(
         paths,
         MacPlatform(),
         ProviderKeys(secrets),
         secrets.get,
+        store=secrets,
         live_mcp=None if args.mcp else live_mcp(paths),
         probe_mcp=args.mcp,
     )

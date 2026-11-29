@@ -62,7 +62,18 @@ The web page has two forms. Settings → Routing has `[routing]`, `[routing.ladd
 
 ## Secrets stay out of the file
 
-A key named like a secret, such as `api_key`, `token`, or `password`, is refused, and the file doesn't load. Keys go in the macOS Keychain instead: `/login` in the TUI, or `golem auth set <provider>`. A provider's `api_key_env` names an environment variable to read first. An MCP server's `env` or `headers` names a stored secret as `keychain:mcp/<name>`. Settings › Models shows where each provider's key is and the command to set it, but never takes a key. Settings › MCP servers does take an MCP token: it tests the token against the server, then stores it in the Keychain ([tokens in the web UI](./web.md#settings-›-mcp-servers-tokens)).
+A key named like a secret, such as `api_key`, `token`, or `password`, is refused, and the file doesn't load. Keys go in the macOS Keychain instead: `/login` in the TUI, or `golem auth set <provider>`. A provider's `api_key_env` names an environment variable to read first. An MCP server's `env` or `headers` names a stored secret as `secret:mcp/<name>`. Settings › Models shows where each provider's key is and the command to set it, but never takes a key. Settings › MCP servers does take an MCP token: it tests the token against the server, then stores it in the Keychain ([tokens in the web UI](./web.md#settings-›-mcp-servers-tokens)).
+
+### Secrets without a Keychain
+
+`secret:<name>` and `keychain:<name>` mean the same in settings, and both keep working. golem writes `keychain:` in a personal-mode file as before, and docs use `secret:`.
+
+Where there is no Keychain, such as a Linux server, golem reads secrets from files and variables, and never writes them. Serve mode always does this. In personal mode, set `GOLEM_SECRETS=env` to do the same. A secret named `mcp/github` is looked up in this order:
+
+1. The file `$GOLEM_SECRETS_DIR/mcp_github` (the folder is `/run/secrets` unless set). The file name is the secret name in lower case with every character outside `a-z` and `0-9` made `_`. One trailing newline is dropped. A file that is unreadable, or whose link leads outside the folder, is skipped.
+2. The variable `GOLEM_SECRET_MCP_GITHUB`: the name in upper case, with every other character made `_`.
+
+Setting or deleting a secret in this store fails and says so. `golem doctor` lists each secret the settings name and where it came from (file, variable, Keychain or missing), never its value.
 
 ## An example
 
@@ -408,7 +419,7 @@ One MCP server ([MCP servers](./mcp.md)). The name may use letters, digits, and 
 | `enabled` | `true` | `true`, `"on_demand"` (only for chats that run `/mcp enable`), or `false` to keep the settings without starting it |
 | `timeout_seconds` | `120` | The longest one tool call takes, up to 3600 |
 
-A value in `env` or `headers` may name `keychain:mcp/<name>`, and a key that looks like a secret must.
+A value in `env` or `headers` may name `secret:mcp/<name>`, and a key that looks like a secret must.
 
 ### `[data]` and `[data.<name>]`
 
@@ -427,7 +438,7 @@ A Postgres or MySQL source is read live and read-only: golem opens the connectio
 | `watch` | `false` | Notice when files appear in the folder |
 | `refresh` | none | For an https `url`: `"daily"` or `"weekly"`. Left out, it is downloaded again only when you press Refresh or run `golem data refresh <name>` |
 | `snapshot` | `false` | For a Postgres or MySQL source: read the Parquet copies of its tables (taken under Settings, Snapshot, or with `golem data snapshot`) instead of the server. Tables that are not in the snapshot are still read live. The files are in `~/.golem/data/snapshots/<name>/`, are never larger than `max_download`, and are deleted with the source. `refresh = "daily"` or `"weekly"` takes the snapshot again on its own |
-| `password` | none | Only `keychain:data/<name>`, with the source's own name. The add dialog and `golem data add` store the password in the macOS Keychain under that name |
+| `password` | none | Only `secret:data/<name>`, with the source's own name. The add dialog and `golem data add` store the password in the macOS Keychain under that name |
 | `timeout_s` | `15` | For a database: seconds a query may run on the server before it is cut |
 | `tables` | none | `{ include = [...], exclude = [...] }`: the tables the lists show |
 
