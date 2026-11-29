@@ -35,7 +35,7 @@ function MemoryBar({ row }: { row: ArmRow }) {
   );
 }
 
-function ArmItem({ row, checked, onTick, model, onModel }: { row: ArmRow; checked: boolean; onTick: (on: boolean) => void; model: string | undefined; onModel: (model: string) => void }) {
+export function ArmItem({ row, checked, onTick, model, onModel }: { row: ArmRow; checked: boolean; onTick: (on: boolean) => void; model: string | undefined; onModel: (model: string) => void }) {
   const id = useId();
   const why = `${id}-why`;
   // The dropdown shows the model the plan uses. A model the list does not hold shows "Choose a model", never the first entry.
@@ -105,7 +105,7 @@ export function AsksList({ asks, label, open = false }: { asks: readonly EvalAsk
 }
 
 /** One line of the list of earlier measurements, as a button that opens it. */
-function HistoryRow({ row, onOpen }: { row: MeasureListRow; onOpen: (id: string) => void }) {
+export function HistoryRow({ row, onOpen }: { row: MeasureListRow; onOpen: (id: string) => void }) {
   return (
     <li>
       <button

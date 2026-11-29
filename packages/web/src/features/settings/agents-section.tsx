@@ -12,6 +12,7 @@ import { DefaultLimitsSection, FinishedHelpersSection } from "./agents-keep.tsx"
 import { showAgentsTab, useAgentsTab, type AgentsTab } from "./agents-tab.ts";
 import { MeasureTab } from "./measure-section.tsx";
 import { MeasuringDot } from "./measure-dot.tsx";
+import { useMeasureData } from "./measure-data-state.ts";
 import { useMeasure } from "./measure-state.ts";
 import { UseHelpersSection } from "./use-helpers-setting.tsx";
 import { AgentDetail, NotYetMark, OriginMark } from "./agents-detail.tsx";
@@ -395,5 +396,6 @@ export function AgentsSection() {
   const tab = useAgentsTab();
   const models = useModelList().data?.models;
   const measure = useMeasure();
-  return <AgentsTabs tab={tab} onTab={showAgentsTab} agents={<AgentsTabBody />} rules={<AgentsRules setup={wishSetup(models)} measurement={rulesMeasurement(measure.list, new Date())} />} measure={<MeasureTab measure={measure} />} measuring={measure.running} />;
+  const data = useMeasureData();
+  return <AgentsTabs tab={tab} onTab={showAgentsTab} agents={<AgentsTabBody />} rules={<AgentsRules setup={wishSetup(models)} measurement={rulesMeasurement(measure.list, new Date())} />} measure={<MeasureTab measure={measure} data={data} />} measuring={measure.running || data.running} />;
 }

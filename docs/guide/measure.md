@@ -121,6 +121,12 @@ A finished measurement is compared, for each arm and way, with the **pinned** me
 
 `golem eval data pin <id>` makes a finished measurement the baseline of its model, so later ones compare with it. Pinning another one for the same model lets the first go.
 
+### In the web and the terminal
+
+In Settings › Agents › Measure, a switch at the top picks **Helpers** or **Data**. Data shows the same arms and memory checks, a choice of who answers (the chat, the analyst helper, or both), and the 30 questions to read before you start. A finished measurement shows the score, the line against the last one or the baseline, the categories and each question; open a question to see the expected value, the check query, the answer and each query it ran. **Pin as baseline** is there too.
+
+In the terminal, `/agents`, then `m`, then `d` on an arm opens the same screens: `w` changes who answers, `a` reads the questions, `p` pins, `h` goes back to helpers.
+
 ### On the command line
 
 ```

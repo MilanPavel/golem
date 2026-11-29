@@ -1,3 +1,3 @@
-import type { EvalArmParams, EvalAsk, EvalMeasurement, EvalPlanArm, EvalRun, EvalSummary, EvalUpdate, EvalsPlanResult } from "@golem/client";
+import type { EvalDataMeasurement, EvalDataQuestion, EvalDataRun, EvalDataSummary, EvalsDataPlanResult, EvalArmParams, EvalAsk, EvalMeasurement, EvalPlanArm, EvalRun, EvalSummary, EvalUpdate, EvalsPlanResult } from "@golem/client";
 
-export type { EvalArmParams, EvalAsk, EvalMeasurement, EvalPlanArm, EvalRun, EvalSummary, EvalUpdate, EvalsPlanResult };
+export type { EvalDataMeasurement, EvalDataQuestion, EvalDataRun, EvalDataSummary, EvalsDataPlanResult, EvalArmParams, EvalAsk, EvalMeasurement, EvalPlanArm, EvalRun, EvalSummary, EvalUpdate, EvalsPlanResult };

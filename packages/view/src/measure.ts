@@ -194,7 +194,7 @@ export function startPlan(rows: readonly ArmRow[], ticked: ReadonlySet<string>, 
 
 export type MeasureStatus = { text: string; mark: string; tone: Tone };
 
-const STATUS: Record<EvalSummary["state"], MeasureStatus> = {
+export const MEASURE_STATUS: Record<EvalSummary["state"], MeasureStatus> = {
   running: { text: "Running", mark: "●", tone: "act" },
   stopped: { text: "Stopped", mark: "■", tone: "bad" },
   done: { text: "Done", mark: "✓", tone: "ok" },
@@ -253,7 +253,7 @@ function formatUsd(usd: number): string {
 
 /** The measurements as lines, a running one first and the rest in the order they came (newest first). */
 export function measureList(items: readonly EvalSummary[], now: Date = new Date()): MeasureListRow[] {
-  const rows = items.map((item) => ({ id: item.id, status: STATUS[item.state], when: whenText(item.started_at, now), arms: armsText(item.arms), note: noteOf(item), running: item.state === "running" }));
+  const rows = items.map((item) => ({ id: item.id, status: MEASURE_STATUS[item.state], when: whenText(item.started_at, now), arms: armsText(item.arms), note: noteOf(item), running: item.state === "running" }));
   return [...rows.filter((row) => row.running), ...rows.filter((row) => !row.running)];
 }
 

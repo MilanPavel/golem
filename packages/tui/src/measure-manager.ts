@@ -1,4 +1,4 @@
-import type { EvalMeasurement, EvalSummary, EvalsPlanResult } from "@golem/client";
+import type { EvalDataMeasurement, EvalDataSummary, EvalMeasurement, EvalSummary, EvalsDataPlanResult, EvalsPlanResult } from "@golem/client";
 import {
   ANSWER_HINT,
   armRows,
@@ -24,6 +24,7 @@ import {
 } from "@golem/view";
 
 import { rule, wrapText } from "./agents-read.ts";
+import { DATA_LIST_HINT, dataListLines, dataQuestionsLines, dataRunLines, openData, pressData, type DataScreen } from "./measure-data-manager.ts";
 import type { Press } from "./keys.ts";
 import type { McpManagerLine, McpTone } from "./mcp-manager.ts";
 
@@ -64,7 +65,8 @@ export type MeasureRunView = {
   confirm?: boolean;
 };
 
-export type MeasureState = { open: boolean; list: MeasureListView; run: MeasureRunView | null };
+/** `data` is set while the Data side is on screen (`d`); the helper `list` and `run` wait under it. */
+export type MeasureState = { open: boolean; list: MeasureListView; run: MeasureRunView | null; data?: DataScreen };
 
 export const closedMeasure: MeasureState = { open: false, list: { selected: 0, ticked: [], saved: false }, run: null };
 
@@ -83,9 +85,13 @@ export type MeasureData = {
   error: string | null;
   /** A call is on its way. */
   busy: boolean;
+  /** The Data side: `evals.data.plan`, `evals.data.list` and `evals.data.get`. */
+  dataPlan?: EvalsDataPlanResult | null;
+  dataList?: readonly EvalDataSummary[] | null;
+  dataMeasurement?: EvalDataMeasurement | null;
 };
 
-export type MeasureKey = "up" | "down" | "page-up" | "page-down" | "top" | "bottom" | "enter" | "back" | "space" | "saved" | "refresh" | "stop" | "delete" | "yes" | "table" | "asks" | "open";
+export type MeasureKey = "up" | "down" | "page-up" | "page-down" | "top" | "bottom" | "enter" | "back" | "space" | "saved" | "refresh" | "stop" | "delete" | "yes" | "table" | "asks" | "open" | "pin" | "helpers" | "who";
 
 export type MeasureAction =
   | { kind: "none" }
@@ -99,7 +105,15 @@ export type MeasureAction =
   /** Read this measurement for the run view. */
   | { kind: "open"; id: string }
   | { kind: "apply"; id: string }
-  | { kind: "delete"; id: string };
+  | { kind: "delete"; id: string }
+  /** The Data side: read its plan and list again (with who answers, when it changed). */
+  | { kind: "data-refresh"; who?: "chat" | "analyst" | "both" }
+  | { kind: "data-open"; id: string }
+  | { kind: "data-start"; arms: string[]; allowTight: boolean; ownRisk: boolean; who: "chat" | "analyst" | "both" }
+  | { kind: "data-stop"; id: string }
+  | { kind: "data-resume"; id: string; allowTight: boolean; ownRisk: boolean }
+  | { kind: "data-pin"; id: string; pinned: boolean }
+  | { kind: "data-delete"; id: string };
 
 export const WAIT_NOTICE = "Wait a moment, a call is on its way.";
 const NOT_READ = "Not read yet. Try again in a moment.";
@@ -114,6 +128,9 @@ const LETTER_KEYS: Record<string, MeasureKey | undefined> = {
   v: "table",
   a: "asks",
   o: "open",
+  p: "pin",
+  h: "helpers",
+  w: "who",
 };
 
 export function measureKeyOf(press: Press): MeasureKey | null {
@@ -155,6 +172,7 @@ function withoutNotice(list: MeasureListView): MeasureListView {
 
 export function pressMeasure(state: MeasureState, data: MeasureData, key: MeasureKey, now: Date = new Date()): { state: MeasureState; action: MeasureAction } {
   const none = { kind: "none" } as const;
+  if (state.data !== undefined) return pressData(state, state.data, data, key, now);
   if (state.run !== null) return pressRun(state, state.run, data, key);
   const list = state.list;
   const confirming = list.confirm;
@@ -210,7 +228,8 @@ export function pressMeasure(state: MeasureState, data: MeasureData, key: Measur
       return { state: at({ ...base, ticked: [...ticked] }), action: { kind: "start", arms: plan.arms, allowTight: plan.allowTight, ownRisk: plan.ownRisk } };
     }
     case "delete": {
-      if (past === undefined) return say("d deletes an earlier measurement. Move down to one first.");
+      // On an arm, d goes to the Data side; on an earlier measurement it deletes it.
+      if (past === undefined) return { state: { ...state, list: base, data: openData() }, action: { kind: "data-refresh" } };
       if (past.running) return say("It is running. Open it and stop it first.");
       return { state: at({ ...base, confirm: past.id }), action: none };
     }
@@ -311,7 +330,7 @@ export function measureNoticed(state: MeasureState, notice: string): MeasureStat
 
 // --- the layout
 
-export const LIST_HINT = "↑/↓ move · space tick · t \"I saved my work\" · enter start or open · a the asks · d delete · r check memory · Esc back";
+export const LIST_HINT = "↑/↓ move · space tick · t \"I saved my work\" · enter start or open · a the asks · d data (on an earlier one: delete) · r check memory · Esc back";
 const TONES: Record<MeasureTone, McpTone> = { ok: "ok", act: "wait", bad: "bad", dim: "off", view: "off" };
 
 function fit(text: string, width: number): string {
@@ -521,6 +540,7 @@ export function layoutMeasure(input: { state: MeasureState; data: MeasureData; c
   const rows = Math.max(0, input.rows);
   const now = input.now ?? new Date();
   const { state, data } = input;
+  if (state.data !== undefined) return layoutData(input, state.data);
   const run = state.run;
   const notice = run !== null ? run.notice : state.list.notice;
   const extra: McpManagerLine[] = notice === undefined ? [] : [{ text: notice }];
@@ -550,6 +570,42 @@ export function layoutMeasure(input: { state: MeasureState; data: MeasureData; c
     body = body.length > room ? body.slice(start, start + room) : body;
   } else {
     const shown = runLines(data, state, run, width, room, now);
+    body = shown.lines.slice(0, room);
+    trail = shown.trail;
+    hint = run.confirm === true ? "Delete this measurement? y to delete · any other key to cancel" : shown.hint;
+  }
+  const lines: McpManagerLine[] = [...head(trail, width), ...body, ...extra, { text: "" }, { text: hint, dim: true }];
+  return lines.slice(0, rows).map((line) => {
+    const used = (line.prefix?.length ?? 0) + (line.mark ? line.mark.text.length + 1 : 0);
+    return { ...line, text: fit(line.text, Math.max(1, width - used)) };
+  });
+}
+
+function layoutData(input: { state: MeasureState; data: MeasureData; columns: number; rows: number; now?: Date }, screen: DataScreen): McpManagerLine[] {
+  const width = Math.max(1, input.columns);
+  const rows = Math.max(0, input.rows);
+  const now = input.now ?? new Date();
+  const { data } = input;
+  const run = screen.run;
+  const notice = run !== null ? run.notice : screen.list.notice;
+  const extra: McpManagerLine[] = notice === undefined ? [] : [{ text: notice }];
+  const room = Math.max(0, rows - 2 - 2 - extra.length);
+  let trail = "Agents › Measure › Data";
+  let hint = DATA_LIST_HINT;
+  let body: McpManagerLine[];
+  if (run === null && screen.list.questions === true) {
+    const all = dataQuestionsLines(data, width);
+    const start = Math.min(screen.list.scroll ?? 0, Math.max(0, all.length - room));
+    body = all.slice(start, start + room);
+    trail = "Agents › Measure › Data › questions";
+    hint = "↑/↓ scroll · a or Esc back";
+  } else if (run === null) {
+    body = dataListLines(data, screen, width, now);
+    const at = Math.max(0, body.findIndex((line) => line.selected === true));
+    const start = Math.min(Math.max(0, at - Math.floor(room / 2)), Math.max(0, body.length - room));
+    body = body.length > room ? body.slice(start, start + room) : body;
+  } else {
+    const shown = dataRunLines(data, screen, run, width, room, now);
     body = shown.lines.slice(0, room);
     trail = shown.trail;
     hint = run.confirm === true ? "Delete this measurement? y to delete · any other key to cancel" : shown.hint;
