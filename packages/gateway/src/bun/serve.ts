@@ -1,12 +1,15 @@
 // The serve listener (ADR-064): the HTTP face of `golem serve`. It is not the personal web gateway of
-// ADR-028: no cookies, no CORS, no pages, no login token. This ticket serves `/healthz` and `/readyz`.
+// ADR-028: no cookies, no CORS, no pages, no login token. It serves `/healthz`, `/readyz` and, when `[serve] metrics = true`, `/metrics`.
 // `routes` is the seam where the `/v1` API (bearer keys, runs, chat) plugs in.
 
 import { connectRpc } from "../daemon-rpc.ts";
 import { problem, requestId, traceparent } from "../problem.ts";
+import { Metrics } from "./metrics.ts";
 import { unixDaemon } from "./unix-daemon.ts";
 
-export { callDaemon, unixAppDaemon, v1Routes } from "./v1.ts";
+export { Metrics } from "./metrics.ts";
+
+export { bearerKey, callDaemon, unixAppDaemon, v1Routes } from "./v1.ts";
 export type { AppDaemon, AppIdentity, V1Options } from "./v1.ts";
 export { KeyLimits, parseKeyLimits } from "./limits.ts";
 
@@ -15,6 +18,12 @@ export interface ServeContext {
   requestId: string;
   /** The caller's valid W3C `traceparent`, or null. The daemon has no field for it yet, so a route logs or echoes it. */
   traceparent: string | null;
+  /** The route template the request matched (`/v1/runs/:id`), or a fixed word. A route sets it; it is a metrics label. */
+  route: string;
+  /** The counters of this listener. */
+  metrics: Metrics;
+  /** Log a line of this request: it carries the request id and the trace id of a valid `traceparent`. */
+  log(event: ServeLogEvent): void;
 }
 
 /** A route of the API. Return null for a path it does not own. It may return a streaming body. */
@@ -39,6 +48,13 @@ export interface ServeListenerOptions {
   /** The API's routes, tried in order before the 404. Default none. */
   routes?: readonly ServeRoute[];
   log?: (event: ServeLogEvent) => void;
+  /**
+   * `GET /metrics` (Prometheus text), off unless this is set. `authorize` says whether the request holds a good
+   * app key: true, false, or "down" when the daemon cannot say. `version` is the label of `golem_build_info`.
+   */
+  metrics?: { authorize: (req: Request) => Promise<boolean | "down">; version: string };
+  /** Count into this instead of a new one (a test reads it). */
+  counters?: Metrics;
 }
 
 export interface ServeListener {
@@ -62,6 +78,23 @@ function text(status: number, body: string, id: string): Response {
     status,
     headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Request-Id": id },
   });
+}
+
+/** The trace id of a W3C `traceparent` that `traceparent()` accepted: its second part. */
+export function traceIdOf(header: string | null): string | null {
+  return header === null ? null : (header.split("-")[1] ?? null);
+}
+
+/** The response with the caller's `traceparent` on it. */
+function withTraceparent(res: Response, given: string): Response {
+  try {
+    res.headers.set("traceparent", given);
+    return res;
+  } catch {
+    const headers = new Headers(res.headers);
+    headers.set("traceparent", given);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  }
 }
 
 /** Count a response as open until its body is read to the end or cancelled. */
@@ -102,6 +135,7 @@ function counted(res: Response, done: () => void): Response {
 export function startServeListener(opts: ServeListenerOptions): ServeListener {
   const routes = opts.routes ?? [];
   const log = opts.log ?? (() => undefined);
+  const metrics = opts.counters ?? new Metrics();
   let open = 0;
   let draining = false;
 
@@ -109,9 +143,34 @@ export function startServeListener(opts: ServeListenerOptions): ServeListener {
     return problem({ status: 503, code: "draining", title: "Draining", detail: "golem is stopping", requestId: id, retryAfter: RETRY_SECONDS });
   }
 
-  async function answer(req: Request, id: string): Promise<Response> {
+  /** `GET /metrics`: the app's key is needed, and the page is off (404) unless `[serve] metrics = true`. */
+  async function metricsPage(req: Request, id: string): Promise<Response> {
+    const settings = opts.metrics;
+    if (settings === undefined) return problem({ status: 404, code: "not_found", title: "Not found", detail: "there is nothing at this path", requestId: id });
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      return problem({ status: 405, code: "invalid_request", title: "Method not allowed", detail: "use GET", requestId: id });
+    }
+    const allowed = await settings.authorize(req);
+    if (allowed === "down") return problem({ status: 503, code: "not_ready", title: "Not ready", detail: "the daemon does not answer", requestId: id, retryAfter: RETRY_SECONDS });
+    if (!allowed) {
+      return problem({ status: 401, code: "invalid_key", title: "Invalid key", detail: "The key is missing, wrong or revoked.", requestId: id, headers: { "WWW-Authenticate": "Bearer" } });
+    }
+    const ready = await opts.ready();
+    return new Response(metrics.render(ready.ok, settings.version), {
+      status: 200,
+      headers: { "Content-Type": "text/plain; version=0.0.4; charset=utf-8", "Cache-Control": "no-store", "X-Request-Id": id },
+    });
+  }
+
+  async function answer(req: Request, ctx: ServeContext): Promise<Response> {
+    const id = ctx.requestId;
     const path = new URL(req.url).pathname;
+    if (path === "/metrics") {
+      ctx.route = "/metrics";
+      return metricsPage(req, id);
+    }
     if (path === "/healthz" || path === "/readyz") {
+      ctx.route = path;
       if (req.method !== "GET" && req.method !== "HEAD") {
         return problem({ status: 405, code: "invalid_request", title: "Method not allowed", detail: "use GET", requestId: id });
       }
@@ -125,7 +184,7 @@ export function startServeListener(opts: ServeListenerOptions): ServeListener {
     }
     if (draining) return drainingProblem(id);
     for (const route of routes) {
-      const res = await route(req, { requestId: id, traceparent: traceparent(req.headers) });
+      const res = await route(req, ctx);
       if (res !== null) return res;
     }
     return problem({ status: 404, code: "not_found", title: "Not found", detail: "there is nothing at this path", requestId: id });
@@ -138,28 +197,38 @@ export function startServeListener(opts: ServeListenerOptions): ServeListener {
     idleTimeout: 0,
     async fetch(req) {
       const id = requestId(req.headers);
-      const started = Date.now();
+      const given = traceparent(req.headers);
+      const trace = traceIdOf(given);
+      const started = performance.now();
       open += 1;
+      const ctx: ServeContext = {
+        requestId: id,
+        traceparent: given,
+        route: "unmatched",
+        metrics,
+        log: (event) => log({ ...event, request_id: id, ...(trace === null ? {} : { trace_id: trace }) }),
+      };
       let res: Response;
       try {
-        res = await answer(req, id);
+        res = await answer(req, ctx);
       } catch {
         res = problem({ status: 500, code: "internal_error", title: "Internal error", detail: "something failed inside golem", requestId: id });
       }
-      const path = new URL(req.url).pathname;
-      if ((path !== "/healthz" && path !== "/readyz") || res.status !== 200) {
-        const trace = traceparent(req.headers);
-        log({
+      const seconds = (performance.now() - started) / 1000;
+      metrics.request(ctx.route, req.method, res.status, seconds);
+      const quiet = ctx.route === "/healthz" || ctx.route === "/readyz" || ctx.route === "/metrics";
+      if (!quiet || res.status !== 200) {
+        ctx.log({
           level: res.status >= 500 ? "warn" : "info",
           msg: "request",
-          request_id: id,
-          ...(trace === null ? {} : { traceparent: trace }),
           method: req.method,
-          path,
+          path: new URL(req.url).pathname,
+          route: ctx.route,
           status: res.status,
-          ms: Date.now() - started,
+          ms: Math.round(seconds * 1000),
         });
       }
+      if (given !== null) res = withTraceparent(res, given);
       return counted(res, () => {
         open -= 1;
       });

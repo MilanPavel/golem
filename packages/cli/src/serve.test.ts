@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { logLine, parseDrainSeconds, parseListen, parseServeArgs, serveEnv } from "./serve.ts";
+import { logLine, parseDrainSeconds, parseListen, parseServeArgs, parseServeMetrics, serveEnv } from "./serve.ts";
 
 const MAIN = path.join(path.dirname(fileURLToPath(import.meta.url)), "main.ts");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "gs-"));
@@ -47,6 +47,14 @@ test("drain_seconds is read from the [serve] table only", () => {
   assert.equal(parseDrainSeconds("drain_seconds = 3\n[web]\ndrain_seconds = 4\n"), null);
   assert.equal(parseDrainSeconds('[serve]\nask = "deny"\n[web]\ndrain_seconds = 4\n'), null);
   assert.equal(parseDrainSeconds(""), null);
+});
+
+test("metrics is on only when the [serve] table says true", () => {
+  assert.equal(parseServeMetrics("[serve]\nmetrics = true # scrape me\n"), true);
+  assert.equal(parseServeMetrics("[serve]\nmetrics = false\n"), false);
+  assert.equal(parseServeMetrics("[serve]\nask = \"deny\"\n"), false);
+  assert.equal(parseServeMetrics("metrics = true\n[web]\nmetrics = true\n"), false);
+  assert.equal(parseServeMetrics(""), false);
 });
 
 test("a log line is one JSON object with ts, level and msg", () => {

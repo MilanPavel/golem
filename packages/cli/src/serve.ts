@@ -12,8 +12,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createConnection } from "node:net";
 
-import { resolveSocketPath } from "@golem/client/node";
-import { callDaemon, daemonReadiness, parseKeyLimits, startServeListener, unixAppDaemon, v1Routes, type ServeListener, type ServeLogEvent } from "@golem/gateway/serve";
+import { GOLEM_VERSION, resolveSocketPath } from "@golem/client/node";
+import { bearerKey, callDaemon, daemonReadiness, parseKeyLimits, startServeListener, unixAppDaemon, v1Routes, type ServeListener, type ServeLogEvent } from "@golem/gateway/serve";
 
 import type { DaemonCommand } from "./daemon-locator.ts";
 
@@ -123,6 +123,23 @@ export function parseDrainSeconds(toml: string): number | null {
   return null;
 }
 
+/** `metrics` of the `[serve]` table of a config.toml: true only when it is `true` there. */
+export function parseServeMetrics(toml: string): boolean {
+  let inServe = false;
+  for (const raw of toml.split("\n")) {
+    const line = raw.replace(/#.*$/, "").trim();
+    if (line === "") continue;
+    if (line.startsWith("[")) {
+      inServe = line === "[serve]";
+      continue;
+    }
+    if (!inServe) continue;
+    const match = /^metrics\s*=\s*(true|false)$/.exec(line);
+    if (match !== null) return match[1] === "true";
+  }
+  return false;
+}
+
 function appConfigPath(env: NodeJS.ProcessEnv): string {
   const app = env["GOLEM_APP"]?.trim() ?? "";
   const home = env["GOLEM_HOME"]?.trim() ?? "";
@@ -135,6 +152,14 @@ function drainSeconds(env: NodeJS.ProcessEnv): number {
     return parseDrainSeconds(readFileSync(appConfigPath(env), "utf8")) ?? DEFAULT_DRAIN_SECONDS;
   } catch {
     return DEFAULT_DRAIN_SECONDS;
+  }
+}
+
+function serveMetricsOn(env: NodeJS.ProcessEnv): boolean {
+  try {
+    return parseServeMetrics(readFileSync(appConfigPath(env), "utf8"));
+  } catch {
+    return false;
   }
 }
 
@@ -263,7 +288,30 @@ export async function runServe(daemon: DaemonCommand, env: NodeJS.ProcessEnv = p
   }
   try {
     const keyLimits = serveKeyLimits(env);
-    listener = startServeListener({ host: listen.host, port: listen.port, ready: daemonReadiness(socketPath), routes: [v1Routes({ daemon: unixAppDaemon(socketPath), limits: keyLimits })], log });
+    const appDaemon = unixAppDaemon(socketPath);
+    const metrics = serveMetricsOn(env)
+      ? {
+          version: GOLEM_VERSION,
+          // The app's key, as for /v1. No cache: a scrape is every 15 seconds or so.
+          authorize: async (req: Request): Promise<boolean | "down"> => {
+            const key = bearerKey(req.headers);
+            if (key === null) return false;
+            try {
+              return (await appDaemon.check(key)) !== null;
+            } catch {
+              return "down";
+            }
+          },
+        }
+      : undefined;
+    listener = startServeListener({
+      host: listen.host,
+      port: listen.port,
+      ready: daemonReadiness(socketPath),
+      routes: [v1Routes({ daemon: appDaemon, limits: keyLimits })],
+      ...(metrics === undefined ? {} : { metrics }),
+      log,
+    });
   } catch (error) {
     log({ level: "error", msg: error instanceof Error && error.message.includes("EADDRINUSE") ? "the listen address is in use" : "the listener did not start" });
     await stopDaemon(child, DAEMON_STOP_MS);

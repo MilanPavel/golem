@@ -43,6 +43,8 @@ tags:
     description: Data held about one user.
   - name: health
     description: Probes. No key needed.
+  - name: ops
+    description: Metrics for an operator. Off unless `[serve] metrics = true`.
 
 paths:
   /v1/workflows/{name}/runs:
@@ -613,6 +615,32 @@ paths:
                 examples: [ok]
         "503":
           $ref: "#/components/responses/Unavailable"
+
+  /metrics:
+    get:
+      operationId: getMetrics
+      tags: [ops]
+      summary: Metrics in the Prometheus text format.
+      description: |
+        Off unless `[serve] metrics = true`: with it off the path is `404`. It needs a key of the
+        app, like `/v1`. It counts what this gateway process saw, so it is one replica's numbers.
+        No label holds a user id, a run id or a key: `route` is the path template. The list is
+        on [Watching a served golem](../ops/watching.md).
+      responses:
+        "200":
+          description: The metrics.
+          content:
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - |
+                    # TYPE golem_runs_in_flight gauge
+                    golem_runs_in_flight 2
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
 components:
   securitySchemes:

@@ -7,6 +7,7 @@
 import { RpcError } from "../daemon-rpc.ts";
 import { problem, type ProblemCode } from "../problem.ts";
 import { daemonLimit } from "./limits.ts";
+import type { Metrics } from "./metrics.ts";
 import type { V1Handler, V1Request } from "./v1.ts";
 
 /** The daemon's error codes that matter here (`golem/server/dispatcher.py`). */
@@ -167,7 +168,9 @@ export function refusalOf(error: unknown): Refusal {
   return { status: 503, code: "not_ready", title: "Not ready", detail: "the daemon does not answer" };
 }
 
-function failure(r: Refusal, requestId: string): Response {
+function failure(r: Refusal, requestId: string, metrics?: Metrics): Response {
+  const limit = r.extra?.["limit"];
+  if (r.status === 429 && typeof limit === "string") metrics?.refusal(limit);
   return problem({ ...r, requestId });
 }
 
@@ -206,7 +209,7 @@ export function chatCompletions(): V1Handler {
       try {
         result = resultOf(await daemon.stream(app.id, "serve.chat.run", params, () => undefined, abort.signal));
       } catch (error) {
-        return failure(refusalOf(error), ctx.requestId);
+        return failure(refusalOf(error), ctx.requestId, ctx.metrics);
       }
       return Response.json(
         {
@@ -249,7 +252,7 @@ export function chatCompletions(): V1Handler {
       (error: unknown) => ({ error }),
     );
     const first = await Promise.race([firstText, settled]);
-    if (first !== "text" && "error" in first) return failure(refusalOf(first.error), ctx.requestId);
+    if (first !== "text" && "error" in first) return failure(refusalOf(first.error), ctx.requestId, ctx.metrics);
 
     const body$ = new ReadableStream<Uint8Array>({
       async start(controller) {

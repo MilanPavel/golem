@@ -941,7 +941,8 @@ class ServeSettings(BaseModel):
     ``app`` (the app's own user), ``owner`` (not in version 1; ``golem serve check`` refuses it).
     ``keep_events_days`` is how long the stored events of a run that has ended are kept in full:
     after that the daemon trims them to the run's end events. 0 keeps them for ever.
-    ``limits`` is ``[serve.limits]``.
+    ``limits`` is ``[serve.limits]``. ``metrics`` turns on ``GET /metrics`` in the gateway (the
+    gateway reads it from the file itself; the daemon only accepts the key).
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -950,6 +951,7 @@ class ServeSettings(BaseModel):
     ask: ServeAsk = "deny"
     keep_events_days: int = Field(default=30, ge=0, le=36500)
     limits: ServeLimits = Field(default_factory=ServeLimits)
+    metrics: bool = False
 
 
 MCP_SECRET = re.compile(rf"{PREFIX_PATTERN}(mcp/[A-Za-z0-9][A-Za-z0-9._-]*)")

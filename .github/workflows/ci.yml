@@ -275,7 +275,7 @@ jobs:
             exit 0
           fi
           git fetch --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(packages/|skills/|scripts/(dist|package|version|smoke_dist)|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|\.github/(workflows/ci\.yml|actions/setup/))'; then
+          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(packages/|skills/|scripts/(dist|package|version|smoke_dist|serve_load)|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|\.github/(workflows/ci\.yml|actions/setup/))'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "The dist path is untouched, so the Linux archive is not built."
@@ -289,6 +289,12 @@ jobs:
       - name: Build and smoke
         if: steps.filter.outputs.run == 'true'
         run: just dist && just smoke-dist
+
+      # `golem serve` under load with the fake model, once small (the smoke test, fails on any error) and
+      # once at the defaults (20 at once, 200 in all). The second one's numbers go on docs/ops/watching.md.
+      - name: Serve load
+        if: steps.filter.outputs.run == 'true'
+        run: just serve-load "" -c 5 -n 20 && just serve-load
 
   # The golem image (packaging/docker): build the Linux archive, build the image from it, run it
   # with /app read-only and a /data volume, and chat once against the fake model inside it. Part of

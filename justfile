@@ -213,6 +213,11 @@ check-signature tree="" *flags:
 smoke-dist tree="":
     .venv/bin/python scripts/smoke_dist.py {{tree}}
 
+# Load a local `golem serve` with the fake model: N runs at once, TOTAL in all. Not part of `just check`.
+# Pass a built tree first to use it, else the newest under dist/. Example: just serve-load "" -c 5 -n 20
+serve-load tree="" *flags:
+    .venv/bin/python scripts/serve_load.py {{tree}} {{flags}}
+
 # Show what the next release's notes would say, from the commits since the last tag.
 changelog:
     uv run git-cliff --unreleased --strip all

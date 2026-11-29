@@ -121,6 +121,7 @@ The full contract is in [`docs/api/serve-v1.yaml`](../api/serve-v1.yaml). Here a
 | `GET /v1/models` | The agents. |
 | `DELETE /v1/users/{user}` | Delete everything held about one user. |
 | `GET /healthz`, `GET /readyz` | No key. |
+| `GET /metrics` | Prometheus text, off unless `[serve] metrics = true`. Needs a key. Counted in the gateway process, no id in any label. |
 
 Event types in version 1: `run.status`, `step.started`, `step.finished`, `run.interrupt`, `run.output`, `run.error`.
 
