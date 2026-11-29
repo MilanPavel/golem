@@ -15,7 +15,13 @@ import statistics
 from pathlib import Path
 from typing import Any
 
-from golem.server.dispatcher import INTERNAL_ERROR, INVALID_PARAMS, RequestContext, RpcCallError
+from golem.server.dispatcher import (
+    INTERNAL_ERROR,
+    INVALID_PARAMS,
+    RequestContext,
+    RpcCallError,
+    principal_of,
+)
 from golem.server.routines import routine_update
 from golem.store.workflow_runs import WorkflowRunRecord, WorkflowStepRecord
 from golem.workflows.check import CheckEnv, Problem
@@ -473,11 +479,25 @@ def _coerce(entry: WorkflowEntry, inputs: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+async def _own_run(
+    ctx: RequestContext, service: WorkflowService, run_id: str, sent: str | None
+) -> WorkflowRunRecord:
+    """The run ``run_id`` for the caller: the one lookup every handler that names a run shares.
+
+    A connection of an app must send a principal (``principal_of``), and a run of another
+    principal is answered exactly as an unknown id, never as forbidden (ADR-064)."""
+    run = await service.runs.get_run(run_id, principal_of(ctx, sent))
+    if run is None:
+        raise RpcCallError(INVALID_PARAMS, f"no workflow run {run_id}")
+    return run
+
+
 async def workflow_start(ctx: RequestContext, params: WorkflowStartParams) -> WorkflowStartResult:
     service = _service(ctx)
+    principal = principal_of(ctx, params.principal)
     if params.from_run is not None and params.from_key is not None:
         try:
-            again, _ = await service.start_again(params.from_run, params.from_key)
+            again, _ = await service.start_again(params.from_run, params.from_key, principal)
         except StartError as exc:
             raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
         return WorkflowStartResult(workflow_run_id=again)
@@ -492,7 +512,9 @@ async def workflow_start(ctx: RequestContext, params: WorkflowStartParams) -> Wo
         last = (entry.error or "it cannot be loaded").strip().splitlines()[-1:]
         raise RpcCallError(INVALID_PARAMS, f"{entry.name} is broken: {''.join(last)}")
     inputs = _coerce(entry, params.inputs)
-    run_id, _ = await service.start_run(entry, inputs, params.trigger, params.model)
+    run_id, _ = await service.start_run(
+        entry, inputs, params.trigger, params.model, principal=principal or ""
+    )
     return WorkflowStartResult(workflow_run_id=run_id)
 
 
@@ -597,9 +619,7 @@ async def workflow_status(
 ) -> WorkflowStatusResult:
     service = _service(ctx)
     runs = service.runs
-    run = await runs.get_run(params.workflow_run_id)
-    if run is None:
-        raise RpcCallError(INVALID_PARAMS, f"no workflow run {params.workflow_run_id}")
+    run = await _own_run(ctx, service, params.workflow_run_id, params.principal)
     steps = await runs.list_steps(params.workflow_run_id)
     reviews = [
         WorkflowReviewInfo(
@@ -628,9 +648,9 @@ async def workflow_read_output(
     ctx: RequestContext, params: WorkflowReadOutputParams
 ) -> WorkflowReadOutputResult:
     """The text of an output of a run that is a file path the run marked."""
-    runs = _service(ctx).runs
-    if await runs.get_run(params.workflow_run_id) is None:
-        raise RpcCallError(INVALID_PARAMS, f"no workflow run {params.workflow_run_id}")
+    service = _service(ctx)
+    runs = service.runs
+    await _own_run(ctx, service, params.workflow_run_id, params.principal)
     outputs = await runs.list_outputs(params.workflow_run_id)
     if params.index >= len(outputs):
         raise RpcCallError(INVALID_PARAMS, f"the run has no output {params.index}")
@@ -647,8 +667,7 @@ async def workflow_cancel(
     ctx: RequestContext, params: WorkflowCancelParams
 ) -> WorkflowCancelResult:
     service = _service(ctx)
-    if await service.runs.get_run(params.workflow_run_id) is None:
-        raise RpcCallError(INVALID_PARAMS, f"no workflow run {params.workflow_run_id}")
+    await _own_run(ctx, service, params.workflow_run_id, params.principal)
     return WorkflowCancelResult(cancelled=await service.cancel(params.workflow_run_id))
 
 
@@ -657,7 +676,9 @@ async def workflow_resume(
 ) -> WorkflowResumeResult:
     service = _service(ctx)
     try:
-        run = await service.resume(params.workflow_run_id, params.model)
+        run = await service.resume(
+            params.workflow_run_id, params.model, principal_of(ctx, params.principal)
+        )
     except ResumeError as exc:
         raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
     return WorkflowResumeResult(run=await _run_info(service, run))
@@ -669,7 +690,11 @@ async def workflow_review_answer(
     service = _service(ctx)
     try:
         run = await service.answer_review(
-            params.workflow_run_id, params.key, params.verdict, params.text
+            params.workflow_run_id,
+            params.key,
+            params.verdict,
+            params.text,
+            principal_of(ctx, params.principal),
         )
     except ReviewError as exc:
         raise RpcCallError(INVALID_PARAMS, str(exc)) from exc

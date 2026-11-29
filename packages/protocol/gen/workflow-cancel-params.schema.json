@@ -2,6 +2,21 @@
   "additionalProperties": false,
   "description": "``workflow.cancel``. Stop a run. A run that already ended is left as it is.",
   "properties": {
+    "principal": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Principal"
+    },
     "workflow_run_id": {
       "minLength": 1,
       "title": "Workflow Run Id",

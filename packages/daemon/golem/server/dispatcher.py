@@ -78,6 +78,18 @@ class RequestContext:
     connection: ClientConnection
 
 
+def principal_of(ctx: RequestContext, sent: str | None) -> str | None:
+    """The principal a call acts for: the one place a handler learns it (ADR-064).
+
+    A connection that speaks for an app key must send one, so a missing principal is
+    ``invalid params``. The owner's own connection may send one to see only that person's things,
+    or none (None) to see everything. Every lookup of a run or a session then takes this value:
+    another principal's id answers as an unknown one."""
+    if ctx.connection.app is not None and sent is None:
+        raise RpcCallError(INVALID_PARAMS, "principal is required")
+    return sent
+
+
 @dataclass(frozen=True, slots=True)
 class Method:
     """A typed command handler."""

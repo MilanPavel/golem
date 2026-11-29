@@ -151,6 +151,7 @@ from golem.server.dispatcher import (
     Method,
     RequestContext,
     RpcCallError,
+    principal_of,
 )
 from golem.server.evals_rpc import (
     evals_apply,
@@ -719,6 +720,7 @@ async def _session_create(ctx: RequestContext, params: SessionCreateParams) -> S
             cwd=params.cwd,
             origin=params.origin,
             plan_first=params.plan_first,
+            principal=principal_of(ctx, params.principal) or "",
         )
     except ModelConfigError as exc:
         raise RpcCallError(MODEL_NOT_CONFIGURED, str(exc)) from exc
@@ -728,7 +730,12 @@ async def _session_create(ctx: RequestContext, params: SessionCreateParams) -> S
 async def _session_attach(ctx: RequestContext, params: SessionAttachParams) -> SessionAttachResult:
     sessions = _sessions(ctx)
     try:
-        last_seq = await sessions.attach(params.session_id, params.after_seq, ctx.connection)
+        last_seq = await sessions.attach(
+            params.session_id,
+            params.after_seq,
+            ctx.connection,
+            principal_of(ctx, params.principal),
+        )
     except SessionNotFoundError as exc:
         raise RpcCallError(SESSION_NOT_FOUND, "session not found") from exc
     except SchemaMismatchError as exc:
@@ -744,10 +751,13 @@ async def _session_detach(ctx: RequestContext, params: SessionDetachParams) -> S
 async def _session_list(ctx: RequestContext, params: SessionListParams) -> SessionListResult:
     _check_cwd(params.cwd)
     sessions = _sessions(ctx)
+    principal = principal_of(ctx, params.principal)
     if params.watch:
+        if principal is not None:
+            raise RpcCallError(INVALID_PARAMS, "watch lists every session; leave out principal")
         found = await sessions.watch(params.limit, ctx.connection)
     else:
-        found = await sessions.recent(params.limit, params.cwd)
+        found = await sessions.recent(params.limit, params.cwd, principal)
     summaries: list[SessionSummary] = []
     for item in found:
         own = await sessions.pending(item)

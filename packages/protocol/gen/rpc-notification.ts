@@ -74,6 +74,7 @@ export type Origin = string | null;
 export type CallId = string;
 export type Index = number;
 export type SessionId1 = string;
+export type Principal = string | null;
 export type Route = ('pinned' | 'local' | 'auto') | null;
 export type RunId = null;
 export type Seq = number;
@@ -1042,6 +1043,7 @@ export interface SessionCreatedData {
   model_provider?: ModelProvider;
   origin?: Origin;
   parent?: SessionParent | null;
+  principal?: Principal;
   route?: Route;
 }
 /**

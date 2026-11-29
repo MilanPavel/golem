@@ -149,7 +149,7 @@ class WorkflowService:
         user_file: Path,
         trusted: Callable[[Path], bool],
         broadcast: Callable[[BaseModel], None],
-        create_session: Callable[[str, str | None, str], Awaitable[str]] | None = None,
+        create_session: Callable[[str, str | None, str, str], Awaitable[str]] | None = None,
         notify: Callable[[str, str, str | None, str | None], Awaitable[None]] | None = None,
         touch_session: Callable[[str], Awaitable[None]] | None = None,
         agents: WorkflowAgents | None = None,
@@ -341,12 +341,14 @@ class WorkflowService:
         else:
             self.launch(run_id)
 
-    async def resume(self, run_id: str, model: str | None = None) -> WorkflowRunRecord:
+    async def resume(
+        self, run_id: str, model: str | None = None, principal: str | None = None
+    ) -> WorkflowRunRecord:
         """Continue a ``running`` (orphaned), ``waiting`` or ``failed`` run; done steps are kept.
 
         ``model`` is this run's choice from now on (it beats the file's); None keeps the one the
         run had."""
-        run = await self.runs.get_run(run_id)
+        run = await self.runs.get_run(run_id, principal)
         if run is None:
             raise ResumeError(f"no workflow run {run_id}")
         if run_id in self._tasks:
@@ -359,13 +361,18 @@ class WorkflowService:
         return run
 
     async def answer_review(
-        self, run_id: str, key: str, verdict: str, text: str | None
+        self,
+        run_id: str,
+        key: str,
+        verdict: str,
+        text: str | None,
+        principal: str | None = None,
     ) -> WorkflowRunRecord:
         """Save the answer to a review, then continue the run once none of its reviews waits.
 
         ``approve`` without ``text`` answers with the draft itself. Raises :class:`ReviewError`.
         """
-        run = await self.runs.get_run(run_id)
+        run = await self.runs.get_run(run_id, principal)
         if run is None:
             raise ReviewError(f"no workflow run {run_id}")
         review = await self.runs.get_review(run_id, key)
@@ -579,6 +586,7 @@ class WorkflowService:
         trigger: str,
         model: str | None = None,
         again: tuple[WorkflowRunRecord, str, list[WorkflowStepRecord], bool] | None = None,
+        principal: str = "",
     ) -> tuple[str, str | None]:
         """Write a run and launch it. Returns ``(run id, session id)``; the session id is None
         until a step needs a session, so it is usually None here.
@@ -601,6 +609,7 @@ class WorkflowService:
             from_key=None if again is None else again[1],
             source_text=data.decode("utf-8", errors="replace"),
             file_changed=None if again is None else again[3],
+            principal=principal,
         )
         if again is not None:
             await self.runs.copy_steps(run_id, again[2])
@@ -608,7 +617,9 @@ class WorkflowService:
         record = await self.runs.get_run(run_id)
         return run_id, None if record is None else record.session_id
 
-    async def start_again(self, from_run: str, from_key: str) -> tuple[str, str | None]:
+    async def start_again(
+        self, from_run: str, from_key: str, principal: str | None = None
+    ) -> tuple[str, str | None]:
         """Start a new run of the same workflow with the same inputs, taking the saved results of
         the steps before ``from_key`` of ``from_run`` and running that step and what follows.
 
@@ -616,7 +627,7 @@ class WorkflowService:
         unknown or not over, the step is unknown, or it is not in a run of its own (inside a
         ``run.parallel`` group). A file that changed above the step does not refuse: the run
         starts and records it (``file_changed``)."""
-        old = await self.runs.get_run(from_run)
+        old = await self.runs.get_run(from_run, principal)
         if old is None:
             raise StartError(f"there is no workflow run {from_run}")
         if old.status not in ("done", "failed", "cancelled"):
@@ -653,7 +664,12 @@ class WorkflowService:
             )
         taken = [s for s in steps if s.seq < chosen.seq and s.status == "done"]
         return await self.start_run(
-            entry, inputs, "manual", old.model, (old, from_key, taken, changed)
+            entry,
+            inputs,
+            "manual",
+            old.model,
+            (old, from_key, taken, changed),
+            principal=old.principal,
         )
 
     async def start_named(
@@ -663,6 +679,7 @@ class WorkflowService:
         inputs: dict[str, Any],
         trigger: str,
         model: str | None = None,
+        principal: str = "",
     ) -> tuple[str, str | None]:
         """Start the workflow ``name`` (see :meth:`find`). Raises :class:`StartError`."""
         await asyncio.to_thread(self.registry.refresh)
@@ -670,7 +687,7 @@ class WorkflowService:
         entry = self.find(name, project)
         if problem is not None or entry is None:
             raise StartError(problem or f"there is no workflow called {name}")
-        return await self.start_run(entry, inputs, trigger, model)
+        return await self.start_run(entry, inputs, trigger, model, principal=principal)
 
     def launch(self, run_id: str) -> None:
         if run_id in self._tasks:
@@ -694,7 +711,7 @@ class WorkflowService:
             title = f"{record.name} \u00b7 run of {record.created_at[:10]}"
             try:
                 session_id = await self._create_session(
-                    f"workflow:{record.name}", record.project, title
+                    f"workflow:{record.name}", record.project, title, record.principal
                 )
                 await self.runs.set_run_session(run_id, session_id)
             except Exception:

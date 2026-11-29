@@ -62,11 +62,17 @@ class ClientConnection:
         self.enqueue(model)
 
     def deliver(self, event: ChatEvent) -> None:
-        """Queue one event notification. Same errors as :meth:`enqueue`."""
+        """Queue one event notification. Same errors as :meth:`enqueue`. An app connection gets
+        none: it receives responses only."""
+        if self.app is not None:
+            return
         self.enqueue(RpcNotification(params=event))
 
     def deliver_summary(self, summary: SessionSummary) -> None:
-        """Queue one ``session.summary`` notification. Same errors as :meth:`enqueue`."""
+        """Queue one ``session.summary`` notification. Same errors as :meth:`enqueue`. An app
+        connection gets none."""
+        if self.app is not None:
+            return
         self.enqueue(SessionSummaryNotification(params=summary))
 
     def enqueue(self, model: BaseModel) -> None:

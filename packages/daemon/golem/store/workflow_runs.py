@@ -51,6 +51,8 @@ class WorkflowRunRecord:
     """The step of ``from_run_id`` it started again from."""
     source_text: str | None = None
     """The text of the workflow file as the run started."""
+    principal: str = ""
+    """Whose run it is, as an app named them. Empty is "you" (ADR-064). Never changes."""
     file_changed: int | None = None
     """1 when the file had changed above the step a run started again from, 0 when not."""
 
@@ -139,14 +141,15 @@ class WorkflowRuns:
         from_key: str | None = None,
         source_text: str | None = None,
         file_changed: bool | None = None,
+        principal: str = "",
     ) -> str:
-        """Write a ``pending`` run. Returns its id."""
+        """Write a ``pending`` run of ``principal`` ("" is you). Returns its id."""
         run_id = new_id("wr")
         await self._write(
             "INSERT INTO workflow_runs (workflow_run_id, workflow_id, name, path, project,"
             " status, inputs_json, trigger, created_at, source_hash, model, from_run_id, from_key,"
-            " source_text, file_changed) VALUES"
-            " (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " source_text, file_changed, principal) VALUES"
+            " (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run_id,
                 workflow_id,
@@ -162,6 +165,7 @@ class WorkflowRuns:
                 from_key,
                 source_text,
                 None if file_changed is None else int(file_changed),
+                principal,
             ),
         )
         return run_id
@@ -206,9 +210,14 @@ class WorkflowRuns:
             "UPDATE workflow_runs SET model = ? WHERE workflow_run_id = ?", (model, run_id)
         )
 
-    async def get_run(self, run_id: str) -> WorkflowRunRecord | None:
+    async def get_run(self, run_id: str, principal: str | None = None) -> WorkflowRunRecord | None:
+        """One run. With ``principal``, only when it is that person's: another's answers None as
+        an unknown id does. None for ``principal`` is the owner's view (and the engine's): every
+        run. A path that serves an app goes through ``principal``; see ``server.workflows``."""
         row = await self._database.fetch_one(
-            "SELECT * FROM workflow_runs WHERE workflow_run_id = ?", (run_id,)
+            "SELECT * FROM workflow_runs WHERE workflow_run_id = ?"
+            " AND (? IS NULL OR principal = ?)",
+            (run_id, principal, principal),
         )
         return None if row is None else _run(row)
 
@@ -220,11 +229,19 @@ class WorkflowRuns:
         return None if row is None else _run(row)
 
     async def list_runs(
-        self, workflow_id: str | None = None, status: str | None = None, limit: int = 50
+        self,
+        workflow_id: str | None = None,
+        status: str | None = None,
+        limit: int = 50,
+        principal: str | None = None,
     ) -> list[WorkflowRunRecord]:
-        """Runs, newest first, optionally of one workflow and/or one status."""
+        """Runs, newest first, optionally of one workflow, one status and/or one ``principal``
+        (None: every person's)."""
         where: list[str] = []
         params: list[object] = []
+        if principal is not None:
+            where.append("principal = ?")
+            params.append(principal)
         if workflow_id is not None:
             where.append("workflow_id = ?")
             params.append(workflow_id)

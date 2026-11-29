@@ -4,6 +4,7 @@ export type FromKey = string | null;
 export type FromRun = string | null;
 export type Id = string | null;
 export type Model = string | null;
+export type Principal = string | null;
 export type Trigger = 'manual' | 'try' | 'chat';
 
 /**
@@ -23,6 +24,7 @@ export interface WorkflowStartParams {
   id?: Id;
   inputs?: Inputs;
   model?: Model;
+  principal?: Principal;
   trigger?: Trigger;
 }
 export interface Inputs {

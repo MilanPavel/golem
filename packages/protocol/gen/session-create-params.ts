@@ -6,6 +6,7 @@ export type Cwd = string | null;
 export type ModelProfile = string | null;
 export type Origin = ('user' | 'cli') | null;
 export type PlanFirst = boolean | null;
+export type Principal = string | null;
 
 /**
  * ``session.create``. An empty profile uses the daemon's configured one.
@@ -41,4 +42,5 @@ export interface SessionCreateParams {
   model_profile?: ModelProfile;
   origin?: Origin;
   plan_first?: PlanFirst;
+  principal?: Principal;
 }
