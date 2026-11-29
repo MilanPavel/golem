@@ -7,6 +7,7 @@
 import { connectRpc, RpcError, type Rpc } from "../daemon-rpc.ts";
 import { problem, type ProblemCode } from "../problem.ts";
 import { chatCompletions } from "./chat.ts";
+import { runRoutes, type RunsOptions } from "./runs.ts";
 import type { ServeContext, ServeRoute } from "./serve.ts";
 import { unixDaemon } from "./unix-daemon.ts";
 
@@ -16,7 +17,21 @@ export interface AppIdentity {
   kind: string;
 }
 
-/** The gateway's two questions to the daemon. */
+/** What the daemon sends on a connection held open for one stream. */
+export interface AppSessionHooks {
+  /** A notification arrived, by method name. */
+  notify(method: string, params: Record<string, unknown>): void;
+  /** The connection ended. */
+  down(): void;
+}
+
+/** One connection to the daemon, identified as the app, that stays open. Close it when done. */
+export interface AppSession {
+  call(method: string, params: Record<string, unknown>): Promise<unknown>;
+  close(): void;
+}
+
+/** The gateway's questions to the daemon. */
 export interface AppDaemon {
   /** `serve.key.check`: the identity of a good key, or null. Throws when the daemon cannot answer. */
   check(key: string): Promise<AppIdentity | null>;
@@ -27,6 +42,8 @@ export interface AppDaemon {
    * (`serve.chat.run`). Aborting `signal` closes the connection, which cancels the work.
    */
   stream?(keyId: string, method: string, params: Record<string, unknown>, onNotify: (method: string, params: Record<string, unknown>) => void, signal: AbortSignal): Promise<unknown>;
+  /** A connection that stays open and hears notifications, for a stream (step 21.9). */
+  open?(keyId: string, hooks: AppSessionHooks): Promise<AppSession>;
 }
 
 /** What a handler of `/v1` gets. */
@@ -37,6 +54,8 @@ export interface V1Request {
   /** The parsed JSON body of a POST, else undefined. */
   body: unknown;
   daemon: AppDaemon;
+  /** The `:name` parts of the route's path, decoded. */
+  params: Record<string, string>;
 }
 
 export type V1Handler = (request: V1Request) => Response | Promise<Response>;
@@ -48,7 +67,9 @@ export interface V1Options {
   /** How long a good key stays good without asking the daemon again. Default 30 s. */
   cacheMs?: number;
   now?: () => number;
-  /** Extra routes, by `METHOD path`. */
+  /** The runs API's own options (step 21.9). */
+  runs?: RunsOptions;
+  /** Extra routes, by `METHOD path`. A `:name` part of a path is a parameter. */
   routes?: Readonly<Record<string, V1Handler>>;
 }
 
@@ -133,8 +154,40 @@ export function v1Routes(opts: V1Options): ServeRoute {
   const cacheMs = opts.cacheMs ?? DEFAULT_KEY_CACHE_MS;
   const now = opts.now ?? Date.now;
   const created = Math.floor(now() / 1000);
-  const handlers: Record<string, V1Handler> = { "GET /v1/models": listModels(created), "POST /v1/chat/completions": chatCompletions(), ...opts.routes };
-  const known = new Set(Object.keys(handlers).map((k) => k.slice(k.indexOf(" ") + 1)));
+  const handlers: Record<string, V1Handler> = {
+    "GET /v1/models": listModels(created),
+    "POST /v1/chat/completions": chatCompletions(),
+    ...runRoutes(opts.runs),
+    ...opts.routes,
+  };
+  const table = Object.entries(handlers).map(([key, handler]) => {
+    const at = key.indexOf(" ");
+    return { method: key.slice(0, at), parts: key.slice(at + 1).split("/"), handler };
+  });
+  /** The route of a path: its handler for the method, whether the path is known at all, and its `:name` parts. */
+  function find(method: string, path: string): { known: boolean; handler?: V1Handler; params: Record<string, string> } {
+    const segments = path.split("/");
+    let known = false;
+    for (const route of table) {
+      if (route.parts.length !== segments.length) continue;
+      const params: Record<string, string> = {};
+      const fits = route.parts.every((part, i) => {
+        const segment = segments[i] ?? "";
+        if (!part.startsWith(":")) return part === segment;
+        if (segment === "") return false;
+        try {
+          params[part.slice(1)] = decodeURIComponent(segment);
+        } catch {
+          return false;
+        }
+        return true;
+      });
+      if (!fits) continue;
+      known = true;
+      if (route.method === method) return { known, handler: route.handler, params };
+    }
+    return { known, params: {} };
+  }
   const good = new Map<string, { app: AppIdentity; until: number }>();
 
   async function identify(key: string): Promise<AppIdentity | null> {
@@ -163,12 +216,15 @@ export function v1Routes(opts: V1Options): ServeRoute {
     }
     if (app === null) return unauthorized(ctx);
 
-    if (!known.has(path)) return fail(404, "not_found", "Not found", "there is nothing at this path", ctx);
-    const handler = handlers[`${req.method === "HEAD" ? "GET" : req.method} ${path}`];
+    const found = find(req.method === "HEAD" ? "GET" : req.method, path);
+    if (!found.known) return fail(404, "not_found", "Not found", "there is nothing at this path", ctx);
+    const handler = found.handler;
     if (handler === undefined) return fail(405, "invalid_request", "Method not allowed", "this path does not take that method", ctx);
 
     let body: unknown;
-    if (req.method === "POST" || req.method === "PUT" || req.method === "PATCH") {
+    // A POST with no body at all (a cancel) needs no content type; the handler that wants a body says so.
+    const bodyless = req.body === null || req.headers.get("content-length") === "0";
+    if ((req.method === "POST" || req.method === "PUT" || req.method === "PATCH") && !bodyless) {
       const type = (req.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
       if (type !== "application/json" && !type.endsWith("+json")) {
         return fail(415, "unsupported_media_type", "Unsupported media type", "send the body as application/json", ctx);
@@ -182,7 +238,7 @@ export function v1Routes(opts: V1Options): ServeRoute {
       }
     }
     try {
-      const res = await handler({ req, ctx, app, body, daemon: opts.daemon });
+      const res = await handler({ req, ctx, app, body, daemon: opts.daemon, params: found.params });
       res.headers.set("X-Request-Id", ctx.requestId);
       if (ctx.traceparent !== null) res.headers.set("traceparent", ctx.traceparent);
       return res;
@@ -247,5 +303,22 @@ export function unixAppDaemon(socketPath: string): AppDaemon {
         },
         onNotify,
       ),
+    async open(keyId, hooks) {
+      const opening = connectRpc(unixDaemon(socketPath), hooks);
+      const timer = setTimeout(() => opening.cancel(), CALL_TIMEOUT_MS);
+      let rpc: Rpc;
+      try {
+        rpc = await opening.ready;
+      } finally {
+        clearTimeout(timer);
+      }
+      try {
+        await rpc.call("connection.identify_app", { key_id: keyId });
+      } catch (error) {
+        rpc.close();
+        throw error;
+      }
+      return rpc;
+    },
   };
 }

@@ -7,6 +7,8 @@ The stub model is the one of ``smoke_dist.py``, served from this machine. The co
 
 * the container's health check turns healthy,
 * ``golem ask`` inside the container, through the socket, answers ``smoke-ok``,
+* a run of the example workflow, started over HTTP with a key from ``golem serve keys create``,
+  is followed to its end and gives its output,
 * ``docker diff`` shows nothing changed outside ``/data`` and ``/run/golem``,
 * ``docker stop`` ends it with exit code 0 (SIGTERM reaches golem),
 * and it prints the image size and the idle memory.
@@ -23,7 +25,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke_dist import REPLY, StubHandler
+from smoke_dist import EXAMPLE_WORKFLOW, REPLY, StubHandler, check_run_over_http
 
 NAME = "golem-smoke"
 VOLUME = "golem-smoke-data"
@@ -84,6 +86,22 @@ def check_chat() -> bool:
     return True
 
 
+def check_run() -> bool:
+    made = docker("exec", NAME, "golem", "serve", "keys", "create", "--name", "smoke", check=False)
+    key = made.stdout.strip()
+    if made.returncode != 0 or not key.startswith("gk_app_"):
+        print(f"golem serve keys create failed: {made.stderr!r}", file=sys.stderr)
+        return False
+    problems = check_run_over_http("http://127.0.0.1:8080", key)
+    for problem in problems:
+        print(f"run over HTTP: {problem}", file=sys.stderr)
+    if problems:
+        print(logs(), file=sys.stderr)
+        return False
+    print("run over HTTP ok")
+    return True
+
+
 def check_diff() -> bool:
     lines = [line for line in docker("diff", NAME).stdout.splitlines() if line.strip()]
     print(f"docker diff: {len(lines)} changed paths")
@@ -136,6 +154,11 @@ def main() -> int:
         encoding="utf-8",
     )
     config.chmod(0o644)
+    (app / "workflows").mkdir()
+    (app / "workflows").chmod(0o755)
+    shipped = app / "workflows" / EXAMPLE_WORKFLOW.name
+    shipped.write_text(EXAMPLE_WORKFLOW.read_text(encoding="utf-8"), encoding="utf-8")
+    shipped.chmod(0o644)
     docker("rm", "-f", NAME, check=False)
     docker("volume", "rm", "-f", VOLUME, check=False)
     ok = False
@@ -149,7 +172,7 @@ def main() -> int:
             "-p", "127.0.0.1:8080:8080",
             image,
         )  # fmt: skip
-        ok = wait_healthy() and check_chat() and check_diff()
+        ok = wait_healthy() and check_chat() and check_run() and check_diff()
         if ok:
             report(image)
             stopped = docker("stop", "-t", "15", NAME, check=False)

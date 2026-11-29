@@ -6,7 +6,8 @@ info:
   description: |
     **Planned. Not implemented yet.** Nothing in this document runs today. It is the contract
     that the serve-mode tickets (Phase 21, steps 21.7 to 21.11, and 22.10) build against. It
-    changes only by adding.
+    changes only by adding. Step 21.9 builds the five runs calls (`startRun`, `listRuns`, `getRun`,
+    `streamRunEvents` and `cancelRun`) and says in their text where they differ from the plan.
 
     A deployment of golem in serve mode serves one app. The app's backend calls this API on a
     private network with a key. The API is not for browsers and has no CORS.
@@ -51,8 +52,16 @@ paths:
         Answers `202` at once, with `Location: /v1/runs/{id}` and the run. The run is then
         `submitted` or `working`.
 
-        The same `Idempotency-Key` with the same body returns the same run. The same key with
-        another body answers `409` with code `idempotency_conflict`. A key is kept for 24 hours.
+        The same `Idempotency-Key` with the same body returns the same run, with `200` and the same
+        `Location`. The same key with another body answers `409` with code `idempotency_conflict`.
+        A key is kept for 24 hours, per key of the app. The key and the run are written in one
+        transaction, so two requests with one key that race make one run: the second one is the
+        replay. `idempotency_in_progress` is therefore not answered today.
+
+        `user` is required (`user_required`, `400`). The `input` is checked against the inputs
+        the workflow declares before anything is written: a wrong type or an input the workflow does
+        not take is `422` with code `input_invalid`, and `detail` names the field. A workflow the
+        app does not have is `404` with code `workflow_not_found`.
       parameters:
         - $ref: "#/components/parameters/WorkflowName"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -73,6 +82,17 @@ paths:
                   metadata:
                     source: "helpdesk"
       responses:
+        "200":
+          description: The `Idempotency-Key` had started this run before. The run as it is now.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Run"
         "202":
           description: The run was accepted.
           headers:
@@ -108,11 +128,7 @@ paths:
       tags: [runs]
       summary: List runs, newest first.
       parameters:
-        - name: user
-          in: query
-          description: Only the runs of this user.
-          schema:
-            type: string
+        - $ref: "#/components/parameters/UserQuery"
         - name: status
           in: query
           description: Only the runs in this state.
@@ -152,9 +168,14 @@ paths:
       operationId: getRun
       tags: [runs]
       summary: The run.
-      description: Poll this until `status` is `completed`, `failed` or `canceled`. A run of another key answers `404`, never `403`.
+      description: |
+        Poll this until `status` is `completed`, `failed` or `canceled`. The `user` is required: a run
+        of another user (or key) answers `404`, never `403`, exactly as an id that does not exist
+        does. `usage` has the cost golem recorded for the run's steps. Token counts are not kept
+        per step, so `input_tokens` and `output_tokens` are left out, not sent as zero.
       parameters:
         - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/UserQuery"
       responses:
         "200":
           description: The run.
@@ -170,6 +191,8 @@ paths:
                   $ref: "#/components/examples/RunInputRequired"
                 done:
                   $ref: "#/components/examples/RunCompleted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -191,6 +214,12 @@ paths:
 
         A comment line (`: keepalive`) is sent every 15 seconds.
 
+        The `user` is required, as on `GET /v1/runs/{id}`. A client that goes away closes the stream
+        and nothing else: the run goes on. A stream whose daemon connection ends is closed too, and
+        the client asks again with `Last-Event-ID`. There is no `submitted` event: the first one is
+        `run.status` with `working`. `410` (`events_expired`) answers a `starting_after` before the
+        oldest event the daemon still keeps for the run.
+
         ```
         id: 4
         event: run.interrupt
@@ -198,6 +227,7 @@ paths:
         ```
       parameters:
         - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/UserQuery"
         - $ref: "#/components/parameters/LastEventId"
         - name: starting_after
           in: query
@@ -216,6 +246,8 @@ paths:
               schema:
                 type: string
                 description: Server-sent events. The `data` of each is the matching schema in `RunEvent`.
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -230,9 +262,13 @@ paths:
       operationId: cancelRun
       tags: [runs]
       summary: Cancel a run.
-      description: Idempotent. A run that has ended is returned as it is, with `200`. A run that is cancelled ends as `canceled`.
+      description: |
+        Idempotent. A run that has ended is returned as it is, with `200`. A run that is cancelled ends
+        as `canceled`; the answer waits a few seconds for that, so it is usually the ended run. The
+        `user` is required, as on `GET /v1/runs/{id}`.
       parameters:
         - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/UserQuery"
       responses:
         "200":
           description: The run, after the cancel.
@@ -243,6 +279,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Run"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -400,8 +438,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "502":
@@ -514,6 +550,18 @@ components:
       schema:
         type: string
         examples: [run_7Hq2Kd9x]
+    UserQuery:
+      name: user
+      in: query
+      required: true
+      description: |
+        The app's own id for the person whose run it is. The call needs it because the daemon looks a run
+        up for one user and answers another user's run as an unknown one. Missing: `400` with
+        code `user_required`. At most 128 characters, none a control character.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -702,8 +750,6 @@ components:
         updated_at: "2026-12-01T09:00:00Z"
         interrupts: []
         usage:
-          input_tokens: 0
-          output_tokens: 0
           cost_usd: 0
         metadata:
           source: helpdesk
@@ -723,8 +769,6 @@ components:
             ask: Look at the reply before it goes out.
             draft: "Hello Ana, your refund is on its way."
         usage:
-          input_tokens: 812
-          output_tokens: 96
           cost_usd: 0.0021
         metadata:
           source: helpdesk
@@ -747,8 +791,6 @@ components:
               value: "Hello Ana, your refund is on its way."
         interrupts: []
         usage:
-          input_tokens: 940
-          output_tokens: 131
           cost_usd: 0.0026
         metadata:
           source: helpdesk
@@ -773,8 +815,8 @@ components:
         user:
           type: string
           minLength: 1
-          maxLength: 255
-          description: The app's own id for the person this run is for.
+          maxLength: 128
+          description: The app's own id for the person this run is for. At most 128 characters, none a control character.
         metadata:
           type: object
           description: Up to 16 string pairs the app wants back on the run.
@@ -785,14 +827,20 @@ components:
 
     Usage:
       type: object
-      required: [input_tokens, output_tokens, cost_usd]
+      description: |
+        What the run cost. `cost_usd` is the sum of the costs golem recorded for the run's steps (an
+        `llm` step is priced; others add nothing). The token counts are not recorded per step, so they
+        are absent, not zero, until a step keeps them. A client must not read an absent count as 0.
+      required: [cost_usd]
       properties:
         input_tokens:
           type: integer
           minimum: 0
+          description: Left out while golem does not keep token counts for workflow steps.
         output_tokens:
           type: integer
           minimum: 0
+          description: Left out while golem does not keep token counts for workflow steps.
         cost_usd:
           type: number
           minimum: 0

@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from golem.sessions.ids import new_id
 from golem.store.database import Database, Params, Transaction
 
 __all__ = [
+    "IDEMPOTENCY_KEEP",
+    "IdempotencyConflictError",
+    "IdempotentReplayError",
     "WorkflowOutputRecord",
     "WorkflowReviewRecord",
     "WorkflowRunRecord",
@@ -24,6 +27,21 @@ __all__ = [
 ]
 
 _ACTIVE = ("running", "waiting")
+
+IDEMPOTENCY_KEEP = timedelta(hours=24)
+"""How long an app key's ``Idempotency-Key`` is remembered."""
+
+
+class IdempotentReplayError(Exception):
+    """The key had started a run before, with the same request: ``run_id`` is that run."""
+
+    def __init__(self, run_id: str) -> None:
+        super().__init__(run_id)
+        self.run_id = run_id
+
+
+class IdempotencyConflictError(Exception):
+    """The key was used before with another request."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +73,8 @@ class WorkflowRunRecord:
     """Whose run it is, as an app named them. Empty is "you" (ADR-064). Never changes."""
     file_changed: int | None = None
     """1 when the file had changed above the step a run started again from, 0 when not."""
+    metadata_json: str | None = None
+    """What an app sent with the run, as a JSON object of strings."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +139,10 @@ class WorkflowRuns:
     def __init__(self, database: Database) -> None:
         self._database = database
 
+    @property
+    def database(self) -> Database:
+        return self._database
+
     async def _write(self, sql: str, params: Params) -> int:
         async with self._database.transaction() as tx:
             return await tx.execute(sql, params)
@@ -142,32 +166,60 @@ class WorkflowRuns:
         source_text: str | None = None,
         file_changed: bool | None = None,
         principal: str = "",
+        metadata_json: str | None = None,
+        idempotency: tuple[str, str, str] | None = None,
     ) -> str:
-        """Write a ``pending`` run of ``principal`` ("" is you). Returns its id."""
+        """Write a ``pending`` run of ``principal`` ("" is you). Returns its id.
+
+        ``idempotency`` is ``(app key id, key, digest)``. The key is looked up and the run and
+        the key are written in one transaction, so two starts with one key never make two runs.
+        The key of the same digest raises :class:`IdempotentReplayError` with the first run; one
+        with another digest raises :class:`IdempotencyConflictError`. Keys older than
+        :data:`IDEMPOTENCY_KEEP` are forgotten first."""
         run_id = new_id("wr")
-        await self._write(
-            "INSERT INTO workflow_runs (workflow_run_id, workflow_id, name, path, project,"
-            " status, inputs_json, trigger, created_at, source_hash, model, from_run_id, from_key,"
-            " source_text, file_changed, principal) VALUES"
-            " (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                run_id,
-                workflow_id,
-                name,
-                path,
-                project,
-                inputs_json,
-                trigger,
-                at,
-                source_hash,
-                model,
-                from_run_id,
-                from_key,
-                source_text,
-                None if file_changed is None else int(file_changed),
-                principal,
-            ),
-        )
+        async with self._database.transaction() as tx:
+            if idempotency is not None:
+                app, key, digest = idempotency
+                cutoff = (datetime.fromisoformat(at) - IDEMPOTENCY_KEEP).isoformat()
+                await tx.execute("DELETE FROM idempotency_keys WHERE created_at < ?", (cutoff,))
+                found = await tx.fetch_all(
+                    "SELECT digest, workflow_run_id FROM idempotency_keys"
+                    " WHERE app_key_id = ? AND key = ?",
+                    (app, key),
+                )
+                if found:
+                    if found[0]["digest"] != digest:
+                        raise IdempotencyConflictError
+                    raise IdempotentReplayError(str(found[0]["workflow_run_id"]))
+                await tx.execute(
+                    "INSERT INTO idempotency_keys (app_key_id, key, digest, workflow_run_id,"
+                    " created_at) VALUES (?, ?, ?, ?, ?)",
+                    (app, key, digest, run_id, at),
+                )
+            await tx.execute(
+                "INSERT INTO workflow_runs (workflow_run_id, workflow_id, name, path, project,"
+                " status, inputs_json, trigger, created_at, source_hash, model, from_run_id,"
+                " from_key, source_text, file_changed, principal, metadata_json) VALUES"
+                " (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    run_id,
+                    workflow_id,
+                    name,
+                    path,
+                    project,
+                    inputs_json,
+                    trigger,
+                    at,
+                    source_hash,
+                    model,
+                    from_run_id,
+                    from_key,
+                    source_text,
+                    None if file_changed is None else int(file_changed),
+                    principal,
+                    metadata_json,
+                ),
+            )
         return run_id
 
     async def copy_steps(self, run_id: str, steps: list[WorkflowStepRecord]) -> None:
@@ -254,6 +306,62 @@ class WorkflowRuns:
             (*params, limit),
         )
         return [_run(row) for row in rows]
+
+    async def list_page(
+        self,
+        principal: str,
+        where: list[tuple[str, bool | None]],
+        limit: int,
+        after: tuple[str, str] | None = None,
+    ) -> tuple[list[WorkflowRunRecord], set[str]]:
+        """A page of ``principal``'s runs, newest first, and which of them have an open review.
+
+        ``where`` is ``(status, reviewing)`` terms, any of which may match; empty matches all.
+        ``reviewing`` true needs an open review, false none, None does not look. ``after`` is the
+        ``(created_at, id)`` of the last run of the page before. One more than ``limit`` is
+        read, so a caller can tell whether another page follows."""
+        open_review = (
+            "EXISTS (SELECT 1 FROM workflow_reviews r WHERE r.workflow_run_id ="
+            " workflow_runs.workflow_run_id AND r.answered_at IS NULL)"
+        )
+        clauses = ["principal = ?"]
+        params: list[object] = [principal]
+        if where:
+            terms: list[str] = []
+            for status, reviewing in where:
+                term = "status = ?"
+                params.append(status)
+                if reviewing is not None:
+                    term += f" AND {'' if reviewing else 'NOT '}{open_review}"
+                terms.append(f"({term})")
+            clauses.append(f"({' OR '.join(terms)})")
+        if after is not None:
+            clauses.append("(created_at < ? OR (created_at = ? AND workflow_run_id < ?))")
+            params.extend([after[0], after[0], after[1]])
+        rows = await self._database.fetch_all(
+            f"SELECT *, {open_review} AS reviewing__ FROM workflow_runs"
+            f" WHERE {' AND '.join(clauses)}"
+            " ORDER BY created_at DESC, workflow_run_id DESC LIMIT ?",
+            (*params, limit + 1),
+        )
+        runs: list[WorkflowRunRecord] = []
+        reviewing_ids: set[str] = set()
+        for row in rows:
+            fields = {k: row[k] for k in row.keys() if k != "reviewing__"}  # noqa: SIM118
+            record = WorkflowRunRecord(**fields)  # type: ignore[arg-type]
+            runs.append(record)
+            if row["reviewing__"]:
+                reviewing_ids.add(record.workflow_run_id)
+        return runs, reviewing_ids
+
+    async def cost_of(self, run_id: str) -> float:
+        """The sum of the ``cost_usd`` the run's steps recorded."""
+        row = await self._database.fetch_one(
+            "SELECT COALESCE(SUM(cost_usd), 0) AS cost FROM workflow_steps"
+            " WHERE workflow_run_id = ?",
+            (run_id,),
+        )
+        return 0.0 if row is None else float(row["cost"])
 
     async def recent_durations_ms(self, workflow_id: str, limit: int = 5) -> list[int]:
         """How long the last ``limit`` ``done`` runs of a workflow took, in ms, newest first.

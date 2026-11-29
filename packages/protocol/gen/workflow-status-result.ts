@@ -5,6 +5,8 @@ export type Ask = string;
 export type CreatedAt = string;
 export type Key = string;
 export type Reviews = WorkflowReviewInfo[];
+export type CostUsd = number;
+export type CreatedAt1 = string | null;
 export type Description = string;
 export type Error = string | null;
 export type FinishedAt = string | null;
@@ -25,12 +27,13 @@ export type StepsExpected = number | null;
 export type Summary1 = string | null;
 export type Title1 = string | null;
 export type Trigger = string;
+export type UpdatedAt = string | null;
 export type UsualMs = number | null;
 export type WorkflowId = string;
 export type WorkflowRunId1 = string;
 export type Attempts = number;
 export type ChildSessionId = string | null;
-export type CostUsd = number | null;
+export type CostUsd1 = number | null;
 export type Error1 = string | null;
 export type FinishedAt1 = string | null;
 export type Group = string | null;
@@ -89,11 +92,14 @@ export interface Draft {
  * via the `definition` "WorkflowRunInfo".
  */
 export interface WorkflowRunInfo {
+  cost_usd?: CostUsd;
+  created_at?: CreatedAt1;
   description?: Description;
   error?: Error;
   finished_at?: FinishedAt;
   from_run?: WorkflowRunOrigin | null;
   inputs?: Inputs;
+  metadata?: Metadata;
   name: Name;
   outputs?: Outputs;
   result?: Result;
@@ -104,6 +110,7 @@ export interface WorkflowRunInfo {
   summary?: Summary1;
   title?: Title1;
   trigger: Trigger;
+  updated_at?: UpdatedAt;
   usual_ms?: UsualMs;
   workflow_id: WorkflowId;
   workflow_run_id: WorkflowRunId1;
@@ -124,6 +131,9 @@ export interface WorkflowRunOrigin {
 }
 export interface Inputs {
   [k: string]: unknown;
+}
+export interface Metadata {
+  [k: string]: string;
 }
 /**
  * One result a run marked with ``run.output``.
@@ -158,7 +168,7 @@ export interface Result {
 export interface WorkflowStepInfo {
   attempts?: Attempts;
   child_session_id?: ChildSessionId;
-  cost_usd?: CostUsd;
+  cost_usd?: CostUsd1;
   error?: Error1;
   finished_at?: FinishedAt1;
   group?: Group;

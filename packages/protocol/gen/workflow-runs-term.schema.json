@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "description": "One way a run may match ``workflow.runs``.",
+  "properties": {
+    "reviewing": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reviewing"
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "running",
+        "waiting",
+        "done",
+        "failed",
+        "cancelled"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "title": "WorkflowRunsTerm",
+  "type": "object"
+}

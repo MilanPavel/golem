@@ -124,6 +124,12 @@ The full contract is in [`docs/api/serve-v1.yaml`](../api/serve-v1.yaml). Here a
 
 Event types in version 1: `run.status`, `step.started`, `step.finished`, `run.interrupt`, `run.output`, `run.error`.
 
+How the daemon serves these calls (step 21.9):
+
+- Each `workflow.*` notification of a run is also written to `workflow_events`, with the next number of its run. That number is the SSE `id:`. A failed run logs `workflow.run.error` before `workflow.run.failed`, so each logged event is one API event and the terminal `run.status` comes last. `workflow.events` reads a run's log after a number and, with `subscribe`, sends the run's later events as `workflow.run.event` to that one connection, after the same principal check as every run call. It stops after the run's end or when the connection ends. App connections still get no broadcast.
+- The key of `Idempotency-Key`, a digest of the request and the run are written in one transaction with the run, in the daemon (table `idempotency_keys`, 24 hours, per app key). The gateway would need its own store to do the same, and two gateways would race. A second request with the key waits on the first one's write and gets the first run, so `idempotency_in_progress` is not answered today.
+- `GET /v1/runs/{id}`, `/events` and `/cancel` take the user as a required `user` query parameter, since the daemon looks a run up for one principal.
+
 ### From golem's run states to the API's
 
 golem's states are in `WorkflowRunStatus` (`packages/protocol/golem_protocol/commands.py`) and are set by `packages/daemon/golem/workflows/engine.py`. The API never shows golem's names. The map is one function in the gateway, and it is total.
@@ -236,7 +242,7 @@ The docs job has no OpenAPI linter and this adds no dependency. `packages/daemon
 | A workflow with a state that does not fit the map | The map is total over `WorkflowRunStatus`, and a test in step 21.9 covers each value. A new golem state fails that test. |
 | The contract and the code drift | The YAML is checked in CI. Each serve ticket runs its calls against it, and the contract changes only by adding. |
 | `deny` hides a review a workflow needs | A run in `deny` says why in its events. Step 21.5's `golem serve check` can warn about a workflow that has a `run.review`. |
-| `usage` has no token counts today | The workflow journal keeps `cost_usd` for `llm` steps only. Step 21.9 adds the counts, or the fields stay zero until it does. |
+| `usage` has no token counts today | The workflow journal keeps `cost_usd` for `llm` steps only. Step 21.9 sends `usage.cost_usd` as recorded and leaves the token counts out (absent, not zero) until a step keeps them. |
 
 ## References
 

@@ -516,4 +516,31 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX sessions_principal ON sessions (principal) WHERE principal != ''",
         "CREATE INDEX workflow_runs_principal ON workflow_runs (principal) WHERE principal != ''",
     ),
+    (
+        # Serve mode: the events of a workflow run, each with its own number in the run, so an app
+        # can read them again after any number (step 21.9); what an app sent with a run; and the
+        # idempotency keys of an app key, written in the same transaction as the run they started.
+        """
+        CREATE TABLE workflow_events (
+            workflow_run_id TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            params_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (workflow_run_id, seq)
+        ) WITHOUT ROWID
+        """,
+        "ALTER TABLE workflow_runs ADD COLUMN metadata_json TEXT",
+        """
+        CREATE TABLE idempotency_keys (
+            app_key_id TEXT NOT NULL,
+            key TEXT NOT NULL,
+            digest TEXT NOT NULL,
+            workflow_run_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (app_key_id, key)
+        ) WITHOUT ROWID
+        """,
+        "CREATE INDEX idempotency_keys_created ON idempotency_keys (created_at)",
+    ),
 )

@@ -7089,15 +7089,33 @@ class WorkflowStartParams(BaseModel):
     """A run that is over, to start again from one of its steps."""
     from_key: str | None = Field(default=None, min_length=1)
     """The step key of ``from_run`` to start again from."""
+    name: str | None = Field(default=None, min_length=1)
+    """For an app: the workflow's name instead of ``id``. The daemon finds it among the app's
+    own workflows (``workflow_not_found`` in the error data when there is none) and checks
+    ``inputs`` against the ones it declares (``input_invalid``, with the ``field``)."""
+    metadata: dict[str, str] = Field(default_factory=dict[str, str], max_length=16)
+    """Up to 16 string pairs the app wants back on the run."""
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=255)
+    """An app's ``Idempotency-Key``. With ``request_digest`` it makes the start once-only per
+    app key for 24 hours: the same key and digest answers the first run with ``replayed``, the
+    same key with another digest is an error (``idempotency_conflict`` in the error data)."""
+    request_digest: str | None = Field(default=None, min_length=1, max_length=128)
+    """A digest of the request the key came with."""
 
     @model_validator(mode="after")
     def _one_way(self) -> Self:
         if (self.from_run is None) != (self.from_key is None):
             raise ValueError("from_run and from_key go together")
-        if self.from_run is None and self.id is None:
-            raise ValueError("give id, or from_run and from_key")
-        if self.from_run is not None and (self.id is not None or self.inputs):
+        if self.from_run is None and self.id is None and self.name is None:
+            raise ValueError("give id or name, or from_run and from_key")
+        if self.id is not None and self.name is not None:
+            raise ValueError("give id or name, not both")
+        if self.from_run is not None and (
+            self.id is not None or self.name is not None or self.inputs
+        ):
             raise ValueError("a run started again takes its workflow and inputs from from_run")
+        if (self.idempotency_key is None) != (self.request_digest is None):
+            raise ValueError("idempotency_key and request_digest go together")
         return self
 
     principal: Principal | None = None
@@ -7110,6 +7128,8 @@ class WorkflowStartResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     workflow_run_id: str = Field(min_length=1)
+    replayed: bool = False
+    """True when the ``idempotency_key`` had started this run before: nothing new was made."""
 
 
 class WorkflowOutput(BaseModel):
@@ -7182,6 +7202,14 @@ class WorkflowRunInfo(BaseModel):
     finished (``done``), in milliseconds. Null when fewer than two have."""
     from_run: WorkflowRunOrigin | None = None
     """Where this run came from, when it was started again from a step of another run."""
+    created_at: str | None = None
+    """When the run was written, before it started."""
+    updated_at: str | None = None
+    """When the run last changed: its last event, else the latest of its own times."""
+    metadata: dict[str, str] = Field(default_factory=dict[str, str])
+    """What the app sent with ``workflow.start``; empty for a run that is not an app's."""
+    cost_usd: float = Field(default=0, ge=0)
+    """The sum of the steps' ``cost_usd``, as golem recorded them. Token counts are not kept."""
 
 
 class WorkflowStepInfo(BaseModel):
@@ -7464,6 +7492,106 @@ class WorkflowOutputEvent(BaseModel):
     value: Any = None
     size: int = Field(default=0, ge=0)
     """The length of the value as JSON."""
+
+
+class WorkflowRunsTerm(BaseModel):
+    """One way a run may match ``workflow.runs``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: WorkflowRunStatus
+    reviewing: bool | None = None
+
+
+class WorkflowRunsParams(BaseModel):
+    """``workflow.runs``. The runs of one principal, newest first.
+
+    ``where`` is a list of ``{status, reviewing}`` terms, any of which may match (empty: every
+    run). ``reviewing`` true keeps only a run with an open review, false only one with none,
+    null does not look. ``after`` is the ``next`` of the last page.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    principal: Principal | None = None
+    """Whose runs. Required from an app connection; see :data:`Principal`."""
+    where: list[WorkflowRunsTerm] = Field(default_factory=list[WorkflowRunsTerm])
+    limit: int = Field(default=20, ge=1, le=100)
+    after: str | None = Field(default=None, min_length=1, max_length=256)
+
+
+class WorkflowRunsResult(BaseModel):
+    """A page of runs. ``reviewing`` names the ones of them that have an open review. ``next``
+    is null on the last page."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    runs: list[WorkflowRunInfo]
+    reviewing: list[str] = Field(default_factory=list[str])
+    next: str | None = None
+
+
+class WorkflowEventsParams(BaseModel):
+    """``workflow.events``. The events of one run after ``after_seq`` (0: from the first), in
+    order, at most ``limit``.
+
+    With ``subscribe``, the connection that asked also gets the run's later events as
+    ``workflow.run.event`` notifications, and only that connection does. It stops after the
+    event that ends the run, or when the connection ends. A page that does not reach the end of
+    the log (``more``) does not subscribe: ask again from its last ``seq``.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    workflow_run_id: str = Field(min_length=1)
+    after_seq: int = Field(default=0, ge=0)
+    limit: int = Field(default=500, ge=1, le=2000)
+    subscribe: bool = False
+    principal: Principal | None = None
+    """Whose run this is. Required from an app connection; see :data:`Principal`."""
+
+
+class WorkflowLoggedEvent(BaseModel):
+    """One event of a run as the daemon logged it: the ``workflow.run.*``, ``workflow.step.*`` or
+    ``workflow.output.added`` notification that was sent, with the run's ``seq`` for it.
+
+    ``name`` is the notification's method, or ``workflow.run.error``, which follows
+    ``workflow.run.failed`` as an event of its own (its ``params`` hold the ``error``). A
+    ``workflow.run.waiting`` carries ``reviewing`` and a ``workflow.step.waiting`` the review's
+    ``ask`` and ``draft``, both added by the daemon. ``workflow.step.progress`` is not logged.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    seq: int = Field(ge=1)
+    name: str
+    at: str
+    params: dict[str, Any]
+
+
+class WorkflowEventsResult(BaseModel):
+    """``events`` after ``after_seq``. ``first_seq`` is the lowest ``seq`` the log still holds
+    for the run (0 when it holds none) and ``last_seq`` the highest. ``ended`` is true when the
+    run is over and ``events`` reach its end: nothing more will come. ``subscribed`` is true
+    when notifications follow."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    events: list[WorkflowLoggedEvent]
+    more: bool = False
+    ended: bool = False
+    subscribed: bool = False
+    first_seq: int = Field(default=0, ge=0)
+    last_seq: int = Field(default=0, ge=0)
+
+
+class WorkflowRunEventParams(BaseModel):
+    """The params of ``workflow.run.event``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    workflow_run_id: str = Field(min_length=1)
+    event: WorkflowLoggedEvent
 
 
 DataPrivacy = Literal["open", "local", "schema"]
@@ -8754,11 +8882,14 @@ __all__ = [
     "WorkflowEditStepParams",
     "WorkflowEditStepResult",
     "WorkflowEntryInfo",
+    "WorkflowEventsParams",
+    "WorkflowEventsResult",
     "WorkflowGetParams",
     "WorkflowGetResult",
     "WorkflowInputInfo",
     "WorkflowListParams",
     "WorkflowListResult",
+    "WorkflowLoggedEvent",
     "WorkflowOutlineStep",
     "WorkflowOutput",
     "WorkflowOutputEvent",
@@ -8773,10 +8904,14 @@ __all__ = [
     "WorkflowReviewInfo",
     "WorkflowReviewVerdict",
     "WorkflowRunEvent",
+    "WorkflowRunEventParams",
     "WorkflowRunInfo",
     "WorkflowRunOrigin",
     "WorkflowRunStatus",
     "WorkflowRunTrigger",
+    "WorkflowRunsParams",
+    "WorkflowRunsResult",
+    "WorkflowRunsTerm",
     "WorkflowStartParams",
     "WorkflowStartResult",
     "WorkflowStartTrigger",

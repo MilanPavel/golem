@@ -36297,6 +36297,103 @@ public struct WorkflowEntryInfoWorkflowTriggerInfo: Codable {
     }
 }
 
+/// ``workflow.events``. The events of one run after ``after_seq`` (0: from the first), in
+/// order, at most ``limit``.
+///
+/// With ``subscribe``, the connection that asked also gets the run's later events as
+/// ``workflow.run.event`` notifications, and only that connection does. It stops after the
+/// event that ends the run, or when the connection ends. A page that does not reach the end
+/// of
+/// the log (``more``) does not subscribe: ask again from its last ``seq``.
+// MARK: - WorkflowEventsParams
+public struct WorkflowEventsParams: Codable {
+    public let afterSeq: Int?
+    public let limit: Int?
+    public let principal: String?
+    public let subscribe: Bool?
+    public let workflowRunID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case afterSeq = "after_seq"
+        case limit = "limit"
+        case principal = "principal"
+        case subscribe = "subscribe"
+        case workflowRunID = "workflow_run_id"
+    }
+
+    public init(afterSeq: Int?, limit: Int?, principal: String?, subscribe: Bool?, workflowRunID: String) {
+        self.afterSeq = afterSeq
+        self.limit = limit
+        self.principal = principal
+        self.subscribe = subscribe
+        self.workflowRunID = workflowRunID
+    }
+}
+
+/// ``events`` after ``after_seq``. ``first_seq`` is the lowest ``seq`` the log still holds
+/// for the run (0 when it holds none) and ``last_seq`` the highest. ``ended`` is true when
+/// the
+/// run is over and ``events`` reach its end: nothing more will come. ``subscribed`` is true
+/// when notifications follow.
+// MARK: - WorkflowEventsResult
+public struct WorkflowEventsResult: Codable {
+    public let ended: Bool?
+    public let events: [EventElement]
+    public let firstSeq: Int?
+    public let lastSeq: Int?
+    public let more: Bool?
+    public let subscribed: Bool?
+
+    public enum CodingKeys: String, CodingKey {
+        case ended = "ended"
+        case events = "events"
+        case firstSeq = "first_seq"
+        case lastSeq = "last_seq"
+        case more = "more"
+        case subscribed = "subscribed"
+    }
+
+    public init(ended: Bool?, events: [EventElement], firstSeq: Int?, lastSeq: Int?, more: Bool?, subscribed: Bool?) {
+        self.ended = ended
+        self.events = events
+        self.firstSeq = firstSeq
+        self.lastSeq = lastSeq
+        self.more = more
+        self.subscribed = subscribed
+    }
+}
+
+/// One event of a run as the daemon logged it: the ``workflow.run.*``, ``workflow.step.*``
+/// or
+/// ``workflow.output.added`` notification that was sent, with the run's ``seq`` for it.
+///
+/// ``name`` is the notification's method, or ``workflow.run.error``, which follows
+/// ``workflow.run.failed`` as an event of its own (its ``params`` hold the ``error``). A
+/// ``workflow.run.waiting`` carries ``reviewing`` and a ``workflow.step.waiting`` the
+/// review's
+/// ``ask`` and ``draft``, both added by the daemon. ``workflow.step.progress`` is not logged.
+// MARK: - EventElement
+public struct EventElement: Codable {
+    public let at: String
+    public let name: String
+    public let params: [String: JSONAny]
+    public let seq: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case at = "at"
+        case name = "name"
+        case params = "params"
+        case seq = "seq"
+    }
+
+    public init(at: String, name: String, params: [String: JSONAny], seq: Int) {
+        self.at = at
+        self.name = name
+        self.params = params
+        self.seq = seq
+    }
+}
+
 /// ``workflow.get``. One workflow by its ``id``.
 // MARK: - WorkflowGetParams
 public struct WorkflowGetParams: Codable {
@@ -36717,6 +36814,37 @@ public struct TentacledWorkflowTriggerInfo: Codable {
         self.expr = expr
         self.kind = kind
         self.path = path
+    }
+}
+
+/// One event of a run as the daemon logged it: the ``workflow.run.*``, ``workflow.step.*``
+/// or
+/// ``workflow.output.added`` notification that was sent, with the run's ``seq`` for it.
+///
+/// ``name`` is the notification's method, or ``workflow.run.error``, which follows
+/// ``workflow.run.failed`` as an event of its own (its ``params`` hold the ``error``). A
+/// ``workflow.run.waiting`` carries ``reviewing`` and a ``workflow.step.waiting`` the
+/// review's
+/// ``ask`` and ``draft``, both added by the daemon. ``workflow.step.progress`` is not logged.
+// MARK: - WorkflowLoggedEvent
+public struct WorkflowLoggedEvent: Codable {
+    public let at: String
+    public let name: String
+    public let params: [String: JSONAny]
+    public let seq: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case at = "at"
+        case name = "name"
+        case params = "params"
+        case seq = "seq"
+    }
+
+    public init(at: String, name: String, params: [String: JSONAny], seq: Int) {
+        self.at = at
+        self.name = name
+        self.params = params
+        self.seq = seq
     }
 }
 
@@ -37364,11 +37492,14 @@ public struct WorkflowResumeResult: Codable {
 /// until a step needs one. ``error`` says why a ``failed`` run failed.
 // MARK: - WorkflowResumeResultRun
 public struct WorkflowResumeResultRun: Codable {
+    public let costUsd: Double?
+    public let createdAt: String?
     public let description: String?
     public let error: String?
     public let finishedAt: String?
     public let fromRun: PurpleWorkflowRunOrigin?
     public let inputs: [String: JSONAny]?
+    public let metadata: [String: String]?
     public let name: String
     public let outputs: [PurpleWorkflowOutput]?
     public let result: JSONAny?
@@ -37379,16 +37510,20 @@ public struct WorkflowResumeResultRun: Codable {
     public let summary: String?
     public let title: String?
     public let trigger: String
+    public let updatedAt: String?
     public let usualMS: Int?
     public let workflowID: String
     public let workflowRunID: String
 
     public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case createdAt = "created_at"
         case description = "description"
         case error = "error"
         case finishedAt = "finished_at"
         case fromRun = "from_run"
         case inputs = "inputs"
+        case metadata = "metadata"
         case name = "name"
         case outputs = "outputs"
         case result = "result"
@@ -37399,17 +37534,21 @@ public struct WorkflowResumeResultRun: Codable {
         case summary = "summary"
         case title = "title"
         case trigger = "trigger"
+        case updatedAt = "updated_at"
         case usualMS = "usual_ms"
         case workflowID = "workflow_id"
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(description: String?, error: String?, finishedAt: String?, fromRun: PurpleWorkflowRunOrigin?, inputs: [String: JSONAny]?, name: String, outputs: [PurpleWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: PurpleWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [PurpleWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+        self.costUsd = costUsd
+        self.createdAt = createdAt
         self.description = description
         self.error = error
         self.finishedAt = finishedAt
         self.fromRun = fromRun
         self.inputs = inputs
+        self.metadata = metadata
         self.name = name
         self.outputs = outputs
         self.result = result
@@ -37420,6 +37559,7 @@ public struct WorkflowResumeResultRun: Codable {
         self.summary = summary
         self.title = title
         self.trigger = trigger
+        self.updatedAt = updatedAt
         self.usualMS = usualMS
         self.workflowID = workflowID
         self.workflowRunID = workflowRunID
@@ -37544,11 +37684,14 @@ public struct WorkflowReviewAnswerResult: Codable {
 /// until a step needs one. ``error`` says why a ``failed`` run failed.
 // MARK: - WorkflowReviewAnswerResultRun
 public struct WorkflowReviewAnswerResultRun: Codable {
+    public let costUsd: Double?
+    public let createdAt: String?
     public let description: String?
     public let error: String?
     public let finishedAt: String?
     public let fromRun: FluffyWorkflowRunOrigin?
     public let inputs: [String: JSONAny]?
+    public let metadata: [String: String]?
     public let name: String
     public let outputs: [FluffyWorkflowOutput]?
     public let result: JSONAny?
@@ -37559,16 +37702,20 @@ public struct WorkflowReviewAnswerResultRun: Codable {
     public let summary: String?
     public let title: String?
     public let trigger: String
+    public let updatedAt: String?
     public let usualMS: Int?
     public let workflowID: String
     public let workflowRunID: String
 
     public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case createdAt = "created_at"
         case description = "description"
         case error = "error"
         case finishedAt = "finished_at"
         case fromRun = "from_run"
         case inputs = "inputs"
+        case metadata = "metadata"
         case name = "name"
         case outputs = "outputs"
         case result = "result"
@@ -37579,17 +37726,21 @@ public struct WorkflowReviewAnswerResultRun: Codable {
         case summary = "summary"
         case title = "title"
         case trigger = "trigger"
+        case updatedAt = "updated_at"
         case usualMS = "usual_ms"
         case workflowID = "workflow_id"
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(description: String?, error: String?, finishedAt: String?, fromRun: FluffyWorkflowRunOrigin?, inputs: [String: JSONAny]?, name: String, outputs: [FluffyWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: FluffyWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [FluffyWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+        self.costUsd = costUsd
+        self.createdAt = createdAt
         self.description = description
         self.error = error
         self.finishedAt = finishedAt
         self.fromRun = fromRun
         self.inputs = inputs
+        self.metadata = metadata
         self.name = name
         self.outputs = outputs
         self.result = result
@@ -37600,6 +37751,7 @@ public struct WorkflowReviewAnswerResultRun: Codable {
         self.summary = summary
         self.title = title
         self.trigger = trigger
+        self.updatedAt = updatedAt
         self.usualMS = usualMS
         self.workflowID = workflowID
         self.workflowRunID = workflowRunID
@@ -37841,6 +37993,130 @@ public struct WorkflowRunDoneNotificationParams: Codable {
     }
 }
 
+/// Server → the one connection that subscribed: ``workflow.run.event``. Not stored.
+///
+/// One event of a run, with its ``seq``, after ``workflow.events`` with ``subscribe``. Only
+/// an
+/// app's connection that asked for the run (and owns it) gets it.
+// MARK: - WorkflowRunEventNotification
+public struct WorkflowRunEventNotification: Codable {
+    public let jsonrpc: Jsonrpc?
+    public let method: WorkflowRunEventNotificationMethod?
+    public let params: WorkflowRunEventNotificationParams
+
+    public enum CodingKeys: String, CodingKey {
+        case jsonrpc = "jsonrpc"
+        case method = "method"
+        case params = "params"
+    }
+
+    public init(jsonrpc: Jsonrpc?, method: WorkflowRunEventNotificationMethod?, params: WorkflowRunEventNotificationParams) {
+        self.jsonrpc = jsonrpc
+        self.method = method
+        self.params = params
+    }
+}
+
+public enum WorkflowRunEventNotificationMethod: String, Codable {
+    case workflowRunEvent = "workflow.run.event"
+}
+
+/// The params of ``workflow.run.event``.
+// MARK: - WorkflowRunEventNotificationParams
+public struct WorkflowRunEventNotificationParams: Codable {
+    public let event: ParamsEvent
+    public let workflowRunID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case event = "event"
+        case workflowRunID = "workflow_run_id"
+    }
+
+    public init(event: ParamsEvent, workflowRunID: String) {
+        self.event = event
+        self.workflowRunID = workflowRunID
+    }
+}
+
+/// One event of a run as the daemon logged it: the ``workflow.run.*``, ``workflow.step.*``
+/// or
+/// ``workflow.output.added`` notification that was sent, with the run's ``seq`` for it.
+///
+/// ``name`` is the notification's method, or ``workflow.run.error``, which follows
+/// ``workflow.run.failed`` as an event of its own (its ``params`` hold the ``error``). A
+/// ``workflow.run.waiting`` carries ``reviewing`` and a ``workflow.step.waiting`` the
+/// review's
+/// ``ask`` and ``draft``, both added by the daemon. ``workflow.step.progress`` is not logged.
+// MARK: - ParamsEvent
+public struct ParamsEvent: Codable {
+    public let at: String
+    public let name: String
+    public let params: [String: JSONAny]
+    public let seq: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case at = "at"
+        case name = "name"
+        case params = "params"
+        case seq = "seq"
+    }
+
+    public init(at: String, name: String, params: [String: JSONAny], seq: Int) {
+        self.at = at
+        self.name = name
+        self.params = params
+        self.seq = seq
+    }
+}
+
+/// The params of ``workflow.run.event``.
+// MARK: - WorkflowRunEventParams
+public struct WorkflowRunEventParams: Codable {
+    public let event: WorkflowRunEventParamsEvent
+    public let workflowRunID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case event = "event"
+        case workflowRunID = "workflow_run_id"
+    }
+
+    public init(event: WorkflowRunEventParamsEvent, workflowRunID: String) {
+        self.event = event
+        self.workflowRunID = workflowRunID
+    }
+}
+
+/// One event of a run as the daemon logged it: the ``workflow.run.*``, ``workflow.step.*``
+/// or
+/// ``workflow.output.added`` notification that was sent, with the run's ``seq`` for it.
+///
+/// ``name`` is the notification's method, or ``workflow.run.error``, which follows
+/// ``workflow.run.failed`` as an event of its own (its ``params`` hold the ``error``). A
+/// ``workflow.run.waiting`` carries ``reviewing`` and a ``workflow.step.waiting`` the
+/// review's
+/// ``ask`` and ``draft``, both added by the daemon. ``workflow.step.progress`` is not logged.
+// MARK: - WorkflowRunEventParamsEvent
+public struct WorkflowRunEventParamsEvent: Codable {
+    public let at: String
+    public let name: String
+    public let params: [String: JSONAny]
+    public let seq: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case at = "at"
+        case name = "name"
+        case params = "params"
+        case seq = "seq"
+    }
+
+    public init(at: String, name: String, params: [String: JSONAny], seq: Int) {
+        self.at = at
+        self.name = name
+        self.params = params
+        self.seq = seq
+    }
+}
+
 /// The params of ``workflow.run.started|waiting|resumed|done|failed|cancelled``.
 ///
 /// The method names the change, ``status`` is the run's state after it. ``error`` is set for
@@ -37977,11 +38253,14 @@ public struct WorkflowRunFailedNotificationParams: Codable {
 /// until a step needs one. ``error`` says why a ``failed`` run failed.
 // MARK: - WorkflowRunInfo
 public struct WorkflowRunInfo: Codable {
+    public let costUsd: Double?
+    public let createdAt: String?
     public let description: String?
     public let error: String?
     public let finishedAt: String?
     public let fromRun: WorkflowRunInfoWorkflowRunOrigin?
     public let inputs: [String: JSONAny]?
+    public let metadata: [String: String]?
     public let name: String
     public let outputs: [WorkflowRunInfoOutput]?
     public let result: JSONAny?
@@ -37992,16 +38271,20 @@ public struct WorkflowRunInfo: Codable {
     public let summary: String?
     public let title: String?
     public let trigger: String
+    public let updatedAt: String?
     public let usualMS: Int?
     public let workflowID: String
     public let workflowRunID: String
 
     public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case createdAt = "created_at"
         case description = "description"
         case error = "error"
         case finishedAt = "finished_at"
         case fromRun = "from_run"
         case inputs = "inputs"
+        case metadata = "metadata"
         case name = "name"
         case outputs = "outputs"
         case result = "result"
@@ -38012,17 +38295,21 @@ public struct WorkflowRunInfo: Codable {
         case summary = "summary"
         case title = "title"
         case trigger = "trigger"
+        case updatedAt = "updated_at"
         case usualMS = "usual_ms"
         case workflowID = "workflow_id"
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(description: String?, error: String?, finishedAt: String?, fromRun: WorkflowRunInfoWorkflowRunOrigin?, inputs: [String: JSONAny]?, name: String, outputs: [WorkflowRunInfoOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: WorkflowRunInfoWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [WorkflowRunInfoOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+        self.costUsd = costUsd
+        self.createdAt = createdAt
         self.description = description
         self.error = error
         self.finishedAt = finishedAt
         self.fromRun = fromRun
         self.inputs = inputs
+        self.metadata = metadata
         self.name = name
         self.outputs = outputs
         self.result = result
@@ -38033,6 +38320,7 @@ public struct WorkflowRunInfo: Codable {
         self.summary = summary
         self.title = title
         self.trigger = trigger
+        self.updatedAt = updatedAt
         self.usualMS = usualMS
         self.workflowID = workflowID
         self.workflowRunID = workflowRunID
@@ -38430,6 +38718,220 @@ public struct WorkflowRunWaitingNotificationParams: Codable {
     }
 }
 
+/// ``workflow.runs``. The runs of one principal, newest first.
+///
+/// ``where`` is a list of ``{status, reviewing}`` terms, any of which may match (empty:
+/// every
+/// run). ``reviewing`` true keeps only a run with an open review, false only one with none,
+/// null does not look. ``after`` is the ``next`` of the last page.
+// MARK: - WorkflowRunsParams
+public struct WorkflowRunsParams: Codable {
+    public let after: String?
+    public let limit: Int?
+    public let principal: String?
+    public let workflowRunsParamsWhere: [WhereElement]?
+
+    public enum CodingKeys: String, CodingKey {
+        case after = "after"
+        case limit = "limit"
+        case principal = "principal"
+        case workflowRunsParamsWhere = "where"
+    }
+
+    public init(after: String?, limit: Int?, principal: String?, workflowRunsParamsWhere: [WhereElement]?) {
+        self.after = after
+        self.limit = limit
+        self.principal = principal
+        self.workflowRunsParamsWhere = workflowRunsParamsWhere
+    }
+}
+
+/// One way a run may match ``workflow.runs``.
+// MARK: - WhereElement
+public struct WhereElement: Codable {
+    public let reviewing: Bool?
+    public let status: WorkflowRunEventStatus
+
+    public enum CodingKeys: String, CodingKey {
+        case reviewing = "reviewing"
+        case status = "status"
+    }
+
+    public init(reviewing: Bool?, status: WorkflowRunEventStatus) {
+        self.reviewing = reviewing
+        self.status = status
+    }
+}
+
+/// A page of runs. ``reviewing`` names the ones of them that have an open review. ``next``
+/// is null on the last page.
+// MARK: - WorkflowRunsResult
+public struct WorkflowRunsResult: Codable {
+    public let next: String?
+    public let reviewing: [String]?
+    public let runs: [WorkflowRunsResultRun]
+
+    public enum CodingKeys: String, CodingKey {
+        case next = "next"
+        case reviewing = "reviewing"
+        case runs = "runs"
+    }
+
+    public init(next: String?, reviewing: [String]?, runs: [WorkflowRunsResultRun]) {
+        self.next = next
+        self.reviewing = reviewing
+        self.runs = runs
+    }
+}
+
+/// One run of a workflow, from its ``workflow_runs`` row.
+///
+/// The times are ISO 8601 with an offset. ``session_id`` is the run's headless session, null
+/// until a step needs one. ``error`` says why a ``failed`` run failed.
+// MARK: - WorkflowRunsResultRun
+public struct WorkflowRunsResultRun: Codable {
+    public let costUsd: Double?
+    public let createdAt: String?
+    public let description: String?
+    public let error: String?
+    public let finishedAt: String?
+    public let fromRun: TentacledWorkflowRunOrigin?
+    public let inputs: [String: JSONAny]?
+    public let metadata: [String: String]?
+    public let name: String
+    public let outputs: [TentacledWorkflowOutput]?
+    public let result: JSONAny?
+    public let sessionID: String?
+    public let startedAt: String?
+    public let status: WorkflowRunEventStatus
+    public let stepsExpected: Int?
+    public let summary: String?
+    public let title: String?
+    public let trigger: String
+    public let updatedAt: String?
+    public let usualMS: Int?
+    public let workflowID: String
+    public let workflowRunID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case createdAt = "created_at"
+        case description = "description"
+        case error = "error"
+        case finishedAt = "finished_at"
+        case fromRun = "from_run"
+        case inputs = "inputs"
+        case metadata = "metadata"
+        case name = "name"
+        case outputs = "outputs"
+        case result = "result"
+        case sessionID = "session_id"
+        case startedAt = "started_at"
+        case status = "status"
+        case stepsExpected = "steps_expected"
+        case summary = "summary"
+        case title = "title"
+        case trigger = "trigger"
+        case updatedAt = "updated_at"
+        case usualMS = "usual_ms"
+        case workflowID = "workflow_id"
+        case workflowRunID = "workflow_run_id"
+    }
+
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: TentacledWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [TentacledWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+        self.costUsd = costUsd
+        self.createdAt = createdAt
+        self.description = description
+        self.error = error
+        self.finishedAt = finishedAt
+        self.fromRun = fromRun
+        self.inputs = inputs
+        self.metadata = metadata
+        self.name = name
+        self.outputs = outputs
+        self.result = result
+        self.sessionID = sessionID
+        self.startedAt = startedAt
+        self.status = status
+        self.stepsExpected = stepsExpected
+        self.summary = summary
+        self.title = title
+        self.trigger = trigger
+        self.updatedAt = updatedAt
+        self.usualMS = usualMS
+        self.workflowID = workflowID
+        self.workflowRunID = workflowRunID
+    }
+}
+
+/// Where a run started again from a step came from.
+// MARK: - TentacledWorkflowRunOrigin
+public struct TentacledWorkflowRunOrigin: Codable {
+    public let fileChanged: Bool?
+    public let startedAt: String?
+    public let stepKey: String
+    public let stepNumber: Int
+    public let stepTitle: String
+    public let workflowRunID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case fileChanged = "file_changed"
+        case startedAt = "started_at"
+        case stepKey = "step_key"
+        case stepNumber = "step_number"
+        case stepTitle = "step_title"
+        case workflowRunID = "workflow_run_id"
+    }
+
+    public init(fileChanged: Bool?, startedAt: String?, stepKey: String, stepNumber: Int, stepTitle: String, workflowRunID: String) {
+        self.fileChanged = fileChanged
+        self.startedAt = startedAt
+        self.stepKey = stepKey
+        self.stepNumber = stepNumber
+        self.stepTitle = stepTitle
+        self.workflowRunID = workflowRunID
+    }
+}
+
+/// One result a run marked with ``run.output``.
+///
+/// ``value`` is the JSON given (text, a record, rows, a file path or a URL).
+// MARK: - TentacledWorkflowOutput
+public struct TentacledWorkflowOutput: Codable {
+    public let summary: String?
+    public let title: String?
+    public let value: JSONAny?
+
+    public enum CodingKeys: String, CodingKey {
+        case summary = "summary"
+        case title = "title"
+        case value = "value"
+    }
+
+    public init(summary: String?, title: String?, value: JSONAny?) {
+        self.summary = summary
+        self.title = title
+        self.value = value
+    }
+}
+
+/// One way a run may match ``workflow.runs``.
+// MARK: - WorkflowRunsTerm
+public struct WorkflowRunsTerm: Codable {
+    public let reviewing: Bool?
+    public let status: WorkflowRunEventStatus
+
+    public enum CodingKeys: String, CodingKey {
+        case reviewing = "reviewing"
+        case status = "status"
+    }
+
+    public init(reviewing: Bool?, status: WorkflowRunEventStatus) {
+        self.reviewing = reviewing
+        self.status = status
+    }
+}
+
 /// ``workflow.save``. Write ``code`` as the file of the workflow ``id``.
 ///
 /// ``base_hash`` is the ``code_hash`` the editor started from. The call is refused when the
@@ -38767,28 +39269,40 @@ public struct WorkflowStartParams: Codable {
     public let fromKey: String?
     public let fromRun: String?
     public let id: String?
+    public let idempotencyKey: String?
     public let inputs: [String: JSONAny]?
+    public let metadata: [String: String]?
     public let model: String?
+    public let name: String?
     public let principal: String?
+    public let requestDigest: String?
     public let trigger: WorkflowStartParamsTrigger?
 
     public enum CodingKeys: String, CodingKey {
         case fromKey = "from_key"
         case fromRun = "from_run"
         case id = "id"
+        case idempotencyKey = "idempotency_key"
         case inputs = "inputs"
+        case metadata = "metadata"
         case model = "model"
+        case name = "name"
         case principal = "principal"
+        case requestDigest = "request_digest"
         case trigger = "trigger"
     }
 
-    public init(fromKey: String?, fromRun: String?, id: String?, inputs: [String: JSONAny]?, model: String?, principal: String?, trigger: WorkflowStartParamsTrigger?) {
+    public init(fromKey: String?, fromRun: String?, id: String?, idempotencyKey: String?, inputs: [String: JSONAny]?, metadata: [String: String]?, model: String?, name: String?, principal: String?, requestDigest: String?, trigger: WorkflowStartParamsTrigger?) {
         self.fromKey = fromKey
         self.fromRun = fromRun
         self.id = id
+        self.idempotencyKey = idempotencyKey
         self.inputs = inputs
+        self.metadata = metadata
         self.model = model
+        self.name = name
         self.principal = principal
+        self.requestDigest = requestDigest
         self.trigger = trigger
     }
 }
@@ -38802,13 +39316,16 @@ public enum WorkflowStartParamsTrigger: String, Codable {
 /// The run ``workflow.start`` made.
 // MARK: - WorkflowStartResult
 public struct WorkflowStartResult: Codable {
+    public let replayed: Bool?
     public let workflowRunID: String
 
     public enum CodingKeys: String, CodingKey {
+        case replayed = "replayed"
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(workflowRunID: String) {
+    public init(replayed: Bool?, workflowRunID: String) {
+        self.replayed = replayed
         self.workflowRunID = workflowRunID
     }
 }
@@ -39015,13 +39532,16 @@ public struct ReviewElement: Codable {
 /// until a step needs one. ``error`` says why a ``failed`` run failed.
 // MARK: - WorkflowStatusResultRun
 public struct WorkflowStatusResultRun: Codable {
+    public let costUsd: Double?
+    public let createdAt: String?
     public let description: String?
     public let error: String?
     public let finishedAt: String?
-    public let fromRun: TentacledWorkflowRunOrigin?
+    public let fromRun: StickyWorkflowRunOrigin?
     public let inputs: [String: JSONAny]?
+    public let metadata: [String: String]?
     public let name: String
-    public let outputs: [TentacledWorkflowOutput]?
+    public let outputs: [StickyWorkflowOutput]?
     public let result: JSONAny?
     public let sessionID: String?
     public let startedAt: String?
@@ -39030,16 +39550,20 @@ public struct WorkflowStatusResultRun: Codable {
     public let summary: String?
     public let title: String?
     public let trigger: String
+    public let updatedAt: String?
     public let usualMS: Int?
     public let workflowID: String
     public let workflowRunID: String
 
     public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case createdAt = "created_at"
         case description = "description"
         case error = "error"
         case finishedAt = "finished_at"
         case fromRun = "from_run"
         case inputs = "inputs"
+        case metadata = "metadata"
         case name = "name"
         case outputs = "outputs"
         case result = "result"
@@ -39050,17 +39574,21 @@ public struct WorkflowStatusResultRun: Codable {
         case summary = "summary"
         case title = "title"
         case trigger = "trigger"
+        case updatedAt = "updated_at"
         case usualMS = "usual_ms"
         case workflowID = "workflow_id"
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(description: String?, error: String?, finishedAt: String?, fromRun: TentacledWorkflowRunOrigin?, inputs: [String: JSONAny]?, name: String, outputs: [TentacledWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: StickyWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [StickyWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+        self.costUsd = costUsd
+        self.createdAt = createdAt
         self.description = description
         self.error = error
         self.finishedAt = finishedAt
         self.fromRun = fromRun
         self.inputs = inputs
+        self.metadata = metadata
         self.name = name
         self.outputs = outputs
         self.result = result
@@ -39071,6 +39599,7 @@ public struct WorkflowStatusResultRun: Codable {
         self.summary = summary
         self.title = title
         self.trigger = trigger
+        self.updatedAt = updatedAt
         self.usualMS = usualMS
         self.workflowID = workflowID
         self.workflowRunID = workflowRunID
@@ -39078,8 +39607,8 @@ public struct WorkflowStatusResultRun: Codable {
 }
 
 /// Where a run started again from a step came from.
-// MARK: - TentacledWorkflowRunOrigin
-public struct TentacledWorkflowRunOrigin: Codable {
+// MARK: - StickyWorkflowRunOrigin
+public struct StickyWorkflowRunOrigin: Codable {
     public let fileChanged: Bool?
     public let startedAt: String?
     public let stepKey: String
@@ -39109,8 +39638,8 @@ public struct TentacledWorkflowRunOrigin: Codable {
 /// One result a run marked with ``run.output``.
 ///
 /// ``value`` is the JSON given (text, a record, rows, a file path or a URL).
-// MARK: - TentacledWorkflowOutput
-public struct TentacledWorkflowOutput: Codable {
+// MARK: - StickyWorkflowOutput
+public struct StickyWorkflowOutput: Codable {
     public let summary: String?
     public let title: String?
     public let value: JSONAny?

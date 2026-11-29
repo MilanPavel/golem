@@ -75,6 +75,24 @@
       "additionalProperties": false,
       "description": "One run of a workflow, from its ``workflow_runs`` row.\n\nThe times are ISO 8601 with an offset. ``session_id`` is the run's headless session, null\nuntil a step needs one. ``error`` says why a ``failed`` run failed.",
       "properties": {
+        "cost_usd": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
         "description": {
           "default": "",
           "title": "Description",
@@ -118,6 +136,13 @@
         "inputs": {
           "additionalProperties": true,
           "title": "Inputs",
+          "type": "object"
+        },
+        "metadata": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Metadata",
           "type": "object"
         },
         "name": {
@@ -212,6 +237,18 @@
         "trigger": {
           "title": "Trigger",
           "type": "string"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
         },
         "usual_ms": {
           "anyOf": [

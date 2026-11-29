@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "The run ``workflow.start`` made.",
   "properties": {
+    "replayed": {
+      "default": false,
+      "title": "Replayed",
+      "type": "boolean"
+    },
     "workflow_run_id": {
       "minLength": 1,
       "title": "Workflow Run Id",

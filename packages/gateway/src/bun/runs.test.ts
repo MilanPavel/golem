@@ -1,0 +1,377 @@
+import { afterEach, expect, test } from "bun:test";
+
+import { RpcError } from "../daemon-rpc.ts";
+import { canonicalJson } from "./runs.ts";
+import { startServeListener } from "./serve.ts";
+import type { ServeListener } from "./serve.ts";
+import { v1Routes, type AppDaemon, type AppSession, type AppSessionHooks } from "./v1.ts";
+
+const listeners: ServeListener[] = [];
+afterEach(async () => {
+  for (const l of listeners.splice(0)) await l.stop(0);
+});
+
+const GOOD = "gk_app_good";
+const INVALID_PARAMS = -32602;
+const auth = { Authorization: `Bearer ${GOOD}` };
+
+type Handler = (method: string, params: Record<string, unknown>) => unknown | Promise<unknown>;
+
+interface Fake {
+  daemon: AppDaemon;
+  calls: { method: string; params: Record<string, unknown> }[];
+  sessions: { hooks: AppSessionHooks; closed: boolean; calls: { method: string; params: Record<string, unknown> }[] }[];
+  /** What the daemon answers to a call. */
+  on: Handler;
+}
+
+function fake(): Fake {
+  const state: Fake = {
+    calls: [],
+    sessions: [],
+    on: () => {
+      throw new Error("unexpected call");
+    },
+    daemon: {
+      async check(key) {
+        return key === GOOD ? { id: "key_1", kind: "app" } : null;
+      },
+      async call(_keyId, method, params) {
+        state.calls.push({ method, params });
+        return state.on(method, params);
+      },
+      async open(_keyId, hooks): Promise<AppSession> {
+        const session = { hooks, closed: false, calls: [] as { method: string; params: Record<string, unknown> }[] };
+        state.sessions.push(session);
+        return {
+          async call(method, params) {
+            session.calls.push({ method, params });
+            return state.on(method, params);
+          },
+          close() {
+            session.closed = true;
+          },
+        };
+      },
+    },
+  };
+  return state;
+}
+
+function start(daemon: AppDaemon, keepaliveMs?: number): string {
+  const routes = [v1Routes({ daemon, ...(keepaliveMs === undefined ? {} : { runs: { keepaliveMs } }) })];
+  const l = startServeListener({ host: "127.0.0.1", port: 0, ready: async () => ({ ok: true }), routes });
+  listeners.push(l);
+  return `http://127.0.0.1:${l.port}`;
+}
+
+const runRow = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  workflow_run_id: "run_1",
+  name: "score_one",
+  status: "running",
+  created_at: "2026-12-01T09:00:00+00:00",
+  updated_at: "2026-12-01T09:00:01+00:00",
+  outputs: [],
+  result: null,
+  cost_usd: 0,
+  metadata: {},
+  ...over,
+});
+
+const post = (url: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> =>
+  fetch(url, { method: "POST", headers: { ...auth, "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+async function problemOf(res: Response, status: number, code: string): Promise<Record<string, unknown>> {
+  expect(res.status).toBe(status);
+  expect(res.headers.get("content-type")).toBe("application/problem+json");
+  const body = (await res.json()) as Record<string, unknown>;
+  expect(body["code"]).toBe(code);
+  expect(body["request_id"]).toBe(res.headers.get("x-request-id"));
+  return body;
+}
+
+// POST /v1/workflows/{name}/runs
+
+test("start: 202 with Location and the run, through workflow.start with the principal and the app", async () => {
+  const f = fake();
+  f.on = (method) => (method === "workflow.start" ? { workflow_run_id: "run_1" } : { run: runRow({ status: "pending" }), steps: [], reviews: [] });
+  const url = start(f.daemon);
+  const res = await post(`${url}/v1/workflows/score_one/runs`, { input: { n: 1 }, user: "42", metadata: { source: "t" } });
+  expect(res.status).toBe(202);
+  expect(res.headers.get("location")).toBe("/v1/runs/run_1");
+  const run = (await res.json()) as Record<string, unknown>;
+  expect(run).toMatchObject({ id: "run_1", workflow: "score_one", user: "42", status: "submitted", interrupts: [], usage: { cost_usd: 0 } });
+  expect("input_tokens" in (run["usage"] as object)).toBe(false);
+  expect(f.calls[0]).toEqual({ method: "workflow.start", params: { name: "score_one", inputs: { n: 1 }, principal: "42", metadata: { source: "t" }, trigger: "manual" } });
+  expect(f.calls[1]).toEqual({ method: "workflow.status", params: { workflow_run_id: "run_1", principal: "42" } });
+});
+
+test("start: 400 user_required (400) without a user, 400 invalid_request for a body that is not the contract", async () => {
+  const f = fake();
+  const url = start(f.daemon);
+  await problemOf(await post(`${url}/v1/workflows/w/runs`, { input: {} }), 400, "user_required");
+  await problemOf(await post(`${url}/v1/workflows/w/runs`, { input: {}, user: "" }), 400, "user_required");
+  for (const body of [
+    { input: {}, user: "a\nb" },
+    { input: {}, user: "x".repeat(129) },
+    { user: "u" },
+    { input: [], user: "u" },
+    { input: {}, user: "u", extra: 1 },
+    { input: {}, user: "u", metadata: { a: 1 } },
+    { input: {}, user: "u", metadata: Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`k${i}`, "v"])) },
+    [],
+  ]) {
+    await problemOf(await post(`${url}/v1/workflows/w/runs`, body), 400, "invalid_request");
+  }
+  await problemOf(await post(`${url}/v1/workflows/w/runs`, { input: {}, user: "u" }, { "Idempotency-Key": "k".repeat(256) }), 400, "invalid_request");
+  expect(f.calls).toEqual([]);
+});
+
+test("start: 404 workflow_not_found and 422 input_invalid naming the field", async () => {
+  const f = fake();
+  const url = start(f.daemon);
+  f.on = () => {
+    throw new RpcError(INVALID_PARAMS, "no workflow nope", { code: "workflow_not_found" });
+  };
+  await problemOf(await post(`${url}/v1/workflows/nope/runs`, { input: {}, user: "u" }), 404, "workflow_not_found");
+  f.on = () => {
+    throw new RpcError(INVALID_PARAMS, "input 'n' is a int", { code: "input_invalid", field: "n" });
+  };
+  const body = await problemOf(await post(`${url}/v1/workflows/w/runs`, { input: { n: "x" }, user: "u" }), 422, "input_invalid");
+  expect(String(body["detail"])).toContain("`n`");
+});
+
+test("start: Idempotency-Key goes to the daemon with a digest that ignores key order; a replay is 200 with the same Location", async () => {
+  const f = fake();
+  f.on = (method, params) =>
+    method === "workflow.start" ? { workflow_run_id: "run_1", replayed: params["idempotency_key"] === "k2" } : { run: runRow(), steps: [], reviews: [] };
+  const url = start(f.daemon);
+  const first = await post(`${url}/v1/workflows/w/runs`, { input: { a: 1, b: 2 }, user: "u" }, { "Idempotency-Key": "k1" });
+  const same = await post(`${url}/v1/workflows/w/runs`, { user: "u", input: { b: 2, a: 1 } }, { "Idempotency-Key": "k1" });
+  const replay = await post(`${url}/v1/workflows/w/runs`, { input: { a: 1, b: 2 }, user: "u" }, { "Idempotency-Key": "k2" });
+  expect(first.status).toBe(202);
+  expect(replay.status).toBe(200);
+  expect(replay.headers.get("location")).toBe(first.headers.get("location"));
+  const starts = f.calls.filter((c) => c.method === "workflow.start").map((c) => c.params);
+  expect(starts[0]?.["request_digest"]).toBe(starts[1]?.["request_digest"]);
+  expect(starts[0]?.["idempotency_key"]).toBe("k1");
+  expect(canonicalJson({ b: [2, { d: 1, c: 2 }], a: null })).toBe('{"a":null,"b":[2,{"c":2,"d":1}]}');
+  void same;
+});
+
+test("start: 409 idempotency_conflict and 409 idempotency_in_progress", async () => {
+  const f = fake();
+  const url = start(f.daemon);
+  f.on = () => {
+    throw new RpcError(INVALID_PARAMS, "x", { code: "idempotency_conflict" });
+  };
+  await problemOf(await post(`${url}/v1/workflows/w/runs`, { input: {}, user: "u" }, { "Idempotency-Key": "k" }), 409, "idempotency_conflict");
+  f.on = () => {
+    throw new RpcError(INVALID_PARAMS, "x", { code: "idempotency_in_progress" });
+  };
+  const res = await post(`${url}/v1/workflows/w/runs`, { input: {}, user: "u" }, { "Idempotency-Key": "k" });
+  expect(res.headers.get("retry-after")).toBe("1");
+  await problemOf(res, 409, "idempotency_in_progress");
+});
+
+test("start: 401 without a key, 503 when the daemon does not answer", async () => {
+  const f = fake();
+  const url = start(f.daemon);
+  const res = await fetch(`${url}/v1/workflows/w/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  await problemOf(res, 401, "invalid_key");
+  f.on = () => {
+    throw new Error("the daemon connection ended");
+  };
+  await problemOf(await post(`${url}/v1/workflows/w/runs`, { input: {}, user: "u" }), 503, "not_ready");
+});
+
+// GET /v1/runs/{id}, cancel, list
+
+test("get: the run; another user's run and an unknown run are the same 404; the user is required", async () => {
+  const f = fake();
+  f.on = (_m, params) => {
+    if (params["principal"] === "owner") return { run: runRow({ status: "done", result: { score: 3 }, outputs: [{ title: "T", summary: "S", value: "v" }], cost_usd: 0.5 }), steps: [], reviews: [] };
+    throw new RpcError(INVALID_PARAMS, "no workflow run run_1");
+  };
+  const url = start(f.daemon);
+  const ok = await fetch(`${url}/v1/runs/run_1?user=owner`, { headers: auth });
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toMatchObject({ status: "completed", output: { result: { score: 3 }, items: [{ position: 0, value: "v" }] }, usage: { cost_usd: 0.5 }, user: "owner" });
+  const other = await problemOf(await fetch(`${url}/v1/runs/run_1?user=intruder`, { headers: auth }), 404, "not_found");
+  const none = await problemOf(await fetch(`${url}/v1/runs/run_zz?user=intruder`, { headers: auth }), 404, "not_found");
+  expect(other["detail"]).toBe(none["detail"]);
+  await problemOf(await fetch(`${url}/v1/runs/run_1`, { headers: auth }), 400, "user_required");
+});
+
+test("cancel: asks the daemon, answers the run once it has ended, 404 for a run that is not the user's", async () => {
+  const f = fake();
+  let statuses = ["running", "cancelled"];
+  f.on = (method, params) => {
+    if (params["principal"] !== "u1") throw new RpcError(INVALID_PARAMS, "no workflow run");
+    if (method === "workflow.cancel") return { cancelled: true };
+    return { run: runRow({ status: statuses.length > 1 ? statuses.shift() : statuses[0] }), steps: [], reviews: [] };
+  };
+  const url = start(f.daemon);
+  const res = await fetch(`${url}/v1/runs/run_1/cancel?user=u1`, { method: "POST", headers: auth });
+  expect(res.status).toBe(200);
+  expect(((await res.json()) as Record<string, unknown>)["status"]).toBe("canceled");
+  expect(f.calls.map((c) => c.method)[0]).toBe("workflow.cancel");
+  // again: a run that has ended is returned as it is
+  statuses = ["cancelled"];
+  const again = await fetch(`${url}/v1/runs/run_1/cancel?user=u1`, { method: "POST", headers: auth });
+  expect(((await again.json()) as Record<string, unknown>)["status"]).toBe("canceled");
+  await problemOf(await fetch(`${url}/v1/runs/run_1/cancel?user=u2`, { method: "POST", headers: auth }), 404, "not_found");
+  await problemOf(await fetch(`${url}/v1/runs/run_1/cancel`, { method: "POST", headers: auth }), 400, "user_required");
+});
+
+test("list: the user's runs with the next cursor; the status becomes the daemon's terms; bad values are 400", async () => {
+  const f = fake();
+  f.on = () => ({
+    runs: [runRow({ workflow_run_id: "run_2", status: "waiting" }), runRow({ workflow_run_id: "run_1", status: "done" })],
+    reviewing: ["run_2"],
+    next: "cur",
+  });
+  const url = start(f.daemon);
+  const res = await fetch(`${url}/v1/runs?user=u1&status=input-required&limit=2&after=abc`, { headers: auth });
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as { data: Record<string, unknown>[]; next: string | null };
+  expect(body.next).toBe("cur");
+  expect(body.data.map((r) => r["status"])).toEqual(["input-required", "completed"]);
+  expect(f.calls[0]?.params).toEqual({ principal: "u1", limit: 2, where: [{ status: "waiting", reviewing: true }], after: "abc" });
+  await problemOf(await fetch(`${url}/v1/runs`, { headers: auth }), 400, "user_required");
+  for (const q of ["status=paused", "limit=0", "limit=101", "limit=x"]) {
+    await problemOf(await fetch(`${url}/v1/runs?user=u1&${q}`, { headers: auth }), 400, "invalid_request");
+  }
+  f.on = () => {
+    throw new RpcError(INVALID_PARAMS, "the cursor is not one this daemon gave");
+  };
+  await problemOf(await fetch(`${url}/v1/runs?user=u1&after=zz`, { headers: auth }), 400, "invalid_request");
+});
+
+// GET /v1/runs/{id}/events
+
+const ev = (seq: number, name: string, params: Record<string, unknown> = {}): Record<string, unknown> => ({ seq, name, at: "t", params });
+
+/** Read an event stream to its end, or until `stop` says so. */
+async function readSse(res: Response, stop: (text: string) => boolean = () => false): Promise<string> {
+  const reader = res.body?.getReader();
+  if (reader === undefined) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const part = await reader.read();
+    if (part.done) return text;
+    text += decoder.decode(part.value);
+    if (stop(text)) {
+      await reader.cancel();
+      return text;
+    }
+  }
+}
+
+test("events: ids are sequence numbers, the stream resumes after Last-Event-ID (which wins over starting_after) and ends after the end", async () => {
+  const f = fake();
+  f.on = (_m, params) => {
+    const after = params["after_seq"] as number;
+    const all = [ev(1, "workflow.run.started"), ev(2, "workflow.step.started", { key: "a", kind: "step", title: "A", attempts: 1 }), ev(3, "workflow.step.done", { key: "a", kind: "step", title: "A", status: "done" }), ev(4, "workflow.run.done")];
+    return { events: all.filter((e) => (e["seq"] as number) > after), more: false, ended: true, subscribed: false, first_seq: 1, last_seq: 4 };
+  };
+  const url = start(f.daemon);
+  const full = await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth });
+  expect(full.status).toBe(200);
+  expect(full.headers.get("content-type")).toContain("text/event-stream");
+  const text = await readSse(full);
+  expect([...text.matchAll(/^id: (\d+)$/gm)].map((m) => m[1])).toEqual(["1", "2", "3", "4"]);
+  expect(text).toContain('event: run.status\ndata: {"status":"working"}');
+  expect(text).toContain("event: step.finished");
+  expect(text.endsWith('data: {"status":"completed"}\n\n')).toBe(true);
+
+  const cut = await readSse(await fetch(`${url}/v1/runs/run_1/events?user=u1&starting_after=1`, { headers: { ...auth, "Last-Event-ID": "3" } }));
+  expect([...cut.matchAll(/^id: (\d+)$/gm)].map((m) => m[1])).toEqual(["4"]);
+  expect(f.sessions.at(-1)?.calls[0]?.params).toMatchObject({ after_seq: 3, principal: "u1", subscribe: true });
+  const viaQuery = await readSse(await fetch(`${url}/v1/runs/run_1/events?user=u1&starting_after=2`, { headers: auth }));
+  expect([...viaQuery.matchAll(/^id: (\d+)$/gm)].map((m) => m[1])).toEqual(["3", "4"]);
+  expect(f.sessions.every((s) => s.closed)).toBe(true);
+});
+
+test("events: live events follow the first page in order, with no repeat of what the page had, and the stream ends after the end", async () => {
+  const f = fake();
+  f.on = () => ({ events: [ev(1, "workflow.run.started"), ev(2, "workflow.step.started", { key: "a", kind: "step", title: "A" })], more: false, ended: false, subscribed: true, first_seq: 1, last_seq: 2 });
+  const url = start(f.daemon);
+  const res = await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth });
+  const session = f.sessions[0];
+  expect(session).toBeDefined();
+  const push = (e: Record<string, unknown>): void => session?.hooks.notify("workflow.run.event", { workflow_run_id: "run_1", event: e });
+  push(ev(2, "workflow.step.started", { key: "a", kind: "step", title: "A" })); // a repeat
+  push(ev(3, "workflow.step.done", { key: "a", kind: "step", title: "A", status: "done" }));
+  session?.hooks.notify("workflow.run.event", { workflow_run_id: "other_run", event: ev(4, "workflow.run.done") }); // another run
+  push(ev(4, "workflow.run.failed", { error: "x" }));
+  push(ev(5, "workflow.run.done")); // after the end: never sent
+  const text = await readSse(res);
+  expect([...text.matchAll(/^id: (\d+)$/gm)].map((m) => m[1])).toEqual(["1", "2", "3", "4"]);
+  expect(text).toContain('data: {"status":"failed"}');
+  expect(session?.closed).toBe(true);
+});
+
+test("events: a page that is not the last is followed by the next one", async () => {
+  const f = fake();
+  const pages = [
+    { events: [ev(1, "workflow.run.started"), ev(2, "workflow.run.resumed")], more: true, ended: false, subscribed: false, first_seq: 1, last_seq: 3 },
+    { events: [ev(3, "workflow.run.done")], more: false, ended: true, subscribed: false, first_seq: 1, last_seq: 3 },
+  ];
+  f.on = () => pages.shift();
+  const url = start(f.daemon);
+  const text = await readSse(await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth }));
+  expect([...text.matchAll(/^id: (\d+)$/gm)].map((m) => m[1])).toEqual(["1", "2", "3"]);
+  expect(f.sessions[0]?.calls.map((c) => c.params["after_seq"])).toEqual([0, 2]);
+});
+
+test("events: a comment line goes out on an idle stream, and the client leaving closes the stream and not the run", async () => {
+  const f = fake();
+  f.on = () => ({ events: [ev(1, "workflow.run.started")], more: false, ended: false, subscribed: true, first_seq: 1, last_seq: 1 });
+  const url = start(f.daemon, 30);
+  const ac = new AbortController();
+  const res = await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth, signal: ac.signal });
+  const text = await readSse(res, (t) => t.includes(": keepalive\n\n"));
+  ac.abort();
+  expect(text).toContain("id: 1\n");
+  expect(text).toContain(": keepalive\n\n");
+  for (let i = 0; i < 50 && f.sessions[0]?.closed !== true; i += 1) await new Promise((r) => setTimeout(r, 20));
+  expect(f.sessions[0]?.closed).toBe(true);
+  expect(f.calls.some((c) => c.method === "workflow.cancel")).toBe(false);
+  expect(f.sessions[0]?.calls.some((c) => c.method === "workflow.cancel")).toBe(false);
+});
+
+test("events: the daemon connection ending ends the stream, so the client resumes", async () => {
+  const f = fake();
+  f.on = () => ({ events: [ev(1, "workflow.run.started")], more: false, ended: false, subscribed: true, first_seq: 1, last_seq: 1 });
+  const url = start(f.daemon);
+  const res = await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth });
+  f.sessions[0]?.hooks.down();
+  const text = await readSse(res);
+  expect(text).toBe('id: 1\nevent: run.status\ndata: {"status":"working"}\n\n');
+});
+
+test("events: 404 for a run that is not the user's, 410 for events no longer kept, 400 for a bad resume point or no user", async () => {
+  const f = fake();
+  const url = start(f.daemon);
+  f.on = () => {
+    throw new RpcError(INVALID_PARAMS, "no workflow run run_1");
+  };
+  await problemOf(await fetch(`${url}/v1/runs/run_1/events?user=u2`, { headers: auth }), 404, "not_found");
+  expect(f.sessions.every((s) => s.closed)).toBe(true);
+  f.on = () => ({ events: [ev(9, "workflow.run.resumed")], more: false, ended: false, subscribed: true, first_seq: 8, last_seq: 9 });
+  await problemOf(await fetch(`${url}/v1/runs/run_1/events?user=u1&starting_after=3`, { headers: auth }), 410, "events_expired");
+  expect(f.sessions.every((s) => s.closed)).toBe(true);
+  await problemOf(await fetch(`${url}/v1/runs/run_1/events`, { headers: auth }), 400, "user_required");
+  for (const bad of ["x", "-1", "1.5"]) {
+    await problemOf(await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: { ...auth, "Last-Event-ID": bad } }), 400, "invalid_request");
+  }
+});
+
+test("a path or a method the runs API does not have is 404 or 405", async () => {
+  const url = start(fake().daemon);
+  await problemOf(await fetch(`${url}/v1/runs/run_1/nothing?user=u`, { headers: auth }), 404, "not_found");
+  await problemOf(await fetch(`${url}/v1/runs/run_1?user=u`, { method: "DELETE", headers: auth }), 405, "invalid_request");
+  await problemOf(await fetch(`${url}/v1/workflows/w/runs`, { headers: auth }), 405, "invalid_request");
+});
