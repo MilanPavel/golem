@@ -1,0 +1,354 @@
+/* The "For your apps" section (step 23.4): the workflow diagram, the API box, the cards, the badge.
+   Ported from the mock, scoped under .gh. The page looks the same in the light and the dark site theme. */
+
+.gh .serve {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: 36px;
+  margin-top: 36px;
+  align-items: start;
+}
+.gh .cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px 28px;
+}
+.gh .cards h4 {
+  margin: 0;
+  font: 700 23px/1.05 var(--disp);
+  text-transform: uppercase;
+  color: #e9fbef;
+}
+.gh .cards p {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--mut);
+}
+.gh .runby {
+  margin-top: 70px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 48px;
+  align-items: center;
+  border-top: 1px solid var(--g-line2);
+  padding-top: 54px;
+}
+.gh .runby h3 {
+  margin: 14px 0 0;
+  border: 0;
+  padding: 0;
+  font: 700 clamp(30px, 3.4vw, 46px) / 0.98 var(--disp);
+  text-transform: uppercase;
+  color: #e9fbef;
+}
+.gh .runby p {
+  color: var(--mut);
+  font-size: 14.5px;
+  max-width: 58ch;
+}
+.gh .badges {
+  display: grid;
+  gap: 22px;
+  justify-items: start;
+}
+.gh .gbadge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 13px 8px 11px;
+  background: #1b0c04;
+  color: #f6e7d8;
+  border: 1px solid #d8894a;
+  box-shadow: 0 0 0 1px #1b0c04, 0 0 18px #d8894a44;
+  font-family: var(--mono);
+  text-decoration: none;
+}
+.gh .gbadge::before,
+.gh .gbadge::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #d8894a;
+}
+.gh .gbadge::before {
+  top: -4px;
+  left: -4px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.gh .gbadge::after {
+  bottom: -4px;
+  right: -4px;
+  border-left: 0;
+  border-top: 0;
+}
+.gh .gbadge small {
+  display: block;
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #d9b99a;
+}
+.gh .gbadge b {
+  display: block;
+  font: 800 17px/1.1 var(--mono);
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.gh .gbadge .pixel-golem {
+  flex: none;
+}
+.gh .gbadge:hover .pixel-golem {
+  animation: gh-hop 0.4s steps(3) 2;
+}
+@keyframes gh-hop {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.gh .gbadge.big {
+  transform: scale(1.7);
+  transform-origin: right center;
+  margin: 24px 0;
+}
+
+/* ---------- the live diagram ---------- */
+.gh .flow {
+  margin-top: 60px;
+  border: 1px solid var(--line2);
+  background: radial-gradient(120% 90% at 50% 0, #0a2413aa, #020603ee 70%);
+  position: relative;
+  overflow-x: auto;
+  box-shadow: 0 0 60px -20px #19f27a44;
+}
+.gh .flow svg {
+  display: block;
+  width: 100%;
+  min-width: 800px;
+  height: auto;
+  font-family: var(--mono);
+}
+.gh .flow text {
+  fill: var(--g-ink);
+  font-size: 11px;
+}
+.gh .flow .cap {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  fill: var(--g);
+  font-weight: 600;
+  text-align: left;
+  font-family: var(--mono);
+  font-style: normal;
+  opacity: 1;
+  text-shadow: none;
+}
+.gh .flow .dim {
+  fill: var(--g-muted);
+  font-size: 11px;
+}
+.gh .flow .ln {
+  fill: none;
+  stroke: var(--g-line2);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 6;
+  animation: gh-march 1.1s linear infinite;
+  transition: stroke 0.3s;
+}
+.gh .flow .ln.on {
+  stroke: var(--g);
+  filter: drop-shadow(0 0 4px #19f27a);
+}
+.gh .flow .ln.amb.on {
+  stroke: var(--amber);
+  filter: drop-shadow(0 0 4px #ffc24d);
+}
+@keyframes gh-march {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+.gh .flow .pk {
+  fill: #d9ffe0;
+  filter: drop-shadow(0 0 7px #19f27a);
+}
+.gh .flow .pk.amb {
+  fill: #ffe9b8;
+  filter: drop-shadow(0 0 7px #ffc24d);
+}
+.gh .flow .nd {
+  fill: #04160b;
+  stroke: var(--g-line2);
+  transition: 0.3s;
+}
+.gh .flow .m .pr {
+  fill: var(--g);
+  font-size: 14px;
+  font-weight: 700;
+}
+.gh .flow .m.paid .pr {
+  fill: var(--amber);
+}
+.gh .flow .m.on .nd {
+  stroke: var(--g);
+  fill: #07240f;
+  filter: drop-shadow(0 0 9px #19f27a77);
+}
+.gh .flow .m.paid.on .nd {
+  stroke: var(--amber);
+  fill: #241a04;
+  filter: drop-shadow(0 0 9px #ffc24d77);
+}
+.gh .flow .hull {
+  fill: #1b0c04;
+  stroke: #d8894a;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 16px #d8894a44);
+}
+.gh .flow .brk {
+  fill: none;
+  stroke: #d8894a;
+}
+.gh .flow .gt {
+  fill: #fff;
+  font-size: 15px;
+  font-weight: 800;
+}
+.gh .flow .gs {
+  fill: #d9b99a;
+  font-size: 11px;
+}
+.gh .flow .st rect {
+  fill: #261106;
+  stroke: #5a3418;
+  transition: 0.3s;
+}
+.gh .flow .st .d {
+  fill: #8f6c50;
+  font-size: 12.5px;
+  transition: 0.3s;
+}
+.gh .flow .st .ck {
+  fill: #8f6c50;
+  font-size: 13px;
+}
+.gh .flow .st.on rect {
+  fill: #3a1c0a;
+  stroke: #e6a06a;
+  filter: drop-shadow(0 0 7px #d8894a66);
+}
+.gh .flow .st.on .d {
+  fill: #f6e7d8;
+}
+.gh .flow .st.on .ck {
+  fill: #f1b27e;
+}
+.gh .flow .st.done rect {
+  fill: #2f1608;
+  stroke: #7a4a24;
+}
+.gh .flow .st.done .d {
+  fill: #e9cdb2;
+}
+.gh .flow .st.done .ck {
+  fill: #8de08a;
+}
+.gh .flow .wall {
+  stroke: var(--amber);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+}
+.gh .flow .wt {
+  fill: var(--amber);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+}
+.gh .flow .wf {
+  fill: #e6a06a;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  font-weight: 600;
+}
+.gh .flow .b {
+  fill: #d8894a;
+}
+.gh .flow .e {
+  fill: #1b0c04;
+}
+.gh .flow .app .win {
+  fill: #f4ebdd;
+  stroke: #d8c6a8;
+  stroke-width: 1.5;
+}
+.gh .flow .app circle {
+  fill: #d8c6a8;
+}
+.gh .flow .app .hd {
+  fill: #2a1408;
+  font: 600 20px var(--serif);
+}
+.gh .flow .app .sb {
+  fill: #7a614a;
+  font: italic 400 13px var(--serif);
+}
+.gh .flow .job {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: 0.45s;
+}
+.gh .flow .job.show {
+  opacity: 1;
+  transform: none;
+}
+.gh .flow .job rect {
+  fill: #fff8ea;
+  stroke: #d8c6a8;
+}
+.gh .flow .job .jt {
+  fill: #2a1408;
+  font: 600 12.5px var(--ui);
+}
+.gh .flow .job .jc {
+  fill: #7a614a;
+  font: 400 10.5px var(--ui);
+}
+.gh .flow .job .jm {
+  fill: #8a4b1c;
+  font: 700 15px var(--serif);
+}
+
+@media (max-width: 920px) {
+  .gh .serve,
+  .gh .runby {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gh .gbadge.big {
+    transform-origin: left center;
+  }
+}
+@media (max-width: 560px) {
+  .gh .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gh .gbadge.big {
+    transform: scale(1.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gh .flow .ln {
+    animation: none;
+  }
+  .gh .flow .job,
+  .gh .flow .nd,
+  .gh .flow .st rect,
+  .gh .flow .st .d {
+    transition: none;
+  }
+  .gh .gbadge:hover .pixel-golem {
+    animation: none;
+  }
+}
