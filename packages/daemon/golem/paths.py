@@ -7,17 +7,66 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _HOME_ENV = "GOLEM_HOME"
+_APP_ENV = "GOLEM_APP"
+_RUN_ENV = "GOLEM_RUN"
+
+
+class DefinitionRootError(PermissionError):
+    """A write under the definition root (``GOLEM_APP``) while it is not the state root."""
 
 
 @dataclass(frozen=True, slots=True)
 class GolemPaths:
-    """Resolved paths under a golem home directory."""
+    """Resolved paths of one golem, in three folders.
+
+    * definition (``app``, ``GOLEM_APP``): what an app is, read-only when it differs from ``home``:
+      ``config_file``, ``skills_dir``, ``agents_dir``, ``workflows_dir``, ``flows_dir``,
+      ``evals_dir``.
+    * state (``home``, ``GOLEM_HOME``): everything golem writes: databases, data, logs, cache,
+      tokens.
+    * run (``run``, ``GOLEM_RUN``): the socket and the pid lock.
+
+    With ``app`` and ``run`` unset, definition and state are ``home`` and run is ``home/run``.
+    """
 
     home: Path
+    app: Path | None = None
+    run: Path | None = None
+
+    @property
+    def app_root(self) -> Path:
+        """The definition root."""
+        return self.app if self.app is not None else self.home
+
+    @property
+    def run_root(self) -> Path:
+        """The run folder."""
+        return self.run if self.run is not None else self.home / "run"
+
+    @property
+    def split(self) -> bool:
+        """True when the definition root is a different folder from the state root."""
+        return self.app is not None and self.app != self.home
+
+    def definition_locked(self, path: Path) -> bool:
+        """True when ``path`` is under the definition root and that root is not the state root."""
+        if not self.split:
+            return False
+        target = _normalize(Path(path))
+        return _inside(target, self.app_root) and not _inside(target, self.home)
+
+    def guard_definition_write(self, path: Path) -> None:
+        """Raise :class:`DefinitionRootError` naming ``path`` when golem may not write it."""
+        if self.definition_locked(path):
+            raise DefinitionRootError(
+                f"{path} is under the definition folder {self.app_root} (GOLEM_APP), which "
+                f"golem never writes when it differs from the state folder {self.home} "
+                "(GOLEM_HOME); change it in the app's files and deploy them again"
+            )
 
     @property
     def config_file(self) -> Path:
-        return self.home / "config.toml"
+        return self.app_root / "config.toml"
 
     @property
     def database_file(self) -> Path:
@@ -33,24 +82,24 @@ class GolemPaths:
 
     @property
     def skills_dir(self) -> Path:
-        return self.home / "skills"
+        return self.app_root / "skills"
 
     @property
     def agents_dir(self) -> Path:
-        return self.home / "agents"
+        return self.app_root / "agents"
 
     @property
     def workflows_dir(self) -> Path:
-        return self.home / "workflows"
+        return self.app_root / "workflows"
 
     @property
     def flows_dir(self) -> Path:
-        return self.home / "flows"
+        return self.app_root / "flows"
 
     @property
     def evals_dir(self) -> Path:
         """One ``<id>.json`` for each helper measurement (``evals.start``)."""
-        return self.home / "evals"
+        return self.app_root / "evals"
 
     @property
     def copies_dir(self) -> Path:
@@ -106,7 +155,7 @@ class GolemPaths:
 
     @property
     def run_dir(self) -> Path:
-        return self.home / "run"
+        return self.run_root
 
     @property
     def socket_path(self) -> Path:
@@ -127,20 +176,43 @@ class GolemPaths:
             self.run_dir,
             self.cache_dir,
         ):
-            directory.mkdir(parents=True, exist_ok=True)
+            if not self.definition_locked(directory):  # the definition root is read-only
+                directory.mkdir(parents=True, exist_ok=True)
 
 
 def resolve_paths(home: Path | None = None) -> GolemPaths:
-    """Resolve the golem home.
+    """Resolve the golem folders.
 
-    Precedence: explicit ``home``, then ``GOLEM_HOME``, then ``~/.golem``.
+    Home: explicit ``home``, then ``GOLEM_HOME``, then ``~/.golem``. Definition root:
+    ``GOLEM_APP``, else home. Run folder: ``GOLEM_RUN``, else ``<home>/run``.
     """
-    if home is not None:
-        return GolemPaths(_normalize(home))
     env = os.environ.get(_HOME_ENV, "").strip()
-    if env:
-        return GolemPaths(_normalize(Path(env)))
-    return GolemPaths(Path.home() / ".golem")
+    if home is not None:
+        root = _normalize(home)
+    elif env:
+        root = _normalize(Path(env))
+    else:
+        root = Path.home() / ".golem"
+    app = _env_path(_APP_ENV)
+    return GolemPaths(root, None if app == root else app, _env_path(_RUN_ENV))
+
+
+def guard_definition_write(path: Path, paths: GolemPaths | None = None) -> None:
+    """Refuse a write to ``path`` under the definition root; ``paths`` defaults to the env."""
+    (paths if paths is not None else resolve_paths()).guard_definition_write(path)
+
+
+def definition_locked(path: Path, paths: GolemPaths | None = None) -> bool:
+    return (paths if paths is not None else resolve_paths()).definition_locked(path)
+
+
+def _env_path(name: str) -> Path | None:
+    value = os.environ.get(name, "").strip()
+    return _normalize(Path(value)) if value else None
+
+
+def _inside(path: Path, root: Path) -> bool:
+    return path == root or root in path.parents
 
 
 def _normalize(path: Path) -> Path:

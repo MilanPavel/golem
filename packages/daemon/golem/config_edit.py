@@ -17,6 +17,7 @@ from tomlkit.toml_document import TOMLDocument
 
 from golem.config import McpEnabled, PermissionMode, PolicyRule, RuleAction
 from golem.models import options as model_options
+from golem.paths import guard_definition_write
 
 
 class RuleIndexError(ValueError):
@@ -534,6 +535,7 @@ def _read(config_file: Path) -> TOMLDocument:
 
 
 def _write(config_file: Path, document: TOMLDocument) -> None:
+    guard_definition_write(config_file)
     config_file.parent.mkdir(parents=True, exist_ok=True)
     temp = config_file.with_name(f".{config_file.name}.tmp")
     temp.write_text(tomlkit.dumps(document), "utf-8")

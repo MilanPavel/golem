@@ -8,8 +8,14 @@ export function resolveGolemHome(home?: string): string {
   return resolveHome(selected);
 }
 
+/** The run folder: `GOLEM_RUN` when it is set, otherwise `<home>/run`. Same rule as `GolemPaths.run_dir`. */
+export function resolveRunDir(home?: string): string {
+  const fromEnv = process.env["GOLEM_RUN"]?.trim() ?? "";
+  return fromEnv.length > 0 ? resolveHome(fromEnv) : path.join(resolveGolemHome(home), "run");
+}
+
 export function resolveSocketPath(home?: string): string {
-  return path.join(resolveGolemHome(home), "run", "golem.sock");
+  return path.join(resolveRunDir(home), "golem.sock");
 }
 
 function resolveHome(input: string): string {

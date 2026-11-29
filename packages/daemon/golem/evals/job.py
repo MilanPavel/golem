@@ -74,6 +74,7 @@ from golem.evals.helpers import (
 )
 from golem.models.hardware import total_ram_gb
 from golem.models.tiers import Tier
+from golem.paths import definition_locked, guard_definition_write
 from golem_protocol.commands import (
     EvalArmParams,
     EvalArmUsed,
@@ -288,6 +289,7 @@ def load(raw: Mapping[str, Any]) -> Measurement:
 
 def _write_atomic(path: Path, text: str) -> None:
     """Write ``text`` to ``path`` so a reader sees the old file or the new one, never half."""
+    guard_definition_write(path)
     handle, name = tempfile.mkstemp(dir=path.parent, prefix=".eval-", suffix=".tmp")
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as out:
@@ -599,7 +601,8 @@ class EvalJobs:
     # --- reading the folder
 
     def _load_all(self) -> None:
-        self._folder.mkdir(parents=True, exist_ok=True)
+        if not definition_locked(self._folder):
+            self._folder.mkdir(parents=True, exist_ok=True)
         for path in sorted(self._folder.glob("*.json")):
             try:
                 item = load(json.loads(path.read_text("utf-8")))

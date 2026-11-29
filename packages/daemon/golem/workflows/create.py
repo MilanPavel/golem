@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from golem.paths import guard_definition_write
 from golem.workflows.check import Problem
 from golem.workflows.outline import OutlineError, outline
 from golem.workflows.registry import PROJECT_DIR
@@ -137,6 +138,7 @@ def create_file(
         free = suggest_free(clash, used | set(_stems(target_dir)))
         raise CreateError(f"a workflow called {clash} exists already here. Try {free}")
     try:
+        guard_definition_write(target)
         target_dir.mkdir(parents=True, exist_ok=True)
         temp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
         try:

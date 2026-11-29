@@ -167,7 +167,7 @@ def test_an_invalid_config_names_the_setting_and_the_file(
 
 def test_an_invalid_config_skips_the_model_checks(tmp_path: Path) -> None:
     checks = run_checks(_home(tmp_path, "log_level = 'LOUD'\n"), FakePlatform(), MemoryKeyStore())
-    assert [check.name for check in checks] == ["service", "config", "disk"]
+    assert [check.name for check in checks] == ["service", "config", "disk", "folders"]
 
 
 def test_no_model_chosen_yet_is_a_warning(tmp_path: Path) -> None:
@@ -383,7 +383,7 @@ def test_golem_doctor_prints_the_checks_as_json(
     assert main(["doctor"]) == 0
     printed = json.loads(capsys.readouterr().out)
     names = [check["name"] for check in printed]
-    assert names == ["service", "config", "model", "ollama", "disk"]
+    assert names == ["service", "config", "model", "ollama", "disk", "folders"]
     assert printed[0] == {
         "name": "service",
         "status": "ok",

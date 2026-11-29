@@ -293,10 +293,12 @@ const SKILLS_DEPS = {
 
 function routinesDeps(): RoutinesDeps {
   const fromEnv = process.env["GOLEM_HOME"]?.trim() ?? "";
+  const app = process.env["GOLEM_APP"]?.trim() ?? "";
+  const home = fromEnv.length > 0 ? fromEnv : join(homedir(), ".golem");
   return {
     cwd: process.cwd(),
     now: () => new Date(),
-    configPath: join(fromEnv.length > 0 ? fromEnv : join(homedir(), ".golem"), "config.toml"),
+    configPath: join(app.length > 0 ? app : home, "config.toml"),
     ...(process.stdout.columns === undefined ? {} : { columns: process.stdout.columns }),
     editFile: (path: string, line?: number) => editFile(path, undefined, process.env, line),
     readFile: (path: string) => {
