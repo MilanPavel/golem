@@ -163,6 +163,38 @@ async def test_ask_policy_waits_and_resume_continues_it(
     assert calls.log == ["a", "b", "c"]
 
 
+async def test_cancel_ends_a_run_that_waits_after_a_restart_or_has_not_begun(
+    tmp_path: Path, store: WorkflowRuns, calls: Any
+) -> None:
+    path = write(tmp_path, THREE, 'on_restart="ask"')
+    asked = await new_run(store, path, "running")
+    pending = await new_run(store, path, "pending")
+    sent = Sent()
+    svc = service(tmp_path, store, sent)
+    svc.start()
+    try:
+        await until(store, asked, "waiting")
+        assert await svc.cancel(asked) is True
+        assert await svc.cancel(pending) is True
+        assert await svc.cancel(asked) is False
+        for run_id in (asked, pending):
+            run = await store.get_run(run_id)
+            assert run is not None and run.status == "cancelled" and run.finished_at
+        assert sent.names.count("WorkflowRunCancelledNotification") == 2
+        with pytest.raises(ResumeError):
+            await svc.resume(asked)
+    finally:
+        await svc.aclose()
+    # a restart does not pick them up again
+    svc = service(tmp_path, store, Sent())
+    svc.start()
+    await asyncio.sleep(0.2)
+    await svc.aclose()
+    run = await store.get_run(asked)
+    assert run is not None and run.status == "cancelled"
+    assert calls.log == []
+
+
 async def test_waiting_runs_stay_waiting_after_a_restart(
     tmp_path: Path, store: WorkflowRuns, calls: Any
 ) -> None:

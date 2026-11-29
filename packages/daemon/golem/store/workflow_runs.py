@@ -608,6 +608,14 @@ class WorkflowRuns:
             return False
         return True
 
+    async def close_reviews(self, run_id: str, at: str) -> int:
+        """Close the open reviews of a run without an answer (the run was cancelled)."""
+        return await self._write(
+            "UPDATE workflow_reviews SET answered_at = ?"
+            " WHERE workflow_run_id = ? AND answered_at IS NULL",
+            (at, run_id),
+        )
+
     async def list_open_reviews(self, run_id: str | None = None) -> list[WorkflowReviewRecord]:
         """Reviews without an answer, oldest first."""
         where = " AND workflow_run_id = ?" if run_id is not None else ""
