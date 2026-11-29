@@ -1,0 +1,54 @@
+{
+  "additionalProperties": false,
+  "description": "``user`` is the principal asked about, None for the key. ``day`` is the UTC date and\n``cost_usd`` what the recorded model calls cost on it. ``limits`` holds the settings that apply,\nby name (``user_usd_per_day`` or ``key_usd_per_day`` only when set). ``remaining_usd`` is what\nthe money limit leaves today, absent without one.",
+  "properties": {
+    "cost_usd": {
+      "minimum": 0,
+      "title": "Cost Usd",
+      "type": "number"
+    },
+    "day": {
+      "title": "Day",
+      "type": "string"
+    },
+    "limits": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "title": "Limits",
+      "type": "object"
+    },
+    "remaining_usd": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Remaining Usd"
+    },
+    "user": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "User"
+    }
+  },
+  "required": [
+    "day",
+    "cost_usd",
+    "limits"
+  ],
+  "title": "ServeUsageResult",
+  "type": "object"
+}

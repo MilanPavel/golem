@@ -1,0 +1,23 @@
+{
+  "additionalProperties": false,
+  "description": "``serve.usage``: what one app user, or the app key itself, has spent today (UTC) and what\nthe limits of ``[serve.limits]`` leave (step 21.12).\n\nWith ``principal``, the figures are that person's; without it, they are the key's: everything\nstarted through the key the connection speaks for. An app connection only.",
+  "properties": {
+    "principal": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Principal"
+    }
+  },
+  "title": "ServeUsageParams",
+  "type": "object"
+}

@@ -28,7 +28,8 @@ from golem.config import BudgetSettings, GolemSettings, ModelPrice, ServeLimits
 from golem.models.budget import Budget
 from golem.models.errors import BudgetExceeded
 from golem.models.router import ModelRouter
-from golem.serve_limits import LimitRefused, ServeLimits as Limits
+from golem.serve_limits import LimitRefused
+from golem.serve_limits import ServeLimits as Limits
 from golem.server.dispatcher import INVALID_PARAMS
 from golem.sessions.usage import Usage
 from golem.store.database import Database

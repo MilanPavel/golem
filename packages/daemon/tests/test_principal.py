@@ -357,7 +357,8 @@ async def test_usage_is_one_principals_own_and_the_key_sees_only_its_own_key(
             for session_id, who in (("s_1", "u1"), ("s_2", "u2")):
                 await tx.execute(
                     "INSERT INTO sessions (session_id, model_profile, created_at, updated_at,"
-                    " principal, origin) VALUES (?, 'm', '2026-12-01', '2026-12-01', ?, 'app:other')",
+                    " principal, origin) VALUES (?, 'm', '2026-12-01', '2026-12-01', ?,"
+                    " 'app:other')",
                     (session_id, who),
                 )
         for session_id, cost in (("s_1", 1.0), ("s_2", 2.0)):

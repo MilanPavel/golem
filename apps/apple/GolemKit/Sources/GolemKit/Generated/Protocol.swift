@@ -27981,6 +27981,56 @@ public struct ServeKeyRevokeResultKey: Codable {
     }
 }
 
+/// ``serve.usage``: what one app user, or the app key itself, has spent today (UTC) and what
+/// the limits of ``[serve.limits]`` leave (step 21.12).
+///
+/// With ``principal``, the figures are that person's; without it, they are the key's:
+/// everything
+/// started through the key the connection speaks for. An app connection only.
+// MARK: - ServeUsageParams
+public struct ServeUsageParams: Codable {
+    public let principal: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case principal = "principal"
+    }
+
+    public init(principal: String?) {
+        self.principal = principal
+    }
+}
+
+/// ``user`` is the principal asked about, None for the key. ``day`` is the UTC date and
+/// ``cost_usd`` what the recorded model calls cost on it. ``limits`` holds the settings that
+/// apply,
+/// by name (``user_usd_per_day`` or ``key_usd_per_day`` only when set). ``remaining_usd`` is
+/// what
+/// the money limit leaves today, absent without one.
+// MARK: - ServeUsageResult
+public struct ServeUsageResult: Codable {
+    public let costUsd: Double
+    public let day: String
+    public let limits: [String: Double]
+    public let remainingUsd: Double?
+    public let user: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case day = "day"
+        case limits = "limits"
+        case remainingUsd = "remaining_usd"
+        case user = "user"
+    }
+
+    public init(costUsd: Double, day: String, limits: [String: Double], remainingUsd: Double?, user: String?) {
+        self.costUsd = costUsd
+        self.day = day
+        self.limits = limits
+        self.remainingUsd = remainingUsd
+        self.user = user
+    }
+}
+
 /// A tool allowed for the rest of a session. ``subject`` null allows every call of it.
 // MARK: - SessionAllowance
 public struct SessionAllowance: Codable {
