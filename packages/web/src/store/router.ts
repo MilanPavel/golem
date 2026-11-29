@@ -1,3 +1,4 @@
+import { parseRunBy, parseRunState, type RunBy, type RunState } from "@golem/view";
 import { createStore, type StoreSource } from "./create-store.ts";
 
 export type Route =
@@ -13,7 +14,15 @@ export type Route =
   | { name: "workflows" }
   | { name: "workflow-new" }
   | { name: "workflow"; id: string; /** The step of the outline selected at first (`?step=`), by its id; null selects none. */ step: string | null }
-  | { name: "runs"; /** The workflow whose runs are shown, by its id; null shows every run. */ workflow: string | null }
+  | {
+      name: "runs";
+      /** The workflow whose runs are shown, by its id; null shows every run. */
+      workflow: string | null;
+      /** Who started the runs shown (`?by=`); null for anyone. */
+      by: RunBy | null;
+      /** The state of the runs shown (`?state=`); null for any. */
+      state: RunState | null;
+    }
   | { name: "run"; id: string }
   | { name: "welcome"; step: WelcomeStep; from: "send" | null }
   | { name: "not-found" };
@@ -47,7 +56,7 @@ export type Router = StoreSource<Route> & {
  * and `?folder=` in `search` names the project of a project routine. `/routines?new` is the form for a new routine,
  * `?new=<starter>` fills it from a starter, and `&workflow=<id>` from a workflow (its id, decoded).
  * `/workflows` is the workflows page with none picked, `/workflows/new` the page that makes a new one, and `/workflows/:id` one workflow (its id, `<path>::<name>`, decoded); `?step=<id>` selects that step of its outline.
- * `/runs` is the Runs page: what needs you, what is running, and what ran. `?workflow=<id>` shows only that workflow's runs. `/runs/:id` is one workflow run, by its `workflow_run_id` (decoded, not empty).
+ * `/runs` is the Runs page: what needs you, what is running, and what ran. `?workflow=<id>` shows only that workflow's runs, `?by=you|routine|cli` those started by that, `?state=` those in that state; a value that is not an option is ignored. `/runs/:id` is one workflow run, by its `workflow_run_id` (decoded, not empty).
  * `/data` is the Data page with none picked, and `/data/:name` one source (name decoded, no further `/`); `?tab=` names its tab (tables when missing or unknown).
  * `/welcome` is first run: `?step=engine|model|tools|ready` (engine when missing or unknown) and `?from=send`.
  * On `/s/:id`, `?inspect` opens the inspector panel and `?inspect=<span>` opens it at that span.
@@ -72,8 +81,9 @@ export function parseRoute(pathname: string, search = ""): Route {
     return make === null ? { name: "routines" } : { name: "routine-new", starter: make === "" ? null : make, workflow: workflow === "" ? null : workflow };
   }
   if (pathname === "/runs") {
-    const workflow = new URLSearchParams(search).get("workflow");
-    return { name: "runs", workflow: workflow === null || workflow === "" ? null : workflow };
+    const params = new URLSearchParams(search);
+    const workflow = params.get("workflow");
+    return { name: "runs", workflow: workflow === null || workflow === "" ? null : workflow, by: parseRunBy(params.get("by")), state: parseRunState(params.get("state")) };
   }
   const run = /^\/runs\/([^/]+)$/.exec(pathname)?.[1];
   if (run !== undefined) {
@@ -215,9 +225,14 @@ export function dataPath(name?: string, tab: DataTab = "tables"): string {
   return tab === "tables" ? base : `${base}?tab=${tab}`;
 }
 
-/** The path of the Runs page, with the runs of the workflow `workflow` (its id) when given. */
-export function runsPath(workflow?: string | null): string {
-  return workflow === undefined || workflow === null || workflow === "" ? "/runs" : `/runs?workflow=${encodeURIComponent(workflow)}`;
+/** The path of the Runs page, with the runs of the workflow `workflow` (its id), started by `by` and in `state`, when given. */
+export function runsPath(workflow?: string | null, filters: { by?: RunBy | null; state?: RunState | null } = {}): string {
+  const params = new URLSearchParams();
+  if (workflow !== undefined && workflow !== null && workflow !== "") params.set("workflow", workflow);
+  if (filters.by !== undefined && filters.by !== null) params.set("by", filters.by);
+  if (filters.state !== undefined && filters.state !== null) params.set("state", filters.state);
+  const query = params.toString();
+  return query === "" ? "/runs" : `/runs?${query}`;
 }
 
 /** The path of one workflow run, by its `workflow_run_id`. */

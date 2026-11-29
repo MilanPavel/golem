@@ -65,17 +65,25 @@ test("parseRoute reads the routines page and one routine", () => {
 });
 
 test("parseRoute reads the Runs page", () => {
-  expect(parseRoute("/runs")).toEqual({ name: "runs", workflow: null });
-  expect(parseRoute(runsPath())).toEqual({ name: "runs", workflow: null });
+  expect(parseRoute("/runs")).toEqual({ name: "runs", workflow: null, by: null, state: null });
+  expect(parseRoute(runsPath())).toEqual({ name: "runs", workflow: null, by: null, state: null });
 });
 
 test("the Runs page carries a workflow filter in the URL, and runsPath round-trips it", () => {
   const id = "/Users/you/.golem/workflows/pr_digest.py::pr_digest";
   expect(runsPath(id)).toBe(`/runs?workflow=${encodeURIComponent(id)}`);
   const [pathname, search] = runsPath(id).split("?");
-  expect(parseRoute(pathname!, `?${search}`)).toEqual({ name: "runs", workflow: id });
-  expect(parseRoute("/runs", "?workflow=")).toEqual({ name: "runs", workflow: null });
+  expect(parseRoute(pathname!, `?${search}`)).toEqual({ name: "runs", workflow: id, by: null, state: null });
+  expect(parseRoute("/runs", "?workflow=")).toEqual({ name: "runs", workflow: null, by: null, state: null });
   expect(runsPath(null)).toBe("/runs");
+});
+
+test("the Runs page carries Started by and State in the URL beside the workflow, and ignores values that are not options", () => {
+  expect(runsPath(null, { by: "routine", state: "failed" })).toBe("/runs?by=routine&state=failed");
+  expect(runsPath("w::w", { state: "waiting" })).toBe("/runs?workflow=w%3A%3Aw&state=waiting");
+  expect(parseRoute("/runs", "?by=you&state=finished&workflow=w")).toEqual({ name: "runs", workflow: "w", by: "you", state: "finished" });
+  expect(parseRoute("/runs", "?by=robot&state=done")).toEqual({ name: "runs", workflow: null, by: null, state: null });
+  expect(parseRoute("/runs", "?by=&state=")).toEqual({ name: "runs", workflow: null, by: null, state: null });
 });
 
 test("parseRoute reads one workflow run by its id, and runPath round-trips", () => {

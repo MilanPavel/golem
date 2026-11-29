@@ -1,4 +1,16 @@
-import { needsYouCount, runGroups, runsOfWorkflow, workflowNameOfId } from "@golem/view";
+import {
+  filterRuns,
+  hasRunFilters,
+  needsYouCount,
+  RUN_BY_OPTIONS,
+  RUN_STATE_OPTIONS,
+  runByChipText,
+  runPageGroups,
+  runStateChipText,
+  workflowNameOfId,
+  type RunBy,
+  type RunState,
+} from "@golem/view";
 import { useEffect, useState, type ReactNode } from "react";
 import { actionErrorText } from "../../store/errors.ts";
 import { useNavigate, usePageActions, useRoute, useRunList, useWorkflowList, useWorkflowStatus } from "../../store/page-context.tsx";
@@ -9,6 +21,7 @@ import { Link } from "../../ui/link.tsx";
 import { useNow } from "../sessions/use-now.ts";
 import { LiveLeadRuns } from "./lead-run.tsx";
 import { RunResult } from "./run-result.tsx";
+import { RunsFilterChip } from "./runs-filter-chip.tsx";
 import { RunsList } from "./runs-list.tsx";
 
 const LINK = "text-clay-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2";
@@ -22,7 +35,7 @@ export function runsSummary(runs: readonly RunInfo[]): string {
 
 /** The workflow runs of a list in the order the page shows them: the ones ↑ ↓ move through. */
 export function shownWorkflowRuns(runs: readonly RunInfo[], now: number): string[] {
-  return runGroups(runs, now).flatMap((group) => group.items.flatMap((run) => (run.workflow_run_id == null ? [] : [run.workflow_run_id])));
+  return runPageGroups(runs, now).flatMap((group) => group.items.flatMap((run) => (run.workflow_run_id == null ? [] : [run.workflow_run_id])));
 }
 
 /** True for a key press that is meant for a field or a control, not for the list. */
@@ -83,6 +96,10 @@ export type RunsViewProps = {
   now: number;
   /** The workflow the page is filtered to, by its id, or null for every run. */
   workflow?: string | null;
+  /** Who started the runs shown, or null for anyone. */
+  by?: RunBy | null;
+  /** The state of the runs shown, or null for any. */
+  state?: RunState | null;
   onNavigate: (path: string) => void;
   /** The pane for a picked workflow run. */
   renderResult: (workflowRunId: string) => ReactNode;
@@ -98,8 +115,9 @@ export type RunsViewProps = {
  * The Runs page: a title, the workflow filter as a chip that clears, and the runs in groups with a workflow run's
  * result beside them. ↑ ↓ moves through the workflow runs.
  */
-export function RunsView({ runs, error = null, now, workflow = null, onNavigate, renderResult, initialSelected = null, top, workflowTitle = null }: RunsViewProps) {
-  const shown = runs === null || workflow === null ? runs : runsOfWorkflow(runs, workflow);
+export function RunsView({ runs, error = null, now, workflow = null, by = null, state = null, onNavigate, renderResult, initialSelected = null, top, workflowTitle = null }: RunsViewProps) {
+  const shown = runs === null ? null : filterRuns(runs, { workflow, by, state });
+  const filtered = hasRunFilters({ by, state });
   const order = shown === null ? [] : shownWorkflowRuns(shown, now);
   const [picked, setPicked] = useState<string | null>(initialSelected);
   // A pick that is not in the list (another filter, a run that went away) is no pick: the first run is open.
@@ -128,21 +146,43 @@ export function RunsView({ runs, error = null, now, workflow = null, onNavigate,
         <h1 className="font-prose text-2xl font-normal tracking-tight">Runs</h1>
         <p className="text-sm text-muted">{line}</p>
       </div>
-      {name === null || workflow === null ? null : (
-        <div className="flex flex-wrap items-center gap-2">
+      <div role="group" aria-label="Filter the runs" className="flex flex-wrap items-center gap-2">
+        {name === null || workflow === null ? null : (
           <Link
-            href={runsPath()}
+            href={runsPath(null, { by, state })}
             onNavigate={onNavigate}
             aria-label={`Workflow: ${name}. Show every run`}
             className="inline-flex items-center gap-2 rounded-full border border-clay bg-clay-soft px-2.5 py-1 text-xs text-clay-ink outline-offset-2 outline-clay focus-visible:outline-2"
           >
             Workflow: {name} <span aria-hidden="true">✕</span>
           </Link>
+        )}
+        <RunsFilterChip
+          name="Started by"
+          text={runByChipText(by)}
+          options={RUN_BY_OPTIONS}
+          anyLabel="Anyone"
+          value={by}
+          clearHref={runsPath(workflow, { state })}
+          hrefOf={(next) => runsPath(workflow, { by: next, state })}
+          onNavigate={onNavigate}
+        />
+        <RunsFilterChip
+          name="State"
+          text={runStateChipText(state)}
+          options={RUN_STATE_OPTIONS}
+          anyLabel="Any state"
+          value={state}
+          clearHref={runsPath(workflow, { by })}
+          hrefOf={(next) => runsPath(workflow, { by, state: next })}
+          onNavigate={onNavigate}
+        />
+        {workflow === null ? null : (
           <Link href={workflowPath(workflow)} onNavigate={onNavigate} className={`${LINK} ml-auto text-meta`}>
             Open the workflow
           </Link>
-        </div>
-      )}
+        )}
+      </div>
       {top}
       <div className="flex min-w-0 flex-col gap-5 lg:flex-row">
         <div className="flex min-w-0 max-w-4xl flex-col gap-4 lg:w-1/2 lg:shrink-0">
@@ -153,7 +193,16 @@ export function RunsView({ runs, error = null, now, workflow = null, onNavigate,
             onNavigate={onNavigate}
             selectedRun={selected}
             onSelectRun={setPicked}
-            empty={name === null ? undefined : `${name} has not run yet.`}
+            empty={filtered ? "No runs match these filters." : name === null ? undefined : `${name} has not run yet.`}
+            emptyAction={
+              filtered ? (
+                <p className="m-0 text-sm">
+                  <Link href={runsPath(workflow)} onNavigate={onNavigate} className={LINK}>
+                    Clear the filters
+                  </Link>
+                </p>
+              ) : undefined
+            }
           />
         </div>
         {selected === null ? null : <div className="min-w-0 flex-1">{renderResult(selected)}</div>}
@@ -179,6 +228,8 @@ export function RunsScreen() {
         error={query.error?.message ?? null}
         now={now}
         workflow={workflow}
+        by={route.name === "runs" ? route.by : null}
+        state={route.name === "runs" ? route.state : null}
         onNavigate={navigate}
         renderResult={(id) => <LiveRunPane key={id} id={id} onNavigate={navigate} />}
         top={<LiveLeadRuns onNavigate={navigate} />}

@@ -160,3 +160,56 @@ test("the result pane shows the failure where a run stopped, the result of one t
   pane(SAMPLE_RUN_DONE);
   expect(screen.getByRole("group", { name: "What it did" })).toBeTruthy();
 });
+
+test("the Runs page lists Needs you and Running first, then the rest under Today, Yesterday and dates, and ↑ ↓ moves across the headings", () => {
+  render(<RunsView runs={SAMPLE_MIXED_RUNS} now={RUNS_NOW} onNavigate={() => {}} renderResult={() => null} />);
+  const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+  expect(headings.slice(0, 4).map((text) => text?.replace(/ \(\d+\)$/, ""))).toEqual(["Needs you", "Running", "Today", "Yesterday"]);
+  expect(headings.at(-1)).toMatch(/^Sun 15 Nov \(\d+\)$/);
+  const selected = () => screen.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "true").map((link) => link.getAttribute("href"));
+  // Walk down through every workflow run: the selection crosses the day headings.
+  const seen = new Set<string | null | undefined>([selected()[0]]);
+  for (let i = 0; i < 12; i++) {
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    seen.add(selected()[0]);
+  }
+  expect(seen.size).toBe(SAMPLE_MIXED_RUNS.filter((run) => run.workflow_run_id != null).length);
+});
+
+test("the Started by and State chips offer what the rows can tell, filter, combine with the workflow chip, and clear", async () => {
+  const user = userEvent.setup();
+  const navigate = vi.fn();
+  const { rerender } = render(<RunsView runs={SAMPLE_MIXED_RUNS} now={RUNS_NOW} onNavigate={navigate} renderResult={() => null} />);
+  await user.click(screen.getByRole("button", { name: "State: any. Change" }));
+  expect(screen.getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(["Any state", "Running", "Waiting for you", "Finished", "Failed", "Stopped", "Skipped"]);
+  await user.click(screen.getByRole("menuitemradio", { name: "Failed" }));
+  expect(navigate).toHaveBeenCalledWith("/runs?state=failed");
+  await user.click(screen.getByRole("button", { name: "Started by: anyone. Change" }));
+  expect(screen.getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(["Anyone", "You", "A routine", "The CLI"]);
+  await user.keyboard("{Escape}");
+  const flow = encodeURIComponent(SAMPLE_FILTER_WORKFLOW);
+  rerender(<RunsView runs={SAMPLE_MIXED_RUNS} now={RUNS_NOW} state="failed" by="routine" workflow={SAMPLE_FILTER_WORKFLOW} onNavigate={navigate} renderResult={() => null} />);
+  expect(screen.getByRole("button", { name: "State: Failed. Change" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Clear State" }).getAttribute("href")).toBe(`/runs?workflow=${flow}&by=routine`);
+  expect(screen.getByRole("link", { name: "Clear Started by" }).getAttribute("href")).toBe(`/runs?workflow=${flow}&state=failed`);
+  // The workflow's failed run carries no trigger, so no routine started it: nothing matches, and the line says how to get back.
+  expect(screen.getByText("No runs match these filters.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Clear the filters" }).getAttribute("href")).toBe(`/runs?workflow=${flow}`);
+  rerender(<RunsView runs={SAMPLE_MIXED_RUNS} now={RUNS_NOW} state="failed" by="routine" onNavigate={navigate} renderResult={() => null} />);
+  expect(screen.getAllByText("sentry-triage").length).toBeGreaterThan(0);
+  expect(screen.queryByText("pr_digest")).toBeNull();
+});
+
+test("/runs?by=&state= reads the chips from the URL, and a value that is not an option is ignored", async () => {
+  mount("/runs?by=routine&state=failed");
+  expect(await screen.findByRole("button", { name: "State: Failed. Change" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Started by: A routine. Change" })).toBeTruthy();
+  expect((await screen.findAllByText("sentry-triage")).length).toBeGreaterThan(0);
+  expect(screen.queryByText("pr_digest")).toBeNull();
+});
+
+test("/runs with unknown chip values shows every run", async () => {
+  mount("/runs?by=robot&state=done");
+  expect(await screen.findByRole("button", { name: "State: any. Change" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Started by: anyone. Change" })).toBeTruthy();
+});

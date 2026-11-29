@@ -24,6 +24,9 @@ export function RunsPageGallery({ theme }: { theme: string }) {
     ["Runs page, a failed run open", { runs: SAMPLE_FILTER_RUNS, workflow: SAMPLE_FILTER_WORKFLOW, initialSelected: "wr_fail" }],
     ["Runs page, nothing for the filter", { runs: SAMPLE_MIXED_RUNS.filter((run) => run.workflow_run_id == null), workflow: SAMPLE_FILTER_WORKFLOW }],
     ["Runs page, every run", { runs: SAMPLE_MIXED_RUNS }],
+    ["Runs page, started by a routine", { runs: SAMPLE_MIXED_RUNS, by: "routine" }],
+    ["Runs page, failed runs of a routine", { runs: SAMPLE_MIXED_RUNS, by: "routine", state: "failed" }],
+    ["Runs page, no run matches the filters", { runs: SAMPLE_MIXED_RUNS, by: "you", state: "skipped" }],
   ] as const;
   return (
     <>

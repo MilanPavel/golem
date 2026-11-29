@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { runBannerText, runDuration, runGroupHeading, runGroups, runResultLine, runRowLine } from "@golem/view";
+import { runBannerText, runDayHeading, runDuration, runPageGroups, runResultLine, runRowLine } from "@golem/view";
 import { App } from "../../app.tsx";
 import { ConnectionProvider } from "../../store/connection-context.tsx";
 import type { ConnectionSnapshot } from "../../store/connection.ts";
@@ -50,15 +50,15 @@ function mount(path: string, setup?: (fake: ReturnType<typeof fakeClient>) => vo
   return fake;
 }
 
-test("the list groups runs as Needs you, Running, Today and Earlier, and a waiting run is under Needs you", async () => {
+test("the list groups runs as Needs you, Running, then by day, and a waiting run is under Needs you", async () => {
   const onNavigate = vi.fn();
   const { container } = render(<RunsList runs={SAMPLE_RUN_LIST} now={RUNS_NOW} onNavigate={onNavigate} />);
   // The groups, their headings and their order come from the shared words.
-  const groups = runGroups(SAMPLE_RUN_LIST, RUNS_NOW);
-  expect(groups.map((group) => group.label)).toEqual(["Needs you", "Running", "Today", "Earlier"]);
+  const groups = runPageGroups(SAMPLE_RUN_LIST, RUNS_NOW);
+  expect(groups.map((group) => group.label)).toEqual(["Needs you", "Running", "Today", "Yesterday", "Sun 15 Nov"]);
   const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
-  expect(headings).toEqual(groups.map(runGroupHeading));
-  const needs = within(screen.getByRole("group", { name: runGroupHeading(groups[0]!) }));
+  expect(headings).toEqual(groups.map(runDayHeading));
+  const needs = within(screen.getByRole("group", { name: runDayHeading(groups[0]!) }));
   const waiting = needs.getByRole("link", { name: /sentry-triage/ });
   expect(waiting.textContent).toContain(runRowLine(SAMPLE_WAITING_RUN, RUNS_NOW));
   expect(waiting.textContent).toContain(runResultLine(SAMPLE_WAITING_RUN));
@@ -153,6 +153,9 @@ test("/runs loads run.list and groups the rows; a click opens the session", asyn
   const needs = await screen.findByRole("group", { name: /^Needs you \(1\)$/ });
   expect(fake.raw.listRuns).toHaveBeenCalledWith();
   expect(screen.getByText(/1 needs you · 7 runs/)).toBeTruthy();
+  // The sample runs are of 15 to 17 Nov 2026 and the page's clock is the real one, so the rest sit under dated headings.
+  expect(screen.getByRole("group", { name: /^Running \(1\)$/ })).toBeTruthy();
+  expect(screen.getAllByRole("group", { name: /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} \(\d+\)$/ }).length).toBeGreaterThanOrEqual(2);
   await user.click(within(needs).getByRole("link", { name: /sentry-triage/ }));
   expect(location.pathname).toBe("/s/s_wait");
 });
