@@ -167,6 +167,7 @@ def run_checks(
         else:
             checks.extend(mcp_checks(settings, platform, secrets, live_mcp))
     checks.append(disk_check(paths, platform))
+    checks.append(folders_check(paths))
     return checks
 
 
@@ -399,6 +400,12 @@ def live_mcp(paths: GolemPaths) -> list[McpServer] | None:
         return asyncio.run(asyncio.wait_for(ask(), 3))
     except (OSError, ValueError, TimeoutError, ValidationError):
         return None
+
+
+def folders_check(paths: GolemPaths) -> Check:
+    """Where the definition, the state and the run files live."""
+    detail = f"definition {paths.app_root}, state {paths.home}, run {paths.run_dir}"
+    return Check("folders", "ok", detail, part="disk")
 
 
 def disk_check(paths: GolemPaths, platform: Platform) -> Check:

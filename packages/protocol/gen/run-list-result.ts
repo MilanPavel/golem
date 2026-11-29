@@ -17,6 +17,7 @@ export type Trigger = ('schedule' | 'watch' | 'manual' | 'hook') | null;
 export type WatchPath = string | null;
 export type WorkflowId = string | null;
 export type WorkflowRunId = string | null;
+export type WorkflowTrigger = string | null;
 export type Runs = RunInfo[];
 
 /**
@@ -66,4 +67,5 @@ export interface RunInfo {
   watch_path?: WatchPath;
   workflow_id?: WorkflowId;
   workflow_run_id?: WorkflowRunId;
+  workflow_trigger?: WorkflowTrigger;
 }

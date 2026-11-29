@@ -15,6 +15,7 @@ from pathlib import Path
 
 import yaml
 
+from golem.paths import guard_definition_write
 from golem.skills.model import SKILL_FILE
 from golem.skills.parse import MAX_DESCRIPTION, MAX_NAME, NAME, parse_skill
 from golem.skills.registry import Origin, SkillRegistry
@@ -113,6 +114,7 @@ def create(folder: Path, name: str, description: str, *, model_invocable: bool) 
     skill = folder / name
     if os.path.lexists(skill):
         raise SkillEditError(f"{skill} already exists")
+    guard_definition_write(skill)
     folder.mkdir(parents=True, exist_ok=True)
     skill.mkdir()
     file = skill / SKILL_FILE
@@ -121,6 +123,7 @@ def create(folder: Path, name: str, description: str, *, model_invocable: bool) 
 
 
 def _replace(file: Path, text: str, *, mode: int) -> None:
+    guard_definition_write(file)
     try:
         data = text.encode("utf-8")
     except UnicodeEncodeError as exc:

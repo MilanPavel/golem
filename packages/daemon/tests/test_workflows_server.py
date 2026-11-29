@@ -167,6 +167,38 @@ async def test_a_run_of_plain_steps_makes_no_session_and_is_still_in_runs(
         await stop_daemon(app, task)
 
 
+async def test_run_list_says_who_started_a_workflow_run_and_nothing_for_an_ask(
+    short_home: Path,
+) -> None:
+    from golem.server.routines import run_info
+    from golem.store.routine_runs import HeadlessRun
+
+    path = _write(short_home / "workflows", "adder.py", TWO_STEPS)
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await client.call("hello", HELLO)
+        await client.call("workflow.list", {}, timeout=20)
+        by_hand = rpc_result(await client.call("workflow.start", {"id": f"{path}::adder"}))
+        from_chat = rpc_result(
+            await client.call("workflow.start", {"id": f"{path}::adder", "trigger": "chat"})
+        )
+        hand_id, chat_id = str(by_hand["workflow_run_id"]), str(from_chat["workflow_run_id"])
+        await _until(client, hand_id, "done")
+        await _until(client, chat_id, "done")
+        runs = cast(Rows, rpc_result(await client.call("run.list", {}))["runs"])
+        triggers = {r["workflow_run_id"]: r["workflow_trigger"] for r in runs}
+        assert triggers[hand_id] == "manual"
+        assert triggers[chat_id] == "chat"
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+    ask = HeadlessRun(
+        "s_ask", "ask", None, None, None, None, "running", None, None, None, None, None
+    )
+    assert run_info(ask, None).workflow_trigger is None
+
+
 async def test_a_run_that_goes_on_says_how_many_steps_it_expects(short_home: Path) -> None:
     path = _write(short_home / "workflows", "slow.py", SLOW)
     app, task = await start_daemon(short_home)

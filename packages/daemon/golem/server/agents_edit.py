@@ -45,6 +45,7 @@ from golem.agents.parse import parse_agent
 from golem.agents.registry import AgentRegistry, Listed
 from golem.config import BUNDLED_TYPES, AgentSettings, DelegateSettings, load_settings
 from golem.config_edit import RawConflictError, set_keys
+from golem.paths import guard_definition_write
 from golem.server.dispatcher import (
     INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -299,6 +300,7 @@ def _read(path: Path) -> str:
 
 def _write(path: Path, text: str, create: bool) -> None:
     """Replace ``path`` with ``text`` through a temporary file next to it, keeping its mode."""
+    guard_definition_write(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     mode = None
     if not create:
@@ -708,6 +710,7 @@ async def agents_save(ctx: RequestContext, params: AgentsSaveParams) -> AgentsSa
     try:
         await asyncio.to_thread(_write, target, params.text, old != target)
         if old is not None and old != target:
+            guard_definition_write(old)
             await asyncio.to_thread(old.unlink)
     except OSError as exc:
         raise RpcCallError(INTERNAL_ERROR, f"could not write {target}: {exc}") from exc
@@ -747,6 +750,7 @@ async def agents_delete(ctx: RequestContext, params: AgentsDeleteParams) -> Agen
         target = _user_file(_agents_folder(ctx), params.name)
         if not target.is_file():
             raise AgentEditError(_cannot_delete(registry, params))
+        guard_definition_write(target)
         await asyncio.to_thread(target.unlink)
     except AgentEditError as exc:
         raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
