@@ -97,6 +97,10 @@ The rest of this step is the terminal chat.
 
 Closing the chat doesn't stop an answer. Run `golem tui` again to see it. [First chat](guide/first-chat.md) walks through a first question and a first approval.
 
+## In a container
+
+On Linux, or on a server, golem also runs from a container image, built from the Linux archive and published to the GitHub container registry with each release: `docker run -v ./app:/app:ro -v golem-data:/data -e ANTHROPIC_API_KEY=... ghcr.io/milanpavel/golem`. `/app` holds the app's `config.toml`, `skills` and `agents` and can be read-only, `/data` is everything golem writes, and the socket lives in `/run/golem`. The image runs as a non-root user and has a health check. The web page listens inside the container on `127.0.0.1:8080` for now. `examples/serve/` has a Compose file.
+
 ## Upgrade
 
 ```bash
