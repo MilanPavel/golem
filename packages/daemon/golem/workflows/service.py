@@ -16,7 +16,7 @@ import json
 import logging
 import os
 from collections.abc import Awaitable, Callable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -115,21 +115,34 @@ _ENDED = {
 }
 
 
-def input_problem(entry: WorkflowEntry, inputs: dict[str, Any]) -> str | None:
-    """What is wrong with ``inputs`` for the workflow ``entry`` declares, or None."""
+def input_issue(entry: WorkflowEntry, inputs: dict[str, Any]) -> tuple[str, str] | None:
+    """The first input that does not fit what the workflow ``entry`` declares: its name and what
+    is wrong. A required input that is missing (or null) comes first."""
     declared = {} if entry.spec is None else dict(entry.spec.inputs)
+    for key in () if entry.spec is None else entry.spec.required:
+        if inputs.get(key) is None:
+            return key, f"input {key!r} of {entry.name} is required"
     for key, value in inputs.items():
         kind = declared.get(key)
         if kind is None:
             known = ", ".join(declared) or "none"
-            return f"{entry.name} has no input {key!r} (it takes: {known})"
+            return key, f"{entry.name} has no input {key!r} (it takes: {known})"
         types = _KINDS.get(kind)
         if types is None:
             continue
         if (isinstance(value, bool) and kind != "bool") or not isinstance(value, types):
-            return f"input {key!r} of {entry.name} is a {kind}, not {value!r}"
+            return key, f"input {key!r} of {entry.name} is a {kind}, not {value!r}"
     return None
 
+
+def input_problem(entry: WorkflowEntry, inputs: dict[str, Any]) -> str | None:
+    """What is wrong with ``inputs`` for the workflow ``entry`` declares, or None."""
+    issue = input_issue(entry, inputs)
+    return None if issue is None else issue[1]
+
+
+TRIM_EVERY_SECONDS = 3600
+"""How often the daemon trims the events of old runs."""
 
 PREVIEW_CHARS = 200
 """How much of a review's draft its pending item carries."""
@@ -169,8 +182,11 @@ class WorkflowService:
         tools: WorkflowTools | None = None,
         check_env: CheckEnv | None = None,
         reject_reviews: str | None = None,
+        keep_events_days: int = 0,
     ) -> None:
         self.runs = runs
+        self._keep_events_days = keep_events_days
+        self._trimming: asyncio.Task[None] | None = None
         self.events = RunEvents(runs.database, runs)
         self.check_env = check_env or CheckEnv()
         self._llm = llm
@@ -319,6 +335,26 @@ class WorkflowService:
         self.registry.start()
         loop = asyncio.get_running_loop()
         self._recovery = loop.create_task(self._recover(), name="golem-workflow-recovery")
+        if self._keep_events_days > 0:
+            self._trimming = loop.create_task(self._trim_loop(), name="golem-workflow-trim")
+
+    async def trim_events(self) -> int:
+        """Trim the events of runs that ended more than ``keep_events_days`` ago. 0 days keeps
+        them all. Returns how many events were deleted."""
+        if self._keep_events_days <= 0:
+            return 0
+        cutoff = datetime.now(UTC) - timedelta(days=self._keep_events_days)
+        return await self.events.trim(cutoff.isoformat())
+
+    async def _trim_loop(self) -> None:
+        while True:
+            try:
+                gone = await self.trim_events()
+                if gone:
+                    log.info("trimmed %d stored events of runs that ended long ago", gone)
+            except Exception:
+                log.exception("the events of old runs could not be trimmed")
+            await asyncio.sleep(TRIM_EVERY_SECONDS)
 
     async def _recover(self) -> None:
         """Apply each ``running`` run's ``on_restart`` policy. ``waiting`` runs stay waiting."""
@@ -648,6 +684,7 @@ class WorkflowService:
         principal: str = "",
         metadata: dict[str, str] | None = None,
         idempotency: tuple[str, str, str] | None = None,
+        traceparent: str | None = None,
     ) -> tuple[str, str | None]:
         """Write a run and launch it. Returns ``(run id, session id)``; the session id is None
         until a step needs a session, so it is usually None here.
@@ -675,6 +712,7 @@ class WorkflowService:
             file_changed=None if again is None else again[3],
             principal=principal,
             metadata_json=json.dumps(metadata) if metadata else None,
+            traceparent=traceparent,
             idempotency=idempotency,
         )
         if again is not None:
@@ -839,6 +877,9 @@ class WorkflowService:
         # applies its on_restart policy.
         self.engine.stopping = True
         tasks = list(self._tasks.values())
+        if self._trimming is not None:
+            tasks.append(self._trimming)
+            self._trimming = None
         if self._recovery is not None:
             tasks.append(self._recovery)
             self._recovery = None

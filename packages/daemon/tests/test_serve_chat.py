@@ -86,16 +86,20 @@ async def test_a_turn_seeds_the_history_streams_the_text_and_answers_with_usage(
     try:
         await owner.call("hello", HELLO)
         peer = await _app(app.paths.socket_path, owner)
+        traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
         reply = await peer.call(
             "serve.chat.run",
-            _chat(
-                [
-                    ("system", "Answer in one line."),
-                    ("user", "I am tired"),
-                    ("assistant", "Rest, then."),
-                    ("user", "What now?"),
-                ]
-            ),
+            {
+                **_chat(
+                    [
+                        ("system", "Answer in one line."),
+                        ("user", "I am tired"),
+                        ("assistant", "Rest, then."),
+                        ("user", "What now?"),
+                    ]
+                ),
+                "traceparent": traceparent,
+            },
             timeout=10,
         )
         result = rpc_result(reply)
@@ -122,6 +126,10 @@ async def test_a_turn_seeds_the_history_streams_the_text_and_answers_with_usage(
         )
         principal, origin = row.fetchone()
         assert principal == "u1" and origin.startswith("app:")
+
+        # The caller's traceparent is stored with the session and shown in its trace.
+        trace = rpc_result(await owner.call("trace.get", {"session_id": result["session_id"]}))
+        assert trace["traceparent"] == traceparent
         await peer.close()
     finally:
         await owner.close()

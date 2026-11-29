@@ -563,6 +563,7 @@ class DaemonApp:
                         if not self.caps.wait_for_ask and settings.serve.ask != "app"
                         else None
                     ),
+                    keep_events_days=settings.serve.keep_events_days,
                     check_env=CheckEnv(
                         model_problem=lambda name: named_model_problem(router, name),
                         default_model=lambda: router.default,

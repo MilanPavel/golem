@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol, TypeVar
@@ -81,6 +81,8 @@ class WorkflowSpec:
     """The name shown for the workflow, from ``@workflow(title=)``."""
     model: str | None = None
     """The workflow's default model, from ``@workflow(model=)``: a model name or a wish word."""
+    required: tuple[str, ...] = ()
+    """The inputs a start must give, from ``@workflow(required=)``. Empty: none is required."""
 
 
 class WorkflowError(Exception):
@@ -649,8 +651,14 @@ def workflow(
     on_restart: OnRestart = "resume",
     title: str | None = None,
     model: str | None = None,
+    required: Sequence[str] | None = None,
 ) -> Callable[[F], F]:
     """Mark a function as a workflow.
+
+    ``required=`` names the declared inputs a start must give: a start without one is refused
+    before a run is written (``input_invalid`` over the API, an error on the socket). Inputs it
+    does not name keep their old meaning: they may be left out. A name that is not in ``inputs=``
+    is an error.
 
     ``title=`` is the name shown for it; without one the function name is shown.
 
@@ -667,6 +675,11 @@ def workflow(
             f"on_restart must be one of {', '.join(RESTART_POLICIES)}, not {on_restart!r}"
         )
 
+    needed = tuple(dict.fromkeys(required or ()))
+    unknown = [name for name in needed if name not in (inputs or {})]
+    if unknown:
+        raise ValueError(f"required= names {', '.join(unknown)}, which inputs= does not declare")
+
     def mark(fn: F) -> F:
         doc = (fn.__doc__ or "").strip()
         code = getattr(fn, "__code__", None)
@@ -679,6 +692,7 @@ def workflow(
             on_restart=on_restart,
             title=_clean(title),
             model=_clean(model),
+            required=needed,
         )
         setattr(fn, SPEC_ATTR, spec)
         return fn

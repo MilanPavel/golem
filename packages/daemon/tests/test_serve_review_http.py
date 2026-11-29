@@ -137,10 +137,11 @@ async def test_ask_app_waits_across_a_restart_and_each_verdict_continues(
                 http,
                 f"{base}/v1/runs/{runs['approve']}/events?user=u_approve",
                 auth,
-                '{"status":"input-required"}',
+                '\nevent: run.status\ndata: {"status":"input-required"}',
             )
+            assert text.startswith('event: run.status\ndata: {"status":"input-required"}\n\n')
             assert 'event: run.interrupt\ndata: {"id":"review:reply","kind":"review"' in text
-            assert text.index("run.interrupt") < text.index("input-required")
+            assert text.index("run.interrupt") < text.rindex("input-required")
     finally:
         await owner.close()
         await stop_daemon(app, task)
@@ -219,7 +220,10 @@ async def test_every_refusal_and_two_users(short_home: Path) -> None:
 
             # the stream carries each whole interrupt, all before the status that waits
             text = await _read_until(
-                http, f"{base}/v1/runs/{run_id}/events?user=u1", auth, '"input-required"'
+                http,
+                f"{base}/v1/runs/{run_id}/events?user=u1",
+                auth,
+                '\nevent: run.status\ndata: {"status":"input-required"}',
             )
             frames = [f for f in text.split("\n\n") if f.strip()]
             kinds = [next(ln for ln in f.splitlines() if ln.startswith("event: ")) for f in frames]

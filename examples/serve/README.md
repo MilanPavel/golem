@@ -2,6 +2,8 @@
 
 `compose.yaml` runs the golem image next to a stub app on a private Docker network. No port is published to the host.
 
+What goes in `./app`, and what the three variables are, is on [one page](../../docs/ops/app-folder.md).
+
 - `./app` is golem's definition (`config.toml`, `skills/`, `agents/`, `workflows/`), mounted read-only at `/app`. It has one workflow, `app/workflows/count_words.py`, that counts the words of a text and needs no model.
 - The `golem-data` volume is `/data`, where golem keeps everything it writes.
 - A provider key comes from your shell (`ANTHROPIC_API_KEY`), through the `api_key_env` of its provider.

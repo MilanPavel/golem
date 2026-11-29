@@ -78,7 +78,9 @@ async def test_list_shows_ok_broken_and_untrusted(short_home: Path, tmp_path: Pa
         listed = _by_name(rpc_result(await client.call("workflow.list", {}, timeout=20)))
         assert listed["adder"]["state"] == "ok"
         assert listed["adder"]["trigger"] == {"kind": "manual", "expr": None, "path": None}
-        assert listed["adder"]["inputs"] == [{"name": "n", "type": "int", "default": None}]
+        assert listed["adder"]["inputs"] == [
+            {"name": "n", "type": "int", "default": None, "required": False}
+        ]
         assert listed["bad"]["state"] == "broken" and listed["bad"]["error"]
         assert "mine" not in listed
 

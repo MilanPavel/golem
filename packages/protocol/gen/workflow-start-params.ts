@@ -8,6 +8,7 @@ export type Model = string | null;
 export type Name = string | null;
 export type Principal = string | null;
 export type RequestDigest = string | null;
+export type Traceparent = string | null;
 export type Trigger = 'manual' | 'try' | 'chat';
 
 /**
@@ -32,6 +33,7 @@ export interface WorkflowStartParams {
   name?: Name;
   principal?: Principal;
   request_digest?: RequestDigest;
+  traceparent?: Traceparent;
   trigger?: Trigger;
 }
 export interface Inputs {

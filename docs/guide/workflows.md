@@ -68,10 +68,22 @@ async def hello(run: Run) -> None:
 | Part | What it does |
 |---|---|
 | `@workflow(inputs=)` | Marks the function as a workflow. It starts when you ask, or when a [routine](./routines.md) starts it. A `trigger=` is still accepted but never used: the check says so |
+| `@workflow(required=[...])` | Names the declared inputs a start must give ([required inputs](#required-inputs)) |
 | `run.inputs` | The values you pass with `--input` |
 | `run.step(name, fn, *args)` | Runs `fn` once and saves its result under `name` |
 | `run.parallel([...])` | Runs the steps at the same time and returns their results in order |
 | `title=`, `item=` | Words for the page and the terminal (see [Titles and items](#titles-and-items)) |
+
+### Required inputs
+
+An input in `inputs=` may be left out unless you name it in `required=`:
+
+```python
+@workflow(inputs={"ticket": str, "note": str}, required=["ticket"])
+async def draft_reply(run: Run, ticket: str, note: str = "") -> None: ...
+```
+
+A start without `ticket` (or with `ticket` set to nothing) is refused before a run is written. From the terminal that is an error that names the input. Over the [Serve API](../api/serve.md) it is `422 input_invalid`, and the problem's `field` is `ticket`. A workflow with no `required=` keeps its old meaning: no input is required. A name in `required=` that `inputs=` does not declare is an error when the file loads.
 
 To try it, copy the file into your workflows folder:
 

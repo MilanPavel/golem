@@ -149,6 +149,8 @@ dist/golem-*/libexec/golem-daemon/golem-daemon run # from a build
 
 SIGTERM (or SIGINT) stops taking new requests, lets open requests and streams finish for up to `[serve] drain_seconds` (default 25), then stops the daemon. Runs that are still going are left to resume after a restart, as with any daemon stop. The exit code is 0. Run it under an init (`docker run --init`) when the daemon's own children, such as MCP servers, must be reaped.
 
+What goes in `/app`, the three folders (`GOLEM_APP`, `GOLEM_HOME`, `GOLEM_RUN`) and how to make a key are on [one page](./app-folder.md). Keep `GOLEM_RUN` short: the socket path under it must be about 100 bytes at most.
+
 `golem serve check` reads `GOLEM_APP` and starts nothing. It prints one line for each problem and exits 1: settings that do not parse, agents and workflows that do not load, a tool an agent names that serve mode does not have, a secret that is named and not set (`GOLEM_SECRET_<NAME>` or the provider's `api_key_env`), a model with no endpoint, and `[serve] ask = "owner"`. Run it in CI before a deploy.
 
 The daemon's own command is `golem-daemon run`. `golem-daemon serve` still works for one release, so a launchd job installed before the rename keeps running.

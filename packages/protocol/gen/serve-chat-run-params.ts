@@ -8,6 +8,7 @@ export type Role = 'system' | 'user' | 'assistant';
 export type Text = string;
 export type Model = string;
 export type Principal = string | null;
+export type Traceparent = string | null;
 
 /**
  * ``serve.chat.run``: one stateless chat completion of an app's agent (ADR-064, step 21.11).
@@ -24,6 +25,7 @@ export interface ServeChatRunParams {
   messages: Messages;
   model: Model;
   principal?: Principal;
+  traceparent?: Traceparent;
 }
 /**
  * One message of a ``serve.chat.run`` history. Text only.

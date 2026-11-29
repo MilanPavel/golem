@@ -180,6 +180,7 @@ const sidebar: DefaultTheme.Sidebar = [
           { text: "Building and checking", link: "/ops/build" },
           { text: "Releasing", link: "/ops/release" },
           { text: "Running", link: "/ops/run" },
+          { text: "What goes in /app", link: "/ops/app-folder" },
         ],
       },
     ],

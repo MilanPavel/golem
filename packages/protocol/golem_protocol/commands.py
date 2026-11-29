@@ -960,6 +960,8 @@ class TraceGetResult(BaseModel):
     title: str | None = None
     runs: list[TraceRunSpan]
     context_events: list[TraceContextEvent] = Field(default_factory=list[TraceContextEvent])
+    traceparent: str | None = None
+    """The W3C ``traceparent`` an app sent when it made the session, or null."""
 
 
 class TraceSpanParams(BaseModel):
@@ -2822,6 +2824,9 @@ class ServeChatRunParams(BaseModel):
     messages: list[ServeChatMessage] = Field(min_length=1)
     principal: Principal | None = None
     """Required from an app connection; see :data:`Principal`."""
+    traceparent: str | None = Field(default=None, min_length=1, max_length=256)
+    """The caller's W3C ``traceparent``. It is stored with the session (``session.created``) and
+    shown by ``trace.get``."""
 
 
 class ServeChatUsage(BaseModel):
@@ -6596,6 +6601,9 @@ class WorkflowInputInfo(BaseModel):
     name: str = Field(min_length=1)
     type: str | None = None
     default: str | None = None
+    required: bool = False
+    """True when the workflow says a start must give this input (``@workflow(required=[...])``).
+    An app's start without it is refused before a run is written."""
 
 
 class WorkflowEntryInfo(BaseModel):
@@ -7101,6 +7109,9 @@ class WorkflowStartParams(BaseModel):
     same key with another digest is an error (``idempotency_conflict`` in the error data)."""
     request_digest: str | None = Field(default=None, min_length=1, max_length=128)
     """A digest of the request the key came with."""
+    traceparent: str | None = Field(default=None, min_length=1, max_length=256)
+    """An app's W3C ``traceparent``. It is stored with the run and shown as ``traceparent`` of
+    the run's info."""
 
     @model_validator(mode="after")
     def _one_way(self) -> Self:
@@ -7210,6 +7221,8 @@ class WorkflowRunInfo(BaseModel):
     """What the app sent with ``workflow.start``; empty for a run that is not an app's."""
     cost_usd: float = Field(default=0, ge=0)
     """The sum of the steps' ``cost_usd``, as golem recorded them. Token counts are not kept."""
+    traceparent: str | None = None
+    """The W3C ``traceparent`` the app sent with ``workflow.start``, or null."""
 
 
 class WorkflowStepInfo(BaseModel):

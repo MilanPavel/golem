@@ -5,6 +5,7 @@ export type Error = string | null;
 export type Id = string;
 export type Default = string | null;
 export type Name = string;
+export type Required = boolean;
 export type Type = string | null;
 export type Inputs = WorkflowInputInfo[];
 export type Model = string | null;
@@ -46,6 +47,7 @@ export interface WorkflowEntryInfo {
 export interface WorkflowInputInfo {
   default?: Default;
   name: Name;
+  required?: Required;
   type?: Type;
 }
 /**

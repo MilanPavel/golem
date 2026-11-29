@@ -2,6 +2,7 @@
 
 export type Default = string | null;
 export type Name = string;
+export type Required = boolean;
 export type Type = string | null;
 
 /**
@@ -10,5 +11,6 @@ export type Type = string | null;
 export interface WorkflowInputInfo {
   default?: Default;
   name: Name;
+  required?: Required;
   type?: Type;
 }

@@ -105,6 +105,7 @@ def _spec(raw: dict[str, object]) -> WorkflowSpec:
         on_restart=_restart(raw.get("on_restart")),
         title=str(raw["title"]) if raw.get("title") else None,
         model=str(raw["model"]) if raw.get("model") else None,
+        required=tuple(str(n) for n in cast(list[object], raw.get("required") or [])),
     )
 
 

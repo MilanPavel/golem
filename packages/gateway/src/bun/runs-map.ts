@@ -151,6 +151,15 @@ export function isEnding(name: string): boolean {
   return name === "workflow.run.done" || name === "workflow.run.failed" || name === "workflow.run.cancelled";
 }
 
+/**
+ * The first event of a fresh connection: the run's current state, as a `run.status`. It has no `id:` line, so it does not
+ * move a client's `Last-Event-ID`: a client that drops before it saw a stored event asks again with no position and gets the
+ * state again; one that saw a stored event resumes after that event's own id (ADR-064, step 21.18).
+ */
+export function stateFrame(state: ApiState): string {
+  return `event: run.status\ndata: ${JSON.stringify({ status: state })}\n\n`;
+}
+
 /** The text of one server-sent event. */
 export function sseFrame(e: ApiEvent): string {
   return `id: ${e.id}\nevent: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`;

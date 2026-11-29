@@ -189,6 +189,28 @@ class RunEvents:
         )
         return (0, 0) if row is None else (int(row["first"]), int(row["last"]))
 
+    async def trim(self, before: str) -> int:
+        """Delete the events of runs that ended before ``before`` (an ISO time), except the
+        events that end the run. Returns how many were deleted. A run that has not ended is never
+        trimmed. What is left starts at a number above 1, so a reader that asks for an earlier
+        number is told the events are gone."""
+        keep = (*sorted(ENDING), ERROR_EVENT)
+        marks = ", ".join("?" for _ in keep)
+        async with self._database.transaction() as tx:
+            found = await tx.fetch_all(
+                "SELECT COUNT(*) AS n FROM workflow_events WHERE name NOT IN (" + marks + ")"
+                " AND workflow_run_id IN (SELECT workflow_run_id FROM workflow_runs"
+                " WHERE status IN ('done', 'failed', 'cancelled') AND finished_at < ?)",
+                (*keep, before),
+            )
+            await tx.execute(
+                "DELETE FROM workflow_events WHERE name NOT IN (" + marks + ")"
+                " AND workflow_run_id IN (SELECT workflow_run_id FROM workflow_runs"
+                " WHERE status IN ('done', 'failed', 'cancelled') AND finished_at < ?)",
+                (*keep, before),
+            )
+        return int(found[0]["n"])
+
     async def last_at(self, run_id: str) -> str | None:
         """When the run's latest event was written."""
         row = await self._database.fetch_one(

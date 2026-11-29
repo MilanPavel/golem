@@ -118,6 +118,9 @@ class SessionCreatedData(BaseModel):
     principal: str | None = Field(default=None, min_length=1, max_length=128)
     """Whose session this is, as an app named it (ADR-064). Null is "you". An older daemon leaves
     it out."""
+    traceparent: str | None = Field(default=None, min_length=1, max_length=256)
+    """The W3C ``traceparent`` an app sent when it made the session. An older daemon leaves it
+    out."""
 
 
 class MessageStartedData(BaseModel):

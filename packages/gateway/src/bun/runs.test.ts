@@ -106,6 +106,18 @@ test("start: 202 with Location and the run, through workflow.start with the prin
   expect(f.calls[1]).toEqual({ method: "workflow.status", params: { workflow_run_id: "run_1", principal: "42" } });
 });
 
+test("start: a traceparent of the request goes to the daemon with the run", async () => {
+  const f = fake();
+  f.on = (method) => (method === "workflow.start" ? { workflow_run_id: "run_1" } : { run: runRow({ status: "pending" }), steps: [], reviews: [] });
+  const url = start(f.daemon);
+  const tp = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+  await post(`${url}/v1/workflows/score_one/runs`, { input: {}, user: "42" }, { traceparent: tp });
+  expect(f.calls[0]?.params["traceparent"]).toBe(tp);
+  f.calls.length = 0;
+  await post(`${url}/v1/workflows/score_one/runs`, { input: {}, user: "42" }, { traceparent: "nonsense" });
+  expect("traceparent" in (f.calls[0]?.params ?? {})).toBe(false);
+});
+
 test("start: 400 user_required (400) without a user, 400 invalid_request for a body that is not the contract", async () => {
   const f = fake();
   const url = start(f.daemon);
@@ -139,6 +151,7 @@ test("start: 404 workflow_not_found and 422 input_invalid naming the field", asy
   };
   const body = await problemOf(await post(`${url}/v1/workflows/w/runs`, { input: { n: "x" }, user: "u" }), 422, "input_invalid");
   expect(String(body["detail"])).toContain("`n`");
+  expect(body["field"]).toBe("n");
 });
 
 test("start: Idempotency-Key goes to the daemon with a digest that ignores key order; a replay is 200 with the same Location", async () => {
@@ -206,20 +219,27 @@ test("get: the run; another user's run and an unknown run are the same 404; the 
 test("cancel: asks the daemon, answers the run once it has ended, 404 for a run that is not the user's", async () => {
   const f = fake();
   let statuses = ["running", "cancelled"];
+  let stopped = true;
   f.on = (method, params) => {
     if (params["principal"] !== "u1") throw new RpcError(INVALID_PARAMS, "no workflow run");
-    if (method === "workflow.cancel") return { cancelled: true };
+    if (method === "workflow.cancel") return { cancelled: stopped };
     return { run: runRow({ status: statuses.length > 1 ? statuses.shift() : statuses[0] }), steps: [], reviews: [] };
   };
   const url = start(f.daemon);
   const res = await fetch(`${url}/v1/runs/run_1/cancel?user=u1`, { method: "POST", headers: auth });
   expect(res.status).toBe(200);
-  expect(((await res.json()) as Record<string, unknown>)["status"]).toBe("canceled");
+  const first = (await res.json()) as Record<string, unknown>;
+  expect(first["status"]).toBe("canceled");
+  expect(first["canceled_by_this_call"]).toBe(true);
   expect(f.calls.map((c) => c.method)[0]).toBe("workflow.cancel");
   // again: a run that has ended is returned as it is
   statuses = ["cancelled"];
+  stopped = false;
   const again = await fetch(`${url}/v1/runs/run_1/cancel?user=u1`, { method: "POST", headers: auth });
-  expect(((await again.json()) as Record<string, unknown>)["status"]).toBe("canceled");
+  const second = (await again.json()) as Record<string, unknown>;
+  expect(again.status).toBe(200);
+  expect(second["status"]).toBe("canceled");
+  expect(second["canceled_by_this_call"]).toBe(false);
   await problemOf(await fetch(`${url}/v1/runs/run_1/cancel?user=u2`, { method: "POST", headers: auth }), 404, "not_found");
   await problemOf(await fetch(`${url}/v1/runs/run_1/cancel`, { method: "POST", headers: auth }), 400, "user_required");
 });
@@ -304,6 +324,12 @@ test("list: the user's runs with the next cursor; the status becomes the daemon'
 
 // GET /v1/runs/{id}/events
 
+/** A daemon that answers `workflow.status` with a run in `state` (a fresh connection asks for it) and everything else with `events`. */
+const withState =
+  (events: Handler, state = "running"): Handler =>
+  (method, params) =>
+    method === "workflow.status" ? { run: runRow({ status: state }), steps: [], reviews: [] } : events(method, params);
+
 const ev = (seq: number, name: string, params: Record<string, unknown> = {}): Record<string, unknown> => ({ seq, name, at: "t", params });
 
 /** Read an event stream to its end, or until `stop` says so. */
@@ -325,18 +351,20 @@ async function readSse(res: Response, stop: (text: string) => boolean = () => fa
 
 test("events: ids are sequence numbers, the stream resumes after Last-Event-ID (which wins over starting_after) and ends after the end", async () => {
   const f = fake();
-  f.on = (_m, params) => {
+  f.on = withState((_m, params) => {
     const after = params["after_seq"] as number;
     const all = [ev(1, "workflow.run.started"), ev(2, "workflow.step.started", { key: "a", kind: "step", title: "A", attempts: 1 }), ev(3, "workflow.step.done", { key: "a", kind: "step", title: "A", status: "done" }), ev(4, "workflow.run.done")];
     return { events: all.filter((e) => (e["seq"] as number) > after), more: false, ended: true, subscribed: false, first_seq: 1, last_seq: 4 };
-  };
+  });
   const url = start(f.daemon);
   const full = await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth });
   expect(full.status).toBe(200);
   expect(full.headers.get("content-type")).toContain("text/event-stream");
   const text = await readSse(full);
   expect([...text.matchAll(/^id: (\d+)$/gm)].map((m) => m[1])).toEqual(["1", "2", "3", "4"]);
-  expect(text).toContain('event: run.status\ndata: {"status":"working"}');
+  // a fresh connection starts with the state, with no id so it never moves a client's resume point
+  expect(text.startsWith('event: run.status\ndata: {"status":"working"}\n\n')).toBe(true);
+  expect(f.sessions[0]?.calls[0]).toEqual({ method: "workflow.status", params: { workflow_run_id: "run_1", principal: "u1" } });
   expect(text).toContain("event: step.finished");
   expect(text.endsWith('data: {"status":"completed"}\n\n')).toBe(true);
 
@@ -350,7 +378,7 @@ test("events: ids are sequence numbers, the stream resumes after Last-Event-ID (
 
 test("events: live events follow the first page in order, with no repeat of what the page had, and the stream ends after the end", async () => {
   const f = fake();
-  f.on = () => ({ events: [ev(1, "workflow.run.started"), ev(2, "workflow.step.started", { key: "a", kind: "step", title: "A" })], more: false, ended: false, subscribed: true, first_seq: 1, last_seq: 2 });
+  f.on = withState(() => ({ events: [ev(1, "workflow.run.started"), ev(2, "workflow.step.started", { key: "a", kind: "step", title: "A" })], more: false, ended: false, subscribed: true, first_seq: 1, last_seq: 2 }));
   const url = start(f.daemon);
   const res = await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth });
   const session = f.sessions[0];
@@ -373,16 +401,16 @@ test("events: a page that is not the last is followed by the next one", async ()
     { events: [ev(1, "workflow.run.started"), ev(2, "workflow.run.resumed")], more: true, ended: false, subscribed: false, first_seq: 1, last_seq: 3 },
     { events: [ev(3, "workflow.run.done")], more: false, ended: true, subscribed: false, first_seq: 1, last_seq: 3 },
   ];
-  f.on = () => pages.shift();
+  f.on = withState(() => pages.shift());
   const url = start(f.daemon);
   const text = await readSse(await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth }));
   expect([...text.matchAll(/^id: (\d+)$/gm)].map((m) => m[1])).toEqual(["1", "2", "3"]);
-  expect(f.sessions[0]?.calls.map((c) => c.params["after_seq"])).toEqual([0, 2]);
+  expect(f.sessions[0]?.calls.filter((c) => c.method === "workflow.events").map((c) => c.params["after_seq"])).toEqual([0, 2]);
 });
 
 test("events: a comment line goes out on an idle stream, and the client leaving closes the stream and not the run", async () => {
   const f = fake();
-  f.on = () => ({ events: [ev(1, "workflow.run.started")], more: false, ended: false, subscribed: true, first_seq: 1, last_seq: 1 });
+  f.on = withState(() => ({ events: [ev(1, "workflow.run.started")], more: false, ended: false, subscribed: true, first_seq: 1, last_seq: 1 }));
   const url = start(f.daemon, 30);
   const ac = new AbortController();
   const res = await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth, signal: ac.signal });
@@ -398,12 +426,12 @@ test("events: a comment line goes out on an idle stream, and the client leaving 
 
 test("events: the daemon connection ending ends the stream, so the client resumes", async () => {
   const f = fake();
-  f.on = () => ({ events: [ev(1, "workflow.run.started")], more: false, ended: false, subscribed: true, first_seq: 1, last_seq: 1 });
+  f.on = withState(() => ({ events: [ev(1, "workflow.run.started")], more: false, ended: false, subscribed: true, first_seq: 1, last_seq: 1 }));
   const url = start(f.daemon);
   const res = await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth });
   f.sessions[0]?.hooks.down();
   const text = await readSse(res);
-  expect(text).toBe('id: 1\nevent: run.status\ndata: {"status":"working"}\n\n');
+  expect(text).toBe('event: run.status\ndata: {"status":"working"}\n\nid: 1\nevent: run.status\ndata: {"status":"working"}\n\n');
 });
 
 test("events: 404 for a run that is not the user's, 410 for events no longer kept, 400 for a bad resume point or no user", async () => {
@@ -421,6 +449,39 @@ test("events: 404 for a run that is not the user's, 410 for events no longer kep
   for (const bad of ["x", "-1", "1.5"]) {
     await problemOf(await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: { ...auth, "Last-Event-ID": bad } }), 400, "invalid_request");
   }
+});
+
+test("events: a fresh connection to a run that waits or has ended starts with that state; a resume does not", async () => {
+  for (const [golem, api] of [["pending", "submitted"], ["waiting", "input-required"], ["done", "completed"]] as const) {
+    const f = fake();
+    f.on = (method) =>
+      method === "workflow.status"
+        ? { run: runRow({ status: golem }), steps: [], reviews: golem === "waiting" ? [{ key: "review:r", ask: "a", draft: "d" }] : [] }
+        : { events: [ev(1, "workflow.run.started")], more: false, ended: golem === "done", subscribed: false, first_seq: 1, last_seq: 1 };
+    const url = start(f.daemon);
+    const text = await readSse(await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth }), (t) => t.includes("id: 1\n"));
+    expect(text.startsWith(`event: run.status\ndata: {"status":"${api}"}\n\n`)).toBe(true);
+  }
+  const f = fake();
+  f.on = withState(() => ({ events: [ev(2, "workflow.run.done")], more: false, ended: true, subscribed: false, first_seq: 1, last_seq: 2 }), "done");
+  const url = start(f.daemon);
+  const resumed = await readSse(await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: { ...auth, "Last-Event-ID": "1" } }));
+  expect(resumed).toBe('id: 2\nevent: run.status\ndata: {"status":"completed"}\n\n');
+  expect(f.sessions[0]?.calls.map((c) => c.method)).toEqual(["workflow.events"]);
+});
+
+test("events: a run whose old events are trimmed is 410 for a resume point before what is kept, and a fresh connection gets the state and what is kept", async () => {
+  const f = fake();
+  f.on = withState(() => ({ events: [ev(8, "workflow.run.done")], more: false, ended: true, subscribed: false, first_seq: 8, last_seq: 8 }), "done");
+  const url = start(f.daemon);
+  const gone = await problemOf(await fetch(`${url}/v1/runs/run_1/events?user=u1&starting_after=0`, { headers: auth }), 410, "events_expired");
+  expect(gone["first_seq"]).toBe(8);
+  expect(String(gone["detail"])).toContain("without Last-Event-ID");
+  // the last number before the kept ones leaves no gap
+  const edge = await readSse(await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: { ...auth, "Last-Event-ID": "7" } }));
+  expect(edge).toBe('id: 8\nevent: run.status\ndata: {"status":"completed"}\n\n');
+  const fresh = await readSse(await fetch(`${url}/v1/runs/run_1/events?user=u1`, { headers: auth }));
+  expect(fresh).toBe('event: run.status\ndata: {"status":"completed"}\n\nid: 8\nevent: run.status\ndata: {"status":"completed"}\n\n');
 });
 
 test("a path or a method the runs API does not have is 404 or 405", async () => {

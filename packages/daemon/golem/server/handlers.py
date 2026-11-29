@@ -1399,7 +1399,11 @@ async def _trace_get(ctx: RequestContext, params: TraceGetParams) -> TraceGetRes
     except SchemaMismatchError as exc:
         raise RpcCallError(SESSION_NOT_FOUND, str(exc)) from exc
     return TraceGetResult(
-        session_id=params.session_id, title=title, runs=runs, context_events=changes
+        session_id=params.session_id,
+        title=title,
+        runs=runs,
+        context_events=changes,
+        traceparent=await _sessions(ctx).traceparent_of(params.session_id),
     )
 
 

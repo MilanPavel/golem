@@ -183,6 +183,17 @@ Every error is `application/problem+json` with `type`, `title`, `status`, `detai
 
 The codes are listed in `ProblemCode` of the YAML. They are: `invalid_request`, `invalid_key`, `not_found`, `workflow_not_found`, `model_not_found`, `input_invalid`, `idempotency_conflict`, `idempotency_in_progress`, `run_not_waiting`, `answers_incomplete`, `answer_invalid`, `user_required`, `tools_not_supported`, `unsupported_parameter`, `payload_too_large`, `unsupported_media_type`, `events_expired`, `rate_limited`, `budget_exceeded`, `upstream_error`, `draining`, `not_ready`, `internal_error`.
 
+### Polish from the first caller (step 21.18)
+
+The first real caller found some things awkward. Each is now in the contract, and the choice between the two options the ticket gave is the simpler one for a caller.
+
+- **Cancel says what happened.** The answer is the run plus `canceled_by_this_call`, always `200`. A `409` for a run that has ended would make every retry an error to handle.
+- **The events stream starts with the state.** A fresh connection (no `Last-Event-ID`, no `starting_after`) first gets a synthetic `run.status` with the run's current state, with no `id:` line. With no id it never moves the client's resume point, so a drop before the first stored event is a fresh connection again, and a drop after one resumes after that event's id. The cost is that the state may be sent twice.
+- **Step events.** `step.started` means the step is running; `step.finished` carries its final state. No new event type.
+- **Events expire.** `[serve] keep_events_days` (default 30, 0 keeps for ever). The daemon trims a run that has ended to its end events. A resume before the first kept event is `410 events_expired` with `first_seq`; the recovery is to connect with no position and take the state plus what is kept.
+- **Required inputs.** `@workflow(required=[...])` names them, so an older declaration keeps its meaning (nothing required). A start that misses one is `422 input_invalid` with `field`, and an error with the same words on the socket.
+- **`traceparent`** is a field of `workflow.start` and `serve.chat.run`, stored with the run (`workflow_runs.traceparent`) or in `session.created`, and shown by the run's info and by `trace.get`.
+
 ### How the YAML is kept honest
 
 The docs job has no OpenAPI linter and this adds no dependency. `packages/daemon/tests/test_serve_api_spec.py` parses the YAML (PyYAML is already a dependency of the daemon) and checks that every `$ref` resolves, every operation has a unique `operationId` and a problem response, every secured call can answer `401`, and the run states, verdicts and event types are the ones this record names. A ticket that changes the YAML changes this record or says why not.
