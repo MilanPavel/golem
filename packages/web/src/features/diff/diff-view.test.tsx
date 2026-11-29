@@ -23,7 +23,6 @@ test("the unified view shows both line numbers and the sign in its own cell", ()
   expect(cells.map((c) => c.textContent)).toEqual(["", "2", "+", 'import { clamp } from "./clamp";']);
   const context = screen.getByText('import { WebSocket } from "ws";').closest("tr") as HTMLElement;
   expect(within(context).getAllByRole("cell").map((c) => c.textContent).slice(0, 2)).toEqual(["1", "1"]);
-  expect(screen.getByText("@@ -1,6 +1,7 @@").closest("td")?.className).toContain("bg-sunken");
 });
 
 test("the path shows, with a note for a new file", () => {

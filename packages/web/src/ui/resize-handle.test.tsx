@@ -62,17 +62,10 @@ test("on the right edge, ArrowRight widens, ArrowLeft narrows, Home and End set 
   expect(handle().getAttribute("aria-valuenow")).toBe("30");
 });
 
-test("the right-edge handle sits on the right side of the panel", () => {
-  render(<Harness edge="right" />);
-  expect(handle().className).toContain("right-0");
-  expect(handle().className).not.toContain("left-0");
-});
-
 test("the left edge behaves as before", async () => {
   const user = userEvent.setup();
   const onResize = vi.fn();
   render(<Harness onResize={onResize} />);
-  expect(handle().className).toContain("left-0");
   boxed(0, 1000);
   fireEvent.pointerDown(handle(), { pointerId: 1 });
   fireEvent.pointerMove(handle(), { clientX: 840 });

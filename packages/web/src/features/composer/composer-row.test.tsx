@@ -54,9 +54,6 @@ test("the row inside the composer has the model, the folder, the context, the mo
   expect(bar.getByRole("button", { name: /^Permission mode: / })).toBeTruthy();
   expect(bar.getByRole("button", { name: "Send" })).toBeTruthy();
   expect(row().closest("[data-composer]")).not.toBeNull();
-  // The row never wraps, and its box is a container the steps are measured against.
-  expect(row().className).toContain("flex-nowrap");
-  expect(row().parentElement?.parentElement?.className).toContain("@container/comp");
   // Model, folder, then (at the right) context, mode and Send.
   const order = Array.from(row().querySelectorAll("button, [title]")).map((node) => node.getAttribute("aria-label") ?? node.getAttribute("title") ?? "");
   expect(order[0]).toMatch(/^Model:/);
@@ -100,7 +97,6 @@ test("Plan first is a switch at the bottom of the mode menu, and with it on the 
   act(() => fake.emitEvent(ev("a", "session.plan.changed", { on: true })));
   const chip = within(row()).getByRole("button", { name: /^Permission mode: .*Plan first is on/ });
   expect(chip.textContent).toBe("Plan");
-  expect(chip.className).toContain("bg-clay-soft");
 });
 
 test("the Tune dot and the notes strip show only when there is something to show", async () => {

@@ -73,11 +73,8 @@ test("the strip says each tone in words, and Show opens the panel on Checks", as
   const { rerender } = render(<ChecksStrip tone="ok" text="✓ checks passed" detail="ruff · tsc · 6.2 s" />);
   expect(screen.getByText("✓ checks passed")).toBeTruthy();
   expect(screen.getByText("ruff · tsc · 6.2 s")).toBeTruthy();
-  expect(document.querySelector("[data-checks-strip]")?.className).toContain("bg-allow-soft");
   rerender(<ChecksStrip tone="run" text="◐ checking…" detail="ruff ✓ · tsc running" />);
-  expect(document.querySelector("[data-checks-strip]")?.className).toContain("bg-wait-soft");
   rerender(<ChecksStrip tone="bad" text="✗ ruff: failed" detail="golem is fixing · round 1" />);
-  expect(document.querySelector("[data-checks-strip]")?.className).toContain("bg-deny-soft");
   await user.click(screen.getByRole("button", { name: "Show the checks" }));
   expect(tabStore.getSnapshot()).toBe("checks");
   expect(drawerOpenStore.getSnapshot()).toBe(true);

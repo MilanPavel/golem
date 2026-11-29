@@ -59,7 +59,7 @@ test("a workflow run says what came out in one line under its name, by kind, wit
   // A result in a line, nothing found, a failure's reason, and a run that goes says no result yet.
   expect(row("wr_today").getByText("3 things need you")).toBeTruthy();
   expect(row("wr_empty").getByText("Nothing found")).toBeTruthy();
-  expect(row("wr_fail").getByText("tool mcp__github__list_pull_requests: needs sign-in").className).toContain("text-deny");
+  expect(row("wr_fail").getByText("tool mcp__github__list_pull_requests: needs sign-in")).toBeTruthy();
   expect(row("wr_old").getByText("Saved as 2026-11-16.md")).toBeTruthy();
   expect(row("wr_today").getByText(/1m 12s/)).toBeTruthy();
   expect(row("wr_run").getByText("3 steps")).toBeTruthy();

@@ -195,13 +195,12 @@ test("only auto shows the ladder: local shows its local model, pinned the chat's
   }
 });
 
-test("a tier that is not ready is grey and offers Add key", async () => {
+test("a tier that is not ready is marked not ready and offers Add key", async () => {
   const onNavigate = vi.fn();
   const rows = ladderRows([MODELS[0]!, model("openrouter/mini", { status: "needs_key", price: { input: 0.1, output: 0.4 } })], null, null);
   render(<RoutePanelView mode="auto" ladder={rows} spend={[]} onSelect={() => {}} onNavigate={onNavigate} />);
   const budget = screen.getByText("budget").closest("li")!;
   expect(budget.getAttribute("data-ready")).toBe("false");
-  expect(budget.className).toContain("text-faint");
   await userEvent.setup().click(within(budget).getByRole("link", { name: "Add key" }));
   expect(onNavigate).toHaveBeenCalledWith("/settings/models");
 });

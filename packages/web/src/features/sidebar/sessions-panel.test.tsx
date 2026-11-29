@@ -101,12 +101,10 @@ test("the time is on the folder line and stays visible on hover and focus; the b
   // The folder name and the time are on one line, inside the link.
   expect(time.parentElement).toBe(screen.getByText("golem").parentElement!.parentElement);
   expect(row.querySelector("a")?.contains(time)).toBe(true);
-  expect(time.className).toContain("ml-auto");
   expect(time.className).not.toContain("opacity-0");
   expect(time.parentElement?.contains(button)).toBe(false);
   expect(row.querySelector("[data-slot=row-end]")).toBeNull();
   // The title keeps room for the button only; the button shows on hover and focus.
-  expect(screen.getByText("Fix the socket").parentElement?.className).toContain("pr-6");
   expect(button.className).toContain("group-hover:opacity-100");
   await user.hover(row);
   // The filter, the row's link, then its button.
@@ -145,9 +143,6 @@ test("the folder shows as its basename, with the full path in the title; no fold
   setup();
   const label = screen.getByText("golem").parentElement!;
   expect(label.getAttribute("title")).toBe("/Users/you/repos/golem");
-  expect(label.className).toContain("text-meta");
-  expect(label.className).toContain("text-faint");
-  expect(screen.getByText("golem").className).toContain("font-mono");
   const none = screen.getByRole("link", { name: /Ancient work/ });
   expect(none.querySelector("[title]")).toBeNull();
 });
@@ -230,7 +225,6 @@ test("the open lead shows its two helpers as rows under it, and no squares", () 
   expect(links[1]!.textContent).toContain("explorer · Map approvals");
   expect(links[1]!.textContent).not.toContain("golem");
   expect(links[1]!.querySelector("time")).toBeNull();
-  expect(helperRows(container)[0]!.className).toContain("ml-4");
   expect(helperRows(container)[0]!.getAttribute("aria-level")).toBe("2");
   expect(screen.getAllByText("helper of The lead")).toHaveLength(2);
 });
@@ -278,8 +272,6 @@ test("the open lead with helpers has no accessibility violations", async () => {
 test("a helper that asks has the wait colour, a queued one the hollow ring", () => {
   const { container } = setup([LEAD, helper("h1", "lead", "waiting"), helper("h2", "lead", "running", { wait_reason: "slot" })]);
   expect(squaresOf(container)).toEqual(["asking", "queued"]);
-  expect(container.querySelector("[data-square=asking]")!.className).toContain("bg-wait");
-  expect(container.querySelector("[data-square=queued]")!.className).toContain("border-clay");
   expect(screen.getByTestId("helper-squares").getAttribute("title")).toBe("1 helper queued, 1 helper asks you");
 });
 

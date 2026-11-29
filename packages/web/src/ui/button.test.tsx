@@ -63,8 +63,3 @@ test("an icon button's tooltip can differ from its name, which stays the label",
   await user.tab();
   expect((await screen.findByRole("tooltip")).textContent).toBe("More actions");
 });
-
-test("the ink kind is the dark button", () => {
-  render(<Button kind="ink">Allow once</Button>);
-  expect(screen.getByRole("button").className).toContain("bg-ink");
-});

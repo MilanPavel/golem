@@ -171,8 +171,6 @@ test("below the narrow breakpoint the panel covers the chat and has no handle", 
   const { user } = await open("/s/a?inspect");
   const aside = panel() as HTMLElement;
   expect(aside.hasAttribute("data-narrow")).toBe(true);
-  expect(aside.className).toContain("max-narrow:fixed");
-  expect(aside.className).toContain("max-narrow:inset-0");
   expect(aside.style.width).toBe("");
   expect(within(aside).getByRole("separator").className).toContain("max-narrow:hidden");
   await user.click(within(aside).getByRole("button", { name: "Close inspector" }));

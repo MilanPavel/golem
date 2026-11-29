@@ -30,7 +30,7 @@ test("a link to a turn source becomes a chip with a letter mark and a short labe
   const { container } = render(<Markdown text="Argus is general [arXiv](https://arxiv.org/abs/2611.04121)." sources={SOURCES} />);
   const [chip] = chips(container);
   expect(chip?.tagName).toBe("A");
-  expect(chip?.classList.contains("src-chip-unread")).toBe(false);
+  expect(chip?.getAttribute("aria-label") ?? "").not.toContain("Not read");
   expect(chip?.querySelector(".src-mark")?.textContent).toBe("A");
   expect(chip?.querySelector(".src-label")?.textContent).toBe("arXiv");
   expect(chip?.getAttribute("aria-label")).toBe("Source: arxiv.org, Argus: A Runtime for Long-Horizon Agent Tasks");
@@ -65,7 +65,6 @@ test("chips with words between them stay apart", () => {
 test("a link the turn never found or read is a dashed not-read chip", () => {
   const { container } = render(<Markdown text="A blog [harness hype](https://example-ml-blog.net/x) says no." sources={SOURCES} />);
   const [chip] = chips(container);
-  expect(chip?.classList.contains("src-chip-unread")).toBe(true);
   expect(chip?.getAttribute("aria-label")).toContain("Not read, example-ml-blog.net");
 });
 

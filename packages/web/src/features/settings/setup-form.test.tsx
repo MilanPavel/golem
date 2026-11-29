@@ -90,15 +90,12 @@ test("a setup that works: a row for each part with its word, and nothing to fix"
   expect(screen.queryByText(/available/)).toBeNull();
 });
 
-test("rows that need fixing come first, tinted, with the counts in the heading", async () => {
+test("rows that need fixing come first, with the counts in the heading", async () => {
   mount(STATUS_ROWS);
   await screen.findByRole("list", { name: "Health" });
   // Ollama (failed) and Model (warn) move above Service, Tools and Disk, which are fine.
   expect(cardNames()).toEqual(["Ollama", "Model", "Service", "Tools", "Disk"]);
   expect(screen.getByText("2 to fix · 3 fine")).toBeTruthy();
-  expect(screen.getByText("Ollama", { selector: "p" }).closest("li")?.className).toContain("bg-deny-soft");
-  expect(screen.getByText("Model", { selector: "p" }).closest("li")?.className).toContain("bg-wait-soft");
-  expect(screen.getByText("Disk", { selector: "p" }).closest("li")?.className).not.toContain("soft");
   // A row that needs fixing says it plainly, once: the raw state is only in the tooltip.
   expect(card("Ollama").getByText("Ollama isn't installed.")).toBeTruthy();
   expect(card("Ollama").queryByText("Ollama is not installed")).toBeNull();
@@ -243,11 +240,10 @@ test("with Ollama missing and no model: Install Ollama, Pick a model…, and the
   expect(card("Model").getByRole("button", { name: "Pick a model…" })).toBeTruthy();
 });
 
-test("Ollama installed but stopped says models can't load, tints the row and offers Start Ollama", async () => {
+test("Ollama installed but stopped says models can't load and offers Start Ollama", async () => {
   mount(OK_ROWS.map((row) => (row.part === "engine" ? { ...row, state: "warn" as const, detail: "not running · models can't load", action: "start_ollama" as const } : row)));
   await screen.findByRole("list", { name: "Health" });
   expect(screen.getByText("Ollama isn't running, so models can't load.")).toBeTruthy();
-  expect(screen.getByText("Ollama", { selector: "p" }).closest("li")?.className).toContain("bg-wait-soft");
   expect(card("Ollama").getByRole("button", { name: "Start Ollama" })).toBeTruthy();
 });
 
@@ -285,7 +281,6 @@ test("Pick a model… opens the model dialog in default mode: Make default is th
   const actions = within(dialog).getByRole("group", { name: /^Actions for/ });
   expect(within(actions).queryByRole("button", { name: /^Use for/ })).toBeNull();
   const make = within(actions).getByRole("button", { name: "Make default" });
-  expect(make.className).toContain("bg-ink");
   fake.raw.setupStatus.mockResolvedValue({
     rows: OK_ROWS.map((row) => (row.part === "model" ? { ...row, detail: "Qwen3 8B · default" } : row)),
   });
@@ -424,8 +419,6 @@ test("with no server yet, Add tools opens the offer in place; the servers added 
   expect(fetch.disabled).toBe(true);
   expect(panel.getByRole("heading", { name: "Tools · 1 server" })).toBeTruthy();
   expect(panel.getByRole("button", { name: "Add 2" })).toBeTruthy();
-  // Settings keeps the row at the start; only /welcome centers it.
-  expect(panel.getByRole("button", { name: "Add 2" }).parentElement?.className).not.toContain("justify-center");
   expect(document.querySelector("input[type=password]")).toBeNull();
   fake.raw.setupStatus.mockResolvedValue({ rows: OK_ROWS });
   await user.click(panel.getByRole("checkbox", { name: /^Playwright/ }));

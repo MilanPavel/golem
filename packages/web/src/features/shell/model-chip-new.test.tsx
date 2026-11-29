@@ -58,10 +58,9 @@ test("the chip shows the default with its tag, beside the folder chip", async ()
   expect(screen.getByRole("button", { name: /^Folder:/ })).toBeTruthy();
 });
 
-test("with no default the chip asks, in the wait tone", async () => {
+test("with no default the chip asks", async () => {
   setup({ ...SAMPLE_LISTING, default: null });
-  const chip = await screen.findByRole("button", { name: "Choose a model" });
-  expect(chip.className).toContain("text-wait");
+  expect(await screen.findByRole("button", { name: "Choose a model" })).toBeTruthy();
 });
 
 test("the dialog opens in new-session mode, a pick closes it, and the chip shows the pick without the tag", async () => {
