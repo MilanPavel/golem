@@ -15,7 +15,7 @@ import contextlib
 import hashlib
 import json
 import statistics
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any, cast
 
@@ -561,7 +561,7 @@ _KEY_LOCKS: dict[tuple[str, str], tuple[asyncio.Lock, int]] = {}
 
 
 @contextlib.asynccontextmanager
-async def _same_key(idempotency: tuple[str, str, str] | None) -> AsyncIterator[None]:
+async def _same_key(idempotency: tuple[str, str, str] | None) -> AsyncGenerator[None]:
     """Starts that carry the same ``Idempotency-Key`` go one at a time, so the second finds the
     first one's run and is a replay (which no limit refuses), however fast the retries race."""
     if idempotency is None:
