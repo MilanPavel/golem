@@ -11,7 +11,9 @@ What it checks, and nothing more:
   ``model=`` is a model name or an old wish word (a name that is not set up here is a note,
   never an error);
 * a parameter of the workflow function (beyond ``run``) that ``@workflow(inputs=...)`` does
-  not declare: a start with that value would be refused;
+  not declare. Without a default it is an error: a start with that value is refused and a start
+  without it fails at the call. With a default the run works, so it is a warning: the value
+  cannot be set at start until it is declared (``*args`` and ``**kwargs`` are not read);
 * ``args=`` or ``kwargs=`` passed to ``run.step``: they reach the step's function as keywords
   and fail; the function's arguments go after it;
 * the agent a ``run.agent`` names exists for the folder;
@@ -175,11 +177,27 @@ class _Checker:
                     for k in kw.value.keys
                     if isinstance(k, ast.Constant) and isinstance(k.value, str)
                 }
-        params = [*fn.args.posonlyargs, *fn.args.args][1:] + fn.args.kwonlyargs
-        for arg in params:
+        positional = [*fn.args.posonlyargs, *fn.args.args][1:]
+        defaults: list[ast.expr | None] = [None] * (len(positional) - len(fn.args.defaults))
+        defaults += fn.args.defaults
+        params = list(zip(positional, defaults, strict=True))
+        params += list(zip(fn.args.kwonlyargs, fn.args.kw_defaults, strict=True))
+        for arg, default in params:
             if arg.arg in declared:
                 continue
             kind = ast.unparse(arg.annotation) if arg.annotation else "str"
+            fix = f'"{arg.arg}": {kind}'
+            if default is not None:
+                self.add(
+                    "warning",
+                    arg.lineno,
+                    None,
+                    f"{arg.arg} is a parameter of {fn.name} but not a declared input, so it"
+                    " cannot be set when the run starts; the default is always used. Declare it"
+                    f' in @workflow(inputs={{"{arg.arg}": {kind}}})',
+                    fix,
+                )
+                continue
             self.add(
                 "error",
                 arg.lineno,
@@ -187,7 +205,7 @@ class _Checker:
                 f"{arg.arg} is a parameter of {fn.name} but not a declared input, so starting"
                 f" the workflow with {arg.arg} would be refused. Declare it in"
                 f' @workflow(inputs={{"{arg.arg}": {kind}}})',
-                f'"{arg.arg}": {kind}',
+                fix,
             )
 
     def workflow_model(self, deco: ast.expr) -> None:

@@ -173,18 +173,30 @@ def test_check_never_imports_the_file() -> None:
     assert check(code) == []
 
 
-def test_a_parameter_that_is_not_a_declared_input_is_an_error_on_its_line() -> None:
+def test_a_required_parameter_that_is_not_a_declared_input_is_an_error_on_its_line() -> None:
+    code = f"{HEAD}@workflow()\nasync def flow(run: Run, n: int):\n    await run.notify('x')\n"
+    [found] = check(code)
+    assert found.severity == "error" and found.line == 5
+    assert found.message == (
+        "n is a parameter of flow but not a declared input, so starting the workflow"
+        ' with n would be refused. Declare it in @workflow(inputs={"n": int})'
+    )
+    assert found.fix == '"n": int'
+
+
+def test_a_parameter_with_a_default_that_is_not_declared_is_only_a_warning() -> None:
     code = (
-        f"{HEAD}@workflow()\nasync def flow(run: Run, folder: str = '.', n: int = 1):\n"
+        f"{HEAD}@workflow()\nasync def flow(run: Run, folder: str = '.', *args, **kwargs):\n"
         "    await run.notify('x')\n"
     )
-    found = [p for p in check(code) if p.severity == "error"]
-    assert [p.line for p in found] == [5, 5]
-    assert found[0].message == (
-        "folder is a parameter of flow but not a declared input, so starting the workflow"
-        ' with folder would be refused. Declare it in @workflow(inputs={"folder": str})'
+    [found] = check(code)
+    assert found.severity == "warning" and found.line == 5
+    assert found.message == (
+        "folder is a parameter of flow but not a declared input, so it cannot be set when the"
+        " run starts; the default is always used. Declare it in"
+        ' @workflow(inputs={"folder": str})'
     )
-    assert found[1].fix == '"n": int'
+    assert found.fix == '"folder": str'
 
 
 def test_declared_inputs_and_a_plain_workflow_have_no_input_problem() -> None:
