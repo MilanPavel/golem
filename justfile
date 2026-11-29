@@ -171,6 +171,10 @@ letsgo:
     pnpm --filter @golem/letsgo build
     bun apps/letsgo/server/main.ts
 
+# Run one letsgo workflow on the running daemon and print its output: just letsgo-try intake cv.json
+letsgo-try workflow input:
+    bun apps/letsgo/server/golem/try.ts {{workflow}} {{input}}
+
 # letsgo's page on the Vite dev server, with /api proxied to the Bun server (run `just letsgo` too).
 letsgo-dev:
     pnpm --filter @golem/letsgo dev

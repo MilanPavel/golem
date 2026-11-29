@@ -23,6 +23,9 @@ importers:
       '@fontsource-variable/geist-mono':
         specifier: ^5.3.0
         version: 5.3.0
+      '@golem/client':
+        specifier: workspace:*
+        version: link:../../packages/client
       react:
         specifier: ^19.3.0
         version: 19.3.1
