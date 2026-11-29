@@ -27633,6 +27633,143 @@ public struct RuntimeInstallResult: Codable {
     }
 }
 
+/// One message of a ``serve.chat.run`` history. Text only.
+// MARK: - ServeChatMessage
+public struct ServeChatMessage: Codable {
+    public let role: ServeChatMessageRole
+    public let text: String
+
+    public enum CodingKeys: String, CodingKey {
+        case role = "role"
+        case text = "text"
+    }
+
+    public init(role: ServeChatMessageRole, text: String) {
+        self.role = role
+        self.text = text
+    }
+}
+
+public enum ServeChatMessageRole: String, Codable {
+    case assistant = "assistant"
+    case system = "system"
+    case user = "user"
+}
+
+/// ``serve.chat.run``: one stateless chat completion of an app's agent (ADR-064, step
+/// 21.11).
+///
+/// ``model`` is the name of an agent of the app. ``messages`` is the history the caller
+/// sent: the
+/// last one is the user message the turn runs, the ones before it seed a new session, and
+/// each
+/// ``system`` message is added to the agent's own instructions, never replacing them. The
+/// method
+/// makes a session owned by ``principal`` (origin ``app:<key id>``), runs the turn, and
+/// answers
+/// when it ends. While it runs, the text the assistant writes goes to this connection only
+/// as
+/// ``event`` notifications of type ``message.delta``; tool activity and thinking do not. A
+/// connection that closes before the answer cancels the turn. An app connection only.
+// MARK: - ServeChatRunParams
+public struct ServeChatRunParams: Codable {
+    public let messages: [MessageElement]
+    public let model: String
+    public let principal: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case messages = "messages"
+        case model = "model"
+        case principal = "principal"
+    }
+
+    public init(messages: [MessageElement], model: String, principal: String?) {
+        self.messages = messages
+        self.model = model
+        self.principal = principal
+    }
+}
+
+/// One message of a ``serve.chat.run`` history. Text only.
+// MARK: - MessageElement
+public struct MessageElement: Codable {
+    public let role: ServeChatMessageRole
+    public let text: String
+
+    public enum CodingKeys: String, CodingKey {
+        case role = "role"
+        case text = "text"
+    }
+
+    public init(role: ServeChatMessageRole, text: String) {
+        self.role = role
+        self.text = text
+    }
+}
+
+/// ``text`` is everything the assistant wrote, as the deltas said it. ``finish_reason`` is
+/// ``length`` when the model stopped on its output limit, else ``stop``.
+// MARK: - ServeChatRunResult
+public struct ServeChatRunResult: Codable {
+    public let finishReason: FinishReason
+    public let sessionID: String
+    public let text: String
+    public let usage: UsageClass
+
+    public enum CodingKeys: String, CodingKey {
+        case finishReason = "finish_reason"
+        case sessionID = "session_id"
+        case text = "text"
+        case usage = "usage"
+    }
+
+    public init(finishReason: FinishReason, sessionID: String, text: String, usage: UsageClass) {
+        self.finishReason = finishReason
+        self.sessionID = sessionID
+        self.text = text
+        self.usage = usage
+    }
+}
+
+public enum FinishReason: String, Codable {
+    case length = "length"
+    case stop = "stop"
+}
+
+/// Tokens the turn used, from the model calls the session recorded for it.
+// MARK: - UsageClass
+public struct UsageClass: Codable {
+    public let completionTokens: Int
+    public let promptTokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case completionTokens = "completion_tokens"
+        case promptTokens = "prompt_tokens"
+    }
+
+    public init(completionTokens: Int, promptTokens: Int) {
+        self.completionTokens = completionTokens
+        self.promptTokens = promptTokens
+    }
+}
+
+/// Tokens the turn used, from the model calls the session recorded for it.
+// MARK: - ServeChatUsage
+public struct ServeChatUsage: Codable {
+    public let completionTokens: Int
+    public let promptTokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case completionTokens = "completion_tokens"
+        case promptTokens = "prompt_tokens"
+    }
+
+    public init(completionTokens: Int, promptTokens: Int) {
+        self.completionTokens = completionTokens
+        self.promptTokens = promptTokens
+    }
+}
+
 /// ``serve.key.check``. The gateway asks whether a presented key is good. Local only.
 // MARK: - ServeKeyCheckParams
 public struct ServeKeyCheckParams: Codable {
@@ -28705,7 +28842,7 @@ public struct SessionInspectParams: Codable {
 // MARK: - SessionInspectResult
 public struct SessionInspectResult: Codable {
     public let messageCount: Int
-    public let messages: [MessageElement]
+    public let messages: [MessageClass]
     public let modelName: String?
     public let modelProfile: String
     public let modelProvider: String?
@@ -28720,7 +28857,7 @@ public struct SessionInspectResult: Codable {
         case sessionID = "session_id"
     }
 
-    public init(messageCount: Int, messages: [MessageElement], modelName: String?, modelProfile: String, modelProvider: String?, sessionID: String) {
+    public init(messageCount: Int, messages: [MessageClass], modelName: String?, modelProfile: String, modelProvider: String?, sessionID: String) {
         self.messageCount = messageCount
         self.messages = messages
         self.modelName = modelName
@@ -28731,8 +28868,8 @@ public struct SessionInspectResult: Codable {
 }
 
 /// One checkpoint message as plain text.
-// MARK: - MessageElement
-public struct MessageElement: Codable {
+// MARK: - MessageClass
+public struct MessageClass: Codable {
     public let role: InspectMessageRole
     public let text: String
 

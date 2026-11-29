@@ -233,6 +233,7 @@ public enum MethodAccess {
         "model.check",
         "relay.dh",
         "relay.sign",
+        "serve.chat.run",
         "serve.key.check",
         "serve.key.create",
         "serve.key.list",

@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "ServeChatMessage": {
+      "additionalProperties": false,
+      "description": "One message of a ``serve.chat.run`` history. Text only.",
+      "properties": {
+        "role": {
+          "enum": [
+            "system",
+            "user",
+            "assistant"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "text"
+      ],
+      "title": "ServeChatMessage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``serve.chat.run``: one stateless chat completion of an app's agent (ADR-064, step 21.11).\n\n``model`` is the name of an agent of the app. ``messages`` is the history the caller sent: the\nlast one is the user message the turn runs, the ones before it seed a new session, and each\n``system`` message is added to the agent's own instructions, never replacing them. The method\nmakes a session owned by ``principal`` (origin ``app:<key id>``), runs the turn, and answers\nwhen it ends. While it runs, the text the assistant writes goes to this connection only as\n``event`` notifications of type ``message.delta``; tool activity and thinking do not. A\nconnection that closes before the answer cancels the turn. An app connection only.",
+  "properties": {
+    "messages": {
+      "items": {
+        "$ref": "#/$defs/ServeChatMessage"
+      },
+      "minItems": 1,
+      "title": "Messages",
+      "type": "array"
+    },
+    "model": {
+      "minLength": 1,
+      "title": "Model",
+      "type": "string"
+    },
+    "principal": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Principal"
+    }
+  },
+  "required": [
+    "model",
+    "messages"
+  ],
+  "title": "ServeChatRunParams",
+  "type": "object"
+}

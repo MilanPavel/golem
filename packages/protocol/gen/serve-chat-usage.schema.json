@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "description": "Tokens the turn used, from the model calls the session recorded for it.",
+  "properties": {
+    "completion_tokens": {
+      "minimum": 0,
+      "title": "Completion Tokens",
+      "type": "integer"
+    },
+    "prompt_tokens": {
+      "minimum": 0,
+      "title": "Prompt Tokens",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "prompt_tokens",
+    "completion_tokens"
+  ],
+  "title": "ServeChatUsage",
+  "type": "object"
+}

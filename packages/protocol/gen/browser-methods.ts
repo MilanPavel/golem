@@ -209,6 +209,7 @@ export const LOCAL_ONLY_METHODS: ReadonlySet<string> = new Set([
   "model.check",
   "relay.dh",
   "relay.sign",
+  "serve.chat.run",
   "serve.key.check",
   "serve.key.create",
   "serve.key.list",
