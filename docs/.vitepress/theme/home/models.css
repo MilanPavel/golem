@@ -1,0 +1,165 @@
+/* The Models and routing section (step 23.3), ported from the mock. All under .gh. */
+.gh .rt {
+  margin-top: 54px;
+  border: 1.5px solid var(--sepia);
+  border-radius: 14px;
+  background: var(--paper-hi);
+  box-shadow: 8px 8px 0 #3b2a1a1c;
+  overflow: hidden;
+}
+.gh .rt-ask {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 22px 30px;
+  border-bottom: 1.5px solid var(--sepia);
+}
+.gh .rt-ask span {
+  font: 600 11px/1 var(--mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.gh .rt-ask b {
+  font: 600 24px/1.1 var(--serif);
+}
+.gh .rt-ask i {
+  font: 500 15px/1 var(--mono);
+  font-style: normal;
+  color: var(--clay-ink);
+  margin-left: auto;
+}
+.gh .rt-cols {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.gh .rt-c {
+  padding: 28px 30px 30px;
+  border-right: 1px solid var(--line2);
+  transition: background 0.5s;
+}
+.gh .rt-c:last-child {
+  border-right: 0;
+}
+.gh .rt-c.hit {
+  background: #f3dfbf;
+}
+.gh .rt-c h4 {
+  margin: 0;
+  font: 600 25px/1.15 var(--serif);
+}
+.gh .rt-c p {
+  margin: 8px 0 0;
+  font: 400 16px/1.5 var(--serif);
+  color: var(--mut);
+  min-height: 4.5em;
+}
+.gh .dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 18px;
+  min-height: 38px;
+  align-content: flex-start;
+}
+.gh .dots i {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--clay);
+  animation: gh-models-in 0.4s ease-out;
+}
+.gh .dots.l1 i {
+  background: #8a4b1c;
+}
+.gh .dots.l2 i {
+  background: var(--umber);
+}
+@keyframes gh-models-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.gh .rt-n {
+  margin-top: 12px;
+  font: 500 14px/1 var(--mono);
+  color: var(--mut);
+}
+.gh .rt-n b {
+  font: 600 32px/1 var(--serif);
+  color: var(--fg);
+  margin-right: 8px;
+}
+.gh .rt-sum {
+  padding: 18px 30px;
+  border-top: 1.5px solid var(--sepia);
+  font: 400 17px/1.4 var(--serif);
+  color: var(--mut);
+}
+.gh .rt-sum b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.gh .rules {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  margin-top: 54px;
+}
+.gh .rules h4 {
+  margin: 0;
+  font: 600 19px/1.25 var(--serif);
+}
+.gh .rules p {
+  margin: 8px 0 0;
+  font: 400 15.5px/1.55 var(--serif);
+  color: var(--mut);
+}
+.gh .mnote {
+  margin: 44px 0 0;
+  max-width: 70ch;
+  font: italic 400 17px/1.55 var(--serif);
+  color: var(--mut);
+}
+.gh .rt-desc {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 920px) {
+  .gh .rules,
+  .gh .rt-cols {
+    grid-template-columns: 1fr;
+  }
+  .gh .rt-c {
+    border-right: 0;
+    border-bottom: 1px solid var(--line2);
+  }
+  .gh .rt-c:last-child {
+    border-bottom: 0;
+  }
+}
+@media (max-width: 520px) {
+  .gh .rt-ask,
+  .gh .rt-c,
+  .gh .rt-sum {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+  .gh .rt-ask i {
+    margin-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gh .dots i {
+    animation: none;
+  }
+  .gh .rt-c {
+    transition: none;
+  }
+}
