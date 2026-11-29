@@ -9,6 +9,7 @@
 
 import { RpcError } from "../daemon-rpc.ts";
 import { problem, type ProblemCode } from "../problem.ts";
+import { limitResponse } from "./limits.ts";
 import { API_STATES, isEnding, isTerminal, sseFrame, stateFrame, termsOf, toApiEvent, toRun, type ApiState, type LoggedEvent } from "./runs-map.ts";
 import type { ServeContext } from "./serve.ts";
 import type { AppDaemon, AppSession, V1Handler, V1Request } from "./v1.ts";
@@ -129,6 +130,8 @@ function startRun(): V1Handler {
     try {
       started = (await daemon.call(app.id, "workflow.start", start)) as typeof started;
     } catch (error) {
+      const limited = limitResponse(error, ctx.requestId);
+      if (limited !== null) return limited;
       if (error instanceof RpcError && error.code === INVALID_PARAMS && isRecord(error.data)) {
         const code = error.data["code"];
         if (code === "workflow_not_found") return fail(404, "workflow_not_found", "Workflow not found", `There is no workflow called ${name}.`, ctx);

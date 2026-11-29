@@ -17,6 +17,7 @@ import statistics
 from pathlib import Path
 from typing import Any, cast
 
+from golem.serve_limits import LimitRefused, Slot
 from golem.server.dispatcher import (
     INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -25,6 +26,7 @@ from golem.server.dispatcher import (
     principal_of,
 )
 from golem.server.routines import routine_update
+from golem.server.serve_rpc import limit_refusal
 from golem.store.workflow_runs import (
     IdempotencyConflictError,
     IdempotentReplayError,
@@ -553,6 +555,26 @@ def _bad_input(entry: WorkflowEntry, inputs: dict[str, Any]) -> tuple[str, str] 
     return input_issue(entry, inputs)
 
 
+async def _take_slot(
+    ctx: RequestContext,
+    service: WorkflowService,
+    principal: str,
+    idempotency: tuple[str, str, str] | None,
+) -> Slot | None:
+    """The place of a new run among the runs at once, after the money check; None when this
+    daemon keeps no limits. A start that only replays an earlier run is never refused."""
+    limits = service.limits
+    if limits is None or not principal:
+        return None
+    if idempotency is not None and await service.runs.has_idempotency_key(*idempotency[:2]):
+        return None
+    try:
+        await limits.check_start(principal, ctx.connection.app)
+        return limits.reserve(principal)
+    except LimitRefused as refused:
+        raise limit_refusal(refused) from refused
+
+
 async def _start_named(
     ctx: RequestContext, service: WorkflowService, params: WorkflowStartParams, principal: str
 ) -> WorkflowStartResult:
@@ -572,6 +594,7 @@ async def _start_named(
         if params.idempotency_key is None or params.request_digest is None
         else (ctx.connection.app or "", params.idempotency_key, params.request_digest)
     )
+    slot = await _take_slot(ctx, service, principal, idempotency)
     try:
         run_id, _ = await service.start_run(
             entry,
@@ -582,6 +605,8 @@ async def _start_named(
             metadata=params.metadata,
             idempotency=idempotency,
             traceparent=params.traceparent,
+            app_key_id=ctx.connection.app,
+            slot=slot,
         )
     except IdempotentReplayError as replay:
         return WorkflowStartResult(workflow_run_id=replay.run_id, replayed=True)

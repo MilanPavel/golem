@@ -34,6 +34,7 @@ def check_app(paths: GolemPaths) -> list[str]:
     problems.extend(_workflows(paths))
     if settings is not None:
         problems.extend(_ask(settings))
+        problems.extend(_limits(settings))
         problems.extend(_models(settings))
         problems.extend(_secrets(settings))
     return problems
@@ -85,6 +86,25 @@ def _ask(settings: GolemSettings) -> list[str]:
     if settings.serve.ask != "owner":
         return []
     return ['config.toml: [serve] ask = "owner" is not in version 1; use "deny" or "app"']
+
+
+def _limits(settings: GolemSettings) -> list[str]:
+    """Limits that make no sense together. A count or an amount of 0 or less is refused when the
+    settings load, so it shows up above as a line of its own."""
+    limits = settings.serve.limits
+    problems: list[str] = []
+    if limits.runs_at_once > limits.runs_at_once_total:
+        problems.append(
+            f"config.toml: [serve.limits] runs_at_once ({limits.runs_at_once}) is above "
+            f"runs_at_once_total ({limits.runs_at_once_total}); one user could never reach it"
+        )
+    user, key = limits.user_usd_per_day, limits.key_usd_per_day
+    if user is not None and key is not None and user > key:
+        problems.append(
+            f"config.toml: [serve.limits] user_usd_per_day ({user}) is above "
+            f"key_usd_per_day ({key}); the key's limit is reached first"
+        )
+    return problems
 
 
 def _models(settings: GolemSettings) -> list[str]:

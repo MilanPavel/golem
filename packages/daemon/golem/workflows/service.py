@@ -24,6 +24,7 @@ from pydantic import BaseModel
 
 from golem.paths import guard_definition_write
 from golem.routine_scheduler import trusted_folders
+from golem.serve_limits import ServeLimits, Slot
 from golem.store.workflow_runs import (
     WorkflowReviewRecord,
     WorkflowRunRecord,
@@ -198,6 +199,8 @@ class WorkflowService:
         self._session_lock = asyncio.Lock()
         self._folders: set[Path] = set()
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self.limits: ServeLimits | None = None
+        """In a serve deployment, the counts of runs at once. A run counts while its task lives."""
         self._recovery: asyncio.Task[None] | None = None
         self._user_file = user_file
         self._trusted = trusted
@@ -391,7 +394,7 @@ class WorkflowService:
         elif policy == "ask":
             await self.engine.mark_waiting(run_id)
         else:
-            self.launch(run_id)
+            self.launch(run_id, self._counted(run))
 
     async def resume(
         self, run_id: str, model: str | None = None, principal: str | None = None
@@ -409,7 +412,7 @@ class WorkflowService:
             raise ResumeError(f"workflow run {run_id} is {run.status}; only a stopped run resumes")
         if model is not None:
             await self.runs.set_run_model(run_id, model.strip() or None)
-        self.launch(run_id)
+        self.launch(run_id, self._counted(run))
         return run
 
     async def answer_review(
@@ -498,7 +501,7 @@ class WorkflowService:
             await asyncio.gather(task, return_exceptions=True)
         run = await self.runs.get_run(run_id)
         if run is not None and run.status == "waiting":
-            self.launch(run_id)
+            self.launch(run_id, self._counted(run))
 
     async def pending_items(self, session_id: str) -> list[PendingItem]:
         """The open reviews of the run that owns ``session_id``, oldest first."""
@@ -685,6 +688,8 @@ class WorkflowService:
         metadata: dict[str, str] | None = None,
         idempotency: tuple[str, str, str] | None = None,
         traceparent: str | None = None,
+        app_key_id: str | None = None,
+        slot: Slot | None = None,
     ) -> tuple[str, str | None]:
         """Write a run and launch it. Returns ``(run id, session id)``; the session id is None
         until a step needs a session, so it is usually None here.
@@ -693,7 +698,42 @@ class WorkflowService:
         :class:`IdempotentReplayError` and :class:`IdempotencyConflictError` pass through.
 
         ``again`` is ``(old run, step key, steps to take over)`` of a run started again from a
-        step: the steps are written into the new run before it launches."""
+        step: the steps are written into the new run before it launches.
+
+        ``slot`` is the place the caller took for the run among the runs at once
+        (:meth:`~golem.serve_limits.ServeLimits.reserve`). It is given back when the run's task
+        ends, or here when the run is not made. ``app_key_id`` is the key that started it."""
+        try:
+            return await self._start(
+                entry,
+                inputs,
+                trigger,
+                model,
+                again,
+                principal,
+                metadata,
+                idempotency,
+                app_key_id,
+                slot,
+            )
+        except BaseException:
+            if slot is not None:
+                slot.release()
+            raise
+
+    async def _start(
+        self,
+        entry: WorkflowEntry,
+        inputs: dict[str, Any],
+        trigger: str,
+        model: str | None,
+        again: tuple[WorkflowRunRecord, str, list[WorkflowStepRecord], bool] | None,
+        principal: str,
+        metadata: dict[str, str] | None,
+        idempotency: tuple[str, str, str] | None,
+        app_key_id: str | None,
+        slot: Slot | None,
+    ) -> tuple[str, str | None]:
         data = await asyncio.to_thread(entry.path.read_bytes)
         digest = hashlib.sha256(data).hexdigest()
         run_id = await self.runs.create_run(
@@ -714,10 +754,11 @@ class WorkflowService:
             metadata_json=json.dumps(metadata) if metadata else None,
             traceparent=traceparent,
             idempotency=idempotency,
+            app_key_id=app_key_id,
         )
         if again is not None:
             await self.runs.copy_steps(run_id, again[2])
-        self.launch(run_id)
+        self.launch(run_id, slot)
         record = await self.runs.get_run(run_id)
         return run_id, None if record is None else record.session_id
 
@@ -793,13 +834,27 @@ class WorkflowService:
             raise StartError(problem or f"there is no workflow called {name}")
         return await self.start_run(entry, inputs, trigger, model, principal=principal)
 
-    def launch(self, run_id: str) -> None:
+    def _counted(self, run: WorkflowRunRecord) -> Slot | None:
+        """A slot among the runs at once for a run that goes on, None for a run of yours."""
+        if self.limits is None or not run.principal:
+            return None
+        return self.limits.enter(run.principal)
+
+    def launch(self, run_id: str, slot: Slot | None = None) -> None:
         if run_id in self._tasks:
+            if slot is not None:
+                slot.release()
             return
         loop = asyncio.get_running_loop()
         task = loop.create_task(self._run(run_id), name=f"golem-workflow-{run_id}")
         self._tasks[run_id] = task
-        task.add_done_callback(lambda _t: self._tasks.pop(run_id, None))
+
+        def ended(_task: asyncio.Task[None]) -> None:
+            self._tasks.pop(run_id, None)
+            if slot is not None:
+                slot.release()
+
+        task.add_done_callback(ended)
 
     async def session_of(self, run_id: str) -> str | None:
         """The run's session, made now when it has none (a step needs one).

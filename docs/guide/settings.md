@@ -396,6 +396,19 @@ For `golem serve` ([ADR-064](../adr/064-serve-mode.md)). Only your own file sets
 
 The whole folder is described on [What goes in /app](../ops/app-folder.md).
 
+### `[serve.limits]`
+
+What one key and one user of the app may use ([Serve API](../api/serve.md#limits)). Only your own file sets these, and personal mode ignores the table. A caller over a limit gets `429` with `Retry-After`. Counts must be above 0, and so must a money limit; `golem serve check` reports a value that makes no sense.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `requests_per_minute` | `600` | Requests one key may make in a minute. Kept by the gateway, in memory, for one replica. `/healthz` and `/readyz` are not counted |
+| `streams_at_once` | `64` | Event streams and streamed chats one key may hold open. Kept by the gateway |
+| `runs_at_once` | `4` | Runs and chat turns of one user that are executing now. A run that waits for a review does not count. Kept by the daemon, so a second gateway or a retry storm cannot pass it |
+| `runs_at_once_total` | `32` | The same, for the whole deployment. Must not be below `runs_at_once` |
+| `user_usd_per_day` | none | Most one user may cost in a UTC day. Unset means no limit. Must not be above `key_usd_per_day` |
+| `key_usd_per_day` | none | Most everything started through one key may cost in a UTC day. Unset means no limit |
+
 ### `[skills]`
 
 Only your own file sets these ([Skills](./skills.md)).

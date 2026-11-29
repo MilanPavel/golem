@@ -10,6 +10,7 @@ from __future__ import annotations
 import sqlite3
 
 from golem import app_keys
+from golem.serve_limits import LimitRefused
 from golem.server.dispatcher import INTERNAL_ERROR, INVALID_PARAMS, RequestContext, RpcCallError
 from golem.store.app_keys import AppKey, AppKeyStore
 from golem_protocol.commands import (
@@ -24,6 +25,8 @@ from golem_protocol.commands import (
     ServeKeyListResult,
     ServeKeyRevokeParams,
     ServeKeyRevokeResult,
+    ServeUsageParams,
+    ServeUsageResult,
 )
 
 
@@ -111,10 +114,37 @@ async def connection_identify_app(
     return ConnectionIdentifyAppResult()
 
 
+def limit_refusal(refused: LimitRefused) -> RpcCallError:
+    """A refused start as the error the gateway maps to ``429``: ``data.code`` is ``rate_limited``
+    or ``budget_exceeded``, ``data.limit`` the setting that was reached and ``data.retry_after``
+    the seconds to wait."""
+    return RpcCallError(
+        INVALID_PARAMS,
+        refused.message,
+        {"code": refused.code, "limit": refused.limit, "retry_after": refused.retry_after},
+    )
+
+
+async def serve_usage(ctx: RequestContext, params: ServeUsageParams) -> ServeUsageResult:
+    """What one user, or the key of this connection, spent today (UTC), and the limits.
+
+    The key is the connection's own: an app never reads another key's figures. Without a
+    ``principal`` the answer is the key's, so this is the one app method that needs none."""
+    limits = ctx.state.serve_limits
+    key_id = ctx.connection.app
+    if limits is None or key_id is None:
+        raise RpcCallError(INVALID_PARAMS, "usage is read by an app key in serve mode")
+    day, cost, shown, remaining = await limits.usage_of(params.principal, key_id)
+    return ServeUsageResult(
+        user=params.principal, day=day, cost_usd=cost, limits=shown, remaining_usd=remaining
+    )
+
+
 __all__ = [
     "connection_identify_app",
     "serve_key_check",
     "serve_key_create",
     "serve_key_list",
     "serve_key_revoke",
+    "serve_usage",
 ]

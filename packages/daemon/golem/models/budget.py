@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from golem.config import BudgetSettings
+from golem.serve_limits import CURRENT_RUN, ServeLimits
 from golem.sessions.usage import Usage
 
 Cap = Literal["day", "session"]
@@ -79,6 +80,8 @@ class Budget:
         self._clock = clock
         self._seen: dict[str, tuple[float, bool]] = {}
         self._exempt: set[str] = set()
+        self.serve: ServeLimits | None = None
+        """The money limits of ``[serve.limits]`` in a serve deployment, None otherwise."""
 
     def exempt(self, session_id: str) -> None:
         """Let the session's run go on over a spent cap: the user said yes to this turn."""
@@ -93,7 +96,12 @@ class Budget:
         return await room(self._usage, self._settings(), session_id, self._usage.today())
 
     async def paid_ok(self, session_id: str | None) -> bool:
-        """False when a cap is spent. The answer is kept for a few seconds."""
+        """False when a cap is spent. The answer is kept for a few seconds.
+
+        In a serve deployment the money limits of the user and of the key are checked first, and
+        every time: a reached one raises :class:`~golem.models.errors.BudgetExceeded`."""
+        if self.serve is not None:
+            await self.serve.check_call(session_id, CURRENT_RUN.get())
         key = session_id or ""
         if key in self._exempt:
             return True

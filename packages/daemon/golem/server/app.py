@@ -75,6 +75,7 @@ from golem.routine_query import DataQueryRoutines
 from golem.routine_scheduler import RoutineScheduler
 from golem.routine_watcher import FileWatcher
 from golem.secrets import KeychainSecrets, SecretStore
+from golem.serve_limits import ServeLimits
 from golem.server.connection import ClientConnection
 from golem.server.dispatcher import (
     PARSE_ERROR,
@@ -599,6 +600,11 @@ class DaemonApp:
                 devices.on_change = self._devices_changed
                 self.state.devices = devices
                 self.state.app_keys = AppKeyStore(database)
+                if not self.caps.unlimited:
+                    limits = settings.serve.limits
+                    self.state.serve_limits = ServeLimits(lambda: limits, usage)
+                    budget.serve = self.state.serve_limits
+                    self.state.workflows.limits = self.state.serve_limits
                 if self.caps.devices:
                     self.state.pairing = PairingManager(
                         devices,
@@ -791,6 +797,7 @@ class DaemonApp:
             self.state.pairing = None
             self.state.devices = None
             self.state.app_keys = None
+            self.state.serve_limits = None
             self.state.sessions = None
             self.state.memory = None
             self._lock.release()

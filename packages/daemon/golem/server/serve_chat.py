@@ -15,6 +15,7 @@ import logging
 from typing import Literal
 
 from golem.models.router import ModelConfigError
+from golem.serve_limits import LimitRefused
 from golem.server.agents_edit import agent_infos
 from golem.server.dispatcher import (
     INTERNAL_ERROR,
@@ -24,6 +25,7 @@ from golem.server.dispatcher import (
     RpcCallError,
     principal_of,
 )
+from golem.server.serve_rpc import limit_refusal
 from golem.sessions.manager import RunNotFoundError, SessionBusyError
 from golem.tools.registry import ToolError
 from golem_protocol.commands import (
@@ -51,6 +53,7 @@ class _Turn:
         self.output_tokens = 0
         self.stop_reason: str | None = None
         self.failure: str | None = None
+        self.failure_code: str | None = None
         self.cancelled = False
         self._message: str | None = None
         self._seen: set[str] = set()
@@ -75,6 +78,7 @@ class _Turn:
                 self.done.set()
             case "run.failed":
                 self.failure = event.data.message
+                self.failure_code = event.data.code
                 self.done.set()
             case "run.cancelled":
                 self.cancelled = True
@@ -123,6 +127,33 @@ def _history(
 
 
 async def serve_chat_run(ctx: RequestContext, params: ServeChatRunParams) -> ServeChatRunResult:
+    """The turn, under the limits of ``[serve.limits]``: a place among the runs at once, taken
+    before anything is made and given back when the turn ends, and the money limits, checked
+    before it starts and again when it failed on a spent budget."""
+    limits = ctx.state.serve_limits
+    user = principal_of(ctx, params.principal)
+    if limits is None or user is None:
+        return await _chat_turn(ctx, params)
+    try:
+        await limits.check_start(user, ctx.connection.app)
+        slot = limits.reserve(user)
+    except LimitRefused as refused:
+        raise limit_refusal(refused) from refused
+    try:
+        return await _chat_turn(ctx, params)
+    except RpcCallError as error:
+        if error.data is not None and error.data.get("code") == "budget_spent":
+            # A money limit was reached between two model calls of the turn.
+            try:
+                await limits.check_start(user, ctx.connection.app)
+            except LimitRefused as refused:
+                raise limit_refusal(refused) from refused
+        raise
+    finally:
+        slot.release()
+
+
+async def _chat_turn(ctx: RequestContext, params: ServeChatRunParams) -> ServeChatRunResult:
     principal = principal_of(ctx, params.principal)
     if principal is None:
         raise RpcCallError(INVALID_PARAMS, "principal is required")
@@ -188,7 +219,9 @@ async def serve_chat_run(ctx: RequestContext, params: ServeChatRunParams) -> Ser
     finally:
         sessions.detach(session_id, turn)
     if turn.failure is not None:
-        raise RpcCallError(INTERNAL_ERROR, turn.failure, {"reason": "run_failed"})
+        raise RpcCallError(
+            INTERNAL_ERROR, turn.failure, {"reason": "run_failed", "code": turn.failure_code}
+        )
     if turn.cancelled:
         raise RpcCallError(INTERNAL_ERROR, "the turn was cancelled", {"reason": "cancelled"})
     return ServeChatRunResult(

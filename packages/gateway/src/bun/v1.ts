@@ -7,9 +7,11 @@
 import { connectRpc, RpcError, type Rpc } from "../daemon-rpc.ts";
 import { problem, type ProblemCode } from "../problem.ts";
 import { chatCompletions } from "./chat.ts";
+import { KeyLimits, releaseWhenDone, tooManyOf, daemonLimit, type KeyLimitsOptions } from "./limits.ts";
 import { runRoutes, type RunsOptions } from "./runs.ts";
 import type { ServeContext, ServeRoute } from "./serve.ts";
 import { unixDaemon } from "./unix-daemon.ts";
+import { usageRoute } from "./usage.ts";
 
 /** What a key of the app is, as the daemon says. */
 export interface AppIdentity {
@@ -69,6 +71,8 @@ export interface V1Options {
   now?: () => number;
   /** The runs API's own options (step 21.9). */
   runs?: RunsOptions;
+  /** What one key may ask: requests per minute and streams open (step 21.12). The defaults are the settings' own. */
+  limits?: KeyLimitsOptions | KeyLimits;
   /** Extra routes, by `METHOD path`. A `:name` part of a path is a parameter. */
   routes?: Readonly<Record<string, V1Handler>>;
 }
@@ -148,7 +152,13 @@ export function listModels(created: number): V1Handler {
   };
 }
 
-/** The route of `/v1/*`: key, body limits, request id, then the handler of the path. */
+/** Whether a call opens a stream: the events of a run, or a chat completion that asks for `stream`. */
+function streams(method: string, path: string, body: unknown): boolean {
+  if (method === "GET" && /^\/v1\/runs\/[^/]+\/events$/.test(path)) return true;
+  return method === "POST" && path === "/v1/chat/completions" && typeof body === "object" && body !== null && (body as Record<string, unknown>)["stream"] === true;
+}
+
+/** The route of `/v1/*`: key, request limit, body limits, request id, then the handler of the path. */
 export function v1Routes(opts: V1Options): ServeRoute {
   const maxBody = opts.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   const cacheMs = opts.cacheMs ?? DEFAULT_KEY_CACHE_MS;
@@ -157,6 +167,7 @@ export function v1Routes(opts: V1Options): ServeRoute {
   const handlers: Record<string, V1Handler> = {
     "GET /v1/models": listModels(created),
     "POST /v1/chat/completions": chatCompletions(),
+    "GET /v1/usage": usageRoute(),
     ...runRoutes(opts.runs),
     ...opts.routes,
   };
@@ -189,6 +200,7 @@ export function v1Routes(opts: V1Options): ServeRoute {
     return { known, params: {} };
   }
   const good = new Map<string, { app: AppIdentity; until: number }>();
+  const limits = opts.limits instanceof KeyLimits ? opts.limits : new KeyLimits({ now, ...opts.limits });
 
   async function identify(key: string): Promise<AppIdentity | null> {
     const digest = await sha256Hex(key);
@@ -215,6 +227,8 @@ export function v1Routes(opts: V1Options): ServeRoute {
       return fail(503, "not_ready", "Not ready", "the daemon does not answer", ctx);
     }
     if (app === null) return unauthorized(ctx);
+    const slowDown = limits.request(app.id);
+    if (slowDown !== null) return problem({ ...tooManyOf(slowDown), requestId: ctx.requestId });
 
     const found = find(req.method === "HEAD" ? "GET" : req.method, path);
     if (!found.known) return fail(404, "not_found", "Not found", "there is nothing at this path", ctx);
@@ -237,12 +251,27 @@ export function v1Routes(opts: V1Options): ServeRoute {
         return fail(400, "invalid_request", "Invalid request", "the body is not JSON", ctx);
       }
     }
+    // An event stream and a streamed chat hold a place among the key's open streams until their body ends.
+    let place: { release: () => void } | null = null;
+    if (streams(req.method, path, body)) {
+      const taken = limits.stream(app.id);
+      if ("limit" in taken) return problem({ ...tooManyOf(taken), requestId: ctx.requestId });
+      place = taken;
+    }
     try {
-      const res = await handler({ req, ctx, app, body, daemon: opts.daemon, params: found.params });
+      let res = await handler({ req, ctx, app, body, daemon: opts.daemon, params: found.params });
+      if (place !== null) {
+        const stream = res.headers.get("content-type")?.startsWith("text/event-stream") === true;
+        if (stream) res = releaseWhenDone(res, place.release);
+        else place.release();
+      }
       res.headers.set("X-Request-Id", ctx.requestId);
       if (ctx.traceparent !== null) res.headers.set("traceparent", ctx.traceparent);
       return res;
     } catch (error) {
+      place?.release();
+      const limited = daemonLimit(error);
+      if (limited !== null) return problem({ ...limited, requestId: ctx.requestId });
       if (error instanceof RpcError) {
         return fail(502, "internal_error", "Daemon error", "the daemon refused or failed the call", ctx);
       }

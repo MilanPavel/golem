@@ -2850,6 +2850,34 @@ class ServeChatRunResult(BaseModel):
     usage: ServeChatUsage
 
 
+class ServeUsageParams(BaseModel):
+    """``serve.usage``: what one app user, or the app key itself, has spent today (UTC) and what
+    the limits of ``[serve.limits]`` leave (step 21.12).
+
+    With ``principal``, the figures are that person's; without it, they are the key's: everything
+    started through the key the connection speaks for. An app connection only.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    principal: Principal | None = None
+
+
+class ServeUsageResult(BaseModel):
+    """``user`` is the principal asked about, None for the key. ``day`` is the UTC date and
+    ``cost_usd`` what the recorded model calls cost on it. ``limits`` holds the settings that apply,
+    by name (``user_usd_per_day`` or ``key_usd_per_day`` only when set). ``remaining_usd`` is what
+    the money limit leaves today, absent without one."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    user: str | None = None
+    day: str
+    cost_usd: float = Field(ge=0)
+    limits: dict[str, float]
+    remaining_usd: float | None = Field(default=None, ge=0)
+
+
 class DeviceChanged(BaseModel):
     """The registry, the open pairings, or ``[relay] url`` changed. Call ``device.sync`` again."""
 

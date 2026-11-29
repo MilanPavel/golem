@@ -211,6 +211,7 @@ from golem.server.serve_rpc import (
     serve_key_create,
     serve_key_list,
     serve_key_revoke,
+    serve_usage,
 )
 from golem.server.skills_edit import (
     skill_create,
@@ -525,6 +526,7 @@ from golem_protocol.commands import (
     ServeKeyCreateParams,
     ServeKeyListParams,
     ServeKeyRevokeParams,
+    ServeUsageParams,
     SessionAttachParams,
     SessionAttachResult,
     SessionCloseParams,
@@ -2792,4 +2794,5 @@ def standard_methods() -> dict[str, Method]:
         ),
         "serve.key.check": Method("serve.key.check", ServeKeyCheckParams, True, serve_key_check),
         "serve.chat.run": Method("serve.chat.run", ServeChatRunParams, True, serve_chat_run),
+        "serve.usage": Method("serve.usage", ServeUsageParams, True, serve_usage),
     }

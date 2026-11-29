@@ -149,8 +149,12 @@ class Usage:
         usage: TokenUsage | None,
         cost_usd: float | None,
         failed: bool = False,
+        run_id: str | None = None,
     ) -> None:
         """Write one call made outside a run, such as a title.
+
+        ``run_id`` is the workflow run a ``run.llm`` step belongs to: a call with no session of
+        its own is attributed to the run's user and key by it (:meth:`spent_serve`).
 
         It is written directly and is not rebuilt from events: no event records it, so
         :func:`backfill` never brings it back.
@@ -161,10 +165,11 @@ class Usage:
             await tx.execute(
                 "INSERT INTO model_calls (call_id, session_id, run_id, role, provider, model, tier,"
                 " started_at, day, input, output, cache_read, cache_write, cost_usd, failed)"
-                " VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     f"{role}-{uuid.uuid4().hex}",
                     session_id,
+                    run_id,
                     role,
                     provider,
                     model,
@@ -212,6 +217,72 @@ class Usage:
             (*params, principal),
         )
         return 0.0 if row is None else float(row[0])
+
+    async def spent_serve(
+        self, utc_day: str, *, principal: str | None = None, key_id: str | None = None
+    ) -> float:
+        """USD paid on the UTC date ``utc_day`` for one app user (``principal``) or for everything
+        started through one app key (``key_id``). Exactly one is given.
+
+        A user's calls are those of the sessions that belong to them (a helper counts under its
+        lead) and of the ``run.llm`` steps of their workflow runs. A key's are those of the chat
+        sessions with origin ``app:<key>``, of the headless sessions of its runs, and of the
+        ``run.llm`` steps of its runs. The day is read from the time of the call, in UTC; the
+        stored local ``day`` only narrows the rows looked at.
+        """
+        if (principal is None) == (key_id is None):
+            raise ValueError("give a principal or a key, not both and not neither")
+        if principal is not None:
+            owned = "s.principal = ?"
+            by_run = "r.principal = ?"
+            args: tuple[str, ...] = (principal, principal)
+        else:
+            assert key_id is not None
+            owned = (
+                "(s.origin = ? OR s.session_id IN (SELECT r.session_id FROM workflow_runs r"
+                " WHERE r.app_key_id = ? AND r.session_id IS NOT NULL))"
+            )
+            by_run = "r.app_key_id = ?"
+            args = (f"app:{key_id}", key_id, key_id)
+        day = datetime.fromisoformat(utc_day).date()
+        near = ((day - timedelta(days=1)).isoformat(), (day + timedelta(days=1)).isoformat())
+        row = await self._database.fetch_one(
+            "SELECT COALESCE(SUM(c.cost_usd), 0) FROM model_calls c WHERE c.cost_usd > 0"
+            " AND c.day BETWEEN ? AND ? AND date(c.started_at) = ? AND ("
+            "COALESCE((SELECT h.root_session_id FROM sessions h WHERE h.session_id = c.session_id),"
+            f" c.session_id) IN (SELECT s.session_id FROM sessions s WHERE {owned})"
+            " OR c.run_id IN (SELECT r.workflow_run_id FROM workflow_runs r"
+            f" WHERE {by_run}))",
+            (*near, utc_day, *args),
+        )
+        return 0.0 if row is None else float(row[0])
+
+    async def owner_of(
+        self, session_id: str | None, run_id: str | None
+    ) -> tuple[str, str | None] | None:
+        """``(principal, key id)`` of whoever a model call is for, or None when it is not an app
+        user's. A session is found by its lead's root, a call with no session by its workflow run.
+        The key is None when it is not known."""
+        if session_id is not None:
+            row = await self._database.fetch_one(
+                "SELECT s.principal, s.origin, (SELECT r.app_key_id FROM workflow_runs r"
+                " WHERE r.session_id = s.session_id) FROM sessions s WHERE s.session_id ="
+                " COALESCE((SELECT h.root_session_id FROM sessions h WHERE h.session_id = ?), ?)",
+                (session_id, session_id),
+            )
+            if row is not None and row[0]:
+                origin = str(row[1] or "")
+                if origin.startswith("app:"):
+                    return str(row[0]), origin[4:]
+                return str(row[0]), None if row[2] is None else str(row[2])
+        if run_id is not None:
+            row = await self._database.fetch_one(
+                "SELECT principal, app_key_id FROM workflow_runs WHERE workflow_run_id = ?",
+                (run_id,),
+            )
+            if row is not None and row[0]:
+                return str(row[0]), None if row[1] is None else str(row[1])
+        return None
 
     async def summary(
         self,

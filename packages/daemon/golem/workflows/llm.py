@@ -27,6 +27,7 @@ from golem.models.errors import BUDGET_HINT, BudgetSpent
 from golem.models.roles import for_role
 from golem.models.router import ModelConfigError, ModelRouter
 from golem.models.tiers import Tier
+from golem.serve_limits import CURRENT_RUN
 from golem.sessions.titles import token_usage
 from golem.sessions.usage import Usage
 from golem.workflow import WorkflowError
@@ -213,6 +214,7 @@ class WorkflowLlm:
                 usage=token_usage(metadata),
                 cost_usd=cost,
                 failed=failed,
+                run_id=CURRENT_RUN.get(),
             )
         except Exception:
             log.warning("recording the workflow model call failed", exc_info=True)

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { createConnection } from "node:net";
 
 import { resolveSocketPath } from "@golem/client/node";
-import { callDaemon, daemonReadiness, startServeListener, unixAppDaemon, v1Routes, type ServeListener, type ServeLogEvent } from "@golem/gateway/serve";
+import { callDaemon, daemonReadiness, parseKeyLimits, startServeListener, unixAppDaemon, v1Routes, type ServeListener, type ServeLogEvent } from "@golem/gateway/serve";
 
 import type { DaemonCommand } from "./daemon-locator.ts";
 
@@ -138,6 +138,19 @@ function drainSeconds(env: NodeJS.ProcessEnv): number {
   }
 }
 
+/** `requests_per_minute` and `streams_at_once` of `[serve.limits]`: the two the gateway keeps. Unset ones take the defaults. */
+function serveKeyLimits(env: NodeJS.ProcessEnv): { requestsPerMinute?: number; streamsAtOnce?: number } {
+  try {
+    const found = parseKeyLimits(readFileSync(appConfigPath(env), "utf8"));
+    return {
+      ...(found.requestsPerMinute === null ? {} : { requestsPerMinute: found.requestsPerMinute }),
+      ...(found.streamsAtOnce === null ? {} : { streamsAtOnce: found.streamsAtOnce }),
+    };
+  } catch {
+    return {};
+  }
+}
+
 /** One JSON object per line on stdout: `ts`, `level`, `msg`, and the event's own fields. */
 export function logLine(event: ServeLogEvent, now: () => Date = () => new Date()): string {
   return JSON.stringify({ ts: now().toISOString(), process: "gateway", ...event });
@@ -249,7 +262,8 @@ export async function runServe(daemon: DaemonCommand, env: NodeJS.ProcessEnv = p
     return 0;
   }
   try {
-    listener = startServeListener({ host: listen.host, port: listen.port, ready: daemonReadiness(socketPath), routes: [v1Routes({ daemon: unixAppDaemon(socketPath) })], log });
+    const keyLimits = serveKeyLimits(env);
+    listener = startServeListener({ host: listen.host, port: listen.port, ready: daemonReadiness(socketPath), routes: [v1Routes({ daemon: unixAppDaemon(socketPath), limits: keyLimits })], log });
   } catch (error) {
     log({ level: "error", msg: error instanceof Error && error.message.includes("EADDRINUSE") ? "the listen address is in use" : "the listener did not start" });
     await stopDaemon(child, DAEMON_STOP_MS);

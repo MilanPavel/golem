@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
+from golem.serve_limits import CURRENT_RUN
 from golem.store.workflow_runs import WorkflowRuns
 from golem.workflow import (
     CURRENT_STEP,
@@ -234,6 +235,7 @@ class WorkflowEngine:
             self.model_for(workflow_run_id, wish),
             record.project if record else None,
         )
+        CURRENT_RUN.set(workflow_run_id)  # the model call is attributed to the run (serve limits)
         if getattr(self._llm, "streams", False):
             # The model streams: its answer goes out as it is written, and ends with the step.
             def tell(text: str) -> None:
