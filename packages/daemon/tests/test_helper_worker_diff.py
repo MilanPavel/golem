@@ -1,7 +1,7 @@
 """A worker returns its diff and its check result in ``helper.ended`` (ADR-059, step 15.10.4).
 
 No model: scripted replies. The checks run through a fake runner, so no test needs the shell
-sandbox. One test each for a setup with local models only and one with cloud models only.
+sandbox. The routing does not reach a worker's diff or its checks, so each test runs once.
 """
 
 # pyright: reportPrivateUsage=false
@@ -15,7 +15,7 @@ import pytest
 import test_helper_worker_copy as base
 from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatResult
-from test_helper_restart import SETUPS, _Setup  # pyright: ignore
+from test_helper_restart import ONE, _Setup  # pyright: ignore
 from test_helper_worker_copy import _Daemon, _git, _home, _settled, lead  # pyright: ignore
 
 from golem.coding.checks import Check
@@ -128,7 +128,7 @@ def _ended(events: list[ChatEvent]) -> list[HelperEndedData]:
     return [e.data for e in events if e.type == "helper.ended"]
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_five_workers_return_five_diffs_with_their_check_results(
     setup: _Setup,
     database: Database,
@@ -178,7 +178,7 @@ async def test_five_workers_return_five_diffs_with_their_check_results(
     assert text.count(IN_COPIES) == 1
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_a_slow_worker_check_does_not_drop_the_workers_line(
     setup: _Setup,
     database: Database,
@@ -202,7 +202,7 @@ async def test_a_slow_worker_check_does_not_drop_the_workers_line(
     assert text.count("diff in artifact") == WORKERS
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_a_worker_stopped_at_its_call_limit_still_returns_its_diff(
     setup: _Setup,
     database: Database,
@@ -226,7 +226,7 @@ async def test_a_worker_stopped_at_its_call_limit_still_returns_its_diff(
     assert "diff in artifact" in "\n".join(daemon.results())
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_a_worker_that_changed_nothing_skips_the_checks(
     setup: _Setup,
     database: Database,
@@ -252,7 +252,7 @@ async def test_a_worker_that_changed_nothing_skips_the_checks(
     assert ran == []
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_a_read_only_helper_has_no_worker_fields(
     setup: _Setup,
     database: Database,

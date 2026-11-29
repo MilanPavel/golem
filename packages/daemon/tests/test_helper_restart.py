@@ -99,6 +99,8 @@ class _Setup:
 
 
 SETUPS = [pytest.param(_Setup(False), id="local-only"), pytest.param(_Setup(True), id="cloud-only")]
+# For a test whose check is the same on either routing: the copy, the diff, the change set.
+ONE = SETUPS[:1]
 
 _LIVE: list[_Chat] = []
 

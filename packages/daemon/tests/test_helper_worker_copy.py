@@ -1,7 +1,7 @@
 """A worker writes only in its copy and still reads the lead's folder (ADR-059, step 15.10.2).
 
-No model: scripted replies. One test each for a setup with local models only and one with cloud
-models only, where a run is involved.
+No model: scripted replies. The routing does not reach the copy a worker works in, so each test
+runs once.
 """
 
 # pyright: reportPrivateUsage=false
@@ -19,7 +19,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatResult
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import Field
-from test_helper_restart import SETUPS, _Router, _Setup, _tier  # pyright: ignore
+from test_helper_restart import ONE, _Router, _Setup, _tier  # pyright: ignore
 
 from golem.agents.parse import parse_agent
 from golem.coding.copies import NOT_GIT_MESSAGE
@@ -151,7 +151,7 @@ def _steps(lead: Path) -> list[tuple[str, dict[str, Any]]]:
     ]
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_a_worker_reads_the_lead_folder_and_writes_only_in_its_copy(
     setup: _Setup,
     database: Database,
@@ -186,7 +186,7 @@ async def test_a_worker_reads_the_lead_folder_and_writes_only_in_its_copy(
 
 
 @needs_sandbox
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_the_shell_of_a_worker_runs_in_its_copy(
     setup: _Setup,
     database: Database,
@@ -209,7 +209,7 @@ async def test_the_shell_of_a_worker_runs_in_its_copy(
     assert any(r.startswith("/") and Path(r).resolve() == copy for r in shown), shown
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_a_folder_that_is_not_git_refuses_the_worker_with_the_reason(
     setup: _Setup, database: Database, tmp_path: Path, _home: Path, _settled: list[_Daemon]
 ) -> None:
@@ -225,7 +225,7 @@ async def test_a_folder_that_is_not_git_refuses_the_worker_with_the_reason(
     assert not (_home / "copies").exists()
 
 
-@pytest.mark.parametrize("setup", SETUPS)
+@pytest.mark.parametrize("setup", ONE)
 async def test_an_explorer_runs_in_the_lead_folder_with_no_copy(
     setup: _Setup,
     database: Database,
