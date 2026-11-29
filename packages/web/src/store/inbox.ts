@@ -1,11 +1,11 @@
-import { answerTarget, askAboutPostText, inboxCount, inboxGroups, inboxItems, type ApprovalChoice, type InboxGroup, type InboxItem } from "@golem/view";
+import { answerTarget, askAboutPostText, inboxCount, inboxGroups, inboxItems, inboxReviews, reviewKey, type ApprovalChoice, type InboxGroup, type InboxItem, type ReviewItem } from "@golem/view";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useDraft, useInboxPosts, usePageActions, useNavigate, useSessionList } from "./page-context.tsx";
+import { useDraft, useInboxPosts, usePageActions, useNavigate, useSessionList, useWaitingRunReviews } from "./page-context.tsx";
 import { NEW_DRAFT_KEY } from "./drafts.ts";
 import type { InboxPost } from "./routines.ts";
 import { sendErrorText } from "./errors.ts";
 import type { PageActions } from "./page.ts";
-import { dataPath, sessionPath } from "./router.ts";
+import { dataPath, runPath, sessionPath } from "./router.ts";
 
 /** The answers the Inbox gives. "Always allow" stays in the session's own approval card. */
 export type InboxChoice = "allow" | "allow_session" | "deny";
@@ -102,6 +102,12 @@ export type Inbox = {
   /** The line a failed Done left on its post, by `post_id`. */
   postErrors: Readonly<Record<string, string>>;
   items: InboxItem[];
+  /** The workflow reviews that wait, oldest first: a run's with a session and a run's without one, each once. Their busy and error marks are in `busy` and `errors`, by `reviewKey`. */
+  reviews: ReviewItem[];
+  /** Answers a review (`workflow.review.answer`). It leaves the Inbox when the run says it is answered. */
+  answerReview(item: ReviewItem, verdict: "approve" | "reject"): void;
+  /** Opens the review's run page. */
+  openReview(item: ReviewItem): void;
   /** The items by lead, the lead with the oldest item first. */
   groups: InboxGroup[];
   /** How many askers wait: a question several helpers ask counts once for each. */
@@ -164,7 +170,9 @@ export function useInbox(): Inbox {
   const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState<Readonly<Record<string, string>>>({});
 
-  const live = useMemo(() => new Set(items.map(inboxKey)), [items]);
+  const runs = useWaitingRunReviews();
+  const reviews = useMemo(() => inboxReviews(list, runs, now), [list, runs, now]);
+  const live = useMemo(() => new Set([...items.map(inboxKey), ...reviews.map(reviewKey)]), [items, reviews]);
   const busy = useMemo(() => Object.fromEntries([...sent].filter((key) => live.has(key)).map((key) => [key, true])), [sent, live]);
   const errors = useMemo(() => Object.fromEntries(Object.entries(failed).filter(([key]) => live.has(key))), [failed, live]);
 
@@ -193,12 +201,34 @@ export function useInbox(): Inbox {
     },
     [actions],
   );
+  const answerReview = useCallback(
+    (item: ReviewItem, verdict: "approve" | "reject") => {
+      const key = reviewKey(item);
+      setSent((current) => new Set(current).add(key));
+      setFailed((current) => Object.fromEntries(Object.entries(current).filter(([each]) => each !== key)));
+      actions.answerWorkflowReview(item.workflowRunId, item.key, verdict).catch((err: unknown) => {
+        setSent((current) => {
+          const next = new Set(current);
+          next.delete(key);
+          return next;
+        });
+        setFailed((current) => ({ ...current, [key]: sendErrorText(err) }));
+      });
+    },
+    [actions],
+  );
+  const openReview = useCallback(
+    (item: ReviewItem) => {
+      navigate(runPath(item.workflowRunId));
+    },
+    [navigate],
+  );
   const open = useCallback(
     (item: InboxItem) => {
       openInboxItem(item, navigate);
     },
     [navigate],
   );
-  const count = useMemo(() => inboxCount(items) + posts.length, [items, posts]);
-  return { posts, donePost, openPost, askPost, postErrors, items, groups, count, busy, errors, answer, open };
+  const count = useMemo(() => inboxCount(items) + reviews.length + posts.length, [items, reviews, posts]);
+  return { posts, donePost, openPost, askPost, postErrors, items, reviews, answerReview, openReview, groups, count, busy, errors, answer, open };
 }

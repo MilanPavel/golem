@@ -11,7 +11,7 @@ import type { RailItem } from "./rail.tsx";
 /** The Inbox item's body: what waits for you, answered through the store. */
 function InboxBody() {
   const inbox = useInbox();
-  return <InboxPanel items={inbox.items} groups={inbox.groups} busy={inbox.busy} errors={inbox.errors} posts={inbox.posts} postErrors={inbox.postErrors} onAnswer={inbox.answer} onOpen={inbox.open} onOpenPostQuery={inbox.openPost} onAskPost={inbox.askPost} onDonePost={inbox.donePost} />;
+  return <InboxPanel items={inbox.items} groups={inbox.groups} busy={inbox.busy} errors={inbox.errors} reviews={inbox.reviews} onAnswerReview={inbox.answerReview} onOpenReview={inbox.openReview} posts={inbox.posts} postErrors={inbox.postErrors} onAnswer={inbox.answer} onOpen={inbox.open} onOpenPostQuery={inbox.openPost} onAskPost={inbox.askPost} onDonePost={inbox.donePost} />;
 }
 
 /** What each rail item shows in the panel. Mounting a real panel for an item is a change to its line. */

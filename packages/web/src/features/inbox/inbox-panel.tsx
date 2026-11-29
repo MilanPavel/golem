@@ -1,4 +1,4 @@
-import { helperCardOf, helperEstimateLine, inboxAnswerOptions, inboxHelperAskWords, type ApprovalAnswerOption, type ApprovalChoice, type InboxGroup, type InboxItem } from "@golem/view";
+import { helperCardOf, helperEstimateLine, inboxAnswerOptions, inboxHelperAskWords, reviewKey, type ReviewItem, type ApprovalAnswerOption, type ApprovalChoice, type InboxGroup, type InboxItem } from "@golem/view";
 import { Button } from "../../ui/button.tsx";
 import { inboxKey, type InboxChoice } from "../../store/inbox.ts";
 import { Headline } from "./headline.tsx";
@@ -121,6 +121,48 @@ function InboxCard({
   );
 }
 
+/** A workflow review that waits: what it asks, the start of its draft, and Approve, Reject and Open (the run page, where the draft can be edited). */
+function InboxReviewCard({
+  item,
+  busy,
+  error,
+  onAnswer,
+  onOpen,
+}: {
+  item: ReviewItem;
+  busy: boolean;
+  error: string | undefined;
+  onAnswer: (item: ReviewItem, verdict: "approve" | "reject") => void;
+  onOpen: (item: ReviewItem) => void;
+}) {
+  return (
+    <li className="rounded-lg border border-line-strong bg-surface p-3" data-inbox-card="review">
+      <p className="text-sm leading-snug font-medium wrap-anywhere">{item.ask}</p>
+      <p className="mt-1 flex items-baseline gap-2 text-xs text-muted">
+        <span className="min-w-0 truncate">{item.title}</span>
+        {item.age === "" ? null : <span className="flex-none text-faint">{item.age}</span>}
+      </p>
+      {item.preview === "" ? null : <p className="mt-1 line-clamp-3 text-xs whitespace-pre-wrap text-muted wrap-anywhere">{item.preview}</p>}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <Button size="sm" kind="ink" disabled={busy} data-answer="approve" aria-label={`Approve, ${item.title}`} onClick={() => onAnswer(item, "approve")}>
+          Approve
+        </Button>
+        <Button size="sm" kind="danger" disabled={busy} data-answer="reject" aria-label={`Reject, ${item.title}`} onClick={() => onAnswer(item, "reject")}>
+          Reject
+        </Button>
+        <Button size="sm" kind="ghost" aria-label={`Open, ${item.title}`} onClick={() => onOpen(item)}>
+          Open
+        </Button>
+      </div>
+      {error === undefined ? null : (
+        <p role="alert" className="mt-2 text-xs text-deny wrap-anywhere">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
 /**
  * What waits for the user, one card each, in the order given. `busy` and `errors` are by `inboxKey`. With
  * `groups` (from `inboxGroups`), a lead whose helpers ask shows one heading with how many wait, and its cards
@@ -134,6 +176,9 @@ export function InboxPanel({
   label = "Inbox",
   posts = [],
   postErrors = {},
+  reviews = [],
+  onAnswerReview = () => undefined,
+  onOpenReview = () => undefined,
   onAnswer,
   onOpen,
   onOpenPostQuery = () => undefined,
@@ -147,6 +192,10 @@ export function InboxPanel({
   onOpenPostQuery?: (post: InboxPost) => void;
   onAskPost?: (post: InboxPost) => void;
   onDonePost?: (post: InboxPost) => void;
+  /** Workflow reviews that wait (`busy` and `errors` hold their marks by `reviewKey`). */
+  reviews?: readonly ReviewItem[];
+  onAnswerReview?: (item: ReviewItem, verdict: "approve" | "reject") => void;
+  onOpenReview?: (item: ReviewItem) => void;
   items: readonly InboxItem[];
   groups?: readonly InboxGroup[];
   busy?: Readonly<Record<string, boolean>>;
@@ -155,7 +204,7 @@ export function InboxPanel({
   onAnswer: OnAnswer;
   onOpen: (item: InboxItem) => void;
 }) {
-  if (posts.length === 0 && items.length === 0 && (groups === undefined || groups.length === 0)) {
+  if (posts.length === 0 && reviews.length === 0 && items.length === 0 && (groups === undefined || groups.length === 0)) {
     return <p className="px-3 py-6 text-center text-sm text-muted">Nothing is waiting for you.</p>;
   }
   const card = (item: InboxItem) => {
@@ -184,6 +233,10 @@ export function InboxPanel({
               group.items.map(card)
             ),
           )}
+      {reviews.map((review) => {
+        const key = reviewKey(review);
+        return <InboxReviewCard key={key} item={review} busy={busy[key] === true} error={errors[key]} onAnswer={onAnswerReview} onOpen={onOpenReview} />;
+      })}
     </ul>
   );
 }

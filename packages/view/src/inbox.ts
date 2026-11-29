@@ -4,6 +4,7 @@
  * summary has it, so this file does not depend on the generated types.
  */
 
+import { reviewDraftText, reviewTitle } from "./workflow-run.ts";
 import { helperCardOf, helperEstimateOf, type HelperEstimate, type HelperEstimateFields } from "./use-helpers.ts";
 
 /** What a session waits for, as its summary carries it. */
@@ -272,7 +273,10 @@ export function inboxCount(items: readonly Pick<InboxItem, "count">[]): number {
 
 /** A workflow review that waits for an answer: what it asks, the start of its draft, and what answers it. */
 export interface ReviewItem {
-  sessionId: string;
+  /** The session that holds the review; null for a run that has no session yet (answered from the Inbox, opened on its run page). */
+  sessionId: string | null;
+  /** What the card is headed with: the session's title, or the run's. */
+  title: string;
   workflowRunId: string;
   key: string;
   ask: string;
@@ -293,6 +297,7 @@ export function reviewItemsOf(session: InboxSession, now: number): ReviewItem[] 
     if (runId === undefined || runId === null || key === undefined || key === null) continue;
     items.push({
       sessionId: session.session_id,
+      title: session.title?.trim() ? session.title : UNTITLED,
       workflowRunId: runId,
       key,
       ask: oneLine(pending.ask) || "Review",
@@ -300,6 +305,80 @@ export function reviewItemsOf(session: InboxSession, now: number): ReviewItem[] 
       since: pending.since,
       age: ageText(pending.since, now),
     });
+  }
+  return items.sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
+}
+
+const RUN_PREVIEW = 200;
+
+/** A workflow run as the Runs list has it: the part the Inbox reads. */
+export interface InboxRun {
+  workflow_run_id?: string | null;
+  session_id?: string | null;
+  status: string;
+}
+
+/** A run with the reviews `workflow.status` lists for it (those that wait, with their drafts). */
+export interface InboxRunReviews {
+  run: { workflow_run_id: string; name: string; title?: string | null; status: string; session_id?: string | null };
+  reviews?: readonly { key: string; ask: string; draft?: unknown; created_at: string; answered?: boolean }[] | null;
+}
+
+/**
+ * The ids of the runs that wait and have no session. A run that has one shows its reviews in the
+ * session's `pending_items`, so only these need `workflow.status` to be read for the Inbox.
+ */
+export function sessionlessWaitingRunIds(runs: readonly InboxRun[]): string[] {
+  const ids: string[] = [];
+  for (const run of runs) {
+    const id = run.workflow_run_id;
+    if (run.status !== "waiting" || id === undefined || id === null || id === "") continue;
+    if (run.session_id !== undefined && run.session_id !== null) continue;
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+/** The reviews that wait in the runs read with `workflow.status`, oldest first. A run that is not waiting, or that has a session, is left out. */
+export function runReviewItemsOf(entries: readonly InboxRunReviews[], now: number): ReviewItem[] {
+  const items: ReviewItem[] = [];
+  for (const { run, reviews } of entries) {
+    if (run.status !== "waiting" || (run.session_id !== undefined && run.session_id !== null)) continue;
+    for (const review of reviews ?? []) {
+      if (review.answered === true) continue;
+      const draft = reviewDraftText(review.draft);
+      items.push({
+        sessionId: null,
+        title: run.title?.trim() ? run.title : run.name,
+        workflowRunId: run.workflow_run_id,
+        key: review.key,
+        ask: oneLine(reviewTitle(review)) || "Review",
+        preview: draft.length > RUN_PREVIEW ? `${draft.slice(0, RUN_PREVIEW)}…` : draft,
+        since: review.created_at,
+        age: ageText(review.created_at, now),
+      });
+    }
+  }
+  return items.sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
+}
+
+/** The id of a review in the busy and error maps. */
+export function reviewKey(item: Pick<ReviewItem, "workflowRunId" | "key">): string {
+  return `${item.workflowRunId}:${item.key}`;
+}
+
+/**
+ * Every review that waits for the Inbox, oldest first: the sessions' own and those of runs without a
+ * session. A review shows once, whichever way it was found.
+ */
+export function inboxReviews(sessions: readonly InboxSession[], runs: readonly InboxRunReviews[], now: number): ReviewItem[] {
+  const seen = new Set<string>();
+  const items: ReviewItem[] = [];
+  for (const item of [...sessions.flatMap((session) => reviewItemsOf(session, now)), ...runReviewItemsOf(runs, now)]) {
+    const id = reviewKey(item);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    items.push(item);
   }
   return items.sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
 }

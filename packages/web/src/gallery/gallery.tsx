@@ -115,7 +115,7 @@ import { RUNS_NOW, SAMPLE_RUN_LIST, SAMPLE_WAITING_RUN } from "../features/runs/
 import { HelperRowCardBody, Rail, SessionsPanel, SidebarPanel, WaitingChip } from "../features/sidebar/index.ts";
 import { ConnectionStrip } from "../features/connection/index.ts";
 import { InboxPanel } from "../features/inbox/index.ts";
-import { SAMPLE_HELPER_CONSENT, SAMPLE_HELPER_GROUPS, SAMPLE_HELPER_INBOX, SAMPLE_INBOX } from "../features/inbox/sample.ts";
+import { SAMPLE_HELPER_CONSENT, SAMPLE_HELPER_GROUPS, SAMPLE_HELPER_INBOX, SAMPLE_INBOX, SAMPLE_REVIEWS } from "../features/inbox/sample.ts";
 import { inboxKey } from "../store/inbox.ts";
 import { faviconHref, tabTitle } from "../features/tab-status/index.ts";
 import type { ConnectionSnapshot } from "../store/connection.ts";
@@ -2727,6 +2727,10 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
           <figure className="m-0 w-72">
             <InboxPanel items={SAMPLE_HELPER_INBOX} groups={SAMPLE_HELPER_GROUPS} label={`Inbox, helpers ask, ${theme}`} onAnswer={() => {}} onOpen={() => {}} />
             <figcaption className="mt-1 font-mono text-xs text-faint">a lead whose helpers ask, one of them five helpers</figcaption>
+          </figure>
+          <figure className="m-0 w-72">
+            <InboxPanel items={[]} reviews={SAMPLE_REVIEWS} label={`Inbox, reviews, ${theme}`} onAnswer={() => {}} onOpen={() => {}} />
+            <figcaption className="mt-1 font-mono text-xs text-faint">two workflow reviews, one of a run with no session</figcaption>
           </figure>
         </div>
       </section>

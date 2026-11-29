@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { inboxKey } from "../../store/inbox.ts";
 import { InboxPanel } from "./inbox-panel.tsx";
-import { SAMPLE_INBOX } from "./sample.ts";
+import { SAMPLE_INBOX, SAMPLE_REVIEWS } from "./sample.ts";
 
 const [consent, edit, shell] = SAMPLE_INBOX as [(typeof SAMPLE_INBOX)[number], (typeof SAMPLE_INBOX)[number], (typeof SAMPLE_INBOX)[number]];
 
@@ -26,6 +26,20 @@ test("the cards come in the order given, with headline, session, age and rule", 
   const reversed = [...SAMPLE_INBOX].reverse();
   render(<InboxPanel items={reversed} label="Reversed" onAnswer={() => {}} onOpen={() => {}} />);
   expect(within(screen.getByRole("list", { name: "Reversed" })).getAllByRole("listitem")[0]?.getAttribute("data-inbox-card")).toBe("approval");
+});
+
+test("a review has Approve, Reject and Open, and calls back with its item", () => {
+  const onAnswerReview = vi.fn();
+  const onOpenReview = vi.fn();
+  render(<InboxPanel items={[]} reviews={SAMPLE_REVIEWS} onAnswer={() => {}} onOpen={() => {}} onAnswerReview={onAnswerReview} onOpenReview={onOpenReview} />);
+  const cards = screen.getAllByRole("listitem");
+  expect(cards.map((card) => card.getAttribute("data-inbox-card"))).toEqual(["review", "review"]);
+  expect(within(cards[1]!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Approve", "Reject", "Open"]);
+  expect(cards[1]?.textContent).toContain("Triage the open bugs");
+  fireEvent.click(screen.getByRole("button", { name: "Approve, Triage the open bugs" }));
+  expect(onAnswerReview).toHaveBeenCalledWith(SAMPLE_REVIEWS[1], "approve");
+  fireEvent.click(screen.getByRole("button", { name: "Open, Triage the open bugs" }));
+  expect(onOpenReview).toHaveBeenCalledWith(SAMPLE_REVIEWS[1]);
 });
 
 test("an approval has four buttons and a consent only Open", () => {
