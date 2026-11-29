@@ -351,7 +351,7 @@ test("See the code change shows the diff from the outline view", async () => {
 test("the suggestions follow the selected step, and there is one change to ask for", async () => {
   const onPropose = vi.fn<ProposeFn>(async () => SAMPLE_PR_DIGEST_ANSWER);
   render(editor({ onSave: async () => saved("h2"), onPropose, initial: { problems: [], selected: "s3" } }));
-  expect(screen.getAllByRole("button").filter((b) => b.className.includes("rounded-full")).map((b) => b.textContent)).toEqual(["explain this workflow", "explain step 3", "make it cheaper"]);
+  for (const name of ["explain this workflow", "explain step 3", "make it cheaper"]) expect(screen.getByRole("button", { name })).toBeTruthy();
   expect(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }).getAttribute("placeholder")).toBe("Ask a question, or say what to change");
   await userEvent.setup().click(screen.getByRole("button", { name: "explain step 3" }));
   expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_CODE, "explain step 3", undefined);

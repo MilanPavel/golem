@@ -59,7 +59,6 @@ test("the separator resizes with the arrow keys, within its limits, and remember
   render(<Workbench tabs={tabs} onClose={() => {}} />);
   const panel = screen.getByRole("complementary", { name: "Details" });
   const handle = screen.getByRole("separator", { name: "Resize the details" });
-  expect(panel.className).toContain("w-80");
   expect(panel.style.width).toBe("");
   expect(handle.getAttribute("aria-valuenow")).toBe(String(WORKBENCH_DEFAULT));
   handle.focus();

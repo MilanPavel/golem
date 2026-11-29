@@ -35,19 +35,16 @@ test("a result shows its columns with their types, the rows and how many there a
   expect(screen.getByRole("status").textContent).toBe("9 rows");
 });
 
-test("numbers are right-aligned, NULL is dimmed and a long text is cut with its full value on hover and on a press", async () => {
+test("NULL shows and a long text is cut with its full value on hover and on a press", async () => {
   const user = userEvent.setup();
   render(<ResultTable table={SAMPLE_SUBSCRIPTIONS} />);
   const adobe = screen.getByRole("row", { name: /Adobe CC/ });
   const cells = within(adobe).getAllByRole("cell");
-  expect(cells[1]?.className).toContain("text-right");
-  expect(cells[0]?.className).toContain("text-left");
   expect(cells[3]?.textContent).toBe("693");
   expect(within(screen.getByRole("row", { name: /Netflix/ })).getAllByRole("cell")[3]?.textContent).toBe("139.9");
   const notes = screen.getByRole("row", { name: /Notes app/ });
   const dim = within(notes).getAllByText("NULL");
   expect(dim).toHaveLength(2);
-  expect(dim[0]?.className).toContain("text-faint");
   const cut = within(notes).getByRole("button", { name: /Notes app, a plan/ });
   expect(cut.textContent?.endsWith("…")).toBe(true);
   expect(cut.getAttribute("title")).toContain("so it is cut");

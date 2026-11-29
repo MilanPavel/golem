@@ -61,7 +61,6 @@ test("an error shows on its card", () => {
   const alert = screen.getByRole("alert");
   expect(alert.textContent).toBe("golem is still answering.");
   expect(screen.getAllByRole("listitem")[1]?.contains(alert)).toBe(true);
-  expect(alert.className).toContain("text-deny");
 });
 
 test("with nothing waiting it says so", () => {

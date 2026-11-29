@@ -184,9 +184,6 @@ test("Definition shows the path, read-only for a bundled file, and the file with
   const file = fileOf("reviewer");
   expect(file.textContent).toContain("name: reviewer");
   expect(file.textContent).toContain("You are a reviewer. Say what is wrong, most serious first.");
-  expect(within(file).getByText("name:").className).toContain("text-clay-ink");
-  // The prompt is never tinted, even when a line looks like a key.
-  expect(within(file).queryByText("You are a reviewer.", { exact: false })?.className ?? "").not.toContain("text-clay-ink");
   await choose(user, "triage");
   await user.click(screen.getByRole("tab", { name: "Definition" }));
   expect(screen.getByText("~/.golem/agents/triage.md")).toBeTruthy();

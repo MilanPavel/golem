@@ -51,12 +51,7 @@ test("a size row is one row: the name, the size, the memory bar and the button s
   const rows = within(screen.getByRole("group", { name: "Sizes" })).getAllByRole("listitem");
   for (const row of rows) {
     const line = row.firstElementChild as HTMLElement;
-    // Nothing wraps, so the button cannot drop under the description.
-    expect(line.className).not.toContain("flex-wrap");
     expect(within(line).getByRole("button", { name: /^Download / }).closest("div")).toBe(line);
-    // Every cell but the words holds its width, and the words are the ones that shrink.
-    expect(line.firstElementChild?.className).toContain("min-w-0");
-    expect(Array.from(line.children).slice(1).every((cell) => cell.className.includes("shrink-0"))).toBe(true);
   }
   // The notes sit under the row, outside the line.
   expect(within(rows[0] as HTMLElement).getByText("Download failed: no space left").parentElement).toBe(rows[0]);

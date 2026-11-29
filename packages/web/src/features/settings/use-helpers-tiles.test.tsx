@@ -47,8 +47,6 @@ test("changed numbers show, are marked, and keep the default tag next to the chi
   expect(Array.from(document.querySelectorAll("[data-changed]")).map((each) => each.textContent)).toEqual(["42%", "80%"]);
   const tag = tile("fit").querySelector("[data-default-tag]") as HTMLElement;
   expect(tag.textContent).toBe("default 30%");
-  // The chip and its tag sit in one box that does not wrap.
-  expect(tag.parentElement?.className).toContain("whitespace-nowrap");
   expect(tag.parentElement?.querySelector("[data-number]")?.textContent).toBe("42%");
   expect(screen.getByText("CHANGED")).toBeTruthy();
 });

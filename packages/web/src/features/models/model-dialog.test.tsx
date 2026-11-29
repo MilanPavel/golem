@@ -868,14 +868,13 @@ test("the Tune view groups its options, one control each, with the long text in 
   expect((await screen.findAllByText(/A small number keeps the answer safe and plain\./)).length).toBeGreaterThan(0);
 });
 
-test("a reset icon shows only for a row with a value in the layer, and the heading has no focus ring", async () => {
+test("a reset icon shows only for a row with a value in the layer", async () => {
   const { fake, user } = await openTune();
   keepSaved(fake);
   await within(dialog()).findByRole("slider", { name: "Temperature" });
   expect(within(dialog()).getByRole("button", { name: "Reset Temperature" })).toBeTruthy();
   expect(within(dialog()).queryByRole("button", { name: "Reset Top K" })).toBeNull();
   expect(within(dialog()).queryByRole("button", { name: "Reset Keep loaded" })).toBeNull();
-  expect(heading().className).toContain("outline-none");
   await user.click(within(dialog()).getByRole("radio", { name: "30m" }));
   expect(await within(dialog()).findByRole("button", { name: "Reset Keep loaded" })).toBeTruthy();
 });

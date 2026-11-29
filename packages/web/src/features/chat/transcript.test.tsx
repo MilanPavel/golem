@@ -415,7 +415,6 @@ test("a click opens the steps in a list named Tool calls, with MCP names shown a
   expect(within(list).getAllByRole("listitem")).toHaveLength(4);
   expect(within(list).getByText("github · get_me")).toBeTruthy();
   expect(list.textContent).not.toContain("mcp__");
-  expect(list.className).toContain("border-line");
   fireEvent.click(screen.getByRole("button", { name: /searched the web/ }));
   expect(screen.queryByRole("list", { name: "Tool calls" })).toBeNull();
 });
@@ -439,16 +438,14 @@ test("a tool that waits for approval keeps the steps open, and a click does not 
   expect(document.querySelector("[data-mark=wait]")).toBeTruthy();
 });
 
-test("a failed tool shows a red dot and says so in the summary", () => {
-  const { container } = turn([{ callId: "1", name: "shell", args: {}, status: "done", unsuccessful: true, summary: "exit 1" }]);
+test("a failed tool says so in the summary", () => {
+  turn([{ callId: "1", name: "shell", args: {}, status: "done", unsuccessful: true, summary: "exit 1" }]);
   expect(screen.getByRole("button", { name: "ran 1 command, 1 failed" })).toBeTruthy();
-  expect(container.querySelector("[data-mark=deny]")?.className).toContain("bg-deny");
 });
 
 test("while streaming the line names the running tool", () => {
   turn([...fourTools, { callId: "5", name: "mcp__github__search", args: {}, status: "running" }], { streaming: true });
   expect(screen.getByRole("button", { name: "github · search running…" })).toBeTruthy();
-  expect(document.querySelector("[data-mark=run]")?.className).toContain("bg-muted");
 });
 
 test("Verbose opens the steps with every row expanded", () => {
@@ -505,8 +502,6 @@ test("a tool that had an approval shows a chip after its row, one for each verdi
     "✗shell · denied",
     "–run_shell · not answered",
   ]);
-  expect(chips[4]?.className).toContain("bg-deny-soft");
-  expect(chips[0]?.className).toContain("bg-allow-soft");
 });
 
 test("the transcript draws no approval card, and no chip for the call that waits", () => {

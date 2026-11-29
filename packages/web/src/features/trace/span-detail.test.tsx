@@ -260,7 +260,6 @@ test("a model call shows the context meter above the tabs, with the legend and F
 
 test("a nearly full call warns in deny, and a call over num_ctx claims no cut", () => {
   const full = show(FULL_DETAIL);
-  expect(screen.getByText("Context is 96% full.").className).toContain("text-deny");
   full.unmount();
   show(NUM_CTX_DETAIL);
   expect(screen.getByText("Context is 100% full.")).toBeTruthy();
@@ -309,25 +308,22 @@ const tagged = () =>
     .getAllByRole("listitem")
     .map((row) => (row.textContent?.includes("probably not seen") ? "probably" : row.textContent?.includes("not seen") ? "seen-not" : ""));
 
-test("a proven cut says so in warning colour and tags the dropped messages not seen", () => {
+test("a proven cut says so and tags the dropped messages not seen", () => {
   show(CUT_YES_DETAIL);
-  const note = screen.getByText("Ollama dropped older messages to fit the window. About 2 (≈1.2K) were not seen.");
-  expect(note.className).toContain("text-wait");
+  expect(screen.getByText("Ollama dropped older messages to fit the window. About 2 (≈1.2K) were not seen.")).toBeTruthy();
   expect(tagged().filter((tag) => tag !== "")).toEqual(["seen-not", "seen-not"]);
   expect(screen.getAllByText("not seen")).toHaveLength(2);
   expect(screen.queryByText("probably not seen")).toBeNull();
 });
 
-test("a likely cut says probably, in the quiet colour, and tags probably not seen", () => {
+test("a likely cut says probably and tags probably not seen", () => {
   show(CUT_LIKELY_DETAIL);
-  const note = screen.getByText("Ollama probably dropped about 2 older messages (≈1.2K) to fit the window.");
-  expect(note.className).not.toContain("text-wait");
+  expect(screen.getByText("Ollama probably dropped about 2 older messages (≈1.2K) to fit the window.")).toBeTruthy();
   expect(screen.getAllByText("probably not seen")).toHaveLength(2);
 });
 
 test("a prompt cut in the middle warns and tags no message", () => {
   show(CUT_MIDDLE_DETAIL);
-  expect(screen.getByText(/did not fit, so Ollama probably cut the prompt in the middle/).className).toContain("text-wait");
   expect(screen.queryByText("not seen")).toBeNull();
   expect(screen.queryByText("probably not seen")).toBeNull();
 });

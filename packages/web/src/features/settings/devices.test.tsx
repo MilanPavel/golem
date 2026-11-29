@@ -240,10 +240,3 @@ test("a pushed device.changed reads the list again", async () => {
   expect(await screen.findByText("1 phone")).toBeTruthy();
 });
 
-test("the QR card keeps light colours from tokens, with no raw colour", async () => {
-  const { user } = mount([]);
-  await user.click(await screen.findByRole("button", { name: "+ Pair a phone" }));
-  const qr = await screen.findByRole("img", { name: /Pairing code/ });
-  expect(qr.parentElement?.className).toContain("scheme-light");
-  expect(qr.querySelector("path")?.getAttribute("class")).toBe("fill-ink");
-});

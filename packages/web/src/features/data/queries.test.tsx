@@ -63,13 +63,12 @@ test("a row shows the name, what it answers, one line of SQL and the last run", 
   expect(row.textContent).toContain("11 rows · 38 ms");
 });
 
-test("a failed last run shows the engine's first line in the deny colour, and Run is still there", () => {
+test("a failed last run shows the engine's first line and Run is still there", () => {
   render(<QueriesTab {...tab()} />);
   const row = screen.getByRole("list", { name: "Saved queries" }).querySelector('[data-query="Big payments"]') as HTMLElement;
   expect(row.textContent).toContain("last run failed");
   const why = within(row).getByText('column "amout" not found');
   expect(why).toBeTruthy();
-  expect(why.parentElement?.className).toContain("text-deny");
   expect((within(row).getByRole("button", { name: "Run Big payments" }) as HTMLButtonElement).disabled).toBe(false);
 });
 

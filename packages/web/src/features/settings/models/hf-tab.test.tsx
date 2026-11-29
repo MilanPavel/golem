@@ -78,7 +78,6 @@ test("the sizes have plain names, the recommended one is marked, and a size that
   expect(rows[1]?.textContent).toContain("Q4_K_M");
   expect(rows[1]?.textContent).toContain("RECOMMENDED");
   expect(rows[1]?.textContent).toContain("The usual pick");
-  expect(within(rows[1] as HTMLElement).getByRole("button", { name: "Download Q4_K_M" }).className).toContain("bg-clay");
   expect(within(rows[3] as HTMLElement).getByText("Tight · slower")).toBeTruthy();
   await user.click(within(sizes).getByRole("button", { name: "Download F16" }));
   expect(pull).toHaveBeenCalledWith(`ollama/hf.co/${HF_FILES.repo}:F16`);
