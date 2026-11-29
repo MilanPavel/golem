@@ -25,7 +25,7 @@ export type HelpersArgs =
 
 const BAD: HelpersArgs = { kind: "error" };
 
-function isId(value: string | undefined): value is string {
+export function isId(value: string | undefined): value is string {
   return value !== undefined && value.length > 0 && !value.startsWith("-");
 }
 
@@ -121,7 +121,7 @@ const VERDICT_WORDS: Record<string, string> = {
 };
 
 /** The verdict as a word. A model Ollama does not have is `unknown` on the wire; its reason tells it apart. */
-function verdictWord(arm: EvalPlanArm): string {
+export function verdictWord(arm: EvalPlanArm): string {
   if (arm.verdict === "unknown" && (arm.reason ?? "").startsWith("Ollama does not have ")) return "not installed";
   return VERDICT_WORDS[arm.verdict ?? "unknown"] ?? "unknown";
 }
@@ -134,7 +134,7 @@ function windowText(tokens: number): string {
   return tokens >= 1024 ? `${Math.round(tokens / 1024)}K` : String(tokens);
 }
 
-function money(usd: number): string {
+export function money(usd: number): string {
   return usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`;
 }
 
@@ -327,7 +327,7 @@ export function formatProgress(progress: EvalProgress): string {
 
 // ---------------------------------------------------------------- list, show
 
-const PLAYED = new Set(["completed", "failed", "cancelled", "timeout"]);
+export const PLAYED = new Set(["completed", "failed", "cancelled", "timeout"]);
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -352,7 +352,7 @@ function detail(item: EvalSummary): string {
   return parts.join(" · ");
 }
 
-function align(rows: string[][]): string[] {
+export function align(rows: string[][]): string[] {
   const widths: number[] = [];
   for (const row of rows) {
     row.forEach((cell, column) => {

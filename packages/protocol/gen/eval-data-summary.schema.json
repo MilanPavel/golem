@@ -1,0 +1,192 @@
+{
+  "$defs": {
+    "EvalArmUsed": {
+      "additionalProperties": false,
+      "description": "An arm of a measurement and the model it ran with.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "model"
+      ],
+      "title": "EvalArmUsed",
+      "type": "object"
+    },
+    "EvalDataScore": {
+      "additionalProperties": false,
+      "description": "How one arm did one way: ``right`` of ``total`` played, the queries for each answer, the\nfailed queries that were fixed, and the median time of a question in seconds.",
+      "properties": {
+        "arm": {
+          "minLength": 1,
+          "title": "Arm",
+          "type": "string"
+        },
+        "fixed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Fixed",
+          "type": "integer"
+        },
+        "median_seconds": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Median Seconds",
+          "type": "number"
+        },
+        "queries_per_answer": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Queries Per Answer",
+          "type": "number"
+        },
+        "right": {
+          "minimum": 0,
+          "title": "Right",
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0,
+          "title": "Total",
+          "type": "integer"
+        },
+        "way": {
+          "enum": [
+            "chat",
+            "analyst"
+          ],
+          "title": "Way",
+          "type": "string"
+        }
+      },
+      "required": [
+        "arm",
+        "way",
+        "right",
+        "total"
+      ],
+      "title": "EvalDataScore",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One line of ``evals.data.list``. ``pinned`` is the baseline of its model.",
+  "properties": {
+    "arms": {
+      "items": {
+        "$ref": "#/$defs/EvalArmUsed"
+      },
+      "title": "Arms",
+      "type": "array"
+    },
+    "cost_usd": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cost Usd"
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ended At"
+    },
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "pinned": {
+      "default": false,
+      "title": "Pinned",
+      "type": "boolean"
+    },
+    "runs_played": {
+      "minimum": 0,
+      "title": "Runs Played",
+      "type": "integer"
+    },
+    "runs_total": {
+      "minimum": 0,
+      "title": "Runs Total",
+      "type": "integer"
+    },
+    "scores": {
+      "items": {
+        "$ref": "#/$defs/EvalDataScore"
+      },
+      "title": "Scores",
+      "type": "array"
+    },
+    "started_at": {
+      "minLength": 1,
+      "title": "Started At",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "running",
+        "stopped",
+        "done"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "stop_reason": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Stop Reason"
+    },
+    "who": {
+      "enum": [
+        "chat",
+        "analyst",
+        "both"
+      ],
+      "title": "Who",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "started_at",
+    "state",
+    "arms",
+    "who",
+    "runs_played",
+    "runs_total"
+  ],
+  "title": "EvalDataSummary",
+  "type": "object"
+}

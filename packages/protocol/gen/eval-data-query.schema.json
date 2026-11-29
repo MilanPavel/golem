@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "description": "One ``data_query`` a model ran: its SQL and the rows it gave, or why it failed.",
+  "properties": {
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "rows": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rows"
+    },
+    "sql": {
+      "title": "Sql",
+      "type": "string"
+    }
+  },
+  "required": [
+    "sql"
+  ],
+  "title": "EvalDataQuery",
+  "type": "object"
+}

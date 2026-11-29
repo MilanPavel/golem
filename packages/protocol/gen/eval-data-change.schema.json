@@ -1,0 +1,68 @@
+{
+  "additionalProperties": false,
+  "description": "How one arm, one way, compares with an earlier measurement of the same model.\n\n``against`` is that measurement, ``against_at`` when it started and ``pinned`` whether it is\nthe pinned baseline (else it is the last finished one). ``worse`` and ``better`` name the\nquestions that became wrong and those that became right.",
+  "properties": {
+    "against": {
+      "minLength": 1,
+      "title": "Against",
+      "type": "string"
+    },
+    "against_at": {
+      "minLength": 1,
+      "title": "Against At",
+      "type": "string"
+    },
+    "arm": {
+      "minLength": 1,
+      "title": "Arm",
+      "type": "string"
+    },
+    "before_right": {
+      "minimum": 0,
+      "title": "Before Right",
+      "type": "integer"
+    },
+    "before_total": {
+      "minimum": 0,
+      "title": "Before Total",
+      "type": "integer"
+    },
+    "better": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Better",
+      "type": "array"
+    },
+    "pinned": {
+      "default": false,
+      "title": "Pinned",
+      "type": "boolean"
+    },
+    "way": {
+      "enum": [
+        "chat",
+        "analyst"
+      ],
+      "title": "Way",
+      "type": "string"
+    },
+    "worse": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Worse",
+      "type": "array"
+    }
+  },
+  "required": [
+    "arm",
+    "way",
+    "against",
+    "against_at",
+    "before_right",
+    "before_total"
+  ],
+  "title": "EvalDataChange",
+  "type": "object"
+}

@@ -2403,6 +2403,93 @@ test("the evals methods send their params and check what comes back", async () =
   }
 });
 
+test("the evals.data methods send their params and check what comes back", async () => {
+  const sent: [string, Record<string, unknown>][] = [];
+  const question = { name: "orders-2025", category: "count and sum", text: "How many orders were placed in 2025?", source: "shop", kind: "number", expected: ["2888"] };
+  const measurement = {
+    id: "7f3a",
+    started_at: "2026-11-29T14:20:00Z",
+    ended_at: "2026-11-29T14:31:40Z",
+    state: "done",
+    arms: EVAL_ARMS,
+    who: "both",
+    questions: [question],
+    runs: [
+      { arm: "local-32k", way: "chat", question: "orders-2025", end: "completed", right: true, said: "2 888", seconds: 19, queries: [{ sql: "select 1", rows: 1 }], fixed: 0 },
+      { arm: "local-32k", way: "analyst", question: "orders-2025", end: "pending" },
+    ],
+    scores: [{ arm: "local-32k", way: "chat", right: 1, total: 1 }],
+    changes: [{ arm: "local-32k", way: "chat", against: "6c1b", against_at: "t", before_right: 26, before_total: 30, worse: ["a"], better: [] }],
+    pinned: false,
+  };
+  const plan = {
+    arms: [{ name: "budget-cloud", label: "Budget cloud", kind: "cloud", tier: "budget", window: 200000, model: "claude-haiku-5-5", cost_usd: 0.18, asks: 30 }],
+    running: null,
+    questions: [question],
+  };
+  const summary = { id: "7f3a", started_at: "t", ended_at: "t", state: "done", arms: EVAL_ARMS, who: "chat", runs_played: 30, runs_total: 30, scores: [{ arm: "local-32k", way: "chat", right: 24, total: 30 }], pinned: true };
+  const server = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: {
+        "evals.data.plan": plan,
+        "evals.data.start": { id: "7f3a" },
+        "evals.data.list": { measurements: [summary] },
+        "evals.data.get": { measurement },
+        "evals.data.pin": { pinned: true },
+      },
+      onRequest: (_socket, method, params) => {
+        if (method.startsWith("evals.")) sent.push([method, params]);
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: server.socketPath, clientName: "web", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    assert.deepEqual(await client.evalsDataPlan(), plan);
+    assert.deepEqual(await client.evalsDataPlan(["budget-cloud"], { "budget-cloud": "anthropic/claude-haiku-5-5" }, "both"), plan);
+    assert.deepEqual(await client.evalsDataStart({ arms: ["local-32k"], who: "analyst", own_risk: true }), { id: "7f3a" });
+    assert.equal((await client.evalsDataList()).measurements?.[0]?.scores?.[0]?.right, 24);
+    assert.deepEqual((await client.evalsDataGet("7f3a")).measurement, measurement);
+    assert.deepEqual(await client.evalsDataPin("7f3a"), { pinned: true });
+    assert.deepEqual(await client.evalsDataPin("7f3a", false), { pinned: true });
+    assert.deepEqual(sent, [
+      ["evals.data.plan", {}],
+      ["evals.data.plan", { arms: ["budget-cloud"], models: { "budget-cloud": "anthropic/claude-haiku-5-5" }, who: "both" }],
+      ["evals.data.start", { arms: ["local-32k"], who: "analyst", own_risk: true }],
+      ["evals.data.list", {}],
+      ["evals.data.get", { id: "7f3a" }],
+      ["evals.data.pin", { id: "7f3a" }],
+      ["evals.data.pin", { id: "7f3a", pinned: false }],
+    ]);
+  } finally {
+    client.close();
+    await server.close();
+  }
+  const bad = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: {
+        "evals.data.plan": { arms: [{ name: "x" }] },
+        "evals.data.start": {},
+        "evals.data.list": { measurements: [{ id: "a" }] },
+        "evals.data.get": { measurement: { ...measurement, who: "nobody" } },
+        "evals.data.pin": { pinned: "yes" },
+      },
+    });
+  });
+  const refused = connectGolem({ socketPath: bad.socketPath, clientName: "web", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    await assert.rejects(() => refused.evalsDataPlan(), /invalid evals.data.plan result/);
+    await assert.rejects(() => refused.evalsDataStart({ arms: ["a"] }), /invalid evals.data.start result/);
+    await assert.rejects(() => refused.evalsDataList(), /invalid evals.data.list result/);
+    await assert.rejects(() => refused.evalsDataGet("a"), /invalid evals.data.get result/);
+    await assert.rejects(() => refused.evalsDataPin("a"), /invalid evals.data.pin result/);
+  } finally {
+    refused.close();
+    await bad.close();
+  }
+});
+
 test("eval.started, eval.progress and eval.ended reach onEval; a malformed one is dropped", async () => {
   const server = await listen((socket) => {
     attach(socket, {

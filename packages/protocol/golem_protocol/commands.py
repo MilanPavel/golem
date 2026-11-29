@@ -6078,6 +6078,272 @@ class EvalsDeleteResult(BaseModel):
     deleted: bool
 
 
+# --- evals.data.*: the data questions kind of the measurement ----------------------
+
+EvalDataWho = Literal["chat", "analyst", "both"]
+"""Who answers the questions. ``chat``: the lead answers with the data tools. ``analyst``: the lead
+is told to hand each question to the analyst helper. ``both``: each question is played twice."""
+
+EvalDataWay = Literal["chat", "analyst"]
+"""How one question was answered (a measurement with ``both`` has a run of each)."""
+
+EvalDataKind = Literal["number", "text", "list", "refusal"]
+"""What the answer is compared with. ``refusal`` is right when it gives no number and says the
+rows are not visible."""
+
+EvalDataLevel = Literal["open", "local", "schema"]
+"""The privacy level of the dataset for a question, as a data source has it."""
+
+
+class EvalDataQuestion(BaseModel):
+    """One question of the set, as a person can read it before and after a measurement.
+
+    ``source`` is the dataset it is asked about (``shop`` or ``bank``). ``check_sql`` is the query
+    golem runs on that dataset before a measurement; ``expected`` is what it gave, as text the
+    way a person reads it (empty before a measurement started, and for a ``refusal``).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1)
+    category: str = Field(min_length=1)
+    text: str = Field(min_length=1)
+    source: str = Field(min_length=1)
+    kind: EvalDataKind
+    privacy: EvalDataLevel = "open"
+    check_sql: str = ""
+    expected: list[str] = Field(default_factory=list[str])
+    why: str = ""
+
+
+class EvalsDataPlanParams(BaseModel):
+    """``evals.data.plan``. What a data measurement would run and whether this machine has room
+    for it. It reads the memory and calls no model. ``arms`` and ``models`` are as in
+    ``evals.plan``; ``who`` sets how many runs the time and the price are for."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    arms: list[str] = Field(default_factory=list[str])
+    models: dict[str, str] = Field(default_factory=dict[str, str])
+    who: EvalDataWho = "chat"
+
+
+class EvalsDataPlanResult(BaseModel):
+    """The arms, and ``running``: the id of the measurement that runs now, else null (only one
+    measurement of either kind runs at a time). ``questions`` are the 30 questions."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    arms: list[EvalPlanArm]
+    running: str | None = Field(default=None, min_length=1)
+    questions: list[EvalDataQuestion] = Field(default_factory=list[EvalDataQuestion])
+
+
+class EvalsDataStartParams(BaseModel):
+    """``evals.data.start``. Begin a data measurement of ``arms``. The checks, ``allow_tight`` and
+    ``own_risk`` are those of ``evals.start``. It answers at once with ``EvalsStartResult``; the
+    progress arrives as ``eval.progress`` (``mode`` ``off`` is the chat, ``on`` the analyst) and
+    the end as ``eval.ended``. ``evals.stop``, ``evals.resume`` and ``evals.delete`` take the id
+    of a data measurement as well."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    arms: list[str] = Field(min_length=1)
+    models: dict[str, str] = Field(default_factory=dict[str, str])
+    who: EvalDataWho = "chat"
+    allow_tight: bool = False
+    own_risk: bool = False
+
+    @model_validator(mode="after")
+    def _arms_are_distinct(self) -> Self:
+        if len(set(self.arms)) != len(self.arms):
+            raise ValueError("an arm is named once")
+        return self
+
+
+class EvalDataQuery(BaseModel):
+    """One ``data_query`` a model ran: its SQL and the rows it gave, or why it failed."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sql: str
+    rows: int | None = Field(default=None, ge=0)
+    error: str | None = None
+
+
+class EvalDataRun(BaseModel):
+    """One question played once on one arm, one way.
+
+    ``right`` is null for a run with no result (``pending``, ``running``, ``not_run``). ``said``
+    is the first line of the answer and ``answer`` the whole of it, cut to 2,000 characters.
+    ``note`` says in a short phrase what was wrong with a wrong answer. ``queries`` are the
+    queries the lead and its analyst ran, and ``fixed`` how many failed ones a later query made
+    good.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    arm: str = Field(min_length=1)
+    way: EvalDataWay
+    question: str = Field(min_length=1)
+    end: EvalRunEnd
+    right: bool | None = None
+    said: str = ""
+    answer: str = ""
+    note: str = ""
+    seconds: float | None = Field(default=None, ge=0)
+    queries: list[EvalDataQuery] = Field(default_factory=list[EvalDataQuery])
+    fixed: int = Field(default=0, ge=0)
+
+
+class EvalDataScore(BaseModel):
+    """How one arm did one way: ``right`` of ``total`` played, the queries for each answer, the
+    failed queries that were fixed, and the median time of a question in seconds."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    arm: str = Field(min_length=1)
+    way: EvalDataWay
+    right: int = Field(ge=0)
+    total: int = Field(ge=0)
+    queries_per_answer: float = Field(default=0, ge=0)
+    fixed: int = Field(default=0, ge=0)
+    median_seconds: float = Field(default=0, ge=0)
+
+
+class EvalDataChange(BaseModel):
+    """How one arm, one way, compares with an earlier measurement of the same model.
+
+    ``against`` is that measurement, ``against_at`` when it started and ``pinned`` whether it is
+    the pinned baseline (else it is the last finished one). ``worse`` and ``better`` name the
+    questions that became wrong and those that became right.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    arm: str = Field(min_length=1)
+    way: EvalDataWay
+    against: str = Field(min_length=1)
+    against_at: str = Field(min_length=1)
+    pinned: bool = False
+    before_right: int = Field(ge=0)
+    before_total: int = Field(ge=0)
+    worse: list[str] = Field(default_factory=list[str])
+    better: list[str] = Field(default_factory=list[str])
+
+
+class EvalDataSummary(BaseModel):
+    """One line of ``evals.data.list``. ``pinned`` is the baseline of its model."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1)
+    started_at: str = Field(min_length=1)
+    ended_at: str | None = Field(default=None, min_length=1)
+    state: EvalState
+    stop_reason: str | None = Field(default=None, min_length=1)
+    arms: list[EvalArmUsed]
+    who: EvalDataWho
+    runs_played: int = Field(ge=0)
+    runs_total: int = Field(ge=0)
+    scores: list[EvalDataScore] = Field(default_factory=list[EvalDataScore])
+    pinned: bool = False
+    cost_usd: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _played_within_total(self) -> Self:
+        if self.runs_played > self.runs_total:
+            raise ValueError("runs_played is at most runs_total")
+        if self.stop_reason is not None and self.state != "stopped":
+            raise ValueError("only a stopped measurement has a stop reason")
+        return self
+
+
+class EvalDataMeasurement(BaseModel):
+    """A whole data measurement, as ``evals.data.get`` returns it.
+
+    ``runs`` holds every planned run in order, the ones not yet played as ``pending`` and the ones
+    that will not be played as ``not_run``. ``questions`` are those of the set as they were when
+    it started, with the expected values. ``scores`` and ``changes`` have an entry for each arm
+    and way. ``stop_reason`` is plain text and set only when the state is ``stopped``.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1)
+    started_at: str = Field(min_length=1)
+    ended_at: str | None = Field(default=None, min_length=1)
+    state: EvalState
+    stop_reason: str | None = Field(default=None, min_length=1)
+    arms: list[EvalArmUsed]
+    arm_params: list[EvalArmParams] = Field(default_factory=list[EvalArmParams])
+    who: EvalDataWho
+    questions: list[EvalDataQuestion]
+    runs: list[EvalDataRun]
+    scores: list[EvalDataScore] = Field(default_factory=list[EvalDataScore])
+    changes: list[EvalDataChange] = Field(default_factory=list[EvalDataChange])
+    pinned: bool = False
+    cost_usd: float | None = Field(default=None, ge=0)
+    golem_version: str | None = Field(default=None, min_length=1)
+    own_risk: bool = False
+
+    @model_validator(mode="after")
+    def _state_fits_the_rest(self) -> Self:
+        if self.state == "running" and self.ended_at is not None:
+            raise ValueError("a running measurement has not ended")
+        if self.state != "running" and self.ended_at is None:
+            raise ValueError("a measurement that is not running has ended")
+        if self.stop_reason is not None and self.state != "stopped":
+            raise ValueError("only a stopped measurement has a stop reason")
+        return self
+
+
+class EvalsDataListParams(BaseModel):
+    """``evals.data.list``. The data measurements kept on this machine, the newest first."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class EvalsDataListResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    measurements: list[EvalDataSummary] = Field(default_factory=list[EvalDataSummary])
+
+
+class EvalsDataGetParams(BaseModel):
+    """``evals.data.get``. One data measurement with its runs and how it compares."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1)
+
+
+class EvalsDataGetResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    measurement: EvalDataMeasurement
+
+
+class EvalsDataPinParams(BaseModel):
+    """``evals.data.pin``. Make a finished measurement the baseline of its model, so later ones
+    compare with it and not with the last one. ``pinned`` false lets it go. Pinning one lets go
+    of another that is pinned for the same model."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1)
+    pinned: bool = True
+
+
+class EvalsDataPinResult(BaseModel):
+    """``pinned`` is what the measurement is now. The call is refused for one that did not
+    finish."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    pinned: bool
+
+
 class EvalStarted(BaseModel):
     """``eval.started``. A measurement began, or went on after ``evals.resume``. ``total`` is
     the runs it will play."""
@@ -7945,6 +8211,17 @@ __all__ = [
     "EvalArmUsed",
     "EvalAsk",
     "EvalAskReason",
+    "EvalDataChange",
+    "EvalDataKind",
+    "EvalDataLevel",
+    "EvalDataMeasurement",
+    "EvalDataQuery",
+    "EvalDataQuestion",
+    "EvalDataRun",
+    "EvalDataScore",
+    "EvalDataSummary",
+    "EvalDataWay",
+    "EvalDataWho",
     "EvalEnded",
     "EvalHelperRow",
     "EvalMeasurement",
@@ -7968,6 +8245,15 @@ __all__ = [
     "EvalTopSession",
     "EvalsApplyParams",
     "EvalsApplyResult",
+    "EvalsDataGetParams",
+    "EvalsDataGetResult",
+    "EvalsDataListParams",
+    "EvalsDataListResult",
+    "EvalsDataPinParams",
+    "EvalsDataPinResult",
+    "EvalsDataPlanParams",
+    "EvalsDataPlanResult",
+    "EvalsDataStartParams",
     "EvalsDeleteParams",
     "EvalsDeleteResult",
     "EvalsGetParams",

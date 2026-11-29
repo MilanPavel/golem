@@ -1,0 +1,46 @@
+{
+  "additionalProperties": false,
+  "description": "``evals.data.start``. Begin a data measurement of ``arms``. The checks, ``allow_tight`` and\n``own_risk`` are those of ``evals.start``. It answers at once with ``EvalsStartResult``; the\nprogress arrives as ``eval.progress`` (``mode`` ``off`` is the chat, ``on`` the analyst) and\nthe end as ``eval.ended``. ``evals.stop``, ``evals.resume`` and ``evals.delete`` take the id\nof a data measurement as well.",
+  "properties": {
+    "allow_tight": {
+      "default": false,
+      "title": "Allow Tight",
+      "type": "boolean"
+    },
+    "arms": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Arms",
+      "type": "array"
+    },
+    "models": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Models",
+      "type": "object"
+    },
+    "own_risk": {
+      "default": false,
+      "title": "Own Risk",
+      "type": "boolean"
+    },
+    "who": {
+      "default": "chat",
+      "enum": [
+        "chat",
+        "analyst",
+        "both"
+      ],
+      "title": "Who",
+      "type": "string"
+    }
+  },
+  "required": [
+    "arms"
+  ],
+  "title": "EvalsDataStartParams",
+  "type": "object"
+}

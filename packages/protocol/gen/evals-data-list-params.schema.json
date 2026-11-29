@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``evals.data.list``. The data measurements kept on this machine, the newest first.",
+  "properties": {},
+  "title": "EvalsDataListParams",
+  "type": "object"
+}

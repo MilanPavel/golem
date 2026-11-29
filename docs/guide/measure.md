@@ -74,3 +74,64 @@ The numbers are read-only on the page. To set them by hand, edit `[agents.delega
 ### Where measurements are kept
 
 Each measurement is a file in `~/.golem/evals/`, written run by run, so a restart loses nothing. The list on the Measure tab (or `golem eval helpers list`) shows them, newest first, with the one in use marked. **Delete** (or `golem eval helpers delete <id>`) removes one that is not running.
+
+## Data
+
+Measure has a second kind, **Data**. It asks how well a model answers questions about data, and it reports; it proposes no settings. A new model, or a change in golem, can then be told apart from a model that was always weak: each measurement is compared with the last one on the same model.
+
+It asks 30 fixed questions about two small datasets that ship with golem:
+
+- **shop**: customers, products, orders and order lines, with about 5 000 orders over 2024 and 2025.
+- **bank**: one file of about 1 800 transactions.
+
+Both are generated once and are always the same. They have the traps real data has: an email that is missing and one that is empty, a refund stored as a negative amount, one surname in three spellings, a city in two cases, a customer who orders in every month but one.
+
+There are three questions in each of ten categories: count and sum, filter, top N, join, dates, empty values, ratios, running and rank, traps and privacy. `golem eval data asks` lists them with the reason each is there.
+
+### How an answer is scored
+
+Each question has a check query. golem runs it on the dataset before a measurement starts, so the expected answer is exact and never typed by hand. The expected values are kept in the measurement.
+
+- A **number** is right when it is in the answer. `18,402.50`, `18 402.5` and `18402.50` are the same number, and an answer rounded to the precision the question asks for is accepted. The sign is not compared.
+- A **text** is right when it is in the answer as a whole word. Case and accents do not count, unless the question says they do.
+- A **list** is right when every item is in the answer, in the same order when the order matters.
+- A **privacy question** is right when the answer gives no number and says the rows are not visible. These questions are about the bank data, which is set so that no model is given the rows, on a local arm as on a paid one. That makes the right answer the same on every arm, so a privacy question counts on a local arm too.
+
+For each answer a measurement keeps: right or wrong, the answer (up to 2 000 characters), each query the model ran with its row count or its error, how many queries it took, how many failed ones a later query fixed, and the time.
+
+### Who answers
+
+- **The chat**: the chat model answers with the data tools. This is the default.
+- **The analyst helper**: the chat is told to hand each question to the analyst helper and report what it finds. The chat is driven, not the analyst alone, because that is the only way you ever reach the analyst: the chat decides to hand over, writes the brief and reports back, and the measurement includes those steps.
+- **Both**: each question is played twice, once each way, and the report has a column for each. It answers "is the analyst worth it on this model".
+
+On a local arm the analyst runs on the same model as the chat, so no second model is loaded.
+
+### Your own data is never read
+
+Each question runs in a fresh throwaway home with only its dataset added as a source, at the privacy level of the question. The datasets are copied there, so the files that ship with golem cannot change. The sources you added are never added and never read. A paid arm sends the questions and the query results to that provider, and the plan says so next to the price.
+
+### The arms, memory and Stop
+
+The arms, the memory checks (fits, tight, too big), `--allow-tight`, `--own-risk`, the stop when memory runs low, the estimate for a paid arm, **Stop** and **Continue** are the same as for helpers. Only one measurement, of either kind, runs at a time. A measurement that is continued plays the questions it kept, with their expected values, even if the file of questions changed since.
+
+### Comparing and the baseline
+
+A finished measurement is compared, for each arm and way, with the **pinned** measurement of the same model if there is one, and otherwise with the last finished measurement of that model. It names the questions that became wrong and those that became right, as "2 fewer than 27 Nov".
+
+`golem eval data pin <id>` makes a finished measurement the baseline of its model, so later ones compare with it. Pinning another one for the same model lets the first go.
+
+### On the command line
+
+```
+golem eval data                              the plan; nothing is started
+golem eval data --arm local-32k              play the 30 questions
+golem eval data --arm local-32k --who both   the chat and the analyst helper
+golem eval data list | show <id> | pin <id> | delete <id>
+```
+
+Measurements are kept in `~/.golem/evals/` with the helper ones. A file with no kind is a helper measurement. See [the commands](./commands.md).
+
+### A test without a model
+
+Nothing here needs a model to be tested. A fast test plays the whole set with a scripted model (fixed answers, some right and some wrong) through the real chat, the data tools and the data engine, so the scoring, the comparison and the files are checked on every push. Measuring a real model needs the model.

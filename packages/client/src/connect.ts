@@ -159,6 +159,11 @@ import type { EvalEnded } from "../../protocol/gen/eval-ended.ts";
 import type { EvalProgress } from "../../protocol/gen/eval-progress.ts";
 import type { EvalStarted } from "../../protocol/gen/eval-started.ts";
 import type { EvalsApplyResult } from "../../protocol/gen/evals-apply-result.ts";
+import type { EvalsDataPlanResult } from "../../protocol/gen/evals-data-plan-result.ts";
+import type { EvalsDataStartParams } from "../../protocol/gen/evals-data-start-params.ts";
+import type { EvalsDataListResult } from "../../protocol/gen/evals-data-list-result.ts";
+import type { EvalsDataGetResult } from "../../protocol/gen/evals-data-get-result.ts";
+import type { EvalsDataPinResult } from "../../protocol/gen/evals-data-pin-result.ts";
 import type { EvalsDeleteResult } from "../../protocol/gen/evals-delete-result.ts";
 import type { EvalsGetResult } from "../../protocol/gen/evals-get-result.ts";
 import type { EvalsListResult } from "../../protocol/gen/evals-list-result.ts";
@@ -410,6 +415,10 @@ import {
   isEvalProgress,
   isEvalStarted,
   isEvalsApplyResult,
+  isEvalsDataGetResult,
+  isEvalsDataListResult,
+  isEvalsDataPinResult,
+  isEvalsDataPlanResult,
   isEvalsDeleteResult,
   isEvalsGetResult,
   isEvalsListResult,
@@ -936,6 +945,22 @@ export interface GolemClient {
   evalsApply(id: string): Promise<EvalsApplyResult>;
   /** `evals.delete`: delete a measurement that is not running. */
   evalsDelete(id: string): Promise<EvalsDeleteResult>;
+  /**
+   * `evals.data.plan`: what a measurement of data questions would run, whether this Mac has room for each local arm,
+   * and the questions. `who` (`chat`, `analyst` or `both`) sets how many runs the time and the price are for. It calls no model.
+   */
+  evalsDataPlan(arms?: string[], models?: Record<string, string>, who?: "chat" | "analyst" | "both"): Promise<EvalsDataPlanResult>;
+  /**
+   * `evals.data.start`: begin a measurement of data questions. It answers at once with the id; progress reaches
+   * {@link GolemClient.onEval} (`mode` `off` is the chat, `on` the analyst). `evalsStop`, `evalsResume` and `evalsDelete` take its id too.
+   */
+  evalsDataStart(params: EvalsDataStartParams): Promise<EvalsStartResult>;
+  /** `evals.data.list`: the data measurements kept on this Mac, the newest first. */
+  evalsDataList(): Promise<EvalsDataListResult>;
+  /** `evals.data.get`: one data measurement with its runs, scores and how it compares with the last one or the pin. */
+  evalsDataGet(id: string): Promise<EvalsDataGetResult>;
+  /** `evals.data.pin`: make a finished data measurement the baseline of its model (`pinned` false lets it go). */
+  evalsDataPin(id: string, pinned?: boolean): Promise<EvalsDataPinResult>;
   /** `eval.started`, `eval.progress` and `eval.ended`, from any client's measurement. */
   onEval(listener: (update: EvalUpdate) => void): () => void;
   /** `agents.save`: save the whole text of a user agent file. `name` is the file it replaces; leave it out for a new agent. When `ok` is false nothing was saved and `problems` each carry a message and, for a frontmatter key, its line. */
@@ -3148,6 +3173,50 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       const result = await call("evals.delete", { id });
       if (!isEvalsDeleteResult(result)) {
         throw new Error("invalid evals.delete result");
+      }
+      return result;
+    },
+    async evalsDataPlan(arms?: string[], models?: Record<string, string>, who?: "chat" | "analyst" | "both"): Promise<EvalsDataPlanResult> {
+      await ready;
+      const result = await call("evals.data.plan", {
+        ...(arms === undefined ? {} : { arms }),
+        ...(models === undefined ? {} : { models }),
+        ...(who === undefined ? {} : { who }),
+      });
+      if (!isEvalsDataPlanResult(result)) {
+        throw new Error("invalid evals.data.plan result");
+      }
+      return result;
+    },
+    async evalsDataStart(params: EvalsDataStartParams): Promise<EvalsStartResult> {
+      await ready;
+      const result = await call("evals.data.start", { ...params });
+      if (!isEvalsStartResult(result)) {
+        throw new Error("invalid evals.data.start result");
+      }
+      return result;
+    },
+    async evalsDataList(): Promise<EvalsDataListResult> {
+      await ready;
+      const result = await call("evals.data.list", {});
+      if (!isEvalsDataListResult(result)) {
+        throw new Error("invalid evals.data.list result");
+      }
+      return result;
+    },
+    async evalsDataGet(id: string): Promise<EvalsDataGetResult> {
+      await ready;
+      const result = await call("evals.data.get", { id });
+      if (!isEvalsDataGetResult(result)) {
+        throw new Error("invalid evals.data.get result");
+      }
+      return result;
+    },
+    async evalsDataPin(id: string, pinned?: boolean): Promise<EvalsDataPinResult> {
+      await ready;
+      const result = await call("evals.data.pin", { id, ...(pinned === undefined ? {} : { pinned }) });
+      if (!isEvalsDataPinResult(result)) {
+        throw new Error("invalid evals.data.pin result");
       }
       return result;
     },

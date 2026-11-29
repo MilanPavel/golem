@@ -1,4 +1,5 @@
-"""``evals.*``: plan, run, follow, apply and delete a helper measurement (step 15.14).
+"""``evals.*``: plan, run, follow, apply and delete a helper measurement (step 15.14), and
+``evals.data.*`` for the data questions kind.
 
 The work is in :class:`golem.evals.job.EvalJobs`, which the daemon owns (``state.evals``). A call
 that cannot be done now (a second start, an arm without room, a measurement that is not stopped)
@@ -14,6 +15,15 @@ from golem_protocol.commands import (
     ConfigError,
     EvalsApplyParams,
     EvalsApplyResult,
+    EvalsDataGetParams,
+    EvalsDataGetResult,
+    EvalsDataListParams,
+    EvalsDataListResult,
+    EvalsDataPinParams,
+    EvalsDataPinResult,
+    EvalsDataPlanParams,
+    EvalsDataPlanResult,
+    EvalsDataStartParams,
     EvalsDeleteParams,
     EvalsDeleteResult,
     EvalsGetParams,
@@ -113,3 +123,51 @@ async def evals_delete(ctx: RequestContext, params: EvalsDeleteParams) -> EvalsD
     except EvalRefused as exc:
         raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
     return EvalsDeleteResult(deleted=deleted)
+
+
+# --- evals.data.*: the data questions kind ------------------------------------------------------
+#
+# The id of a data measurement is also an id for ``evals.stop``, ``evals.resume`` and
+# ``evals.delete``, which work on either kind. ``evals.list`` and ``evals.get`` show helper
+# measurements only, so a client that does not know the data kind never meets one.
+
+
+async def evals_data_plan(ctx: RequestContext, params: EvalsDataPlanParams) -> EvalsDataPlanResult:
+    """The arms, whether this Mac has room for each, and the questions. No model is called."""
+    jobs = _jobs(ctx)
+    try:
+        arms, running = await jobs.plan_data(params.arms, params.models, params.who)
+    except EvalRefused as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    return EvalsDataPlanResult(arms=arms, running=running, questions=jobs.questions_wire())
+
+
+async def evals_data_start(ctx: RequestContext, params: EvalsDataStartParams) -> EvalsStartResult:
+    """Start a data measurement in the background, refused with nothing started when one runs or
+    an arm may not run."""
+    try:
+        started = await _jobs(ctx).start_data(
+            params.arms, params.models, params.who, params.allow_tight, params.own_risk
+        )
+    except EvalRefused as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    return EvalsStartResult(id=started)
+
+
+async def evals_data_list(ctx: RequestContext, params: EvalsDataListParams) -> EvalsDataListResult:
+    del params
+    return EvalsDataListResult(measurements=_jobs(ctx).data_summaries())
+
+
+async def evals_data_get(ctx: RequestContext, params: EvalsDataGetParams) -> EvalsDataGetResult:
+    found = _jobs(ctx).data_get(params.id)
+    if found is None:
+        raise RpcCallError(INVALID_PARAMS, "There is no data measurement with that id.")
+    return EvalsDataGetResult(measurement=found)
+
+
+async def evals_data_pin(ctx: RequestContext, params: EvalsDataPinParams) -> EvalsDataPinResult:
+    try:
+        return EvalsDataPinResult(pinned=_jobs(ctx).pin(params.id, params.pinned))
+    except EvalRefused as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc

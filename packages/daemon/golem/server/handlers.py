@@ -154,6 +154,11 @@ from golem.server.dispatcher import (
 )
 from golem.server.evals_rpc import (
     evals_apply,
+    evals_data_get,
+    evals_data_list,
+    evals_data_pin,
+    evals_data_plan,
+    evals_data_start,
     evals_delete,
     evals_get,
     evals_list,
@@ -351,6 +356,11 @@ from golem_protocol.commands import (
     EvalRoutingParams,
     EvalRoutingResult,
     EvalsApplyParams,
+    EvalsDataGetParams,
+    EvalsDataListParams,
+    EvalsDataPinParams,
+    EvalsDataPlanParams,
+    EvalsDataStartParams,
     EvalsDeleteParams,
     EvalsGetParams,
     EvalsListParams,
@@ -2517,6 +2527,13 @@ def standard_methods() -> dict[str, Method]:
         "evals.get": Method("evals.get", EvalsGetParams, True, evals_get),
         "evals.apply": Method("evals.apply", EvalsApplyParams, True, evals_apply),
         "evals.delete": Method("evals.delete", EvalsDeleteParams, True, evals_delete),
+        "evals.data.plan": Method("evals.data.plan", EvalsDataPlanParams, True, evals_data_plan),
+        "evals.data.start": Method(
+            "evals.data.start", EvalsDataStartParams, True, evals_data_start
+        ),
+        "evals.data.list": Method("evals.data.list", EvalsDataListParams, True, evals_data_list),
+        "evals.data.get": Method("evals.data.get", EvalsDataGetParams, True, evals_data_get),
+        "evals.data.pin": Method("evals.data.pin", EvalsDataPinParams, True, evals_data_pin),
         "agents.set_limits": Method(
             "agents.set_limits", AgentsSetLimitsParams, True, agents_set_limits
         ),

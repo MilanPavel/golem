@@ -1,0 +1,32 @@
+{
+  "additionalProperties": false,
+  "description": "``evals.data.plan``. What a data measurement would run and whether this machine has room\nfor it. It reads the memory and calls no model. ``arms`` and ``models`` are as in\n``evals.plan``; ``who`` sets how many runs the time and the price are for.",
+  "properties": {
+    "arms": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Arms",
+      "type": "array"
+    },
+    "models": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Models",
+      "type": "object"
+    },
+    "who": {
+      "default": "chat",
+      "enum": [
+        "chat",
+        "analyst",
+        "both"
+      ],
+      "title": "Who",
+      "type": "string"
+    }
+  },
+  "title": "EvalsDataPlanParams",
+  "type": "object"
+}

@@ -612,9 +612,13 @@ class ScriptedDriver:
         home = scratch / "home"
         home.mkdir(parents=True)
         config = home / "config.toml"
+        from golem.evals import data_measure as dm
+
+        question = ask if isinstance(ask, dm.DataAsk) else None
         config.write_text(
             '[[rule]]\ntool = "edit_file"\naction = "allow"\n'
-            '[[rule]]\ntool = "shell_unsandboxed"\naction = "allow"\n',
+            '[[rule]]\ntool = "shell_unsandboxed"\naction = "allow"\n'
+            + ("" if question is None else dm.source_toml(question, dm.stage(question, scratch))),
             encoding="utf-8",
         )
         members: list[tuple[str, Tier, ModelPrice | None]] = [
@@ -696,7 +700,8 @@ class ScriptedDriver:
                 runtime, SessionLog(events, EventBus(), records), records, runs, agents=agents
             )
             session_id = await manager.create(None, cwd=str(folder))
-            run_id = await manager.send(session_id, ask.text)
+            sent = ask.text if question is None else dm.prompt_of(question, mode)
+            run_id = await manager.send(session_id, sent)
             end = "timeout"
             try:
                 async with asyncio.timeout(self._timeout):
@@ -711,7 +716,15 @@ class ScriptedDriver:
             seconds = time.monotonic() - started
             log = await events.for_run(run_id)
             plain = [json.loads(e.model_dump_json()) for e in log]
+            helper_logs: list[list[dict[str, Any]]] = []
+            if question is not None:  # the analyst's queries are in its own session's log
+                for event in plain:
+                    if event.get("type") == "helper.started":
+                        theirs = await events.after(str(event["data"]["helper_id"]), 0)
+                        helper_logs.append([json.loads(e.model_dump_json()) for e in theirs])
         await data.close()
+        if question is not None:
+            return dm.measure_data(plain, helper_logs, arm, question, mode, seconds, end)
         return measure(plain, arm, ask, mode, seconds, end)
 
 
@@ -1154,13 +1167,33 @@ class LiveDriver:
         on_start: OnStart | None = None,
         on_run: OnRun | None = None,
     ) -> list[Run]:
+        from golem.evals import data_measure as dm
+
+        if asks and isinstance(asks[0], dm.DataAsk):
+            return await self._play_data(arm, mode, asks, on_start, on_run)
+        root, daemon, client = await self._start(arm, arm_config(arm, mode))
+        try:
+
+            async def one(ask: Ask) -> Run:
+                folder = materialise(ask, scratch / mode / ask.name, project)
+                return await self._one(client, arm, mode, ask, folder)
+
+            runs = await play_until_dead(
+                arm, mode, asks, one, self._alive, self._low, on_start, on_run
+            )
+        finally:
+            await self._stop(root, daemon)
+        return runs
+
+    async def _start(self, arm: Arm, config: str) -> tuple[Path, subprocess.Popen[bytes], _Client]:
+        """Start a daemon in a new throwaway golem home with ``config`` and connect to it."""
         from golem_protocol import PROTOCOL_MAJOR
 
         root = Path(tempfile.mkdtemp(prefix="gh", dir="/var/tmp")).resolve()
         home, user = root / "g", root / "h"
         for folder in (home, user):
             folder.mkdir(parents=True)
-        (home / "config.toml").write_text(arm_config(arm, mode), "utf-8")
+        (home / "config.toml").write_text(config, "utf-8")
         env = {**os.environ, **key_env(arm), "GOLEM_HOME": str(home), "HOME": str(user)}
         daemon = subprocess.Popen(
             serve_command(frozen=bool(getattr(sys, "frozen", False))),
@@ -1177,22 +1210,46 @@ class LiveDriver:
             client = _Client(reader, writer)
             hello = {"protocol_major": PROTOCOL_MAJOR, "protocol_minor": 0, "client": "tui"}
             await client.call("hello", hello)
+        except BaseException:
+            await self._stop(root, daemon)
+            raise
+        return root, daemon, client
 
-            async def one(ask: Ask) -> Run:
-                folder = materialise(ask, scratch / mode / ask.name, project)
-                return await self._one(client, arm, mode, ask, folder)
+    async def _stop(self, root: Path, daemon: subprocess.Popen[bytes]) -> None:
+        daemon.terminate()
+        try:  # in a thread: the caller may be a service whose loop must not block
+            await asyncio.shield(asyncio.to_thread(daemon.wait, 10))
+        except subprocess.TimeoutExpired:
+            daemon.kill()
+        shutil.rmtree(root, ignore_errors=True)
 
-            runs = await play_until_dead(
-                arm, mode, asks, one, self._alive, self._low, on_start, on_run
-            )
-        finally:
-            daemon.terminate()
-            try:  # in a thread: the caller may be a service whose loop must not block
-                await asyncio.shield(asyncio.to_thread(daemon.wait, 10))
-            except subprocess.TimeoutExpired:
-                daemon.kill()
-            shutil.rmtree(root, ignore_errors=True)
-        return runs
+    async def _play_data(
+        self,
+        arm: Arm,
+        mode: Mode,
+        asks: Sequence[Ask],
+        on_start: OnStart | None,
+        on_run: OnRun | None,
+    ) -> list[Run]:
+        """Data questions: each in a daemon of its own, so its home holds only its dataset."""
+        from golem.evals import data_measure as dm
+
+        async def one(ask: Ask) -> Run:
+            question = cast("dm.DataAsk", ask)
+            staging = Path(tempfile.mkdtemp(prefix="gd", dir="/var/tmp")).resolve()
+            try:
+                config = dm.live_config(arm, mode, question, dm.stage(question, staging))
+                root, daemon, client = await self._start(arm, config)
+                try:
+                    work = root / "work"
+                    work.mkdir()
+                    return await self._one(client, arm, mode, ask, work)
+                finally:
+                    await self._stop(root, daemon)
+            finally:
+                shutil.rmtree(staging, ignore_errors=True)
+
+        return await play_until_dead(arm, mode, asks, one, self._alive, self._low, on_start, on_run)
 
     async def _one(self, client: _Client, arm: Arm, mode: Mode, ask: Ask, folder: Path) -> Run:
         created = await client.call("session.create", {"cwd": str(folder)})
@@ -1201,7 +1258,11 @@ class LiveDriver:
         while not client.events.empty():
             client.events.get_nowait()
         started = time.monotonic()
-        await client.call("message.send", {"session_id": session_id, "text": ask.text})
+        from golem.evals import data_measure as dm
+
+        question = ask if isinstance(ask, dm.DataAsk) else None
+        text = ask.text if question is None else dm.prompt_of(question, mode)
+        await client.call("message.send", {"session_id": session_id, "text": text})
         events: list[dict[str, Any]] = []
         end = "timeout"
         deadline = started + self._timeout
@@ -1217,7 +1278,34 @@ class LiveDriver:
             if kind in ("run.completed", "run.failed", "run.cancelled"):
                 end = kind.split(".")[1]
                 break
-        return measure(events, arm, ask, mode, time.monotonic() - started, end)
+        seconds = time.monotonic() - started
+        if question is None:
+            return measure(events, arm, ask, mode, seconds, end)
+        helper_ids = [
+            str(e["data"]["helper_id"]) for e in events if e.get("type") == "helper.started"
+        ]
+        return dm.measure_data(
+            events,
+            [await _helper_log(client, helper_id) for helper_id in helper_ids],
+            arm,
+            question,
+            mode,
+            seconds,
+            end,
+        )
+
+
+async def _helper_log(client: _Client, helper_id: str) -> list[dict[str, Any]]:
+    """What a helper's own session logged: the events replayed when it is attached, until quiet."""
+    await client.call("session.attach", {"session_id": helper_id, "after_seq": 0})
+    log: list[dict[str, Any]] = []
+    while True:
+        try:
+            event = await asyncio.wait_for(client.events.get(), 1.0)
+        except TimeoutError:
+            return log
+        if event.get("session_id") == helper_id:
+            log.append(event)
 
 
 # --- the report -----------------------------------------------------------------------------------
