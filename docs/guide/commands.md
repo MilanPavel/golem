@@ -36,7 +36,7 @@ golem has commands in two places: `golem …` in your shell, and `/…` inside t
 | `golem mcp restart <name>` | Starts a server again now |
 | `golem mcp tools <name> [--hide <glob>] [--show <glob>]` | Lists a server's tools with their token cost. `--hide` keeps tools matching a pattern from the model, and `--show` takes a pattern back out |
 | `golem mcp remove <name>` | Removes the server from `config.toml`, stops it, and deletes its token |
-| `golem data [list] [--json]` | One line per data source: name, kind, scope, tables, rows, privacy, and status (with the error when a source cannot be read) |
+| `golem data [list] [--json]` (see [Data](./data.md)) | One line per data source: name, kind, scope, tables, rows, privacy, and status (with the error when a source cannot be read) |
 | `golem data add <name> --url <https://…> [--refresh daily\|weekly]` | Adds a data file on the web. golem downloads it under the rules of `web_fetch` and the engine reads the copy. `golem data refresh <name>` downloads it again now |
 | `golem data snapshot <source> [--tables a,b] [--delete]` | Copies tables of a Postgres or MySQL source into Parquet files on this Mac, so the source reads the copy and not the server. It shows the estimate first and each table as it is copied. `--delete` removes the files and the source reads the server again |
 | `golem data describe <source> [<table>] [--json]` | The tables of a source with their columns and stats, its notes, and a few sample rows |

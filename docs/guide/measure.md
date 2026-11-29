@@ -77,7 +77,7 @@ Each measurement is a file in `~/.golem/evals/`, written run by run, so a restar
 
 ## Data
 
-Measure has a second kind, **Data**. It asks how well a model answers questions about data, and it reports; it proposes no settings. A new model, or a change in golem, can then be told apart from a model that was always weak: each measurement is compared with the last one on the same model.
+Measure has a second kind, **Data** (see [Data](./data.md) for the sources it asks about; the Measure tab has a Data view). It asks how well a model answers questions about data, and it reports; it proposes no settings. A new model, or a change in golem, can then be told apart from a model that was always weak: each measurement is compared with the last one on the same model.
 
 It asks 30 fixed questions about two small datasets that ship with golem:
 

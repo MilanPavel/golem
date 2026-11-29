@@ -53,7 +53,7 @@ Instead of a `prompt`, a routine can start a [workflow](workflows.md#run-a-workf
 
 ## Run a saved query
 
-Instead of a `prompt` or a `workflow`, a routine can run a saved query of a data source, with no model and no session:
+Instead of a `prompt` or a `workflow`, a routine can run a saved query of a [data source](./data.md#saved-queries), with no model and no session:
 
 ```toml
 [[routine]]
