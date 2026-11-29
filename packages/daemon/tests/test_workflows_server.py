@@ -193,7 +193,9 @@ async def test_run_list_says_who_started_a_workflow_run_and_nothing_for_an_ask(
     finally:
         await client.close()
         await stop_daemon(app, task)
-    ask = HeadlessRun("s_ask", "ask", None, None, None, None, "running", None, None, None, None, None)
+    ask = HeadlessRun(
+        "s_ask", "ask", None, None, None, None, "running", None, None, None, None, None
+    )
     assert run_info(ask, None).workflow_trigger is None
 
 
