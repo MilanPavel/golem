@@ -1,12 +1,12 @@
 ---
 title: Serve API
-description: The HTTP API of golem in serve mode, version 1. The runs calls are built; the rest is planned.
+description: The HTTP API of golem in serve mode, version 1. Runs, review, chat and models are built; deleting a user and the limits are planned.
 ---
 
 # Serve API
 
 ::: warning Partly built.
-`golem serve` answers the runs calls: start a run, read it, list runs, follow its events and cancel it. Answering a review (`resume`), chat, deleting a user and the limits are not built yet. This is the contract that the serve-mode tickets ([Phase 21](https://github.com/MilanPavel/golem/issues/2010)) build against. The curl examples show what a call looks like.
+`golem serve` answers `GET /v1/models`, chat completions, and the runs calls: start a run, read it, list runs, follow its events, answer a review (`resume`) and cancel it. Deleting a user (`DELETE /v1/users/{user}`) and the limits (`429`) are not built yet; the [Phase 21](https://github.com/MilanPavel/golem/issues/2010) tickets build them against this contract.
 :::
 
 In serve mode golem runs in a container behind your app. Your app's backend calls this API, on a private network, with a key. It starts workflow runs for your own users, follows them, and answers the review questions they raise. It can also chat with an agent in the OpenAI shape.
@@ -22,7 +22,7 @@ In serve mode golem runs in a container behind your app. Your app's backend call
 | Base path | `/v1`. The contract changes only by adding. |
 | Auth | `Authorization: Bearer gk_...`. A missing or wrong key is `401`. |
 | Who a run is for | `user`: your own id for a person. It is in the body of a start, and in the `user` query parameter of every other runs call. A run of another user is `404`, never `403`. |
-| Retries | `Idempotency-Key` on a request that creates. |
+| Retries | `Idempotency-Key` on a request that starts a run. |
 | Errors | `application/problem+json` with `code` and `request_id`. Branch on `code`. |
 | Limits | `429` with `Retry-After`. |
 | Tracing | `X-Request-Id` on every response. A `traceparent` you send is kept. |
@@ -102,7 +102,7 @@ event: run.status
 data: {"status": "input-required"}
 ```
 
-The stream stays open while the run waits, and ends after the final event. If the connection drops, ask again from where you were:
+A review is announced by `run.interrupt`, which carries the whole interrupt, so you can show it without a second `GET`. The `run.status` that moves the run to `input-required` comes after the `run.interrupt` of every open review. When a run fails, `run.error` comes first and the final `run.status` with `failed` after it. The stream stays open while the run waits, and ends after the final event. If the connection drops, ask again from where you were:
 
 ```sh
 curl -N "$GOLEM/v1/runs/run_7Hq2Kd9x/events?user=u_8f2c" \
@@ -113,16 +113,27 @@ curl -N "$GOLEM/v1/runs/run_7Hq2Kd9x/events?user=u_8f2c" \
 
 ## 3. Answer a review
 
-A run in `input-required` has one interrupt for each open review. Answer all of them in one call. The verdicts are golem's own: `approve`, `edit` and `reject`. `edit` needs `text`, your version of the draft.
+A run waits on a review only when the container sets `ask = "app"` in the `[serve]` table of `config.toml`. With the default, `ask = "deny"`, golem answers every review `reject` at once, with a reason in the step's result, and the run goes on: it is never `input-required`. A tool call that would ask is denied under both settings, so a tool is never an interrupt in version 1.
+
+A run in `input-required` has one interrupt for each open review, with no time limit, and it stays so if golem restarts. Answer all of them in one call. The verdicts are golem's own: `approve`, `edit` and `reject`. `edit` needs `text`, your version of the draft. `approve` and `reject` may carry `text` too.
 
 ```sh
-curl -i "$GOLEM/v1/runs/run_7Hq2Kd9x/resume" \
+curl -i "$GOLEM/v1/runs/run_7Hq2Kd9x/resume?user=u_8f2c" \
   -H "Authorization: Bearer $KEY" \
   -H "Content-Type: application/json" \
   -d '{"answers": [{"id": "review:reply", "verdict": "edit", "text": "Hello Ana, your refund is on its way."}]}'
 ```
 
-The answer is `202` and the run, which goes on as `working`. If you leave an open question out, it is `422` with `"code": "answers_incomplete"`, and the run stays as it was.
+The answer is `202` and the run, which goes on as `working`. The answers are checked together and saved together, so a refused call changes nothing:
+
+| Problem | Status | `code` |
+|---|---|---|
+| An open question has no answer. The problem has `missing`: the ids left out | 422 | `answers_incomplete` |
+| An unknown id, an id twice, an unknown verdict, or an `edit` without `text` | 422 | `answer_invalid` |
+| The run is not `input-required` (also a second identical call, which finds the run already going on) | 409 | `run_not_waiting` |
+| The run is another user's | 404 | `not_found` |
+
+`resume` takes no `Idempotency-Key`.
 
 When the run is `completed`, `GET /v1/runs/{id}` has its `output`.
 
@@ -176,7 +187,7 @@ The `code` values are fixed. New ones are only added.
 | `input_invalid` | 422 | `input` does not fit the workflow's inputs. |
 | `idempotency_conflict` | 409 | The key was used with another body. |
 | `idempotency_in_progress` | 409 | The first request with this key is still being handled. |
-| `run_not_waiting` | 409 | The run is not `input-required`. |
+| `run_not_waiting` | 409 | The run is not `input-required`, or an answer to it was already taken. |
 | `answers_incomplete` | 422 | An open interrupt has no answer. |
 | `answer_invalid` | 422 | An unknown id, an unknown verdict, or an `edit` without `text`. |
 | `user_required` | 400 | A runs call with no `user`, or a chat request with no `safety_identifier` or `user`. |

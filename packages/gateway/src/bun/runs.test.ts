@@ -224,6 +224,60 @@ test("cancel: asks the daemon, answers the run once it has ended, 404 for a run 
   await problemOf(await fetch(`${url}/v1/runs/run_1/cancel`, { method: "POST", headers: auth }), 400, "user_required");
 });
 
+test("resume: the answers go to the daemon in one call; its refusals become 409 and 422; another user's run is 404", async () => {
+  const f = fake();
+  let status = "waiting";
+  const refuse = (code: string): never => {
+    throw new RpcError(INVALID_PARAMS, code, code === "answers_incomplete" ? { code, missing: ["review:b"] } : { code });
+  };
+  let refusal: string | null = null;
+  f.on = (method, params) => {
+    if (params["principal"] !== "u1") throw new RpcError(INVALID_PARAMS, "no workflow run");
+    if (method === "workflow.review.answer_all") {
+      if (refusal !== null) refuse(refusal);
+      status = "running";
+      return { run: runRow() };
+    }
+    return {
+      run: runRow({ status }),
+      steps: [{ key: "review:reply", kind: "review", title: "Send this reply?" }],
+      reviews: status === "waiting" ? [{ key: "review:reply", ask: "Look at it", draft: "Hello", created_at: "c", answered: false }] : [],
+    };
+  };
+  const url = start(f.daemon);
+  const post = (body: unknown, user = "u1"): Promise<Response> =>
+    fetch(`${url}/v1/runs/run_1/resume?user=${user}`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const answer = { id: "review:reply", verdict: "edit", text: "shorter" };
+
+  // the run shows its interrupt
+  const read = (await (await fetch(`${url}/v1/runs/run_1?user=u1`, { headers: auth })).json()) as Record<string, unknown>;
+  expect(read["status"]).toBe("input-required");
+  expect(read["interrupts"]).toEqual([{ id: "review:reply", kind: "review", title: "Send this reply?", ask: "Look at it", draft: "Hello" }]);
+
+  // refusals of the daemon
+  for (const [code, status] of [["run_not_waiting", 409], ["answers_incomplete", 422], ["answer_invalid", 422]] as const) {
+    refusal = code;
+    const body = await problemOf(await post({ answers: [answer] }), status, code);
+    expect(body["missing"]).toEqual(code === "answers_incomplete" ? ["review:b"] : undefined);
+  }
+  refusal = null;
+  // shape problems and unknown verdicts never reach the daemon's answer_all
+  const before = f.calls.filter((c) => c.method === "workflow.review.answer_all").length;
+  await problemOf(await post({ answers: [] }), 400, "invalid_request");
+  await problemOf(await post({ answers: [{ id: "x" }] }), 400, "invalid_request");
+  await problemOf(await post({ answers: [{ id: "x", verdict: "maybe" }] }), 422, "answer_invalid");
+  await problemOf(await post({ answers: [answer] }, "u2"), 404, "not_found");
+  await problemOf(await fetch(`${url}/v1/runs/run_1/resume`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: "{}" }), 400, "user_required");
+  expect(f.calls.filter((c) => c.method === "workflow.review.answer_all").length).toBe(before);
+
+  const ok = await post({ answers: [answer] });
+  expect(ok.status).toBe(202);
+  expect(ok.headers.get("location")).toBe("/v1/runs/run_1");
+  expect(((await ok.json()) as Record<string, unknown>)["status"]).toBe("working");
+  const sent = f.calls.find((c) => c.method === "workflow.review.answer_all" && c.params["answers"] !== undefined && refusal === null);
+  expect(sent?.params).toEqual({ workflow_run_id: "run_1", principal: "u1", answers: [{ key: "review:reply", verdict: "edit", text: "shorter" }] });
+});
+
 test("list: the user's runs with the next cursor; the status becomes the daemon's terms; bad values are 400", async () => {
   const f = fake();
   f.on = () => ({

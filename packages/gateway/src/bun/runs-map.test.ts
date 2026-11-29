@@ -103,3 +103,24 @@ test("a run resource has cost as recorded, no token counts, and an empty interru
   expect(failed["error"]).toEqual({ code: "workflow_failed", message: "boom" });
   expect("output" in failed).toBe(false);
 });
+
+test("the open reviews of a run are its interrupts: the key is the id, the step's title is the title", () => {
+  const run = toRun(
+    {
+      run: { workflow_run_id: "wr_1", name: "score", status: "waiting", outputs: [] },
+      steps: [{ key: "review:a", kind: "review", title: "Send the first?" }, { key: "other", kind: "step", title: "x" }],
+      reviews: [
+        { key: "review:a", ask: "First?", draft: "d" },
+        { key: "review:b", ask: "Second?", draft: { body: 1 } },
+      ],
+    },
+    "u1",
+  );
+  expect(run["status"]).toBe("input-required");
+  expect(run["interrupts"]).toEqual([
+    { id: "review:a", kind: "review", title: "Send the first?", ask: "First?", draft: "d" },
+    { id: "review:b", kind: "review", title: "Second?", ask: "Second?", draft: { body: 1 } },
+  ]);
+  // a list page knows only that a review is open
+  expect(toRun({ run: { workflow_run_id: "wr_2", name: "s", status: "waiting", outputs: [] }, reviews: [{}] }, "u1")["interrupts"]).toEqual([]);
+});

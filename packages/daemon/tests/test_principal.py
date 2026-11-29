@@ -47,6 +47,7 @@ RUN_METHODS: dict[str, dict[str, object]] = {
     "workflow.cancel": {},
     "workflow.resume": {},
     "workflow.review.answer": {"key": "k", "verdict": "approve"},
+    "workflow.review.answer_all": {"answers": [{"key": "k", "verdict": "approve"}]},
     "workflow.start": {"from_key": "second"},
 }
 

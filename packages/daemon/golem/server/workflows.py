@@ -42,6 +42,7 @@ from golem.workflows.propose import ProposeError
 from golem.workflows.registry import WorkflowEntry
 from golem.workflows.run_events import ENDING
 from golem.workflows.service import (
+    AnswersError,
     ResumeError,
     ReviewError,
     SaveError,
@@ -82,6 +83,8 @@ from golem_protocol.commands import (
     WorkflowReadOutputResult,
     WorkflowResumeParams,
     WorkflowResumeResult,
+    WorkflowReviewAnswerAllParams,
+    WorkflowReviewAnswerAllResult,
     WorkflowReviewAnswerParams,
     WorkflowReviewAnswerResult,
     WorkflowReviewInfo,
@@ -863,6 +866,24 @@ async def workflow_review_answer(
     return WorkflowReviewAnswerResult(run=await _run_info(service, run))
 
 
+async def workflow_review_answer_all(
+    ctx: RequestContext, params: WorkflowReviewAnswerAllParams
+) -> WorkflowReviewAnswerAllResult:
+    service = _service(ctx)
+    try:
+        run = await service.answer_reviews(
+            params.workflow_run_id,
+            [(a.key, a.verdict, a.text) for a in params.answers],
+            principal_of(ctx, params.principal),
+        )
+    except AnswersError as exc:
+        more: dict[str, object] = {} if exc.missing is None else {"missing": exc.missing}
+        raise _with_code(exc.code, str(exc), **more) from exc
+    except ReviewError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    return WorkflowReviewAnswerAllResult(run=await _run_info(service, run))
+
+
 __all__ = [
     "workflow_cancel",
     "workflow_check",
@@ -872,6 +893,7 @@ __all__ = [
     "workflow_read_output",
     "workflow_resume",
     "workflow_review_answer",
+    "workflow_review_answer_all",
     "workflow_save",
     "workflow_start",
     "workflow_status",

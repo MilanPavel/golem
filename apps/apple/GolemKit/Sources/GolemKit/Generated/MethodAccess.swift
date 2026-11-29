@@ -215,6 +215,7 @@ public enum MethodAccess {
         "workflow.read_output",
         "workflow.resume",
         "workflow.review.answer",
+        "workflow.review.answer_all",
         "workflow.runs",
         "workflow.save",
         "workflow.start",

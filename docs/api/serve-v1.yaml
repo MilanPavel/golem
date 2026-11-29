@@ -295,14 +295,20 @@ paths:
       summary: Answer the open interrupts of a run.
       description: |
         The body must answer every open interrupt of the run, each by its `id`, else `422` with
-        code `answers_incomplete`. An answer for an id that is not open, or an `edit` with no
+        code `answers_incomplete`; the problem has `missing`, the ids still unanswered. An answer for an id that is not open, or an `edit` with no
         `text`, is `422` with code `answer_invalid`. A run that is not `input-required` answers
         `409` with code `run_not_waiting`.
 
-        The run then continues. The answer is `202` with the run.
+        The answers are checked together and saved together: a refused call leaves every interrupt
+        open. The run then continues. The answer is `202` with the run.
+
+        The call takes no `Idempotency-Key`. A second identical call finds the run no longer waiting
+        and answers `409` with code `run_not_waiting`; read the run to see where it is. A run waits
+        only when the daemon has `[serve] ask = "app"`; under the default `deny` a review is answered
+        `reject` at once and the run is never `input-required`.
       parameters:
         - $ref: "#/components/parameters/RunId"
-        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UserQuery"
       requestBody:
         required: true
         content:
@@ -927,7 +933,9 @@ components:
           $ref: "#/components/schemas/RunError"
         interrupts:
           type: array
-          description: The open interrupts. Not empty only when `status` is `input-required`.
+          description: |
+            The open interrupts. Not empty only when `status` is `input-required`. The items of
+            `GET /v1/runs` leave it empty: read the run for its interrupts.
           items:
             $ref: "#/components/schemas/Interrupt"
         usage:
@@ -1030,6 +1038,10 @@ components:
         `run.status` and `run.error` carry `EventRunStatus` and `RunError`, `step.started`
         carries `EventStepStarted`, `step.finished` carries `EventStepFinished`, `run.interrupt`
         carries `Interrupt` and `run.output` carries `RunOutputItem`.
+
+        Order: a `run.interrupt` is sent for every open review before the `run.status` that moves
+        the run to `input-required`, so a follower can show the review from the stream alone. A
+        failed run sends `run.error` first, then `run.status` with `failed`.
       required: [id, event, data]
       properties:
         id:
@@ -1080,6 +1092,11 @@ components:
       description: RFC 9457 problem details, with `code` and `request_id`.
       required: [type, title, status, detail, code, request_id]
       properties:
+        missing:
+          type: array
+          items:
+            type: string
+          description: With `answers_incomplete`, the ids of the open interrupts the call left out.
         type:
           type: string
           format: uri

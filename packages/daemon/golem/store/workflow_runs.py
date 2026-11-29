@@ -32,6 +32,10 @@ IDEMPOTENCY_KEEP = timedelta(hours=24)
 """How long an app key's ``Idempotency-Key`` is remembered."""
 
 
+class _NotOpenError(Exception):
+    """Inside ``answer_reviews``: a review was answered meanwhile, so the transaction is undone."""
+
+
 class IdempotentReplayError(Exception):
     """The key had started a run before, with the same request: ``run_id`` is that run."""
 
@@ -567,6 +571,24 @@ class WorkflowRuns:
             (answer_json, at, run_id, step_key),
         )
         return changed > 0
+
+    async def answer_reviews(self, run_id: str, answers: list[tuple[str, str]], at: str) -> bool:
+        """Save ``(step key, answer json)`` for several reviews in one transaction.
+
+        False, with nothing saved, when any of them has no open review (answered meanwhile)."""
+        try:
+            async with self._database.transaction() as tx:
+                for key, answer_json in answers:
+                    changed = await tx.execute(
+                        "UPDATE workflow_reviews SET answer_json = ?, answered_at = ?"
+                        " WHERE workflow_run_id = ? AND step_key = ? AND answered_at IS NULL",
+                        (answer_json, at, run_id, key),
+                    )
+                    if changed == 0:
+                        raise _NotOpenError
+        except _NotOpenError:
+            return False
+        return True
 
     async def list_open_reviews(self, run_id: str | None = None) -> list[WorkflowReviewRecord]:
         """Reviews without an answer, oldest first."""
