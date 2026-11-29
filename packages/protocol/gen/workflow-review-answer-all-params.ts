@@ -25,7 +25,7 @@ export interface WorkflowReviewAnswerAllParams {
   workflow_run_id: WorkflowRunId;
 }
 /**
- * One answer of ``workflow.review.answer_all``: the review's step key, the verdict, the text.
+ * One answer of ``workflow.review.answer_all``: a review's step key, a verdict, the text.
  *
  * This interface was referenced by `WorkflowReviewAnswerAllParams`'s JSON-Schema
  * via the `definition` "WorkflowReviewAnswerOne".

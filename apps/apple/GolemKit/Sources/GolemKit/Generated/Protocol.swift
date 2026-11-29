@@ -37653,8 +37653,7 @@ public struct WorkflowReviewAnswerAllParams: Codable {
     }
 }
 
-/// One answer of ``workflow.review.answer_all``: the review's step key, the verdict, the
-/// text.
+/// One answer of ``workflow.review.answer_all``: a review's step key, a verdict, the text.
 // MARK: - WorkflowReviewAnswerOne
 public struct WorkflowReviewAnswerOne: Codable {
     public let key: String
