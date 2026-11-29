@@ -17,6 +17,8 @@ Golem is an AI agent that lives on your Mac. You chat with it in your terminal o
 
 **Clever routing, when cost matters.** The cheapest model that can do a job should do it. Golem shows what every answer cost, and grows toward trying a small model first, stepping up only when it struggles, and keeping to a budget.
 
+**Your data, asked in plain words.** Add a folder of spreadsheets, a database or a file on the web, and ask questions in a chat. golem only reads it, and you choose which models may see the rows. See [Data](./data.md).
+
 **Nothing is lost.** Every chat is written to disk as it happens. Close the terminal in the middle of an answer and the answer keeps going. A crash, a restart, or an upgrade picks up where it left off.
 
 **Work that runs without you.** Next come workflows that run on a schedule and act exactly once, sub-agents that split a big task into small ones a local model can do, and approvals that reach you on your phone.

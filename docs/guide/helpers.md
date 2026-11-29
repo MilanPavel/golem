@@ -63,7 +63,7 @@ An **agent** is a type of helper. golem ships five. Settings › Agents lists th
 | `explorer` | Reading and searching many files, and returning the paths and lines that matter | Read only | Cheapest | Never |
 | `reviewer` | Reading your change with fresh eyes before you call it done. It is handed the lead's diff (`gets: diff`) | Read only | Stronger | Never |
 | `advisor` | One hard question, answered from the brief alone | None | Stronger | Never |
-| `analyst` | A data question that needs several queries. It runs them in its own window and returns the answer with its numbers | Data sources, read only | Cheapest | Never |
+| `analyst` | A [data](./data.md#the-analyst-helper) question that needs several queries. It runs them in its own window and returns the answer with its numbers | Data sources, read only | Cheapest | Never |
 | `worker` | One change of several that do not depend on each other, in its own copy of the folder ([below](#workers-and-their-copies)) | Read, write, shell | Cheapest | Yes |
 
 Each agent says what it wishes for, not a fixed model, so it works on any setup. See [the three setups](#the-three-setups). You change the wish of a bundled agent in Settings › Agents or with `w` in `/agents`. golem writes `[agents.<name>] model` for you.

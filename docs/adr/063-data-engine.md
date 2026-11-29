@@ -113,3 +113,12 @@ The answers come after the first scan, so the three queries read the file from t
 - DuckDB's file permission settings are the wall, and they are DuckDB's to keep. The statement guard stops the common case, and the escape tests run in CI on the locked DuckDB version, so an upgrade that opens a hole fails there.
 - A password goes over the pipe and never into argv or the environment, which another user's `ps` can read. It does sit in the worker's memory and in the `ATTACH` text DuckDB parses while the source is open. Errors are scrubbed of it, but a new DuckDB message that quotes the connection string in another shape would need the scrub taught about it; the test with a fake failing connection keeps the known shapes honest.
 - A Postgres behind a pooler that rejects `options` (pgbouncer in transaction mode) refuses the connection. The error says so, and the fix is the pooler's `ignore_startup_parameters`.
+
+## Amendment (2026-11-29, 19.17)
+
+The data feature is built. Four things above changed, and the rest stands.
+
+- The engine now has an RPC handler and tools. `data_sources`, `data_describe`, `data_query` and `data_export` use it, and the `data.*` methods serve the web, the terminal and `golem data`. [How golem works: data](../architecture/data.md) describes the whole.
+- The password setting is written `secret:data/<name>`, with the source's own name. `keychain:data/<name>` is read the same way, and the add dialog and `golem data add` store the password under `data/<name>` in the Keychain. Everything said above about where the password travels still holds.
+- "A new file that appears in a folder after the source was opened is not in it until the source is opened again" is no longer true for a source with `watch = true`, which notices new files in its folder.
+- A source can be a file on the web (`kind = "url"`). The engine still never reads a URL and `httpfs` is still not installed. The daemon downloads the file under the rules of `web_fetch` and the engine reads the copy. A Postgres or MySQL source can also read a Parquet snapshot of its tables instead of the server.
