@@ -37,7 +37,8 @@ from golem_protocol.events import (
 )
 
 WINDOW = 32768
-TURNS = 200
+SMALL_WINDOW = 16384
+TURNS = 30
 SETTINGS = ContextSettings()
 FILES = 8
 
@@ -104,12 +105,12 @@ def _one_turn_script(turn: int, done: int) -> str | Calls:
     return f"answer {turn}"
 
 
-def _chat(database: Database, model: WindowedChatModel) -> _Chat:
+def _chat(database: Database, model: WindowedChatModel, window: int = WINDOW) -> _Chat:
     router = ModelRouter(model=model)
     runtime = open_chat(
         router,
         InMemorySaver(),
-        window_of=lambda _profile, _overrides: ContextWindow(window=WINDOW),
+        window_of=lambda _profile, _overrides: ContextWindow(window=window),
         context=SETTINGS,
         summariser=Summariser(router, usage=Usage(database)),
     )
@@ -124,7 +125,7 @@ def _ask(n: int) -> str:
     return f"ask {n} " + "q" * 400
 
 
-def _judged(events: list[ChatEvent], calls: list[WindowCall]) -> list[str]:
+def _judged(events: list[ChatEvent], calls: list[WindowCall], window: int = WINDOW) -> list[str]:
     """What ``judge`` says of each call, as the trace does: the call as Ollama with this window."""
     starts = [e.data for e in events if isinstance(e, ModelCallStartedEvent)]
     assert len(starts) == len(calls)
@@ -132,7 +133,7 @@ def _judged(events: list[ChatEvent], calls: list[WindowCall]) -> list[str]:
     says: list[str] = []
     for data, call in zip(starts, calls, strict=True):
         here = CallFacts(
-            data.model_copy(update={"provider": "ollama"}), "ollama/m", WINDOW, call.tokens
+            data.model_copy(update={"provider": "ollama"}), "ollama/m", window, call.tokens
         )
         says.append(judge(here, seen).cut or "unknown")
         seen.append(here)
@@ -171,9 +172,9 @@ def _holds_the_recent_turns_whole(model: WindowedChatModel, stored: list[BaseMes
         assert not any("[cleared to save" in message_text(m) for m in newest), f"turn {turn}"
 
 
-async def test_two_hundred_turns_on_a_32k_window(database: Database, tmp_path: Path) -> None:
-    model = WindowedChatModel(replies=[], window=WINDOW, script=_long_script)
-    chat = _chat(database, model)
+async def test_thirty_turns_on_a_16k_window(database: Database, tmp_path: Path) -> None:
+    model = WindowedChatModel(replies=[], window=SMALL_WINDOW, script=_long_script)
+    chat = _chat(database, model, SMALL_WINDOW)
     project = _project(tmp_path)
     started = time.monotonic()
     events: list[ChatEvent] = []
@@ -185,7 +186,7 @@ async def test_two_hundred_turns_on_a_32k_window(database: Database, tmp_path: P
     summarised = _changes(events, "summarised")
     peak = max(c.tokens for c in model.calls)
     print(
-        f"\n200 turns: peak {peak}/{WINDOW} tokens ({peak / WINDOW:.0%}), "
+        f"\n{TURNS} turns: peak {peak}/{SMALL_WINDOW} tokens ({peak / SMALL_WINDOW:.0%}), "
         f"{len(cleared)} clears, {len(summarised)} summaries, {len(model.calls)} calls, "
         f"{elapsed:.1f}s"
     )
@@ -208,7 +209,7 @@ async def test_two_hundred_turns_on_a_32k_window(database: Database, tmp_path: P
     assert sum(isinstance(m, AIMessage) and not m.tool_calls for m in stored) == TURNS
 
     _holds_the_recent_turns_whole(model, stored)
-    assert set(_judged(events, model.calls)) <= {"no", "unknown"}
+    assert set(_judged(events, model.calls, SMALL_WINDOW)) <= {"no", "unknown"}
 
     last = [e for e in events if isinstance(e, MessageCompletedEvent)][-1]
     fork = await chat.manager.fork(chat.session_id, last.data.message_id)

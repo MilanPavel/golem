@@ -103,8 +103,18 @@ async def test_branches_come_newest_first(home: Path, repo: Path) -> None:
 
 
 async def test_branches_stop_at_200(home: Path, repo: Path) -> None:
-    for number in range(205):
-        run(repo, "branch", f"b{number}")
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout.strip()
+    # One call makes all the branches; 205 `git branch` calls took 15 s.
+    subprocess.run(
+        ["git", "update-ref", "--stdin"],
+        cwd=repo,
+        input="".join(f"create refs/heads/b{number} {head}\n" for number in range(205)),
+        check=True,
+        capture_output=True,
+        text=True,
+    )
     assert len((await git_branches(str(repo), home)).branches) == 200
 
 

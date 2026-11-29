@@ -138,6 +138,16 @@ async def _run(tmp_path: Path, asks: list[Ask], arms: list[Arm] | None = None) -
     )
 
 
+_EVERY_ARM: list[ArmResult] = []
+
+
+async def _run_every_arm(tmp_path: Path, asks: list[Ask]) -> list[ArmResult]:
+    """All four arms once for the tests that only read the results (a run takes seconds)."""
+    if not _EVERY_ARM:
+        _EVERY_ARM.extend(await _run(tmp_path, asks))
+    return _EVERY_ARM
+
+
 def _get(result: ArmResult, ask: str, mode: str) -> Run:
     return next(r for r in result.runs if r.ask == ask and r.mode == mode)
 
@@ -182,7 +192,7 @@ def test_an_ask_about_the_project_runs_in_the_project(tmp_path: Path) -> None:
 async def test_four_arms_run_on_and_off_and_plain_asks_start_no_helper(
     tmp_path: Path, asks: list[Ask]
 ) -> None:
-    results = await _run(tmp_path, asks)
+    results = await _run_every_arm(tmp_path, asks)
 
     assert [r.arm.name for r in results] == [
         "local-32k",
@@ -258,7 +268,7 @@ async def test_a_skipped_arm_is_reported_as_skipped_and_the_others_still_run(
 async def test_the_report_has_a_table_for_each_arm_a_proposal_and_the_open_question(
     tmp_path: Path, asks: list[Ask]
 ) -> None:
-    text = full_report(await _run(tmp_path, asks))
+    text = full_report(await _run_every_arm(tmp_path, asks))
 
     for name in ("local-32k", "local-64k", "budget-cloud", "frontier-cloud"):
         assert f"== {name}:" in text
