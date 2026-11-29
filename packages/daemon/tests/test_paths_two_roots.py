@@ -32,7 +32,8 @@ def test_two_roots_and_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert paths.agents_dir == app.resolve() / "agents"
     assert paths.workflows_dir == app.resolve() / "workflows"
     assert paths.flows_dir == app.resolve() / "flows"
-    assert paths.evals_dir == app.resolve() / "evals"
+    assert paths.evals_dir == state.resolve() / "evals"
+    assert paths.evals_state_dir == paths.evals_dir
     for state_path in (paths.database_file, paths.checkpoints_file, paths.memory_file):
         assert state_path.parent == state.resolve()
     assert paths.data_dir == state.resolve() / "data"

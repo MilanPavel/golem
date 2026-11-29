@@ -20,8 +20,7 @@ class GolemPaths:
     """Resolved paths of one golem, in three folders.
 
     * definition (``app``, ``GOLEM_APP``): what an app is, read-only when it differs from ``home``:
-      ``config_file``, ``skills_dir``, ``agents_dir``, ``workflows_dir``, ``flows_dir``,
-      ``evals_dir``.
+      ``config_file``, ``skills_dir``, ``agents_dir``, ``workflows_dir``, ``flows_dir``.
     * state (``home``, ``GOLEM_HOME``): everything golem writes: databases, data, logs, cache,
       tokens.
     * run (``run``, ``GOLEM_RUN``): the socket and the pid lock.
@@ -98,8 +97,13 @@ class GolemPaths:
 
     @property
     def evals_dir(self) -> Path:
-        """One ``<id>.json`` for each helper measurement (``evals.start``)."""
-        return self.app_root / "evals"
+        """One ``<id>.json`` for each helper measurement (``evals.start``): state."""
+        return self.evals_state_dir
+
+    @property
+    def evals_state_dir(self) -> Path:
+        """Where Measure job records live: always under the state root (``<home>/evals``)."""
+        return self.home / "evals"
 
     @property
     def copies_dir(self) -> Path:
