@@ -317,6 +317,7 @@ async def test_the_briefing_is_a_text_result_with_a_summary_and_a_saved_copy(
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("GOLEM_HOME", raising=False)
     log = tmp_path / "app.jsonl"
     now = datetime.now(UTC).isoformat()
     log.write_text(
@@ -360,6 +361,21 @@ async def test_the_briefing_is_a_text_result_with_a_summary_and_a_saved_copy(
     ]
     [(title, text, run_id)] = fakes.sent
     assert title == "Morning briefing" and run_id == rid and str(saved[0]) in text
+
+
+async def test_the_briefing_copy_goes_under_golems_home_when_it_is_set(
+    store: WorkflowRuns, fakes: Fakes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    elsewhere = tmp_path / "elsewhere"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("GOLEM_HOME", str(elsewhere))
+    path = with_lists(tmp_path, [], [], [])
+    fakes.llm_out = "## Needs you\nNothing"
+    await run_starter(store, fakes, "morning_briefing", {}, path)
+    assert len(list((elsewhere.resolve() / "briefings").glob("*.md"))) == 1
+    assert not (home / ".golem").exists()
 
 
 async def test_a_failing_feed_does_not_fail_the_briefing(

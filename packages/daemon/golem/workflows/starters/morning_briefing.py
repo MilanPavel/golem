@@ -1,6 +1,7 @@
 # A golem starter: your morning briefing.
 # It reads the project folders, log files and feeds you list below, and leaves one short
-# briefing in the Inbox and a copy in ~/.golem/briefings. It reads only what you list.
+# briefing in the Inbox and a copy in the briefings folder of golem's home (~/.golem/briefings
+# unless GOLEM_HOME says otherwise). It reads only what you list.
 #
 # BEFORE YOU RUN IT, fill in the three lists below: PROJECTS (git folders), LOGS (log files)
 # and FEEDS (RSS or Atom addresses). A list you leave empty is skipped, and the briefing says
@@ -17,6 +18,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
+from golem.paths import resolve_paths
 from golem.workflow import Run, workflow
 
 PROJECTS: list[str] = []
@@ -191,7 +193,7 @@ def add_not_covered(brief: str, missing: list[str]) -> str:
 
 
 def save(day: str, text: str) -> str:
-    folder = Path("~/.golem/briefings").expanduser()
+    folder = resolve_paths().home / "briefings"  # golem's home: ~/.golem, or GOLEM_HOME
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{day}.md"
     path.write_text(text + "\n")
