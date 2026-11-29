@@ -9,7 +9,7 @@ import { createPage } from "../../store/page.ts";
 import { PageProvider } from "../../store/page-context.tsx";
 import { fakeClient, fakeFrame, summary } from "../../store/test-support.ts";
 import { sidebarItemStore } from "../sidebar/sidebar-item.ts";
-import { SAMPLE_BRIEFING, SAMPLE_CREATED, SAMPLE_DRAFT, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PROJECT_STARTER, SAMPLE_STARTER_FOLDER, SAMPLE_STARTERS, SAMPLE_WORKFLOW_LIST } from "./sample.ts";
+import { SAMPLE_PR_DIGEST_EDITED_STEPS, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_UPGRADE_CODE, SAMPLE_UPGRADE_STEPS, SAMPLE_PR_DIGEST_PROPOSAL, SAMPLE_BRIEFING, SAMPLE_CREATED, SAMPLE_DRAFT, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PROJECT_STARTER, SAMPLE_STARTER_FOLDER, SAMPLE_STARTERS, SAMPLE_WORKFLOW_LIST } from "./sample.ts";
 import { WorkflowNew, type WorkflowNewProps } from "./workflow-new.tsx";
 
 const noContrast = { rules: { "color-contrast": { enabled: false } } };
@@ -397,4 +397,73 @@ test("the code of a draft is the text of the proposal", async () => {
   await screen.findByRole("list", { name: "Outline" });
   await user.click(screen.getByRole("button", { name: "Code" }));
   expect(screen.getByRole("textbox", { name: /Code of/ }).textContent).toContain(SAMPLE_PR_DIGEST_CODE.split("\n")[0]);
+});
+
+const DRAFT_TARGET = { draft: "weekly_invoices", folder: null };
+
+async function openDraft(user: ReturnType<typeof userEvent.setup>, over: Partial<WorkflowNewProps>) {
+  render(<WorkflowNew {...props(over)} />);
+  await user.type(nameBox(), "Weekly invoices");
+  await user.type(screen.getByRole("textbox", { name: "What should it do?" }), ASK);
+  await user.click(screen.getByRole("button", { name: "Write the steps" }));
+  await screen.findByRole("list", { name: "Outline" });
+}
+
+test("typing in an unsaved draft checks it by the draft's name, and its problems and steps follow", async () => {
+  const user = userEvent.setup();
+  const onCheck = vi.fn<NonNullable<WorkflowNewProps["onCheck"]>>(async () => ({ problems: SAMPLE_PR_DIGEST_PROBLEMS, steps: SAMPLE_PR_DIGEST_EDITED_STEPS }));
+  await openDraft(user, { onCheck });
+  expect(onCheck).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("textbox", { name: /Code of/ }));
+  await user.keyboard("# more");
+  await waitFor(() => expect(onCheck).toHaveBeenCalledTimes(1), { timeout: 3000 });
+  expect(onCheck).toHaveBeenCalledWith(DRAFT_TARGET, expect.stringContaining("# more"));
+  expect((await screen.findAllByText(/no agent "upgrader"/, undefined, { timeout: 3000 })).length).toBeGreaterThan(0);
+  expect(within(screen.getByRole("list", { name: "Outline" })).getAllByRole("listitem")).toHaveLength(SAMPLE_PR_DIGEST_EDITED_STEPS.length);
+});
+
+test("a step's field changed in an unsaved draft is edited by the draft's name and lands in the unsaved code", async () => {
+  const user = userEvent.setup();
+  const edited = SAMPLE_UPGRADE_CODE.replace("Upgrade httpx. Fix what breaks.", "Upgrade httpx.");
+  const onDraft = vi.fn(async () => ({ ...SAMPLE_DRAFT, code: SAMPLE_UPGRADE_CODE, steps: SAMPLE_UPGRADE_STEPS }));
+  const onEditStep = vi.fn<NonNullable<WorkflowNewProps["onEditStep"]>>(async () => ({ code: edited, steps: SAMPLE_UPGRADE_STEPS, problems: [] }));
+  const onCreate = vi.fn(async () => SAMPLE_CREATED);
+  await openDraft(user, { onDraft, onEditStep, onCreate });
+  await user.click(within(screen.getByRole("list", { name: "Outline" })).getByRole("button", { name: /worker/ }));
+  const pane = within(screen.getByRole("group", { name: "Selected step" }));
+  const brief = pane.getByLabelText("brief");
+  await user.clear(brief);
+  await user.type(brief, "Upgrade httpx.");
+  await user.tab();
+  await waitFor(() => expect(onEditStep).toHaveBeenCalledTimes(1));
+  expect(onEditStep).toHaveBeenCalledWith(DRAFT_TARGET, SAMPLE_UPGRADE_CODE, expect.any(String), "brief", "Upgrade httpx.");
+  await waitFor(() => expect((screen.getByRole("textbox", { name: /Code of/ }) as HTMLTextAreaElement).value).toBe(edited));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(onCreate).toHaveBeenCalledWith("weekly_invoices", null, edited));
+});
+
+test("Tell golem in an unsaved draft proposes by the draft's name, Apply changes the unsaved code and Save writes it", async () => {
+  const user = userEvent.setup();
+  const onPropose = vi.fn<NonNullable<WorkflowNewProps["onPropose"]>>(async () => SAMPLE_PR_DIGEST_PROPOSAL);
+  const onCreate = vi.fn(async () => SAMPLE_CREATED);
+  await openDraft(user, { onPropose, onCreate });
+  await user.type(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }), "make it cheaper");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  await screen.findByRole("group", { name: "Proposal" });
+  expect(onPropose).toHaveBeenCalledWith(DRAFT_TARGET, SAMPLE_DRAFT.code, "make it cheaper", undefined);
+  expect(onCreate).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+  await user.click(await screen.findByRole("button", { name: "Save" }));
+  await waitFor(() => expect(onCreate).toHaveBeenCalledWith("weekly_invoices", null, SAMPLE_PR_DIGEST_PROPOSAL.code));
+});
+
+test("after the first Save the same calls name the file by its id", async () => {
+  const user = userEvent.setup();
+  const onPropose = vi.fn<NonNullable<WorkflowNewProps["onPropose"]>>(async () => SAMPLE_PR_DIGEST_PROPOSAL);
+  await openDraft(user, { onPropose });
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByRole("group", { name: "Run it on a schedule?" });
+  await user.type(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }), "make it cheaper");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  await waitFor(() => expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST.id, expect.any(String), "make it cheaper", undefined));
 });

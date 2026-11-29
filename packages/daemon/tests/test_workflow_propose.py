@@ -209,6 +209,35 @@ async def test_the_handler_returns_an_answer_and_a_change() -> None:
     assert got.note == "I added a line." and len(got.steps) == 2
 
 
+async def test_a_draft_with_no_file_is_proposed_a_change_by_its_name() -> None:
+    llm = Fake(reply(NEW))
+    made = await propose(llm=llm, folder=None, code=OLD, ask="x", check=_check)
+    seen: list[Any] = []
+
+    class Spy(_Service):
+        async def refresh(self, folders: list[Any]) -> list[Any]:
+            raise AssertionError("a draft is not looked up")
+
+        async def propose_code(self, *args: Any) -> Any:
+            seen.append(args[0])
+            return self.made
+
+    got = await workflow_propose(
+        _ctx(Spy(made)), WorkflowProposeParams(draft="flow", code=OLD, ask="x")
+    )
+    assert got.code == NEW and len(got.steps) == 2
+    assert seen[0].name == "flow" and seen[0].project is None
+
+
+def test_a_propose_names_the_workflow_or_the_draft_not_both() -> None:
+    with pytest.raises(ValueError):
+        WorkflowProposeParams(code=OLD, ask="x")
+    with pytest.raises(ValueError):
+        WorkflowProposeParams(id="w1", draft="flow", code=OLD, ask="x")
+    with pytest.raises(ValueError):
+        WorkflowProposeParams(id="w1", folder="/tmp", code=OLD, ask="x")
+
+
 def test_the_api_reference_lists_the_run_methods() -> None:
     text = api_reference()
     for name in ("run.step(", "run.agent(", "run.llm(", "run.notify("):

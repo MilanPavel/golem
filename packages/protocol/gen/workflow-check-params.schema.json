@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``workflow.check``. Check the workflow ``id``. Without ``code`` it checks the saved file;\nwith ``code`` it checks that text and returns its outline (no file is read or written, and\nno model is asked).",
+  "description": "``workflow.check``. Check the workflow ``id``. Without ``code`` it checks the saved file;\nwith ``code`` it checks that text and returns its outline (no file is read or written, and\nno model is asked).\n\nA text that is not a file yet (a draft on ``/workflows/new``) is named by ``draft``, the typed\nname as in ``workflow.create``, with ``folder`` the project it would be saved in, in place of\n``id``. Exactly one of ``id`` and ``draft`` is given.",
   "properties": {
     "code": {
       "anyOf": [
@@ -14,15 +14,45 @@
       "default": null,
       "title": "Code"
     },
+    "draft": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Draft"
+    },
+    "folder": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Folder"
+    },
     "id": {
-      "minLength": 1,
-      "title": "Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Id"
     }
   },
-  "required": [
-    "id"
-  ],
   "title": "WorkflowCheckParams",
   "type": "object"
 }

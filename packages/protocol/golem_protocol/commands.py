@@ -6331,12 +6331,31 @@ class WorkflowProblem(BaseModel):
 class WorkflowCheckParams(BaseModel):
     """``workflow.check``. Check the workflow ``id``. Without ``code`` it checks the saved file;
     with ``code`` it checks that text and returns its outline (no file is read or written, and
-    no model is asked)."""
+    no model is asked).
+
+    A text that is not a file yet (a draft on ``/workflows/new``) is named by ``draft``, the typed
+    name as in ``workflow.create``, with ``folder`` the project it would be saved in, in place of
+    ``id``. Exactly one of ``id`` and ``draft`` is given.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    id: str = Field(min_length=1)
+    id: str | None = Field(default=None, min_length=1)
+    draft: str | None = Field(default=None, min_length=1)
+    folder: str | None = None
     code: str | None = None
+
+    @model_validator(mode="after")
+    def _id_or_draft(self) -> Self:
+        if (self.id is None) == (self.draft is None):
+            raise ValueError(
+                "give the workflow id, or the name of a draft, not both and not neither"
+            )
+        if self.id is not None and self.folder is not None:
+            raise ValueError("folder goes with draft, not with id")
+        if self.draft is not None and self.code is None:
+            raise ValueError("a draft is checked from its code")
+        return self
 
 
 class WorkflowCheckResult(BaseModel):
@@ -6353,15 +6372,32 @@ class WorkflowCheckResult(BaseModel):
 class WorkflowProposeParams(BaseModel):
     """``workflow.propose``. Ask golem for a change to the workflow ``id``: ``code`` is the text
     in the editor and ``ask`` the sentence. ``previous_code`` and ``previous_note`` are the last
-    proposal and its note, for a refine (one more sentence on top of it). Nothing is written."""
+    proposal and its note, for a refine (one more sentence on top of it). Nothing is written.
+
+    A text that is not a file yet (a draft on ``/workflows/new``) is named by ``draft``, the typed
+    name as in ``workflow.create``, with ``folder`` the project it would be saved in, in place of
+    ``id``. Exactly one of ``id`` and ``draft`` is given.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    id: str = Field(min_length=1)
+    id: str | None = Field(default=None, min_length=1)
+    draft: str | None = Field(default=None, min_length=1)
+    folder: str | None = None
     code: str
     ask: str = Field(min_length=1)
     previous_code: str | None = None
     previous_note: str | None = None
+
+    @model_validator(mode="after")
+    def _id_or_draft(self) -> Self:
+        if (self.id is None) == (self.draft is None):
+            raise ValueError(
+                "give the workflow id, or the name of a draft, not both and not neither"
+            )
+        if self.id is not None and self.folder is not None:
+            raise ValueError("folder goes with draft, not with id")
+        return self
 
 
 class WorkflowProposeResult(BaseModel):
@@ -6392,17 +6428,33 @@ class WorkflowEditStepParams(BaseModel):
     can be set there. Only that argument's source span is replaced, or ``name=value`` is
     added when the call lacks it. Refused for a code step, an argument the code computes and a
     value that is not valid for it.
+
+    A text that is not a file yet (a draft on ``/workflows/new``) is named by ``draft``, the typed
+    name as in ``workflow.create``, with ``folder`` the project it would be saved in, in place of
+    ``id``. Exactly one of ``id`` and ``draft`` is given.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    id: str = Field(min_length=1)
+    id: str | None = Field(default=None, min_length=1)
+    draft: str | None = Field(default=None, min_length=1)
+    folder: str | None = None
     code: str
     step_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     value: str | float | bool | None = None
     """The new literal. Null (or left out) takes the argument out of the call: its ``name=`` goes,
     and so does a line that held only it. An argument the call lacks leaves the text as it is."""
+
+    @model_validator(mode="after")
+    def _id_or_draft(self) -> Self:
+        if (self.id is None) == (self.draft is None):
+            raise ValueError(
+                "give the workflow id, or the name of a draft, not both and not neither"
+            )
+        if self.id is not None and self.folder is not None:
+            raise ValueError("folder goes with draft, not with id")
+        return self
 
 
 class WorkflowEditStepResult(BaseModel):
