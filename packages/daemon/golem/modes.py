@@ -34,6 +34,8 @@ class Capabilities:
     """An ``ask`` waits for a person. When false it is denied at once."""
     unlimited: bool
     """No ``[serve.limits]``: nobody is counted or held to a daily amount. True only for you."""
+    silent: bool
+    """No ``[serve.webhooks]``: golem tells no app when a run ends. True only for you."""
 
 
 PERSONAL = Capabilities(
@@ -46,6 +48,7 @@ PERSONAL = Capabilities(
     triggers=True,
     wait_for_ask=True,
     unlimited=True,
+    silent=True,
 )
 
 SERVE = Capabilities(
@@ -58,6 +61,7 @@ SERVE = Capabilities(
     triggers=False,
     wait_for_ask=False,
     unlimited=False,
+    silent=False,
 )
 
 MODES: dict[Mode, Capabilities] = {"personal": PERSONAL, "serve": SERVE}
@@ -281,6 +285,7 @@ SERVE_METHODS = frozenset(
         "serve.key.list",
         "serve.key.revoke",
         "serve.usage",
+        "serve.webhook.deliveries",
         "setup.status",
         "skill.list",
         "skill.read",
@@ -318,6 +323,7 @@ APP_METHODS = frozenset(
         "ping",
         "serve.chat.run",
         "serve.usage",
+        "serve.webhook.deliveries",
         "workflow.cancel",
         "workflow.events",
         "workflow.read_output",

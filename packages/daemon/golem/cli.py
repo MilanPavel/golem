@@ -209,9 +209,12 @@ def _run(_args: argparse.Namespace) -> int:
 
 def _serve_check(_args: argparse.Namespace) -> int:
     """Print one line for each problem in the app folder. Exit 1 when there is one."""
-    from golem.serve_check import check_app
+    from golem.serve_check import check_app, warnings_of
 
-    problems = check_app(resolve_paths())
+    paths = resolve_paths()
+    problems = check_app(paths)
+    for note in warnings_of(paths):
+        print(f"warning: {note}", file=sys.stderr)
     for line in problems:
         print(line)
     if not problems:

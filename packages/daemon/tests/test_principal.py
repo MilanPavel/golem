@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,6 +20,7 @@ from test_workflows_server import _write as _write  # pyright: ignore[reportPriv
 from golem.graphs.chat import open_chat
 from golem.models.router import ModelRouter
 from golem.modes import APP_METHODS
+from golem.secrets import MemorySecrets
 from golem.server.app import DaemonApp
 from golem.server.dispatcher import (
     INVALID_PARAMS,
@@ -379,6 +381,57 @@ async def test_usage_is_one_principals_own_and_the_key_sees_only_its_own_key(
         assert rpc_result(await peer.call("serve.usage", {}))["cost_usd"] == 0.0
         assert error_code(await peer.call("serve.usage", {"principal": ""})) == INVALID_PARAMS
         await peer.close()
+    finally:
+        await owner.close()
+        await stop_daemon(app, task)
+
+
+async def test_webhook_deliveries_are_one_keys_own_and_an_owner_has_no_key(
+    short_home: Path,
+) -> None:
+    """``serve.webhook.deliveries`` is the key's: it lists the runs of every user of that key and
+    never another key's, and it needs an app connection. No ``principal`` applies to it."""
+    serve_home(short_home)
+    with (short_home / "config.toml").open("a", encoding="utf-8") as f:
+        f.write(
+            '\n[serve.webhooks]\nurl = "http://127.0.0.1:9/hook"\nsecret = "secret:webhook/app"\n'
+        )
+    _write(short_home / "workflows", "adder.py", TWO_STEPS)
+    secret = "whsec_" + "dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXk="
+    app, task = await start_daemon(short_home, secrets=MemorySecrets({"webhook/app": secret}))
+    owner = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await owner.call("hello", HELLO)
+        await owner.call("workflow.list", {}, timeout=20)
+        first = await _app_client(app, owner, "newmonday")
+        second = await _app_client(app, owner, "other")
+        runs: dict[str, list[str]] = {"first": [], "second": []}
+        for peer, label, user in (
+            (first, "first", "u1"),
+            (first, "first", "u2"),
+            (second, "second", "u1"),
+        ):
+            started = rpc_result(
+                await peer.call(
+                    "workflow.start", {"name": "adder", "principal": user, "inputs": {}}
+                )
+            )
+            runs[label].append(str(started["workflow_run_id"]))
+        for peer, label in ((first, "first"), (second, "second")):
+            shown: list[dict[str, object]] = []
+            for _ in range(100):
+                got = rpc_result(await peer.call("serve.webhook.deliveries", {}))
+                shown = cast("list[dict[str, object]]", got["deliveries"])
+                if len(shown) == len(runs[label]):
+                    break
+                await asyncio.sleep(0.05)
+            assert sorted(str(d["run_id"]) for d in shown) == sorted(runs[label])
+            assert all(d["type"] == "run.completed" for d in shown)
+        # you, the owner, hold no key: there is nothing of yours to list
+        assert error_code(await owner.call("serve.webhook.deliveries", {})) == INVALID_PARAMS
+        assert "serve.webhook.deliveries" in APP_METHODS
+        await first.close()
+        await second.close()
     finally:
         await owner.close()
         await stop_daemon(app, task)

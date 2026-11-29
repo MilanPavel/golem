@@ -44,11 +44,16 @@ runs_at_once = 4            # per user, runs and chat turns that are executing
 runs_at_once_total = 32     # the whole deployment
 # user_usd_per_day = 2.00   # per user, per UTC day
 # key_usd_per_day = 200.00  # per key, per UTC day
+
+# [serve.webhooks]          # optional; leave it out and golem sends nothing
+# url = "https://app.example/hooks/golem"
+# secret = "secret:webhook/app"   # whsec_ and base64, read from /run/secrets/webhook_app
+# events = ["run.completed", "run.failed", "run.canceled", "run.input_required"]
 ```
 
 - **The default model** is the model every agent and workflow uses unless its own file names another. A model is reached by an endpoint, so a provider with no endpoint (a local `ollama` with no `base_url`) is a problem for `golem serve check`: serve mode starts no local model server.
 - **A provider** has `api_key_env`, the name of an environment variable. A key written in the file is refused, and the file does not load.
-- **`[serve]`** is read from your file only. `ask` is `"app"` when the app's own user should answer a review ([the API](../api/serve.md#3-answer-a-review)). `keep_events_days` is [how long events live](../api/serve.md#events-that-expire). `metrics = true` turns on `GET /metrics` ([Watching a served golem](./watching.md)). **`[serve.limits]`** keeps one user or one leaked key from running up the bill or starving the others: a caller over a limit gets `429` with `Retry-After` ([Limits](../api/serve.md#limits), [the table](../guide/settings.md#serve-limits)). `golem serve check` reports values that make no sense.
+- **`[serve]`** is read from your file only. `ask` is `"app"` when the app's own user should answer a review ([the API](../api/serve.md#3-answer-a-review)). `keep_events_days` is [how long events live](../api/serve.md#events-that-expire). `metrics = true` turns on `GET /metrics` ([Watching a served golem](./watching.md)). **`[serve.limits]`** keeps one user or one leaked key from running up the bill or starving the others: a caller over a limit gets `429` with `Retry-After` ([Limits](../api/serve.md#limits), [the table](../guide/settings.md#serve-limits)). `golem serve check` reports values that make no sense. **`[serve.webhooks]`** tells your app when a run ends or needs an answer, so it does not have to poll ([Webhooks](../api/serve.md#webhooks)). `golem serve check` refuses a URL that is not `https` (plain `http` is for `localhost` and private names, with a warning), a secret that is not set or not `whsec_` and base64, and an unknown event name.
 
 ## Agents, workflows and skills
 
@@ -70,7 +75,7 @@ A secret is never in `/app`. In serve mode golem reads secrets from files and va
 GOLEM_APP=./app golem serve check
 ```
 
-It starts nothing and calls no model. It prints one line for each problem and exits 1: a `config.toml` that does not parse, an agent or workflow that does not load, a tool an agent names that serve mode does not have, a secret that is named and not set, a model with no endpoint, and `[serve] ask = "owner"`. Run it in CI before you build the image.
+It starts nothing and calls no model. It prints one line for each problem and exits 1: a `config.toml` that does not parse, an agent or workflow that does not load, a tool an agent names that serve mode does not have, a secret that is named and not set, a model with no endpoint, `[serve] ask = "owner"`, and a `[serve.webhooks]` with a url that is not https, a secret that is not set, or an event golem does not have. Run it in CI before you build the image.
 
 ## Keys
 

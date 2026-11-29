@@ -41,7 +41,7 @@ from pydantic_settings import (
 
 from golem.paths import resolve_paths
 from golem.routines import ScheduleError, parse_schedule
-from golem.secrets import PREFIX_PATTERN, PREFIXES
+from golem.secrets import PREFIX_PATTERN, PREFIXES, SecretRef
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 ModelProvider = Literal["anthropic", "openai", "openai_compat"]
@@ -933,6 +933,27 @@ class ServeLimits(BaseModel):
     key_usd_per_day: float | None = Field(default=None, gt=0)
 
 
+WEBHOOK_EVENTS = ("run.completed", "run.failed", "run.canceled", "run.input_required")
+"""The events a webhook can carry (ADR-064, step 21.13)."""
+
+
+class ServeWebhooks(BaseModel):
+    """``[serve.webhooks]``. Where golem tells the app that a run ended or needs an answer.
+
+    ``url`` is the receiver. ``secret`` is a reference to the signing secret, ``whsec_`` and base64
+    (Standard Webhooks), as ``secret:webhook/<name>``. ``events`` are the ones sent; the names are
+    in :data:`WEBHOOK_EVENTS`. ``golem serve check`` refuses a URL that is not https (plain http is
+    for localhost and private names only), a secret that is not set and an unknown event. Personal
+    mode ignores the section.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    url: str = Field(min_length=1)
+    secret: SecretRef
+    events: list[str] = Field(default_factory=lambda: list(WEBHOOK_EVENTS))
+
+
 class ServeSettings(BaseModel):
     """``[serve]``. How a ``golem serve`` deployment behaves (ADR-064).
 
@@ -941,8 +962,9 @@ class ServeSettings(BaseModel):
     ``app`` (the app's own user), ``owner`` (not in version 1; ``golem serve check`` refuses it).
     ``keep_events_days`` is how long the stored events of a run that has ended are kept in full:
     after that the daemon trims them to the run's end events. 0 keeps them for ever.
-    ``limits`` is ``[serve.limits]``. ``metrics`` turns on ``GET /metrics`` in the gateway (the
-    gateway reads it from the file itself; the daemon only accepts the key).
+    ``limits`` is ``[serve.limits]`` and ``webhooks`` is ``[serve.webhooks]`` (none when absent).
+    ``metrics`` turns on ``GET /metrics`` in the gateway (the gateway reads it from the file
+    itself; the daemon only accepts the key).
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -952,6 +974,7 @@ class ServeSettings(BaseModel):
     keep_events_days: int = Field(default=30, ge=0, le=36500)
     limits: ServeLimits = Field(default_factory=ServeLimits)
     metrics: bool = False
+    webhooks: ServeWebhooks | None = None
 
 
 MCP_SECRET = re.compile(rf"{PREFIX_PATTERN}(mcp/[A-Za-z0-9][A-Za-z0-9._-]*)")

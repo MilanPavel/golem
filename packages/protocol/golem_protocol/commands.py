@@ -2878,6 +2878,49 @@ class ServeUsageResult(BaseModel):
     remaining_usd: float | None = Field(default=None, ge=0)
 
 
+WebhookDeliveryStatus = Literal["pending", "delivered", "failed"]
+"""``pending``: not sent yet, or sent once and waiting for the answer's turn. ``delivered``: the
+receiver answered 2xx. ``failed``: the last try did not end well; it is tried again, or given up."""
+
+
+class ServeWebhookDeliveriesParams(BaseModel):
+    """``serve.webhook.deliveries``: the latest webhook deliveries of the app key this connection
+    speaks for (step 21.13), newest first. An app connection only.
+
+    A delivery belongs to the key that started the run, so no ``principal`` is sent: the list is
+    the key's, like ``serve.usage`` without one.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: WebhookDeliveryStatus | None = None
+    limit: int = Field(default=50, ge=1, le=200)
+
+
+class ServeWebhookDelivery(BaseModel):
+    """One delivery. ``id`` is the ``webhook-id`` the receiver sees, the same on every try.
+    ``next_try`` is absent once the delivery is delivered or given up (``gave_up`` is True)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str
+    type: str
+    run_id: str
+    status: WebhookDeliveryStatus
+    attempts: int = Field(ge=0)
+    last_status: int | None = None
+    last_error: str | None = None
+    created_at: str
+    next_try: str | None = None
+    gave_up: bool = False
+
+
+class ServeWebhookDeliveriesResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    deliveries: list[ServeWebhookDelivery]
+
+
 class DeviceChanged(BaseModel):
     """The registry, the open pairings, or ``[relay] url`` changed. Call ``device.sync`` again."""
 

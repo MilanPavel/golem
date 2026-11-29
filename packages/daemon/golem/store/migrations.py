@@ -554,4 +554,24 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "CREATE INDEX workflow_runs_app_key ON workflow_runs (app_key_id)"
         " WHERE app_key_id IS NOT NULL",
     ),
+    (
+        # Serve mode: the webhook outbox (step 21.13). A row is written in the step that changes
+        # the run's state and sent after, with back-off, across restarts. ``body`` is the signed
+        # text and does not change between tries. ``state`` is pending, delivered or given_up.
+        "CREATE TABLE webhook_deliveries ("
+        " delivery_id TEXT PRIMARY KEY,"
+        " app_key_id TEXT NOT NULL,"
+        " workflow_run_id TEXT NOT NULL,"
+        " type TEXT NOT NULL,"
+        " body TEXT NOT NULL,"
+        " created_at TEXT NOT NULL,"
+        " state TEXT NOT NULL DEFAULT 'pending',"
+        " attempts INTEGER NOT NULL DEFAULT 0,"
+        " last_status INTEGER,"
+        " last_error TEXT,"
+        " next_try_at TEXT,"
+        " ended_at TEXT)",
+        "CREATE INDEX webhook_deliveries_due ON webhook_deliveries (state, next_try_at)",
+        "CREATE INDEX webhook_deliveries_key ON webhook_deliveries (app_key_id, created_at)",
+    ),
 )

@@ -41,6 +41,8 @@ tags:
     description: What a user or the key has spent today, and the limits.
   - name: users
     description: Data held about one user.
+  - name: webhooks
+    description: Deliveries of the events golem sends to the app, and the call that lists them.
   - name: health
     description: Probes. No key needed.
   - name: ops
@@ -557,6 +559,60 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /v1/webhooks/deliveries:
+    get:
+      operationId: listWebhookDeliveries
+      tags: [webhooks]
+      summary: The latest webhook deliveries of the runs this key started.
+      description: |
+        Lists what golem has sent, or tried to send, to `[serve.webhooks]`, newest first, so an
+        operator can see what is stuck. `status` is `pending` (not tried yet), `delivered` or `failed`
+        (the last try failed: it is tried again at `next_try`, or `gave_up` is true and it is not).
+        A delivery belongs to the key that started the run. A key never reads another key's. The list
+        is empty when the deployment sends no webhooks.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/WebhookDeliveryStatus"
+        - name: limit
+          in: query
+          required: false
+          description: How many deliveries to list. 1 to 200, default 50.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: The latest deliveries.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDeliveryList"
+              example:
+                data:
+                  - id: msg_2f1c0b9a7e4d4c0f8a1b3d5e6f708192
+                    type: run.completed
+                    run_id: run_7Hq2Kd9x
+                    status: failed
+                    attempts: 2
+                    last_status: 500
+                    last_error: the receiver answered 500
+                    created_at: "2026-12-01T09:00:00.000+00:00"
+                    next_try: "2026-12-01T09:02:30.000+00:00"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /v1/users/{user}:
     delete:
       operationId: deleteUser
@@ -641,6 +697,68 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+
+# What golem sends to the app. The app serves this call at the `url` of `[serve.webhooks]`; it is not a call
+# on golem's API. golem follows Standard Webhooks 1.0: the signed text is `webhook-id`, `.`, `webhook-timestamp`,
+# `.` and the raw body; the key is the base64 part of `whsec_...`.
+webhooks:
+  runEvent:
+    post:
+      operationId: receiveRunEvent
+      tags: [webhooks]
+      summary: A run ended or needs an answer.
+      description: |
+        One delivery for each event of a run an app key started. The body is thin: no input, no output
+        and no review draft. Read the run with `GET /v1/runs/{id}` for the rest. Answer `2xx` to end the
+        delivery. Any other answer, no answer in 10 seconds or a refused connection is tried again after
+        about 5 s, 30 s, 2 min, 10 min and 1 h, then every 6 h for up to 3 days. `410` stops deliveries to
+        the URL until golem restarts. `webhook-id` is the same on every try; `webhook-timestamp` and
+        `webhook-signature` are new on each. golem does not follow redirects.
+      security: []
+      parameters:
+        - name: webhook-id
+          in: header
+          required: true
+          description: The id of the delivery, stable across its retries. Use it to ignore a repeat.
+          schema:
+            type: string
+            examples: [msg_2f1c0b9a7e4d4c0f8a1b3d5e6f708192]
+        - name: webhook-timestamp
+          in: header
+          required: true
+          description: Seconds since the epoch when this try was sent. Refuse one far from your clock.
+          schema:
+            type: string
+            examples: ["1796115600"]
+        - name: webhook-signature
+          in: header
+          required: true
+          description: |
+            `v1,` and the base64 HMAC-SHA256 of `webhook-id.webhook-timestamp.body`, keyed with the
+            base64 part of the secret. A list of signatures is separated by spaces; check each `v1,` one.
+          schema:
+            type: string
+            examples: ["v1,K5oZfzN95Z9UkDG9n6bC6Wt2Ow3xC5kq1pU0m0hQ0aY="]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookEvent"
+            example:
+              type: run.input_required
+              timestamp: "2026-12-01T09:00:00+00:00"
+              data:
+                run:
+                  id: run_7Hq2Kd9x
+                  workflow: draft_reply
+                  status: input-required
+                  user: u_8f2c
+      responses:
+        "200":
+          description: Received. Any `2xx` ends the delivery.
+        "410":
+          description: Gone. golem stops sending to this URL until it restarts.
 
 components:
   securitySchemes:
@@ -952,6 +1070,86 @@ components:
           additionalProperties:
             type: string
             maxLength: 512
+
+    WebhookEventType:
+      type: string
+      enum: [run.completed, run.failed, run.canceled, run.input_required]
+      description: |
+        `run.completed`, `run.failed` and `run.canceled` are the final states. `run.input_required`
+        is a run that waits on a review; it is sent again when a run is answered and waits again.
+
+    WebhookEvent:
+      type: object
+      required: [type, timestamp, data]
+      properties:
+        type:
+          $ref: "#/components/schemas/WebhookEventType"
+        timestamp:
+          type: string
+          format: date-time
+          description: When the run changed state.
+        data:
+          type: object
+          required: [run]
+          properties:
+            run:
+              type: object
+              required: [id, workflow, status, user]
+              properties:
+                id:
+                  type: string
+                workflow:
+                  type: string
+                status:
+                  $ref: "#/components/schemas/RunStatus"
+                user:
+                  type: string
+
+    WebhookDeliveryStatus:
+      type: string
+      enum: [pending, delivered, failed]
+
+    WebhookDelivery:
+      type: object
+      required: [id, type, run_id, status, attempts, created_at]
+      properties:
+        id:
+          type: string
+          description: The `webhook-id` the receiver sees.
+        type:
+          $ref: "#/components/schemas/WebhookEventType"
+        run_id:
+          type: string
+        status:
+          $ref: "#/components/schemas/WebhookDeliveryStatus"
+        attempts:
+          type: integer
+          minimum: 0
+        last_status:
+          type: integer
+          description: The HTTP status of the last try. Absent when it got no answer.
+        last_error:
+          type: string
+          description: Why the last try failed.
+        created_at:
+          type: string
+          format: date-time
+        next_try:
+          type: string
+          format: date-time
+          description: When it is tried next. Absent once it is delivered or given up.
+        gave_up:
+          type: boolean
+          description: True when golem will not try again. Absent otherwise.
+
+    WebhookDeliveryList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebhookDelivery"
 
     UsageToday:
       type: object

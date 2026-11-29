@@ -27,6 +27,8 @@ from golem_protocol.commands import (
     ServeKeyRevokeResult,
     ServeUsageParams,
     ServeUsageResult,
+    ServeWebhookDeliveriesParams,
+    ServeWebhookDeliveriesResult,
 )
 
 
@@ -140,6 +142,24 @@ async def serve_usage(ctx: RequestContext, params: ServeUsageParams) -> ServeUsa
     )
 
 
+async def serve_webhook_deliveries(
+    ctx: RequestContext, params: ServeWebhookDeliveriesParams
+) -> ServeWebhookDeliveriesResult:
+    """The latest webhook deliveries of the runs this key started, newest first, so an operator
+    sees what is stuck. A key never reads another key's. No ``principal``: a delivery belongs to
+    the key, not to one user."""
+    key_id = ctx.connection.app
+    runs = None if ctx.state.workflows is None else ctx.state.workflows.runs
+    if key_id is None or runs is None:
+        raise RpcCallError(INVALID_PARAMS, "deliveries are read by an app key in serve mode")
+    outbox = runs.outbox
+    if outbox is None:
+        return ServeWebhookDeliveriesResult(deliveries=[])
+    return ServeWebhookDeliveriesResult(
+        deliveries=await outbox.list_for_key(key_id, params.status, params.limit)
+    )
+
+
 __all__ = [
     "connection_identify_app",
     "serve_key_check",
@@ -147,4 +167,5 @@ __all__ = [
     "serve_key_list",
     "serve_key_revoke",
     "serve_usage",
+    "serve_webhook_deliveries",
 ]

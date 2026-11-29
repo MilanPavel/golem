@@ -14,11 +14,17 @@ from pydantic import ValidationError
 
 from golem.agents.model import AGENT_SUFFIX
 from golem.agents.parse import builtin_tool_names, parse_agent
-from golem.config import GolemSettings, load_settings
+from golem.config import WEBHOOK_EVENTS, GolemSettings, load_settings
 from golem.models.router import ModelConfigError, ModelRouter
 from golem.modes import SERVE, secret_store
 from golem.paths import GolemPaths
-from golem.secrets import EnvSecrets
+from golem.secrets import EnvSecrets, ref_name, resolve
+from golem.serve_webhooks import (
+    known_events,
+    secret_problem,
+    url_problem,
+    uses_plain_http,
+)
 from golem.tools import default_registry
 from golem.workflows.registry import WorkflowRegistry
 
@@ -35,6 +41,7 @@ def check_app(paths: GolemPaths) -> list[str]:
     if settings is not None:
         problems.extend(_ask(settings))
         problems.extend(_limits(settings))
+        problems.extend(_webhooks(settings))
         problems.extend(_models(settings))
         problems.extend(_secrets(settings))
     return problems
@@ -105,6 +112,53 @@ def _limits(settings: GolemSettings) -> list[str]:
             f"key_usd_per_day ({key}); the key's limit is reached first"
         )
     return problems
+
+
+def _webhooks(settings: GolemSettings) -> list[str]:
+    """``[serve.webhooks]``: an address that is https (or private http), a secret that is set and
+    sound, and events golem has. A missing ``url`` or ``secret`` key is refused when the settings
+    load, so it shows up above as a line of its own."""
+    hooks = settings.serve.webhooks
+    if hooks is None:
+        return []
+    problems: list[str] = []
+    bad = url_problem(hooks.url)
+    if bad is not None:
+        problems.append(f"config.toml: [serve.webhooks] url: {bad}")
+    unknown = known_events(hooks.events)
+    if unknown:
+        problems.append(
+            f"config.toml: [serve.webhooks] events: unknown {', '.join(unknown)}; "
+            f"use {', '.join(WEBHOOK_EVENTS)}"
+        )
+    if not hooks.events:
+        problems.append("config.toml: [serve.webhooks] events: none is chosen, so nothing is sent")
+    name = ref_name(hooks.secret)
+    store = _store()
+    missing = _missing(store, [name], "serve.webhooks")
+    problems.extend(missing)
+    if not missing:
+        wrong = secret_problem(resolve(hooks.secret, store))
+        if wrong is not None:
+            problems.append(f"config.toml: [serve.webhooks] secret {name}: {wrong}")
+    return problems
+
+
+def warnings_of(paths: GolemPaths) -> list[str]:
+    """Things ``golem serve check`` says but that do not make the app unsound."""
+    if not paths.app_root.is_dir():
+        return []
+    try:
+        settings = load_settings(home=paths.home, project_dir=paths.home)
+    except (ValidationError, OSError, ValueError):
+        return []
+    hooks = settings.serve.webhooks
+    if hooks is not None and url_problem(hooks.url) is None and uses_plain_http(hooks.url):
+        return [
+            "[serve.webhooks] url is plain http: the body and its signature cross the network "
+            "unencrypted, so use it on a private network only"
+        ]
+    return []
 
 
 def _models(settings: GolemSettings) -> list[str]:

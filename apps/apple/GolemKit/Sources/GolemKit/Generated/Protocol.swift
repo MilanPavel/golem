@@ -28031,6 +28031,132 @@ public struct ServeUsageResult: Codable {
     }
 }
 
+/// ``serve.webhook.deliveries``: the latest webhook deliveries of the app key this
+/// connection
+/// speaks for (step 21.13), newest first. An app connection only.
+///
+/// A delivery belongs to the key that started the run, so no ``principal`` is sent: the list
+/// is
+/// the key's, like ``serve.usage`` without one.
+// MARK: - ServeWebhookDeliveriesParams
+public struct ServeWebhookDeliveriesParams: Codable {
+    public let limit: Int?
+    public let status: StatusEnum?
+
+    public enum CodingKeys: String, CodingKey {
+        case limit = "limit"
+        case status = "status"
+    }
+
+    public init(limit: Int?, status: StatusEnum?) {
+        self.limit = limit
+        self.status = status
+    }
+}
+
+public enum StatusEnum: String, Codable {
+    case delivered = "delivered"
+    case failed = "failed"
+    case pending = "pending"
+}
+
+// MARK: - ServeWebhookDeliveriesResult
+public struct ServeWebhookDeliveriesResult: Codable {
+    public let deliveries: [DeliveryElement]
+
+    public enum CodingKeys: String, CodingKey {
+        case deliveries = "deliveries"
+    }
+
+    public init(deliveries: [DeliveryElement]) {
+        self.deliveries = deliveries
+    }
+}
+
+/// One delivery. ``id`` is the ``webhook-id`` the receiver sees, the same on every try.
+/// ``next_try`` is absent once the delivery is delivered or given up (``gave_up`` is True).
+// MARK: - DeliveryElement
+public struct DeliveryElement: Codable {
+    public let attempts: Int
+    public let createdAt: String
+    public let gaveUp: Bool?
+    public let id: String
+    public let lastError: String?
+    public let lastStatus: Int?
+    public let nextTry: String?
+    public let runID: String
+    public let status: StatusEnum
+    public let type: String
+
+    public enum CodingKeys: String, CodingKey {
+        case attempts = "attempts"
+        case createdAt = "created_at"
+        case gaveUp = "gave_up"
+        case id = "id"
+        case lastError = "last_error"
+        case lastStatus = "last_status"
+        case nextTry = "next_try"
+        case runID = "run_id"
+        case status = "status"
+        case type = "type"
+    }
+
+    public init(attempts: Int, createdAt: String, gaveUp: Bool?, id: String, lastError: String?, lastStatus: Int?, nextTry: String?, runID: String, status: StatusEnum, type: String) {
+        self.attempts = attempts
+        self.createdAt = createdAt
+        self.gaveUp = gaveUp
+        self.id = id
+        self.lastError = lastError
+        self.lastStatus = lastStatus
+        self.nextTry = nextTry
+        self.runID = runID
+        self.status = status
+        self.type = type
+    }
+}
+
+/// One delivery. ``id`` is the ``webhook-id`` the receiver sees, the same on every try.
+/// ``next_try`` is absent once the delivery is delivered or given up (``gave_up`` is True).
+// MARK: - ServeWebhookDelivery
+public struct ServeWebhookDelivery: Codable {
+    public let attempts: Int
+    public let createdAt: String
+    public let gaveUp: Bool?
+    public let id: String
+    public let lastError: String?
+    public let lastStatus: Int?
+    public let nextTry: String?
+    public let runID: String
+    public let status: StatusEnum
+    public let type: String
+
+    public enum CodingKeys: String, CodingKey {
+        case attempts = "attempts"
+        case createdAt = "created_at"
+        case gaveUp = "gave_up"
+        case id = "id"
+        case lastError = "last_error"
+        case lastStatus = "last_status"
+        case nextTry = "next_try"
+        case runID = "run_id"
+        case status = "status"
+        case type = "type"
+    }
+
+    public init(attempts: Int, createdAt: String, gaveUp: Bool?, id: String, lastError: String?, lastStatus: Int?, nextTry: String?, runID: String, status: StatusEnum, type: String) {
+        self.attempts = attempts
+        self.createdAt = createdAt
+        self.gaveUp = gaveUp
+        self.id = id
+        self.lastError = lastError
+        self.lastStatus = lastStatus
+        self.nextTry = nextTry
+        self.runID = runID
+        self.status = status
+        self.type = type
+    }
+}
+
 /// A tool allowed for the rest of a session. ``subject`` null allows every call of it.
 // MARK: - SessionAllowance
 public struct SessionAllowance: Codable {
