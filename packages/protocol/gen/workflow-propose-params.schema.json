@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``workflow.propose``. Ask golem for a change to the workflow ``id``: ``code`` is the text\nin the editor and ``ask`` the sentence. ``previous_code`` and ``previous_note`` are the last\nproposal and its note, for a refine (one more sentence on top of it). Nothing is written.",
+  "description": "``workflow.propose``. Ask golem for a change to the workflow ``id``: ``code`` is the text\nin the editor and ``ask`` the sentence. ``previous_code`` and ``previous_note`` are the last\nproposal and its note, for a refine (one more sentence on top of it). Nothing is written.\n\nA text that is not a file yet (a draft on ``/workflows/new``) is named by ``draft``, the typed\nname as in ``workflow.create``, with ``folder`` the project it would be saved in, in place of\n``id``. Exactly one of ``id`` and ``draft`` is given.",
   "properties": {
     "ask": {
       "minLength": 1,
@@ -11,10 +11,43 @@
       "title": "Code",
       "type": "string"
     },
+    "draft": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Draft"
+    },
+    "folder": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Folder"
+    },
     "id": {
-      "minLength": 1,
-      "title": "Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Id"
     },
     "previous_code": {
       "anyOf": [
@@ -42,7 +75,6 @@
     }
   },
   "required": [
-    "id",
     "code",
     "ask"
   ],

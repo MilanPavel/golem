@@ -497,6 +497,32 @@ async def test_edit_step_returns_new_code_and_writes_nothing(
         await stop_daemon(app, task)
 
 
+async def test_a_draft_is_checked_and_edited_by_its_name(short_home: Path) -> None:
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await client.call("hello", HELLO)
+        text = TWO_STEPS.replace("adder", "weekly_flow")
+        draft: dict[str, object] = {"draft": "Weekly flow", "code": text}
+        checked = rpc_result(await client.call("workflow.check", draft))
+        steps = cast(Rows, checked["steps"])
+        assert len(steps) == 2
+        edit: dict[str, object] = {**draft, "step_id": steps[0]["id"], "name": "key", "value": "k"}
+        done = rpc_result(await client.call("workflow.edit_step", edit))
+        assert done["code"] == text.replace("n, 1)", 'n, 1, key="k")')
+        assert cast(Rows, done["steps"])[0]["key"] == "k"
+        for bad in ({"code": text}, {**draft, "id": "x"}, {"draft": "Weekly flow"}):
+            assert error_code(await client.call("workflow.check", bad)) == INVALID_PARAMS
+        assert (
+            error_code(await client.call("workflow.check", {**draft, "draft": "run"}))
+            == INVALID_PARAMS
+        )
+        assert not (short_home / "workflows" / "weekly_flow.py").exists()
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 

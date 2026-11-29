@@ -530,6 +530,14 @@ export type ConnectOptions = ConnectBase & { dial: Dial };
 /** The limits to set (a number) and to clear (`clear`, by key) for `setAgentLimits` and `setDefaultAgentLimits`. */
 export type AgentLimitsChange = AgentsSetDefaultLimitsParams;
 
+/** The workflow a text belongs to: a saved workflow's id, or a draft that is no file yet, by the typed name and the project folder it would be saved in. */
+export type WorkflowTarget = string | { draft: string; folder?: string | null };
+
+function workflowTargetParams(target: WorkflowTarget): Record<string, string> {
+  if (typeof target === "string") return { id: target };
+  return target.folder === undefined || target.folder === null ? { draft: target.draft } : { draft: target.draft, folder: target.folder };
+}
+
 export interface GolemClient {
   readonly state: ConnectionState;
   /** Whether the daemon said, in `hello`, that this page is on its own Mac and may open the folder dialog. False until connected. */
@@ -952,9 +960,9 @@ export interface GolemClient {
   /** `workflow.get`: one workflow with its outline steps and, for a trusted one, the text of its file. */
   getWorkflow(id: string): Promise<WorkflowGetResult>;
   /** `workflow.check`: the problems of the saved file, or of `code` when given (with the outline of that text). It imports nothing and asks no model. */
-  checkWorkflow(id: string, code?: string): Promise<WorkflowCheckResult>;
+  checkWorkflow(id: WorkflowTarget, code?: string): Promise<WorkflowCheckResult>;
   /** `workflow.edit_step`: set one argument of one step in `code`. Resolves to the new text, its outline and problems; nothing is written. Refused for a code step, a computed argument or an invalid value. */
-  editWorkflowStep(id: string, code: string, stepId: string, name: string, value: string | number | boolean | null): Promise<WorkflowEditStepResult>;
+  editWorkflowStep(id: WorkflowTarget, code: string, stepId: string, name: string, value: string | number | boolean | null): Promise<WorkflowEditStepResult>;
   /** `workflow.save`: write `code` as the workflow's file. Refused for an error problem, a file that changed since `baseHash`, or an untrusted folder. */
   saveWorkflow(id: string, code: string, baseHash: string): Promise<WorkflowSaveResult>;
   /** Writes a new workflow file (workflow.create): `name` is what the person typed, `folder` a trusted project or none for the user's folder, `code` the whole file (a proposal's) or none for a two-step skeleton. Rejects with the daemon's reason: the name is taken (it gives the path and a free name), the folder is not trusted, the check refused the code. */
@@ -962,7 +970,7 @@ export interface GolemClient {
   /** Asks golem to write a new workflow from a few sentences (workflow.draft): one model call, checked, never saved. `model` is the model the person picked; without one golem's default model writes it. */
   draftWorkflow(name: string, ask: string, folder?: string, model?: string): Promise<WorkflowDraftResult>;
   /** Asks golem for a change to `code` (workflow.propose): one model call, checked, never saved. `previous` is the last proposal and its note, for a refine. Rejects with the daemon's reason, such as no model for that folder. */
-  proposeWorkflow(id: string, code: string, ask: string, previous?: { code: string; note: string }): Promise<WorkflowProposeResult>;
+  proposeWorkflow(id: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }): Promise<WorkflowProposeResult>;
   /** `workflow.start`: start a run of the workflow `id`. It returns at once; the steps arrive on `onWorkflowEvent`. `model` is this one run's choice of model: it beats the steps' and the workflow's. */
   startWorkflow(id: string, inputs?: Record<string, unknown>, model?: string): Promise<WorkflowStartResult>;
   /** `workflow.start {from_run, from_key}`: a new run of the same workflow with the same inputs that takes the saved results of the steps before `fromKey` of the finished run `fromRun` and runs that step and what follows. Refused with the reason when the step is inside a group or the code before it changed. */
@@ -3233,26 +3241,26 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       }
       return result;
     },
-    async checkWorkflow(id: string, code?: string): Promise<WorkflowCheckResult> {
+    async checkWorkflow(id: WorkflowTarget, code?: string): Promise<WorkflowCheckResult> {
       await ready;
-      const result = await call("workflow.check", code === undefined ? { id } : { id, code });
+      const result = await call("workflow.check", { ...workflowTargetParams(id), ...(code === undefined ? {} : { code }) });
       if (!isWorkflowCheckResult(result)) {
         throw new Error("invalid workflow.check result");
       }
       return result;
     },
-    async proposeWorkflow(id: string, code: string, ask: string, previous?: { code: string; note: string }): Promise<WorkflowProposeResult> {
+    async proposeWorkflow(id: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }): Promise<WorkflowProposeResult> {
       await ready;
-      const params = previous === undefined ? { id, code, ask } : { id, code, ask, previous_code: previous.code, previous_note: previous.note };
+      const params = { ...workflowTargetParams(id), code, ask, ...(previous === undefined ? {} : { previous_code: previous.code, previous_note: previous.note }) };
       const result = await call("workflow.propose", params);
       if (!isWorkflowProposeResult(result)) {
         throw new Error("invalid workflow.propose result");
       }
       return result;
     },
-    async editWorkflowStep(id: string, code: string, stepId: string, name: string, value: string | number | boolean | null): Promise<WorkflowEditStepResult> {
+    async editWorkflowStep(id: WorkflowTarget, code: string, stepId: string, name: string, value: string | number | boolean | null): Promise<WorkflowEditStepResult> {
       await ready;
-      const result = await call("workflow.edit_step", { id, code, step_id: stepId, name, value });
+      const result = await call("workflow.edit_step", { ...workflowTargetParams(id), code, step_id: stepId, name, value });
       if (!isWorkflowEditStepResult(result)) {
         throw new Error("invalid workflow.edit_step result");
       }

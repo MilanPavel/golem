@@ -26,7 +26,7 @@ import {
 } from "@golem/view";
 import { actionErrorText } from "../../store/errors.ts";
 import { routineNewPath, workflowPath } from "../../store/router.ts";
-import type { WorkflowCheckResult, WorkflowCreateResult, WorkflowDraftResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowSaveResult, WorkflowStarterInfo } from "../../store/workflows.ts";
+import type { WorkflowCheckResult, WorkflowCreateResult, WorkflowDraftResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeResult, WorkflowSaveResult, WorkflowStarterInfo, WorkflowTarget } from "../../store/workflows.ts";
 import { Button } from "../../ui/button.tsx";
 import { Card } from "../../ui/card.tsx";
 import { Code } from "../../ui/code.tsx";
@@ -82,8 +82,10 @@ export type WorkflowNewProps = {
   onCreate: (name: string, folder: string | null, code: string | null) => Promise<WorkflowCreateResult>;
   /** The editor's calls on the file once it exists. */
   onSave: (id: string, code: string, baseHash: string) => Promise<WorkflowSaveResult>;
-  onCheck?: (id: string, code: string) => Promise<WorkflowCheckResult>;
-  onEditStep?: (id: string, code: string, stepId: string, name: string, value: string | null) => Promise<WorkflowEditStepResult>;
+  /** The editor's calls on the text: before the first Save they name the draft ({ draft, folder }), after it the saved workflow's id. */
+  onCheck?: (target: WorkflowTarget, code: string) => Promise<WorkflowCheckResult>;
+  onEditStep?: (target: WorkflowTarget, code: string, stepId: string, name: string, value: string | null) => Promise<WorkflowEditStepResult>;
+  onPropose?: (target: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }) => Promise<WorkflowProposeResult>;
   onNavigate: (path: string) => void;
   /** A state to start in, for the gallery and tests. */
   initial?: { name?: string; ask?: string; where?: SaveWhere; model?: string; session?: NewSession; scheduleOpen?: boolean; draftError?: string; createError?: string; nameError?: string };
@@ -132,12 +134,14 @@ function ScheduleAsk({ id, onNavigate, onClose }: { id: string; onNavigate: (pat
 }
 
 /** The editor with the new text in it: a draft nobody saved, or the file that was just created. */
-function NewEditor({ session, folder, models, agents, onCreate, onSave, onCheck, onEditStep, onBack, onNavigate, initialScheduleOpen }: { session: NewSession; folder: string | null; models: readonly string[]; agents?: readonly string[]; onCreate: WorkflowNewProps["onCreate"]; onSave: WorkflowNewProps["onSave"]; onCheck: WorkflowNewProps["onCheck"]; onEditStep: WorkflowNewProps["onEditStep"]; onBack: () => void; onNavigate: (path: string) => void; initialScheduleOpen: boolean }) {
+function NewEditor({ session, folder, models, agents, onCreate, onSave, onCheck, onEditStep, onPropose, onBack, onNavigate, initialScheduleOpen }: { session: NewSession; folder: string | null; models: readonly string[]; agents?: readonly string[]; onCreate: WorkflowNewProps["onCreate"]; onSave: WorkflowNewProps["onSave"]; onCheck: WorkflowNewProps["onCheck"]; onEditStep: WorkflowNewProps["onEditStep"]; onPropose: WorkflowNewProps["onPropose"]; onBack: () => void; onNavigate: (path: string) => void; initialScheduleOpen: boolean }) {
   const [made, setMade] = useState<WorkflowEntryInfo | null>(session.made);
   const [scheduleOpen, setScheduleOpen] = useState(initialScheduleOpen || session.made !== null);
   const path = made?.path ?? pathOf(session.where, folder, session.file);
   const workflow: WorkflowEntryInfo = made ?? { id: `new::${session.file}`, name: session.file, path, project: session.where === "project" ? folder : null, state: "ok", inputs: [], description: "", title: session.title };
   const id = made?.id ?? null;
+  // Until the first Save the text belongs to a draft: the daemon is told its name and project instead of an id.
+  const target: WorkflowTarget = id ?? { draft: session.file, folder: session.where === "project" ? folder : null };
   return (
     <div data-screen="workflow-new" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -174,8 +178,9 @@ function NewEditor({ session, folder, models, agents, onCreate, onSave, onCheck,
           steps={session.made === null ? [] : session.steps}
           code={session.made === null ? "" : session.code}
           codeHash={session.hash ?? "unsaved"}
-          onCheck={id === null || onCheck === undefined ? undefined : (text) => onCheck(id, text)}
-          onEditStep={id === null || onEditStep === undefined ? undefined : (text, stepId, name, value) => onEditStep(id, text, stepId, name, value)}
+          onCheck={onCheck === undefined ? undefined : (text) => onCheck(target, text)}
+          onEditStep={onEditStep === undefined ? undefined : (text, stepId, name, value) => onEditStep(target, text, stepId, name, value)}
+          onPropose={onPropose === undefined ? undefined : (text, ask, previous) => onPropose(target, text, ask, previous)}
           onSave={async (text, base) => {
             if (made !== null) return onSave(made.id, text, base);
             const created = await onCreate(session.file, session.where === "project" ? folder : null, text);
@@ -194,7 +199,7 @@ function NewEditor({ session, folder, models, agents, onCreate, onSave, onCheck,
 }
 
 /** `/workflows/new`: the ways to start a workflow. Describe it, a starter, an empty file; from a chat is named as coming. */
-export function WorkflowNew({ starters, workflows, folder, models, defaultModel, agents, onAddStarter, onDraft, onCreate, onSave, onCheck, onEditStep, onNavigate, initial }: WorkflowNewProps) {
+export function WorkflowNew({ starters, workflows, folder, models, defaultModel, agents, onAddStarter, onDraft, onCreate, onSave, onCheck, onEditStep, onPropose, onNavigate, initial }: WorkflowNewProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [ask, setAsk] = useState(initial?.ask ?? "");
   const [where, setWhere] = useState<SaveWhere>(initial?.where ?? "yours");
@@ -286,6 +291,7 @@ export function WorkflowNew({ starters, workflows, folder, models, defaultModel,
         onSave={onSave}
         onCheck={onCheck}
         onEditStep={onEditStep}
+        onPropose={onPropose}
         onNavigate={onNavigate}
         onBack={() => setSession(null)}
         initialScheduleOpen={initial?.scheduleOpen ?? false}

@@ -92,6 +92,7 @@ export function WorkflowNewScreen() {
         onSave={actions.saveWorkflow}
         onCheck={actions.checkWorkflow}
         onEditStep={actions.editWorkflowStep}
+        onPropose={actions.proposeWorkflow}
         onNavigate={navigate}
       />
     </Frame>

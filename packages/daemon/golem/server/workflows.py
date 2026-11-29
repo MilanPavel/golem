@@ -137,6 +137,31 @@ def _find(entries: list[WorkflowEntry], ident: str) -> WorkflowEntry:
     raise RpcCallError(INVALID_PARAMS, f"no workflow {ident}")
 
 
+async def _target(
+    service: WorkflowService, id: str | None, draft: str | None, folder: str | None
+) -> WorkflowEntry:
+    """The workflow a text belongs to: the saved one called ``id``, or, for a draft that is no file
+    yet, a stand-in that has the name and the project the file would get."""
+    if id is not None:
+        return _find(await service.refresh([]), id)
+    assert draft is not None  # the params check says id or draft
+    try:
+        function = file_name(draft).file
+    except CreateError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    project = None if folder is None else _folders([folder])[0]
+    return WorkflowEntry(
+        id=f"draft::{function}",
+        name=function,
+        path=(project or Path.home()) / f"{function}.py",
+        project=project,
+        state="ok",
+        spec=None,
+        error=None,
+        mtime=0.0,
+    )
+
+
 async def workflow_list(ctx: RequestContext, params: WorkflowListParams) -> WorkflowListResult:
     service = _service(ctx)
     folders = _folders(params.folders)
@@ -231,7 +256,7 @@ async def workflow_check(ctx: RequestContext, params: WorkflowCheckParams) -> Wo
     """Check the given ``code``, or the saved file. A broken or untrusted file is read as text
     and never imported, so it can be checked too."""
     service = _service(ctx)
-    entry = _find(await service.refresh([]), params.id)
+    entry = await _target(service, params.id, params.draft, params.folder)
     code = params.code
     if code is None:
         try:
@@ -248,7 +273,7 @@ async def workflow_edit_step(
     """Set one argument of one step in ``code`` and return the new text with its outline and
     problems. Nothing is written: the editor keeps the text as an unsaved edit."""
     service = _service(ctx)
-    entry = _find(await service.refresh([]), params.id)
+    entry = await _target(service, params.id, params.draft, params.folder)
     try:
         if params.value is None:
             code = await asyncio.to_thread(
@@ -402,7 +427,7 @@ async def workflow_propose(
 ) -> WorkflowProposeResult:
     """Ask golem for a change to the given ``code``. One model call, checked, never saved."""
     service = _service(ctx)
-    entry = _find(await service.refresh([]), params.id)
+    entry = await _target(service, params.id, params.draft, params.folder)
     previous = (
         None if params.previous_code is None else (params.previous_code, params.previous_note or "")
     )
