@@ -15,10 +15,11 @@ import hashlib
 import json
 import logging
 import os
+import threading
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from pydantic import BaseModel
 
@@ -53,6 +54,9 @@ from golem_protocol.commands import (
 )
 
 log = logging.getLogger("golem.server")
+
+OPENED_FILE = "workflow_folders.json"
+"""Next to ``config.toml``: the folders opened from disk, as a JSON list of paths."""
 
 _NOTIFICATIONS: dict[str, type[BaseModel]] = {
     "workflow.run.started": rpc.WorkflowRunStartedNotification,
@@ -198,15 +202,20 @@ class WorkflowService:
         self._create_session = create_session
         self._session_lock = asyncio.Lock()
         self._folders: set[Path] = set()
+        self._opened_lock = threading.Lock()
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self.limits: ServeLimits | None = None
         """In a serve deployment, the counts of runs at once. A run counts while its task lives."""
         self._recovery: asyncio.Task[None] | None = None
         self._user_file = user_file
-        self._trusted = trusted
+        self._opened_file = user_file.with_name(OPENED_FILE)
+        self._user_trusted = trusted
         self._user_dir = user_dir
         self.registry = WorkflowRegistry(
-            user_dir=user_dir, projects=self._projects, trusted=trusted
+            user_dir=user_dir,
+            projects=self._projects,
+            trusted=self._trusted,
+            opened=self.opened_folders,
         )
         self._tell = notify
         self.on_ended: Callable[[str, str, str | None], None] | None = None
@@ -287,6 +296,41 @@ class WorkflowService:
         name = record.name if record is not None else "workflow"
         session_id = record.session_id if record is not None else None
         await self._tell(title or name, text, session_id, run_id)
+
+    def _trusted(self, folder: Path) -> bool:
+        """An opened folder counts as trusted, like the user's own."""
+        return folder in self.opened_folders() or self._user_trusted(folder)
+
+    def opened_folders(self) -> list[Path]:
+        """The folders the person opened from disk, in the order they were opened."""
+        try:
+            data: object = json.loads(self._opened_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        listed = cast(list[object], data) if isinstance(data, list) else []
+        return [Path(p) for p in listed if isinstance(p, str) and Path(p).is_absolute()]
+
+    def _write_opened(self, folders: list[Path]) -> None:
+        self._opened_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._opened_file.with_name(self._opened_file.name + ".tmp")
+        tmp.write_text(json.dumps([str(f) for f in folders]), encoding="utf-8")
+        tmp.replace(self._opened_file)
+
+    async def open_folder(self, folder: Path) -> None:
+        """Remember ``folder`` (already checked) and rescan."""
+        with self._opened_lock:
+            found = self.opened_folders()
+            if folder not in found:
+                self._write_opened([*found, folder])
+        await asyncio.to_thread(self.registry.refresh)
+
+    async def close_folder(self, folder: Path) -> None:
+        """Forget ``folder``. The path is not checked: a folder that is gone can be removed."""
+        with self._opened_lock:
+            found = self.opened_folders()
+            if folder in found:
+                self._write_opened([f for f in found if f != folder])
+        await asyncio.to_thread(self.registry.refresh)
 
     def _projects(self) -> list[Path]:
         """The folders asked for in ``workflow.list`` and the user's trusted folders."""

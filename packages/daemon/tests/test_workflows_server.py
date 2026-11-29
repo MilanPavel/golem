@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 from typing import cast
 
+import pytest
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
 
 from golem.server.dispatcher import INVALID_PARAMS
@@ -582,3 +583,46 @@ def test_two_threads_can_refresh_the_registry_together(tmp_path: Path) -> None:
         t.join()
     assert errors == []
     assert sorted(e.name for e in registry.entries()) == sorted(f"w{i}" for i in range(20))
+
+
+async def test_open_and_close_folder(
+    short_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(home))
+    ext = home / "ext"
+    _write(ext, "adder.py", TWO_STEPS)
+    _write(ext, "script.py", "print('hello')\n")
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await client.call("hello", HELLO)
+        params = {"path": str(ext)}
+        opened = rpc_result(await client.call("workflow.open_folder", params, timeout=20))
+        listed = _by_name(opened)
+        assert listed["adder"]["state"] == "ok" and listed["adder"]["project"] == str(ext)
+        assert "script" not in listed
+        assert opened["opened"] == [{"path": str(ext), "error": None}]
+        again = _by_name(rpc_result(await client.call("workflow.list", {}, timeout=20)))
+        assert "adder" in again
+        outside = await client.call("workflow.open_folder", {"path": "/"})
+        assert error_code(outside) == INVALID_PARAMS
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+    app, task = await start_daemon(short_home)  # a new daemon: still opened
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await client.call("hello", HELLO)
+        assert "adder" in _by_name(rpc_result(await client.call("workflow.list", {}, timeout=20)))
+        moved = ext.rename(home / "moved")
+        missing = rpc_result(await client.call("workflow.list", {}, timeout=20))
+        assert missing["opened"][0]["path"] == str(ext) and missing["opened"][0]["error"]
+        moved.rename(ext)
+        closed = rpc_result(await client.call("workflow.close_folder", {"path": str(ext)}))
+        assert closed["opened"] == [] and "adder" not in _by_name(closed)
+        assert (ext / "script.py").exists()
+    finally:
+        await client.close()
+        await stop_daemon(app, task)

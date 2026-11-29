@@ -9,11 +9,12 @@ import { createPage } from "../../store/page.ts";
 import { PageProvider } from "../../store/page-context.tsx";
 import { fakeClient, fakeFrame } from "../../store/test-support.ts";
 import { sidebarItemStore } from "../sidebar/sidebar-item.ts";
-import { SAMPLE_BROKEN, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_GET, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_STEPS, SAMPLE_BRIEFING, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_UNTRUSTED, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, WORKFLOWS_NOW } from "./sample.ts";
+import { SAMPLE_BROKEN, SAMPLE_HELLO, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_GET, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_STEPS, SAMPLE_BRIEFING, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_UNTRUSTED, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, WORKFLOWS_NOW } from "./sample.ts";
 import { SAMPLE_MORNING_BRIEF, SAMPLE_WORKFLOW_ROUTINE, SAMPLE_WORKFLOW_WATCH_ROUTINE } from "../routines/sample.ts";
 import { routinesStarting, stepLines, workflowGroups, workflowRuns } from "./text.ts";
 import { WorkflowDetail } from "./workflow-detail.tsx";
 import { WorkflowsPanel } from "./workflows-panel.tsx";
+import type { WorkflowListResult } from "../../store/workflows.ts";
 import { WorkflowsEmpty, starterStillToAdd } from "./workflows-empty.tsx";
 
 const noContrast = { rules: { "color-contrast": { enabled: false } } };
@@ -422,4 +423,71 @@ test("the Run… form has a Model row that starts as the workflow's model and is
   await user.click(screen.getByRole("button", { name: "Run" }));
   await waitFor(() => expect(onStart).toHaveBeenCalledTimes(2));
   expect(onStart.mock.calls[1]?.[1]).toBe("deepseek/chat");
+});
+
+const OPENED_FOLDERS = [
+  { path: "/Users/me/ext/flows", error: null },
+  { path: "/Users/me/ext/empty", error: null },
+  { path: "/Users/me/ext/gone", error: "There is no folder at /Users/me/ext/gone." },
+];
+
+test("Open folder… shows the folder browser and the line under it, and a pick opens the folder", async () => {
+  const user = userEvent.setup();
+  const onOpenFolder = vi.fn(async () => undefined);
+  render(
+    <WorkflowsPanel
+      list={SAMPLE_WORKFLOW_LIST}
+      selected={null}
+      onNavigate={vi.fn()}
+      onOpenFolder={onOpenFolder}
+      onRemoveFolder={vi.fn()}
+      folderBrowser={({ onPick }) => (
+        <button type="button" onClick={() => onPick("/Users/me/ext/flows")}>
+          pick a folder
+        </button>
+      )}
+    />,
+  );
+  expect(screen.queryByText(/golem reads the Python files/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Open folder…" }));
+  expect(screen.getByText("golem reads the Python files in this folder that define a workflow, and runs them when you start one.")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "pick a folder" }));
+  expect(onOpenFolder).toHaveBeenCalledWith("/Users/me/ext/flows");
+  expect(screen.queryByRole("button", { name: "pick a folder" })).toBeNull();
+});
+
+test("an opened folder is its own group, an empty one says so, a missing one shows why, and Remove from list takes it off", async () => {
+  const user = userEvent.setup();
+  const onRemoveFolder = vi.fn(async () => undefined);
+  const inFolder = { ...SAMPLE_HELLO, id: "/Users/me/ext/flows/hi.py::hi", name: "hi", project: "/Users/me/ext/flows" };
+  const list: WorkflowListResult = { workflows: [inFolder], opened: OPENED_FOLDERS };
+  render(<WorkflowsPanel list={list} selected={null} onNavigate={vi.fn()} onOpenFolder={vi.fn()} onRemoveFolder={onRemoveFolder} folderBrowser={() => null} />);
+  expect(screen.getByText("flows").getAttribute("title")).toBe("/Users/me/ext/flows");
+  expect(screen.getByRole("link", { name: /hi/ })).toBeTruthy();
+  expect(screen.getAllByText("No workflow files here.")).toHaveLength(1);
+  expect(screen.getByText("There is no folder at /Users/me/ext/gone.")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Remove flows from list" }));
+  expect(onRemoveFolder).toHaveBeenCalledWith("/Users/me/ext/flows");
+});
+
+test("a refusal from the daemon shows under the buttons", async () => {
+  const user = userEvent.setup();
+  render(
+    <WorkflowsPanel
+      list={SAMPLE_WORKFLOW_LIST}
+      selected={null}
+      onNavigate={vi.fn()}
+      onOpenFolder={async () => {
+        throw new Error("That folder is outside your home folder.");
+      }}
+      folderBrowser={({ onPick }) => (
+        <button type="button" onClick={() => onPick("/etc")}>
+          pick a folder
+        </button>
+      )}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "Open folder…" }));
+  await user.click(screen.getByRole("button", { name: "pick a folder" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("That folder is outside your home folder.");
 });

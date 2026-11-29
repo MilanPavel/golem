@@ -113,6 +113,8 @@ export type PageClient = Pick<
   | "startWorkflowAgain"
   | "listWorkflowStarters"
   | "addWorkflowStarter"
+  | "openWorkflowFolder"
+  | "closeWorkflowFolder"
   | "workflowStatus"
   | "cancelWorkflow"
   | "resumeWorkflow"
@@ -493,6 +495,10 @@ export type PageActions = {
   startWorkflowAgain(fromRun: string, fromKey: string): Promise<string>;
   /** Writes a starter as a workflow file: in `folder` for a starter that reads a project, in the user's folder when `folder` is null. With `routine` it also makes the starter's routine, and the routine list is read again too. The workflow list is read again. Resolves with the result: its `id` is the new workflow's, which `/workflows/:id` opens it by, and `routine_problem` says why the routine was not made. Rejects with the daemon's reason: the folder is not trusted, the file exists. */
   addWorkflowStarter(id: string, folder: string | null, routine?: boolean): Promise<WorkflowAddStarterResult>;
+  /** Opens a folder from disk: its Python files that define a workflow are listed. The workflow list is read again. Rejects with the daemon's reason. */
+  openWorkflowFolder(path: string): Promise<WorkflowListResult>;
+  /** Forgets an opened folder (the files stay). The workflow list is read again. */
+  closeWorkflowFolder(path: string): Promise<WorkflowListResult>;
   /** Checks `code` as the file of the workflow `id`, without writing it: the problems with their lines and steps, and the outline of that text. */
   checkWorkflow(id: WorkflowTarget, code: string): Promise<WorkflowCheckResult>;
   /** Asks golem for a change to `code`, the file of the workflow `id`: one model call, the answer checked, nothing written. `previous` is the last proposal and its note, for a refine. Rejects with the daemon's reason, such as no model for that folder. */
@@ -1173,6 +1179,20 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
         } finally {
           await queryClient.invalidateQueries({ queryKey: WORKFLOW_LIST_KEY });
           await queryClient.invalidateQueries({ queryKey: ROUTINE_LIST_KEY });
+        }
+      },
+      async openWorkflowFolder(path) {
+        try {
+          return await client.openWorkflowFolder(path);
+        } finally {
+          await queryClient.invalidateQueries({ queryKey: WORKFLOW_LIST_KEY });
+        }
+      },
+      async closeWorkflowFolder(path) {
+        try {
+          return await client.closeWorkflowFolder(path);
+        } finally {
+          await queryClient.invalidateQueries({ queryKey: WORKFLOW_LIST_KEY });
         }
       },
       async createWorkflow(name, folder, code) {

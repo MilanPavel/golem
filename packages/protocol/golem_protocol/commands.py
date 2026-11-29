@@ -6858,12 +6858,41 @@ class WorkflowListParams(BaseModel):
     folders: list[str] = Field(default_factory=list[str])
 
 
+class WorkflowOpenedFolder(BaseModel):
+    """A folder the person opened from disk. ``error`` says why it cannot be read now (it is gone,
+    or it is not a folder); the folder stays in the list with that reason."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    path: str = Field(min_length=1)
+    error: str | None = None
+
+
 class WorkflowListResult(BaseModel):
-    """The workflows, user ones first, each group in file order."""
+    """The workflows, user ones first, each group in file order, and the opened folders."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     workflows: list[WorkflowEntryInfo]
+    opened: list[WorkflowOpenedFolder] = Field(default_factory=list[WorkflowOpenedFolder])
+
+
+class WorkflowOpenFolderParams(BaseModel):
+    """``workflow.open_folder``. Remember ``path`` (an absolute folder under the home folder) so
+    the Python files in it, and in its ``workflows`` folder, that define a workflow are listed.
+    The result is the list: the user's workflows and the opened folders'. Files are not touched."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    path: str = Field(min_length=1)
+
+
+class WorkflowCloseFolderParams(BaseModel):
+    """``workflow.close_folder``. Forget the opened folder ``path``. Files are not touched."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    path: str = Field(min_length=1)
 
 
 class WorkflowGetParams(BaseModel):
@@ -9062,6 +9091,7 @@ __all__ = [
     "WorkflowAddStarterResult",
     "WorkflowCancelParams",
     "WorkflowCancelResult",
+    "WorkflowCloseFolderParams",
     "WorkflowEditStepParams",
     "WorkflowEditStepResult",
     "WorkflowEntryInfo",
@@ -9073,6 +9103,8 @@ __all__ = [
     "WorkflowListParams",
     "WorkflowListResult",
     "WorkflowLoggedEvent",
+    "WorkflowOpenFolderParams",
+    "WorkflowOpenedFolder",
     "WorkflowOutlineStep",
     "WorkflowOutput",
     "WorkflowOutputEvent",

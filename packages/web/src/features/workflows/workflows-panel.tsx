@@ -1,13 +1,14 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { NEW_WORKFLOW_BUTTON } from "@golem/view";
 import { cn } from "../../ui/cn.ts";
 import { Button } from "../../ui/button.tsx";
 import { Input } from "../../ui/input.tsx";
-import { useNavigate, useNewSessionFolder, useRoute, useWorkflowList, useWorkflowStarters } from "../../store/page-context.tsx";
+import { useNavigate, useNewSessionFolder, usePageActions, useRoute, useWorkflowList, useWorkflowStarters } from "../../store/page-context.tsx";
 import { workflowNewPath, workflowPath } from "../../store/router.ts";
 import type { WorkflowEntryInfo, WorkflowListResult, WorkflowStarterInfo } from "../../store/workflows.ts";
 import { Link } from "../../ui/link.tsx";
 import { folderName } from "../sessions/folder.ts";
+import { FolderBrowser } from "../shell/folder-browser.tsx";
 import { WorkflowDot } from "./workflow-dot.tsx";
 import { workflowGroups, workflowRowLine, type WorkflowGroup } from "./text.ts";
 import { starterStillToAdd } from "./workflows-empty.tsx";
@@ -53,6 +54,43 @@ function Group({ group, selected, onNavigate }: { group: WorkflowGroup<WorkflowE
   );
 }
 
+export const OPEN_FOLDER_BUTTON = "Open folder…";
+export const OPEN_FOLDER_LINE = "golem reads the Python files in this folder that define a workflow, and runs them when you start one.";
+
+type OpenedFolder = NonNullable<WorkflowListResult["opened"]>[number];
+
+/** A folder the person opened from disk: its own group, with the way to take it off the list. */
+function OpenedGroup({ folder, workflows, filtering, selected, onNavigate, onRemove }: { folder: OpenedFolder; workflows: WorkflowEntryInfo[]; filtering: boolean; selected: string | null; onNavigate: (path: string) => void; onRemove?: (path: string) => void }) {
+  const headingId = useId();
+  return (
+    <div data-opened-folder={folder.path}>
+      <div className="mb-1 flex items-center gap-2 px-2.5 text-xs font-medium text-faint">
+        <span id={headingId} title={folder.path} className="min-w-0 flex-1 truncate">
+          {folderName(folder.path)}
+        </span>
+        {onRemove === undefined ? null : (
+          <button type="button" aria-label={`Remove ${folderName(folder.path)} from list`} onClick={() => onRemove(folder.path)} className="shrink-0 rounded font-normal text-muted underline underline-offset-2 outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2">
+            Remove from list
+          </button>
+        )}
+      </div>
+      {folder.error ? (
+        <p role="alert" className="px-2.5 text-xs text-deny">
+          {folder.error}
+        </p>
+      ) : workflows.length === 0 ? (
+        filtering ? null : <p className="px-2.5 text-xs text-faint">No workflow files here.</p>
+      ) : (
+        <ul aria-labelledby={headingId} className="flex flex-col gap-px">
+          {workflows.map((workflow) => (
+            <WorkflowRow key={workflow.id} workflow={workflow} selected={selected === workflow.id} onNavigate={onNavigate} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** The starters not added yet. Each opens the New workflow page, where its card adds it. */
 function StarterGroup({ starters, onNavigate }: { starters: readonly WorkflowStarterInfo[]; onNavigate: (path: string) => void }) {
   const headingId = useId();
@@ -94,26 +132,75 @@ export type WorkflowsPanelProps = {
   /** The id of the workflow in view. */
   selected: string | null;
   onNavigate: (path: string) => void;
+  /** Opens a folder from disk; rejects with the daemon's reason, which the panel shows. Without it the button is not shown. */
+  onOpenFolder?: (path: string) => Promise<unknown>;
+  /** Takes an opened folder off the list. */
+  onRemoveFolder?: (path: string) => Promise<unknown>;
+  /** The folder browser, given what to do with the pick. */
+  folderBrowser?: (done: { onPick: (path: string) => void; onCancel: () => void }) => ReactNode;
 };
 
+function reasonOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** The workflows panel's body: a filter, then the workflows of this project and yours. A broken one shows its error. */
-export function WorkflowsPanel({ list, error = null, starters = [], selected, onNavigate }: WorkflowsPanelProps) {
+export function WorkflowsPanel({ list, error = null, starters = [], selected, onNavigate, onOpenFolder, onRemoveFolder, folderBrowser }: WorkflowsPanelProps) {
   const [filter, setFilter] = useState("");
+  const [browsing, setBrowsing] = useState(false);
+  const [folderError, setFolderError] = useState<string | null>(null);
   const needle = filter.trim().toLowerCase();
   const workflows = list?.workflows;
   const shown = useMemo(() => (workflows ?? []).filter((workflow) => needle === "" || workflow.name.toLowerCase().includes(needle)), [workflows, needle]);
-  const grouped = useMemo(() => workflowGroups(shown), [shown]);
+  const opened = list?.opened ?? [];
+  const openedPaths = opened.map((folder) => folder.path).join("\n");
+  const grouped = useMemo(() => {
+    const own = new Set(openedPaths.split("\n"));
+    return workflowGroups(shown.filter((workflow) => workflow.project == null || !own.has(workflow.project)));
+  }, [shown, openedPaths]);
+  async function run(job: Promise<unknown>): Promise<void> {
+    try {
+      await job;
+      setFolderError(null);
+    } catch (failure) {
+      setFolderError(reasonOf(failure));
+    }
+  }
   let note: string | null = null;
   if (list === null) note = error === null ? "Loading workflows." : "Could not load workflows.";
-  else if (list.workflows.length === 0) note = "No workflows yet.";
+  else if (list.workflows.length === 0 && opened.length === 0) note = "No workflows yet.";
   else if (shown.length === 0) note = "No workflows match.";
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div>
+      <div className="flex flex-wrap gap-2">
         <Button kind="primary" size="sm" onClick={() => onNavigate(workflowNewPath())}>
           {NEW_WORKFLOW_BUTTON}
         </Button>
+        {onOpenFolder !== undefined && folderBrowser !== undefined ? (
+          <Button size="sm" aria-expanded={browsing} onClick={() => setBrowsing(!browsing)}>
+            {OPEN_FOLDER_BUTTON}
+          </Button>
+        ) : null}
       </div>
+      {onOpenFolder !== undefined && folderBrowser !== undefined && browsing ? (
+        <div className="flex flex-col gap-1.5">
+          <div className="rounded-lg border border-line">
+            {folderBrowser({
+              onPick: (path) => {
+                setBrowsing(false);
+                void run(onOpenFolder(path));
+              },
+              onCancel: () => setBrowsing(false),
+            })}
+          </div>
+          <p className="px-0.5 text-xs text-muted">{OPEN_FOLDER_LINE}</p>
+        </div>
+      ) : null}
+      {folderError === null ? null : (
+        <p role="alert" className="px-0.5 text-xs text-deny">
+          {folderError}
+        </p>
+      )}
       <Input
         type="text"
         aria-label="Filter workflows"
@@ -144,6 +231,17 @@ export function WorkflowsPanel({ list, error = null, starters = [], selected, on
             ) : null}
           </p>
         )}
+        {opened.map((folder) => (
+          <OpenedGroup
+            key={folder.path}
+            folder={folder}
+            workflows={shown.filter((workflow) => workflow.project === folder.path)}
+            filtering={needle !== ""}
+            selected={selected}
+            onNavigate={onNavigate}
+            onRemove={onRemoveFolder === undefined ? undefined : (path) => void run(onRemoveFolder(path))}
+          />
+        ))}
         {grouped.map((group) => (
           <Group key={group.key} group={group} selected={selected} onNavigate={onNavigate} />
         ))}
@@ -160,6 +258,18 @@ export function LiveWorkflowsPanel() {
   const navigate = useNavigate();
   const starters = useWorkflowStarters();
   const [folder] = useNewSessionFolder();
+  const actions = usePageActions();
   const left = query.data === undefined ? [] : starterStillToAdd(starters.data?.starters ?? [], query.data.workflows, folder);
-  return <WorkflowsPanel list={query.data ?? null} error={query.error?.message ?? null} starters={left} selected={route.name === "workflow" ? route.id : null} onNavigate={navigate} />;
+  return (
+    <WorkflowsPanel
+      list={query.data ?? null}
+      error={query.error?.message ?? null}
+      starters={left}
+      selected={route.name === "workflow" ? route.id : null}
+      onNavigate={navigate}
+      onOpenFolder={(path) => actions.openWorkflowFolder(path)}
+      onRemoveFolder={(path) => actions.closeWorkflowFolder(path)}
+      folderBrowser={({ onPick, onCancel }) => <FolderBrowser initialPath={null} autoFocus onPick={onPick} onCancel={onCancel} />}
+    />
+  );
 }

@@ -1,8 +1,9 @@
 """Finds workflow files, decides which may run, and reads them in a subprocess.
 
 Sources: ``<project>/workflows/*.py`` for each trusted project folder, and the user's
-``workflows`` folder. A project folder that is not trusted lists its files as
-``untrusted`` and never imports them.
+``workflows`` folder. A folder the person opened from disk is read in itself and in its
+``workflows`` folder, but only the files whose text contains ``@workflow`` count. A project
+folder that is not trusted lists its files as ``untrusted`` and never imports them.
 
 A file is imported only in a short-lived ``python -I`` subprocess that prints the specs
 it found as JSON. A crash, a hang, ``sys.exit``, a syntax or import error becomes a
@@ -148,6 +149,20 @@ def _stamp(path: Path) -> Stamp | None:
     return info.st_mtime_ns, info.st_size
 
 
+OPEN_MAX_BYTES = 1_000_000
+_DEFINES = "@workflow"
+
+
+def _defines_workflow(path: Path) -> bool:
+    """Whether ``path`` is small enough to read and mentions ``@workflow``."""
+    try:
+        if path.stat().st_size > OPEN_MAX_BYTES:
+            return False
+        return _DEFINES in path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def _files(folder: Path) -> list[Path]:
     try:
         children = sorted(folder.glob("*.py"))
@@ -165,11 +180,13 @@ class WorkflowRegistry:
         trusted: Callable[[Path], bool],
         load_timeout: float = LOAD_TIMEOUT,
         on_change: Callable[[], None] | None = None,
+        opened: Callable[[], Iterable[Path]] = lambda: (),
     ) -> None:
         """``projects`` lists the project folders to look in; ``trusted`` is the same rule
         as for agent files (``trusted_projects``), checked at every refresh."""
         self._user_dir = user_dir
         self._projects = projects
+        self._opened = opened
         self._trusted = trusted
         self._timeout = load_timeout
         self._on_change = on_change
@@ -193,6 +210,9 @@ class WorkflowRegistry:
         sources: list[tuple[Path, Path | None]] = [(f, None) for f in _files(self._user_dir)]
         for project in self._projects():
             sources.extend((f, project) for f in _files(project / PROJECT_DIR))
+        for folder in self._opened():
+            for where in (folder, folder / PROJECT_DIR):
+                sources.extend((f, folder) for f in _files(where) if _defines_workflow(f))
         seen: set[Path] = set()
         entries: list[WorkflowEntry] = []
         for path, project in sources:
