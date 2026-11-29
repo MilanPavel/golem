@@ -60,6 +60,9 @@ test("the tab sits after Routing and shows the values the daemon sends", async (
   expect(box("Window size").value).toBe("16384");
   expect(screen.getByText(/One size for every local model, and golem does not check it/)).toBeTruthy();
   expect(screen.getByRole("region", { name: "Right now" }).textContent).toContain("At 60% full golem clears old tool results, and at 80% it summarises");
+  // Each setting says which models it is for.
+  expect(screen.getAllByText("Local models only").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("All models").length).toBeGreaterThan(0);
 });
 
 test("each pill saves the right window", async () => {

@@ -43,6 +43,8 @@ test("a download that cannot start says why, and the page stays", async () => {
   const user = userEvent.setup();
   const onPull = vi.fn(() => Promise.reject(new Error("Ollama is not running.")));
   render(<GetModelsPage listing={LISTING} pulls={NO_PULLS} onPull={onPull} onStop={() => Promise.resolve()} hf={NO_ACTIONS.hf} library={NO_ACTIONS.library} onBack={() => undefined} />);
+  // A size that is too big for the Mac is still offered, in other words.
+  expect(screen.getByRole("button", { name: "Download gpt-oss:120b" }).textContent).toBe("Download anyway");
   await user.click(screen.getByRole("button", { name: "Download gpt-oss:120b" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Ollama is not running.");
 });
@@ -68,6 +70,8 @@ test("a running download shows its numbers in the tray, and Cancel stops it", as
   const onStop = vi.fn(() => Promise.resolve());
   render(<GetModelsPage listing={LISTING} pulls={running(2.6e9)} onPull={() => Promise.resolve()} onStop={onStop} hf={NO_ACTIONS.hf} library={NO_ACTIONS.library} onBack={() => undefined} />);
   expect(within(tray()).getByText("32% · 2.6 of 8.0 GB")).toBeTruthy();
+  // The recommended card, the line in the list and the tray each draw the bar.
+  expect(screen.getAllByRole("progressbar", { name: "Downloading gemma4:12b" })).toHaveLength(3);
   await user.click(within(tray()).getByRole("button", { name: "Cancel the download of gemma4:12b" }));
   expect(onStop).toHaveBeenCalledWith(GEMMA);
 });
@@ -92,6 +96,7 @@ test("a failed download says why, and Try again pulls it again", async () => {
   const failed: PullsSnapshot = { active: new Map(), failed: new Map([[GEMMA, "no space left on the disk"]]) };
   render(<GetModelsPage listing={LISTING} pulls={failed} onPull={onPull} onStop={() => Promise.resolve()} hf={NO_ACTIONS.hf} library={NO_ACTIONS.library} onBack={() => undefined} />);
   expect(within(tray()).getByText("Failed: no space left on the disk")).toBeTruthy();
+  expect(within(rowOf("gemma4:12b")).getByText("Download failed: no space left on the disk")).toBeTruthy();
   await user.click(within(tray()).getByRole("button", { name: "Try again" }));
   expect(onPull).toHaveBeenCalledWith(GEMMA);
   await user.click(within(tray()).getByRole("button", { name: "Dismiss gemma4:12b" }));

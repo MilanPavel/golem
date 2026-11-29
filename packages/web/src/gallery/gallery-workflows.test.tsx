@@ -1,46 +1,39 @@
 import { render, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { Gallery } from "./gallery.tsx";
-import { resetThemeAfterEach, showTheme } from "./gallery-test-utils.ts";
+import { expectDrawn, resetThemeAfterEach, showTheme } from "./gallery-test-utils.ts";
 
 resetThemeAfterEach();
 
-test("the gallery's Workflows section shows the panels and the detail header in each state", () => {
+// The words and the behaviour of the panels, the detail header, the routine editor, the workflow editor, the run page
+// and the New workflow page are checked by the tests in features/workflows, features/routines and
+// features/workflows-run; axe by gallery-axe.test.tsx. These check that every state is drawn, and the things no other test checks.
+test("the gallery's Workflows section draws the panels and the detail header in each state", () => {
   showTheme("slip");
-  render(<Gallery only="workflows" />);
-  const panel = within(screen.getByRole("complementary", { name: "Workflows, slip" }));
-  expect(panel.getByText("This project")).toBeTruthy();
-  expect(panel.getByText("Yours")).toBeTruthy();
-  expect(panel.getByRole("link", { name: /broken/ }).textContent).toContain("ImportError");
-  expect(within(screen.getByRole("complementary", { name: "Workflows, two projects, slip" })).getByRole("link", { name: /deploy/ }).textContent).toContain("not trusted");
-  expect(within(screen.getByRole("complementary", { name: "Workflows, empty, slip" })).getByText(/No workflows yet/)).toBeTruthy();
-  expect(within(screen.getByRole("complementary", { name: "Workflows, loading, slip" })).getByText("Loading workflows.")).toBeTruthy();
+  const { container } = render(<Gallery only="workflows" />);
+  expectDrawn(container, [
+    "Workflows, slip",
+    "Workflows, two projects, slip",
+    "Workflows, empty, slip",
+    "Workflows, loading, slip",
+    ...["one routine", "two routines", "not scheduled", "never run", "last run failed", "checks failing", "no check yet", "broken"].map((name) => `Workflow detail, ${name}, slip`),
+  ]);
   const detail = (name: string) => within(screen.getByRole("region", { name: `Workflow detail, ${name}, slip` }));
-  expect(detail("one routine").getByRole("textbox", { name: "Code of pr_digest" })).toBeTruthy();
-  expect(detail("one routine").getByRole("link", { name: /Weekdays at 09:00/ })).toBeTruthy();
-  expect(detail("two routines").getByRole("button", { name: /2 routines/ })).toBeTruthy();
-  expect(detail("not scheduled").getByRole("link", { name: /Not scheduled/ }).getAttribute("href")).toContain("/routines?new&workflow=");
-  expect(detail("never run").getByText("never run")).toBeTruthy();
-  expect(detail("last run failed").getByRole("link", { name: /Last run/ }).textContent).toContain("failed");
-  expect(within(detail("checks failing").getByRole("group", { name: "About this workflow" })).getByText(/problems?$/)).toBeTruthy();
   expect(detail("one routine").queryByRole("tab")).toBeNull();
-  expect(within(detail("one routine").getByRole("group", { name: "About this workflow" })).getByText(/checks pass/)).toBeTruthy();
   expect(within(detail("no check yet").getByRole("group", { name: "About this workflow" })).queryByText(/checks pass/)).toBeNull();
-  expect(within(screen.getByRole("region", { name: "Workflow detail, broken, slip" })).getByRole("alert").textContent).toContain("ImportError");
+  expect(detail("broken").getByRole("alert").textContent).toContain("ImportError");
 });
 
-test("the gallery's routine editor stories show each state", () => {
+test("the gallery's routine editor stories draw each state", () => {
   const theme = "slip";
   showTheme(theme);
-  const { unmount } = render(<Gallery only="routines" />);
+  const { container, unmount } = render(<Gallery only="routines" />);
+  expectDrawn(
+    container,
+    ["Routine detail, workflow", "Routine editor, workflow, inputs filled", "Routine editor, workflow, required input missing", "Routine editor, workflow, daemon problems", "Routine editor, workflow, watch folder", "Routine editor, workflow, none picked", "Routine editor, prompt"].map((name) => `${name}, ${theme}`),
+  );
   const story = (name: string) => within(screen.getByRole("region", { name: `${name}, ${theme}` }));
-  expect(story("Routine detail, workflow").getByText("repo=MilanPavel/golem, since=1d")).toBeTruthy();
   expect((story("Routine editor, workflow, inputs filled").getByRole("combobox", { name: "Workflow" }) as HTMLSelectElement).value).toBe("pr_digest");
-  expect(story("Routine editor, workflow, required input missing").getByText("Fill in the inputs marked required.")).toBeTruthy();
-  expect(story("Routine editor, workflow, required input missing").getAllByText("Required.").length).toBeGreaterThan(0);
-  expect(story("Routine editor, workflow, daemon problems").getByRole("list", { name: "Problems" }).textContent).toContain("input repo is required");
-  expect(story("Routine editor, workflow, watch folder").getByText(/Its full path is passed as the input path/)).toBeTruthy();
-  expect(story("Routine editor, workflow, none picked").getByText("Pick the workflow to run.")).toBeTruthy();
   expect(story("Routine editor, prompt").getByRole("textbox", { name: "Prompt" })).toBeTruthy();
   unmount();
   // A routine's workflow run reads as the routine, with the workflow named after it. It is drawn in the Runs section.
@@ -51,133 +44,106 @@ test("the gallery's routine editor stories show each state", () => {
   expect(run.textContent).toContain("by schedule");
 });
 
-test("the gallery's Workflow editor stories show each state", () => {
+test("the gallery's Workflow editor stories draw each state", () => {
   const theme = "slip";
   showTheme(theme);
   const { container } = render(<Gallery only="workflows" />);
+  expectDrawn(
+    container,
+    [
+      "Workflow editor, clean",
+      "Workflow editor, edited, not saved",
+      "Workflow editor, problems",
+      "Workflow editor, conflict",
+      "Workflow editor, selected step",
+      "Workflow editor, outline only",
+      "Workflow editor, broken file",
+      "Workflow editor, untrusted, read only",
+      "Workflow editor, ask golem, asking",
+      "Workflow editor, ask golem, writing",
+      "Workflow editor, ask golem, answer",
+      "Workflow editor, ask golem, proposal with checks passing",
+      "Workflow editor, ask golem, proposal with a problem",
+      "Workflow editor, ask golem, refine",
+      "Workflow editor, ask golem, no model",
+      "Step fields, agent step",
+      "Step fields, a value the code computes",
+      "Step fields, code step",
+      "Step fields, a field refused",
+    ].map((name) => `${name}, ${theme}`),
+  );
   // A selector on the region finds a story at once; a role query over the whole gallery is slow.
   const story = (name: string) => {
     const region = container.querySelector<HTMLElement>(`[role="region"][aria-label="${name}, ${theme}"]`);
     if (region === null) throw new Error(`no story ${name}`);
     return within(region);
   };
-  expect(story("Workflow editor, clean").getByText("✓ checks pass")).toBeTruthy();
-  expect(within(story("Workflow editor, clean").getByRole("list", { name: "Outline" })).getAllByRole("listitem")).toHaveLength(4);
-  expect(story("Workflow editor, edited, not saved").getByText("1 change not saved")).toBeTruthy();
+  // No other test checks these: the outline of an edit, the selected step and the outline-only view of the sample,
+  // the broken file, the text a person types to ask, and the model and agent of a step.
   expect(within(story("Workflow editor, edited, not saved").getByRole("list", { name: "Outline" })).getAllByRole("listitem")).toHaveLength(3);
-  expect(story("Workflow editor, problems").getByText("✕ 2 problems, 1 warning")).toBeTruthy();
-  expect(story("Workflow editor, problems").getByRole("list", { name: "Problems" }).textContent).toContain('no agent "upgrader"');
-  expect(story("Workflow editor, conflict").getByRole("alert").textContent).toContain("The file changed on disk");
   expect(story("Workflow editor, selected step").getByRole("group", { name: "Selected step" }).textContent).toContain("Summarise each pull request");
   expect(story("Workflow editor, outline only").queryByRole("textbox")).toBeNull();
-  expect(story("Workflow editor, broken file").getByRole("alert").textContent).toContain("ImportError");
-  const ask = (name: string) => story(`Workflow editor, ask golem, ${name}`);
-  expect((ask("asking").getByRole("textbox", { name: "Ask golem to change this workflow" }) as HTMLInputElement).value).toBe("add a step after 1");
-  expect(ask("writing").getByText(/golem is writing/)).toBeTruthy();
-  expect(ask("answer").getByText("Answer · nothing is changed")).toBeTruthy();
-  expect(ask("answer").getAllByRole("button", { name: "step 2" })).toHaveLength(2);
-  expect(ask("answer").queryByRole("button", { name: "Apply" })).toBeNull();
-  expect(ask("proposal with checks passing").getByText("Change · not saved yet")).toBeTruthy();
-  expect(ask("proposal with checks passing").getByRole("button", { name: "Apply" })).toBeTruthy();
-  expect(ask("proposal with checks passing").getByText("✓ checks pass on the proposal")).toBeTruthy();
-  expect(within(ask("proposal with checks passing").getByRole("list", { name: "Outline" })).getAllByRole("listitem")).toHaveLength(5);
-  expect(ask("proposal with checks passing").getByRole("list", { name: "Diff" }).textContent).toContain("Leave out drafts");
-  expect(ask("proposal with a problem").getByRole("list", { name: "Problems" }).textContent).toContain('no agent "upgrader"');
-  expect(ask("refine").getByRole("textbox", { name: "One more sentence on the proposal" })).toBeTruthy();
-  expect(ask("no model").getByRole("alert").textContent).toContain("No model is available");
-  expect((story("Workflow editor, untrusted, read only").getByRole("textbox", { name: "Code of deploy" }) as HTMLTextAreaElement).readOnly).toBe(true);
   const stepsView = story("Workflow editor, outline only").getByRole("group", { name: "Selected step" });
   expect(stepsView.textContent).toContain("Asks you to look at the digest before it goes out.");
   expect(stepsView.textContent).toContain("Summarise each pull request · step 2");
+  expect(story("Workflow editor, broken file").getByRole("alert").textContent).toContain("ImportError");
+  expect((story("Workflow editor, ask golem, asking").getByRole("textbox", { name: "Ask golem to change this workflow" }) as HTMLInputElement).value).toBe("add a step after 1");
   const fields = story("Step fields, agent step").getByRole("group", { name: "Selected step" });
-  expect((within(fields).getByLabelText("brief") as HTMLTextAreaElement).value).toBe("Upgrade httpx. Fix what breaks.");
   expect((within(fields).getByLabelText("agent") as HTMLSelectElement).value).toBe("worker");
   expect((within(fields).getByLabelText("model") as HTMLSelectElement).value).toBe("cheapest");
   expect((within(fields).getByLabelText("budget") as HTMLInputElement).value).toBe("$0.50");
-  expect((within(fields).getByRole("checkbox", { name: "Only once" }) as HTMLInputElement).checked).toBe(false);
-  const computed = story("Step fields, a value the code computes").getByRole("group", { name: "Selected step" });
-  expect(computed.textContent).toContain("f\"Check {fix['answer']}\"");
-  expect(within(computed).getByRole("button", { name: "Set brief in code, line 8" })).toBeTruthy();
-  expect(story("Step fields, code step").getByRole("group", { name: "Selected step" }).textContent).toContain("A code step has no fields");
   expect(story("Step fields, a field refused").getByRole("alert").textContent).toContain("model is a wish");
 });
 
-test("the gallery's Run dialog stories show each state", () => {
-  const theme = "slip";
-  showTheme(theme);
-  render(<Gallery only="workflows" />);
-  const story = (name: string) => within(screen.getByRole("region", { name: `${name}, ${theme}` }));
-  expect(story("Run dialog, defaults filled").getByRole("button", { name: "Run" })).toBeTruthy();
-  expect(story("Run dialog, required missing").getAllByText("Required.")).toHaveLength(2);
-  expect(story("Run dialog, every input type").getByLabelText("dry")).toBeTruthy();
-  expect(story("Run dialog, bad number and error from the start").getByText("Enter a number.")).toBeTruthy();
-  expect((story("Run dialog, starting").getByRole("button", { name: "Starting…" }) as HTMLButtonElement).disabled).toBe(true);
-  expect(story("Run dialog, no inputs").getByText(/takes no inputs/)).toBeTruthy();
-});
-
-test("the gallery's Workflow run section shows each state", () => {
-  showTheme("slip");
-  const { container } = render(<Gallery only="workflow-run" />);
-  // A role query over the whole gallery is slow; the stories are named with aria-label, so a selector finds them at once.
-  const region = (name: string): HTMLElement => {
-    const found = container.querySelector<HTMLElement>(`[role="region"][aria-label="${name}"]`);
-    if (!found) throw new Error(`No region named ${name}`);
-    return found;
-  };
-  const theme = "slip";
-  for (const title of [
-    "Workflow run, running",
-    "Workflow run, waiting for a review",
-    "Workflow run, tool ask and worker row",
-    "Workflow run, failed",
-    "Workflow run, cancelled",
-    "Workflow run, done with no result: what it did",
-    "Workflow run, done with a text result",
-    "Workflow run, done with a file result",
-    "Workflow run, done with a file result that was cut",
-    "Workflow run, done with several results",
-    "Workflow run, thirty steps in a loop",
-  ]) {
-    expect(region(`${title}, ${theme}`), title).toBeTruthy();
-  }
-  expect(within(region(`Workflow run, waiting for a review, ${theme}`)).getByRole("region", { name: "Review, Send this digest?" })).toBeTruthy();
-  expect(within(region(`Workflow run, tool ask and worker row, ${theme}`)).getByRole("region", { name: "Review, Run gh_pr_create?" })).toBeTruthy();
-  expect(within(region(`Workflow run, failed, ${theme}`)).getByRole("button", { name: "Resume" })).toBeTruthy();
-  expect(within(region(`Workflow run, failed, ${theme}`)).getByRole("button", { name: "Why did this fail?" })).toBeTruthy();
-  expect(within(region(`Workflow run, done with no result: what it did, ${theme}`)).getByRole("group", { name: "What it did" })).toBeTruthy();
-  expect(within(region(`Workflow run, done with a text result, ${theme}`)).getByRole("group", { name: "Result: Morning briefing" })).toBeTruthy();
-  expect(within(region(`Workflow run, done with several results, ${theme}`)).getByRole("tab", { name: "Failing checks" })).toBeTruthy();
-  expect(within(region(`Workflow run, thirty steps in a loop, ${theme}`)).getByRole("button", { name: /^Read each feed, 26 of 30/ })).toBeTruthy();
-});
-
-test("the gallery's New workflow stories show the empty page, the page, a project, a taken name, a refusal, a draft and the schedule question", () => {
+test("the gallery's Run dialog stories draw each state", () => {
   const theme = "slip";
   showTheme(theme);
   const { container } = render(<Gallery only="workflows" />);
-  const story = (name: string) => {
-    const region = container.querySelector<HTMLElement>(`[role="region"][aria-label="${name}, ${theme}"]`);
-    if (region === null) throw new Error(`no story ${name}`);
-    return within(region);
-  };
-  const nothing = story("Workflows, nothing yet");
-  expect(nothing.getByRole("heading", { name: "No workflows yet" })).toBeTruthy();
-  expect(nothing.getByRole("button", { name: "+ New workflow" })).toBeTruthy();
-  expect(nothing.queryByRole("list", { name: "Starter workflows" })).toBeNull();
-  const page = story("New workflow, the page");
-  expect(page.getByRole("heading", { name: "New workflow" })).toBeTruthy();
-  expect(page.getByRole("heading", { name: "Morning briefing" })).toBeTruthy();
-  expect(page.getByRole("heading", { name: "From a chat" }).parentElement?.querySelector("button")).toBeNull();
-  const project = story("New workflow, in a project, with a project starter");
-  expect(project.getAllByRole("button", { name: "Use this starter" }).every((button) => !(button as HTMLButtonElement).disabled)).toBe(true);
-  expect((project.getByRole("combobox", { name: "Saved in" }) as HTMLSelectElement).value).toBe("project");
-  expect(story("New workflow, name taken").getByText(/is there already\. Try pr_digest_2\./)).toBeTruthy();
-  expect(story("New workflow, name refused by the daemon").getByText(/exists already; it was not changed/)).toBeTruthy();
-  expect(story("New workflow, golem could not write").getByRole("alert").textContent).toContain("no model is available");
-  const draft = story("New workflow, a draft, not saved");
-  expect(draft.getByRole("list", { name: "Outline" })).toBeTruthy();
-  expect(draft.getByText(/Nothing has run and nothing is saved/)).toBeTruthy();
-  expect(draft.queryByRole("group", { name: "Run it on a schedule?" })).toBeNull();
-  expect(story("New workflow, saved, run it on a schedule").getByRole("group", { name: "Run it on a schedule?" })).toBeTruthy();
-  const empty = story("New workflow, an empty file");
-  expect(empty.getByRole("button", { name: "Code" }).getAttribute("aria-pressed")).toBe("true");
+  expectDrawn(container, ["defaults filled", "required missing", "every input type", "bad number and error from the start", "starting", "no inputs"].map((name) => `Run dialog, ${name}, ${theme}`));
+});
+
+test("the gallery's Workflow run section draws each state", () => {
+  showTheme("slip");
+  const { container } = render(<Gallery only="workflow-run" />);
+  expectDrawn(
+    container,
+    [
+      "running",
+      "waiting for a review",
+      "tool ask and worker row",
+      "failed",
+      "cancelled",
+      "done with no result: what it did",
+      "done with a text result",
+      "done with a file result",
+      "done with a file result that was cut",
+      "done with several results",
+      "thirty steps in a loop",
+    ].map((title) => `Workflow run, ${title}, slip`),
+  );
+});
+
+test("the gallery's New workflow stories draw the empty page, the page, a project, a taken name, a refusal, a draft and the schedule question", () => {
+  const theme = "slip";
+  showTheme(theme);
+  const { container } = render(<Gallery only="workflows" />);
+  expectDrawn(
+    container,
+    [
+      "Workflows, nothing yet",
+      "New workflow, the page",
+      "New workflow, in a project, with a project starter",
+      "New workflow, name taken",
+      "New workflow, name refused by the daemon",
+      "New workflow, golem could not write",
+      "New workflow, a draft, not saved",
+      "New workflow, saved, run it on a schedule",
+      "New workflow, an empty file",
+    ].map((name) => `${name}, ${theme}`),
+  );
+  const story = (name: string) => within(container.querySelector<HTMLElement>(`[role="region"][aria-label="${name}, ${theme}"]`) as HTMLElement);
+  // No other test checks these: no starters beside the empty page, a starter button where a chat is the source, and the code view of an empty file.
+  expect(story("Workflows, nothing yet").queryByRole("list", { name: "Starter workflows" })).toBeNull();
+  expect(story("New workflow, the page").getByRole("heading", { name: "From a chat" }).parentElement?.querySelector("button")).toBeNull();
+  expect(story("New workflow, an empty file").getByRole("button", { name: "Code" }).getAttribute("aria-pressed")).toBe("true");
 });

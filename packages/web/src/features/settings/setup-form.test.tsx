@@ -243,6 +243,14 @@ test("with Ollama missing and no model: Install Ollama, Pick a model…, and the
   expect(card("Model").getByRole("button", { name: "Pick a model…" })).toBeTruthy();
 });
 
+test("Ollama installed but stopped says models can't load, tints the row and offers Start Ollama", async () => {
+  mount(OK_ROWS.map((row) => (row.part === "engine" ? { ...row, state: "warn" as const, detail: "not running · models can't load", action: "start_ollama" as const } : row)));
+  await screen.findByRole("list", { name: "Health" });
+  expect(screen.getByText("Ollama isn't running, so models can't load.")).toBeTruthy();
+  expect(screen.getByText("Ollama", { selector: "p" }).closest("li")?.className).toContain("bg-wait-soft");
+  expect(card("Ollama").getByRole("button", { name: "Start Ollama" })).toBeTruthy();
+});
+
 test("a service that is not kept shows the command with Copy, and Copy writes it", async () => {
   const rows = OK_ROWS.map((row) => (row.part === "service" ? { ...row, state: "warn" as const } : row));
   const { user } = mount(rows);

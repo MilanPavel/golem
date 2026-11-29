@@ -44,6 +44,7 @@ const summary = () => screen.getByRole("region", { name: "Right now" }).textCont
 test("every part shows the values the daemon sends", async () => {
   mount(SAMPLE_ROUTING);
   await screen.findByRole("heading", { name: READY });
+  expect(screen.getByRole("group", { name: "Default route" })).toBeTruthy();
   expect(radio(/^Auto/).checked).toBe(true);
   expect(radio(/^Ask every time/).checked).toBe(true);
   expect(radio("ask me").checked).toBe(true);
@@ -256,6 +257,12 @@ test("the gate on the path says what it does", async () => {
   mount(SAMPLE_ROUTING);
   await screen.findByRole("heading", { name: READY });
   expect(screen.getByRole("button", { name: /^Paid gate: asks every time/ })).toBeTruthy();
+});
+
+test("with paid set to never the gate on the path is closed", async () => {
+  mount({ ...SAMPLE_ROUTING, routing: { ...SAMPLE_ROUTING.routing, paid: "never" } });
+  await screen.findByRole("heading", { name: READY });
+  expect(screen.getByRole("button", { name: /^Paid gate: closed\./ })).toBeTruthy();
 });
 
 test("a failed read shows the error and Retry reads again", async () => {

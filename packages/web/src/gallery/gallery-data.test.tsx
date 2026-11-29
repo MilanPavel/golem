@@ -1,40 +1,32 @@
 import { render, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { Gallery } from "./gallery.tsx";
-import { resetThemeAfterEach, showTheme } from "./gallery-test-utils.ts";
+import { expectDrawn, resetThemeAfterEach, showTheme } from "./gallery-test-utils.ts";
 
 resetThemeAfterEach();
 
-test("the gallery's Data section shows the panel, each tab of a source, and the steps of the add dialog, in both themes", () => {
+// What the panel, the tabs and the add dialog say is checked by features/data/data.test.tsx and queries.test.tsx;
+// axe by gallery-axe.test.tsx. These check that every state is drawn, and the few things no other test checks.
+test("the gallery's Data section draws the panel, each tab of a source, and the steps of the add dialog, in both themes", () => {
   for (const theme of ["slip", "kiln"] as const) {
     showTheme(theme);
-    const { unmount } = render(<Gallery only="data" />);
+    const { container, unmount } = render(<Gallery only="data" />);
     const region = (name: string) => within(screen.getByRole("region", { name: `${name}, ${theme}` }));
-    const panel = within(screen.getByRole("complementary", { name: `Data, ${theme}` }));
-    expect(panel.getAllByText(/^(This project|Yours)/).map((node) => node.textContent)).toEqual(["This project · shop-api", "Yours"]);
-    expect(within(screen.getByRole("complementary", { name: `Data, empty, ${theme}` })).getByText(/No sources yet/)).toBeTruthy();
-    expect(within(screen.getByRole("complementary", { name: `Data, loading, ${theme}` })).getByText("Loading sources.")).toBeTruthy();
-    expect(within(screen.getByRole("complementary", { name: `Data, not available yet, ${theme}` })).getByText(/not available yet/)).toBeTruthy();
-    expect(region("Source, rows open").getByText("Columns · every model may see these")).toBeTruthy();
+    expectDrawn(container, [
+      `Data, ${theme}`,
+      `Data, empty, ${theme}`,
+      `Data, loading, ${theme}`,
+      `Data, not available yet, ${theme}`,
+      ...["Source, rows open", "Source, rows local", "Source, schema only", "Source, not trusted", "Source, notes", "Source, notes, not available yet", "Source, queries", "Source, queries, none", "Source, settings", "Source, settings, built in", "Source, settings, database"].map((name) => `${name}, ${theme}`),
+      ...["Add dialog, kind", "Add dialog, files, checked", "Add dialog, files, not found", "Add dialog, database, tested", "Add dialog, database, not tested", "Add dialog, database, login can write", "Add dialog, database, could not connect", "Add dialog, privacy, files", "Add dialog, privacy, database, add failed"].map((name) => `${name}, ${theme}`),
+    ]);
+    // No other test checks the tabs of a source, the not trusted line, the Remove button of a source, the first step of the add dialog or its privacy and failure lines.
     expect(region("Source, rows local").getByRole("tab", { name: "Rows" })).toBeTruthy();
     expect(region("Source, schema only").getByRole("tab", { name: "Columns" }).getAttribute("aria-selected")).toBe("true");
     expect(region("Source, not trusted").getAllByText(/trust this folder to use it/).length).toBeGreaterThan(0);
-    expect(region("Source, notes").getByLabelText("Notes of bank")).toBeTruthy();
-    expect(region("Source, notes, not available yet").getByText("Notes come in a later version of golem.")).toBeTruthy();
-    expect(region("Source, queries").getByRole("list", { name: "Saved queries" })).toBeTruthy();
-    expect(region("Source, queries, none").getByText(/A saved query is a named question/)).toBeTruthy();
     expect(region("Source, settings").getByRole("button", { name: "Remove source" })).toBeTruthy();
-    expect(region("Source, settings, built in").queryByRole("button", { name: "Remove source" })).toBeNull();
     expect(region("Add dialog, kind").getByRole("radio", { name: /Files or a folder/ })).toBeTruthy();
-    expect(region("Add dialog, files, checked").getByText("36 files match, one table: transactions.")).toBeTruthy();
-    expect(region("Add dialog, files, not found").getByRole("alert").textContent).toContain("No files match");
-    expect(region("Add dialog, database, tested").getByText("goes to the macOS Keychain, never to a file or a model")).toBeTruthy();
-    expect(region("Add dialog, database, tested").getByText("connected · PostgreSQL 17.2 · 3 tables · 1 schema")).toBeTruthy();
-    expect(region("Add dialog, database, not tested").getByText(/You have not tested the connection/)).toBeTruthy();
-    expect(region("Add dialog, database, login can write").getByText(/This login can change data/)).toBeTruthy();
     expect(region("Add dialog, database, could not connect").getByRole("alert").textContent).toContain("password authentication failed");
-    expect(region("Source, settings, database").getByText("password in the macOS Keychain · golem/data/shop_prod")).toBeTruthy();
-    expect(region("Source, settings, database").getByRole("button", { name: "Change password" })).toBeTruthy();
     expect(region("Add dialog, privacy, files").getByText("suggested")).toBeTruthy();
     expect(region("Add dialog, privacy, database, add failed").getByRole("alert").textContent).toContain("password authentication failed");
     unmount();

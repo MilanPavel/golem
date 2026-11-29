@@ -1,19 +1,13 @@
-import { render, screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { render } from "@testing-library/react";
+import { test } from "vitest";
 import { Gallery } from "./gallery.tsx";
-import { resetThemeAfterEach, showTheme } from "./gallery-test-utils.ts";
+import { expectDrawn, resetThemeAfterEach, showTheme } from "./gallery-test-utils.ts";
 
 resetThemeAfterEach();
 
-test("the gallery's MCP servers section shows the catalog cards and the import list, nothing picked to start", () => {
+// The catalog cards and the import list are checked by features/settings/mcp.test.tsx; axe by gallery-axe.test.tsx.
+test("the gallery's MCP servers section draws the catalog and the import list, with nothing and with some picked", () => {
   showTheme("slip");
-  render(<Gallery only="mcp-servers" />);
-  const catalog = within(screen.getByRole("region", { name: "MCP servers, Catalog" }));
-  expect(catalog.getByRole("heading", { name: "GitHub" })).toBeTruthy();
-  expect(catalog.getByRole("heading", { name: "Another server" })).toBeTruthy();
-  const none = within(screen.getByRole("region", { name: "MCP servers, Import with nothing picked" }));
-  expect(none.getByText("0 selected")).toBeTruthy();
-  expect((none.getByRole("button", { name: "Import" }) as HTMLButtonElement).disabled).toBe(true);
-  const some = within(screen.getByRole("region", { name: "MCP servers, Import with some picked" }));
-  expect(some.getByRole("button", { name: "Import 2" })).toBeTruthy();
+  const { container } = render(<Gallery only="mcp-servers" />);
+  expectDrawn(container, ["MCP servers, Catalog", "MCP servers, Import with nothing picked", "MCP servers, Import with some picked"]);
 });
