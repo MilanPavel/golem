@@ -25844,6 +25844,7 @@ public struct RunInfo: Codable {
     public let watchPath: String?
     public let workflowID: String?
     public let workflowRunID: String?
+    public let workflowTrigger: String?
 
     public enum CodingKeys: String, CodingKey {
         case approvals = "approvals"
@@ -25863,9 +25864,10 @@ public struct RunInfo: Codable {
         case watchPath = "watch_path"
         case workflowID = "workflow_id"
         case workflowRunID = "workflow_run_id"
+        case workflowTrigger = "workflow_trigger"
     }
 
-    public init(approvals: Int?, endedAt: String?, folder: String?, kind: RunInfoKind, origin: String, reason: String?, routine: String?, routineRunID: String?, sessionID: String?, startedAt: String?, status: RoutineFinishedStatus, steps: Int?, summary: String?, trigger: ParamsTrigger?, watchPath: String?, workflowID: String?, workflowRunID: String?) {
+    public init(approvals: Int?, endedAt: String?, folder: String?, kind: RunInfoKind, origin: String, reason: String?, routine: String?, routineRunID: String?, sessionID: String?, startedAt: String?, status: RoutineFinishedStatus, steps: Int?, summary: String?, trigger: ParamsTrigger?, watchPath: String?, workflowID: String?, workflowRunID: String?, workflowTrigger: String?) {
         self.approvals = approvals
         self.endedAt = endedAt
         self.folder = folder
@@ -25883,6 +25885,7 @@ public struct RunInfo: Codable {
         self.watchPath = watchPath
         self.workflowID = workflowID
         self.workflowRunID = workflowRunID
+        self.workflowTrigger = workflowTrigger
     }
 }
 
@@ -25966,6 +25969,7 @@ public struct RunElement: Codable {
     public let watchPath: String?
     public let workflowID: String?
     public let workflowRunID: String?
+    public let workflowTrigger: String?
 
     public enum CodingKeys: String, CodingKey {
         case approvals = "approvals"
@@ -25985,9 +25989,10 @@ public struct RunElement: Codable {
         case watchPath = "watch_path"
         case workflowID = "workflow_id"
         case workflowRunID = "workflow_run_id"
+        case workflowTrigger = "workflow_trigger"
     }
 
-    public init(approvals: Int?, endedAt: String?, folder: String?, kind: RunInfoKind, origin: String, reason: String?, routine: String?, routineRunID: String?, sessionID: String?, startedAt: String?, status: RoutineFinishedStatus, steps: Int?, summary: String?, trigger: ParamsTrigger?, watchPath: String?, workflowID: String?, workflowRunID: String?) {
+    public init(approvals: Int?, endedAt: String?, folder: String?, kind: RunInfoKind, origin: String, reason: String?, routine: String?, routineRunID: String?, sessionID: String?, startedAt: String?, status: RoutineFinishedStatus, steps: Int?, summary: String?, trigger: ParamsTrigger?, watchPath: String?, workflowID: String?, workflowRunID: String?, workflowTrigger: String?) {
         self.approvals = approvals
         self.endedAt = endedAt
         self.folder = folder
@@ -26005,6 +26010,7 @@ public struct RunElement: Codable {
         self.watchPath = watchPath
         self.workflowID = workflowID
         self.workflowRunID = workflowRunID
+        self.workflowTrigger = workflowTrigger
     }
 }
 

@@ -22,6 +22,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from golem.paths import guard_definition_write
 from golem.routine_scheduler import trusted_folders
 from golem.store.workflow_runs import (
     WorkflowReviewRecord,
@@ -536,6 +537,7 @@ class WorkflowService:
             )
         temp = entry.path.with_name(f".{entry.path.name}.{os.getpid()}.tmp")
         try:
+            guard_definition_write(entry.path)
             temp.write_bytes(code.encode("utf-8"))
             temp.replace(entry.path)
         except OSError as exc:

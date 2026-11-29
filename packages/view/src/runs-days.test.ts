@@ -99,6 +99,22 @@ test("filters combine, and a null filter keeps everything", () => {
   assert.equal(hasRunFilters({ state: "failed" }), true);
 });
 
+test("a workflow run is started by who its stored trigger says, and a routine firing's trigger wins", () => {
+  const flow = (workflow_trigger: string | null, trigger?: RunLike["trigger"]) => run("w", { kind: "workflow", origin: "workflow:pr", workflow_trigger, trigger });
+  assert.equal(runStartedBy(flow("manual")), "you");
+  assert.equal(runStartedBy(flow("try")), "you");
+  assert.equal(runStartedBy(flow("chat")), "golem");
+  assert.equal(runStartedBy(flow("routine:nightly")), "routine");
+  assert.equal(runStartedBy(flow("manual", "schedule")), "routine");
+  assert.equal(runStartedBy(flow("routine:nightly", "manual")), "you");
+  assert.equal(runStartedBy(flow(null)), null);
+  const runs = [flow("manual"), flow("chat"), run("c", { kind: "ask" })];
+  assert.equal(filterRuns(runs, { by: "golem" }).length, 1);
+  assert.equal(filterRuns(runs, { by: "you" }).length, 1);
+  assert.equal(parseRunBy("golem"), "golem");
+  assert.equal(runByChipText("golem"), "Started by: golem");
+});
+
 test("an address value that is not an option is ignored, and the chips say their choice", () => {
   assert.equal(parseRunBy("routine"), "routine");
   assert.equal(parseRunBy("robot"), null);

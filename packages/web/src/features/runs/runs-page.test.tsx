@@ -185,7 +185,7 @@ test("the Started by and State chips offer what the rows can tell, filter, combi
   await user.click(screen.getByRole("menuitemradio", { name: "Failed" }));
   expect(navigate).toHaveBeenCalledWith("/runs?state=failed");
   await user.click(screen.getByRole("button", { name: "Started by: anyone. Change" }));
-  expect(screen.getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(["Anyone", "You", "A routine", "The CLI"]);
+  expect(screen.getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(["Anyone", "You", "A routine", "golem", "The CLI"]);
   await user.keyboard("{Escape}");
   const flow = encodeURIComponent(SAMPLE_FILTER_WORKFLOW);
   rerender(<RunsView runs={SAMPLE_MIXED_RUNS} now={RUNS_NOW} state="failed" by="routine" workflow={SAMPLE_FILTER_WORKFLOW} onNavigate={navigate} renderResult={() => null} />);

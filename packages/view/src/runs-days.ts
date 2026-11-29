@@ -78,17 +78,21 @@ export function runDayHeading(group: Pick<RunDayGroup<unknown>, "label" | "items
   return `${group.label} (${group.items.length})`;
 }
 
-/** Who started a run, as far as a row can tell: you (Run now), a routine (schedule, new file, hook), or the CLI (`golem ask --detach`). */
-export type RunBy = "you" | "routine" | "cli";
+/** Who started a run, as far as a row can tell: you (Run now, a trial run), a routine (schedule, new file, hook), golem (from a chat), or the CLI (`golem ask --detach`). */
+export type RunBy = "you" | "routine" | "golem" | "cli";
 
-/** The choices of the "Started by" chip. A workflow run that carries no trigger cannot be told, so it is under none of them. */
+/** The choices of the "Started by" chip. A workflow run whose trigger is unknown (an older daemon) is under none of them. */
 export const RUN_BY_OPTIONS: readonly { value: RunBy; label: string }[] = [
   { value: "you", label: "You" },
   { value: "routine", label: "A routine" },
+  { value: "golem", label: "golem" },
   { value: "cli", label: "The CLI" },
 ];
 
-/** Who started the run, or null when the row does not say (a workflow run has no trigger). */
+/**
+ * Who started the run, or null when the row does not say. A routine firing's trigger wins; else a workflow run's stored
+ * trigger: `manual` and `try` are you, `chat` is golem, `routine:<name>` (and the unused `schedule`/`file`) a routine.
+ */
 export function runStartedBy(run: RunLike): RunBy | null {
   switch (run.trigger) {
     case "manual":
@@ -98,8 +102,15 @@ export function runStartedBy(run: RunLike): RunBy | null {
     case "hook":
       return "routine";
     default:
-      return run.kind === "ask" ? "cli" : null;
+      return run.kind === "ask" ? "cli" : workflowStartedBy(run.workflow_trigger);
   }
+}
+
+function workflowStartedBy(trigger: string | null | undefined): RunBy | null {
+  if (trigger === "manual" || trigger === "try") return "you";
+  if (trigger === "chat") return "golem";
+  if (trigger === "schedule" || trigger === "file" || trigger?.startsWith("routine:")) return "routine";
+  return null;
 }
 
 /** The state a run is filtered by: the words its status gets in the rows, with queued and running as one. */

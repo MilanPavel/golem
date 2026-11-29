@@ -3116,6 +3116,11 @@ class RunInfo(BaseModel):
     workflow_id: str | None = Field(default=None, min_length=1)
     """The id of the workflow a workflow run is of, so the Runs page can filter by it. Null for the
     others, and for a row an older daemon sent (a client then matches ``origin``)."""
+    workflow_trigger: str | None = Field(default=None, min_length=1)
+    """What started a workflow run, as ``workflow_runs.trigger`` stores it: ``manual`` (Run now,
+    Run again), ``try`` (a draft's trial run), ``chat`` (golem started it from a chat),
+    ``routine:<name>`` (a routine started it; ``trigger`` then says how the routine fired).
+    Null when the row has no workflow run, and for a row an older daemon sent."""
 
 
 class RunListParams(BaseModel):
