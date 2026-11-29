@@ -27,13 +27,17 @@ jobs:
 
   test-py:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup
 
       - name: Python tests
-        run: just test-py
+        run: just test-py ${{ matrix.shard }}/3
 
   test-js:
     runs-on: ubuntu-24.04

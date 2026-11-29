@@ -138,9 +138,13 @@ test:
     just test-js
     just test-web
 
-# The Python tests.
-test-py:
-    uv run pytest
+# The Python tests. CI passes a shard, such as `just test-py 2/3` (whole files, balanced by time).
+test-py shard="1/1":
+    uv run pytest --shard={{shard}}
+
+# Measure the seconds each Python test file takes, for the shards (about 10 minutes; use a quiet machine).
+test-durations:
+    uv run pytest --record-durations=packages/daemon/tests/.test-durations.json
 
 # Print the routing cases as a Markdown table, for "Routing a turn" in docs/architecture/models.md.
 routing-table:
