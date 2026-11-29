@@ -281,6 +281,7 @@ async def _workflow_row(runs: WorkflowRuns, row: HeadlessRun, info: RunInfo) -> 
             "approvals": len(asked),
             "workflow_run_id": run.workflow_run_id,
             "workflow_id": run.workflow_id,
+            "workflow_trigger": run.trigger,
         }
     )
 
