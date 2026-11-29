@@ -45,6 +45,8 @@ class ClientConnection:
         self.welcomed = False
         self.device: str | None = None
         """The paired phone this connection speaks for, set by ``connection.identify``."""
+        self.app: str | None = None
+        """The app key this connection speaks for, set by ``connection.identify_app``. Final."""
         self._writer = writer
         self._max_pending = max_pending
         self._queue: asyncio.Queue[bytes] = asyncio.Queue()

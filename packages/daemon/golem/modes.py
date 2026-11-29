@@ -173,6 +173,7 @@ SERVE_METHODS = frozenset(
         "chat.suggestions",
         "config.get",
         "config.raw.get",
+        "connection.identify_app",
         "cost.get",
         "daemon.status",
         "data.browse",
@@ -270,6 +271,10 @@ SERVE_METHODS = frozenset(
         "session.set_plan",
         "session.set_route",
         "session.set_skills",
+        "serve.key.check",
+        "serve.key.create",
+        "serve.key.list",
+        "serve.key.revoke",
         "setup.status",
         "skill.list",
         "skill.read",
@@ -295,6 +300,38 @@ Every method the daemon registers is in this set or in one of the refused sets a
 test fails for one that is in neither. A method that writes a definition (settings, agents,
 skills, workflows, routines, data sources, MCP servers) is refused. One that writes state is
 allowed."""
+
+APP_METHODS = frozenset(
+    {
+        "agents.list",
+        "daemon.status",
+        "hello",
+        "ping",
+        "workflow.cancel",
+        "workflow.read_output",
+        "workflow.resume",
+        "workflow.review.answer",
+        "workflow.start",
+        "workflow.status",
+    }
+)
+"""The RPC methods a connection that speaks for an app key may call (ADR-064, step 21.7).
+
+The daemon enforces it, so a line an app identity sends straight on the socket gets the same
+answer as one through the gateway. A chat method is added by the step that serves chat.
+``session.create`` is not here: a session with a ``branch`` would switch the folder's git branch
+(#2012). The key methods (``serve.key.*``) and ``connection.identify_app`` are not here either:
+only the owner's own connection makes keys, and an app identity is one way."""
+
+REFUSED_FOR_APP = -32029
+"""The error code for a call an app identity may not make."""
+
+
+def refused_for_app(method: str) -> str | None:
+    """Why a connection that speaks for an app key may not call ``method``, or None."""
+    if method in APP_METHODS:
+        return None
+    return "an app key may not call this method"
 
 
 def refused(caps: Capabilities, method: str) -> str | None:
@@ -328,17 +365,20 @@ def secret_store(caps: Capabilities | None = None) -> SecretStore:
 
 
 __all__ = [
+    "APP_METHODS",
     "CHANGE_METHODS",
     "DEVICE_METHODS",
     "EDIT_METHODS",
     "LOCAL_MODEL_METHODS",
     "MODES",
     "PERSONAL",
+    "REFUSED_FOR_APP",
     "REFUSED_IN_SERVE",
     "SERVE",
     "SERVE_METHODS",
     "Capabilities",
     "capabilities",
     "refused",
+    "refused_for_app",
     "secret_store",
 ]

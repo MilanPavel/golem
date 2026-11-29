@@ -1,0 +1,17 @@
+{
+  "additionalProperties": false,
+  "description": "``serve.key.create``. Make a key called ``name``. Local only.",
+  "properties": {
+    "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "ServeKeyCreateParams",
+  "type": "object"
+}

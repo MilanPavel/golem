@@ -230,6 +230,11 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "device.rename": "browser",
     "device.revoke": "browser",
     "connection.identify": "local",
+    "connection.identify_app": "local",
+    "serve.key.create": "local",
+    "serve.key.list": "local",
+    "serve.key.revoke": "local",
+    "serve.key.check": "local",
 }
 
 BROWSER_METHODS: Final[frozenset[str]] = frozenset(

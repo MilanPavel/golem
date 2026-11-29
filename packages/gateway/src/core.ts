@@ -18,5 +18,5 @@ export {
 } from "./bridge.ts";
 export type { Bridge, BridgeIO, BridgeOptions } from "./bridge.ts";
 export { assetCacheControl, assetContentType, assetKey, fallbackKey } from "./assets.ts";
-export { problem, requestId } from "./problem.ts";
+export { problem, requestId, traceparent } from "./problem.ts";
 export type { ProblemCode, ProblemOptions } from "./problem.ts";

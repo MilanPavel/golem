@@ -225,6 +225,7 @@ public enum MethodAccess {
         "auth.set",
         "config.raw.set_protected",
         "connection.identify",
+        "connection.identify_app",
         "device.pair.request",
         "device.sync",
         "eval.routing",
@@ -232,6 +233,10 @@ public enum MethodAccess {
         "model.check",
         "relay.dh",
         "relay.sign",
+        "serve.key.check",
+        "serve.key.create",
+        "serve.key.list",
+        "serve.key.revoke",
         "skill.create_protected",
         "skill.write_protected",
     ]

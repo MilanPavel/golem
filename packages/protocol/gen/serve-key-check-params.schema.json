@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "``serve.key.check``. The gateway asks whether a presented key is good. Local only.",
+  "properties": {
+    "key": {
+      "maxLength": 512,
+      "title": "Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "ServeKeyCheckParams",
+  "type": "object"
+}

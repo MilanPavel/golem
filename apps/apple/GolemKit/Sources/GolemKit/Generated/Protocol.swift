@@ -1943,6 +1943,35 @@ public struct AgentsSetWishResultWishResolution: Codable {
     }
 }
 
+/// One key of the app. The key itself is never shown again after it was made.
+// MARK: - AppKeyInfo
+public struct AppKeyInfo: Codable {
+    public let createdAt: String
+    public let id: String
+    public let kind: String
+    public let lastUsedAt: String?
+    public let name: String
+    public let revokedAt: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case createdAt = "created_at"
+        case id = "id"
+        case kind = "kind"
+        case lastUsedAt = "last_used_at"
+        case name = "name"
+        case revokedAt = "revoked_at"
+    }
+
+    public init(createdAt: String, id: String, kind: String, lastUsedAt: String?, name: String, revokedAt: String?) {
+        self.createdAt = createdAt
+        self.id = id
+        self.kind = kind
+        self.lastUsedAt = lastUsedAt
+        self.name = name
+        self.revokedAt = revokedAt
+    }
+}
+
 /// A tool call waits for the user. The run is paused until ``approval.respond``.
 ///
 /// ``source`` is the rule that asked, such as ``built-in default``.
@@ -4040,6 +4069,32 @@ public struct ConfigRule: Codable {
         self.path = path
         self.source = source
         self.tool = tool
+    }
+}
+
+/// ``connection.identify_app``. The gateway names the app key a connection speaks for.
+///
+/// From then on the daemon answers only the methods an app may call (``APP_METHODS``),
+/// however
+/// the line got to the socket. There is no way back.
+// MARK: - ConnectionIdentifyAppParams
+public struct ConnectionIdentifyAppParams: Codable {
+    public let keyID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case keyID = "key_id"
+    }
+
+    public init(keyID: String) {
+        self.keyID = keyID
+    }
+}
+
+/// Empty. An unknown or revoked key gets an error instead.
+// MARK: - ConnectionIdentifyAppResult
+public struct ConnectionIdentifyAppResult: Codable {
+
+    public init() {
     }
 }
 
@@ -27572,6 +27627,211 @@ public struct RuntimeInstallResult: Codable {
     public init(name: RuntimeEnum, started: Bool) {
         self.name = name
         self.started = started
+    }
+}
+
+/// ``serve.key.check``. The gateway asks whether a presented key is good. Local only.
+// MARK: - ServeKeyCheckParams
+public struct ServeKeyCheckParams: Codable {
+    public let key: String
+
+    public enum CodingKeys: String, CodingKey {
+        case key = "key"
+    }
+
+    public init(key: String) {
+        self.key = key
+    }
+}
+
+/// ``valid`` is false, with no id, for a key that is malformed, unknown or revoked.
+// MARK: - ServeKeyCheckResult
+public struct ServeKeyCheckResult: Codable {
+    public let id: String?
+    public let kind: String?
+    public let valid: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case kind = "kind"
+        case valid = "valid"
+    }
+
+    public init(id: String?, kind: String?, valid: Bool) {
+        self.id = id
+        self.kind = kind
+        self.valid = valid
+    }
+}
+
+/// ``serve.key.create``. Make a key called ``name``. Local only.
+// MARK: - ServeKeyCreateParams
+public struct ServeKeyCreateParams: Codable {
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case name = "name"
+    }
+
+    public init(name: String) {
+        self.name = name
+    }
+}
+
+/// ``key`` is the secret, shown this once. ``info`` is what is kept.
+// MARK: - ServeKeyCreateResult
+public struct ServeKeyCreateResult: Codable {
+    public let info: InfoClass
+    public let key: String
+
+    public enum CodingKeys: String, CodingKey {
+        case info = "info"
+        case key = "key"
+    }
+
+    public init(info: InfoClass, key: String) {
+        self.info = info
+        self.key = key
+    }
+}
+
+/// One key of the app. The key itself is never shown again after it was made.
+// MARK: - InfoClass
+public struct InfoClass: Codable {
+    public let createdAt: String
+    public let id: String
+    public let kind: String
+    public let lastUsedAt: String?
+    public let name: String
+    public let revokedAt: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case createdAt = "created_at"
+        case id = "id"
+        case kind = "kind"
+        case lastUsedAt = "last_used_at"
+        case name = "name"
+        case revokedAt = "revoked_at"
+    }
+
+    public init(createdAt: String, id: String, kind: String, lastUsedAt: String?, name: String, revokedAt: String?) {
+        self.createdAt = createdAt
+        self.id = id
+        self.kind = kind
+        self.lastUsedAt = lastUsedAt
+        self.name = name
+        self.revokedAt = revokedAt
+    }
+}
+
+/// ``serve.key.list``. Local only.
+// MARK: - ServeKeyListParams
+public struct ServeKeyListParams: Codable {
+
+    public init() {
+    }
+}
+
+/// Active keys first, then revoked ones.
+// MARK: - ServeKeyListResult
+public struct ServeKeyListResult: Codable {
+    public let keys: [KeyElement]
+
+    public enum CodingKeys: String, CodingKey {
+        case keys = "keys"
+    }
+
+    public init(keys: [KeyElement]) {
+        self.keys = keys
+    }
+}
+
+/// One key of the app. The key itself is never shown again after it was made.
+// MARK: - KeyElement
+public struct KeyElement: Codable {
+    public let createdAt: String
+    public let id: String
+    public let kind: String
+    public let lastUsedAt: String?
+    public let name: String
+    public let revokedAt: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case createdAt = "created_at"
+        case id = "id"
+        case kind = "kind"
+        case lastUsedAt = "last_used_at"
+        case name = "name"
+        case revokedAt = "revoked_at"
+    }
+
+    public init(createdAt: String, id: String, kind: String, lastUsedAt: String?, name: String, revokedAt: String?) {
+        self.createdAt = createdAt
+        self.id = id
+        self.kind = kind
+        self.lastUsedAt = lastUsedAt
+        self.name = name
+        self.revokedAt = revokedAt
+    }
+}
+
+/// ``serve.key.revoke``. ``key`` is an id, or the name of an active key. Local only.
+// MARK: - ServeKeyRevokeParams
+public struct ServeKeyRevokeParams: Codable {
+    public let key: String
+
+    public enum CodingKeys: String, CodingKey {
+        case key = "key"
+    }
+
+    public init(key: String) {
+        self.key = key
+    }
+}
+
+/// ``revoked`` is false when the key was already revoked.
+// MARK: - ServeKeyRevokeResult
+public struct ServeKeyRevokeResult: Codable {
+    public let key: ServeKeyRevokeResultKey
+    public let revoked: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case key = "key"
+        case revoked = "revoked"
+    }
+
+    public init(key: ServeKeyRevokeResultKey, revoked: Bool) {
+        self.key = key
+        self.revoked = revoked
+    }
+}
+
+/// One key of the app. The key itself is never shown again after it was made.
+// MARK: - ServeKeyRevokeResultKey
+public struct ServeKeyRevokeResultKey: Codable {
+    public let createdAt: String
+    public let id: String
+    public let kind: String
+    public let lastUsedAt: String?
+    public let name: String
+    public let revokedAt: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case createdAt = "created_at"
+        case id = "id"
+        case kind = "kind"
+        case lastUsedAt = "last_used_at"
+        case name = "name"
+        case revokedAt = "revoked_at"
+    }
+
+    public init(createdAt: String, id: String, kind: String, lastUsedAt: String?, name: String, revokedAt: String?) {
+        self.createdAt = createdAt
+        self.id = id
+        self.kind = kind
+        self.lastUsedAt = lastUsedAt
+        self.name = name
+        self.revokedAt = revokedAt
     }
 }
 

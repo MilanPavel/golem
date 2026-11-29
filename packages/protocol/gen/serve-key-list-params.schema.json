@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``serve.key.list``. Local only.",
+  "properties": {},
+  "title": "ServeKeyListParams",
+  "type": "object"
+}

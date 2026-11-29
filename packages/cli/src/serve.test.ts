@@ -23,6 +23,15 @@ test("golem serve and golem serve check, nothing else", () => {
   for (const bad of [["--port", "1"], ["check", "x"], ["run"]]) assert.equal(parseServeArgs(bad), null, bad.join(" "));
 });
 
+test("golem serve keys create, list and revoke", () => {
+  assert.deepEqual(parseServeArgs(["keys", "create", "--name", "new", "monday"]), { keys: "create", name: "new monday" });
+  assert.deepEqual(parseServeArgs(["keys", "list"]), { keys: "list" });
+  assert.deepEqual(parseServeArgs(["keys", "revoke", "key_ab12"]), { keys: "revoke", key: "key_ab12" });
+  for (const bad of [["keys"], ["keys", "create"], ["keys", "create", "--name"], ["keys", "list", "x"], ["keys", "revoke"], ["keys", "revoke", "--x"]]) {
+    assert.equal(parseServeArgs(bad), null, bad.join(" "));
+  }
+});
+
 test("GOLEM_LISTEN is host:port, :port, [v6]:port or a port, and defaults to 0.0.0.0:8080", () => {
   assert.deepEqual(parseListen(undefined), { host: "0.0.0.0", port: 8080 });
   assert.deepEqual(parseListen(""), { host: "0.0.0.0", port: 8080 });

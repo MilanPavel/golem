@@ -24,7 +24,7 @@ LABEL org.opencontainers.image.title="golem" \
       org.opencontainers.image.licenses="NOASSERTION"
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates tini \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --user-group --home-dir /data --no-create-home --shell /usr/sbin/nologin golem \
     && mkdir -p /opt/golem /app /data /run/golem \
@@ -52,4 +52,6 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${GOLEM_PORT}; printf 'GET /healthz HTTP/1.0\\r\\nHost: 127.0.0.1:%s\\r\\n\\r\\n' \"$GOLEM_PORT\" >&3; head -n 1 <&3 | grep -q ' 200 '"]
 
-ENTRYPOINT ["golem-entrypoint"]
+# tini is process 1: it reaps what `golem serve` does not (the MCP servers are grandchildren) and passes
+# SIGTERM to `golem serve` alone, which drains and then stops the daemon. No `docker run --init` is needed.
+ENTRYPOINT ["/usr/bin/tini", "--", "golem-entrypoint"]

@@ -43,6 +43,7 @@ from golem.sessions.manager import SessionManager
 from golem.sessions.suggestions import ChatSuggestions
 from golem.sessions.usage import Usage
 from golem.skills.registry import SkillRegistry
+from golem.store.app_keys import AppKeyStore
 from golem.store.artifacts import ArtifactStore
 from golem.store.devices import DeviceStore
 from golem.store.inbox_posts import InboxPosts
@@ -73,6 +74,8 @@ class DaemonState:
     """Workflow files, the engine and the runs in flight (``workflow.*``)."""
     devices: DeviceStore | None = None
     """The device registry, once the database is open."""
+    app_keys: AppKeyStore | None = None
+    """The keys of the app (``golem serve keys``), once the database is open."""
     pairing: PairingManager | None = None
     """The open phone pairing, if any. Made with the registry."""
     models: ModelDiscovery | None = None

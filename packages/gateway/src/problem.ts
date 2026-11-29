@@ -8,6 +8,7 @@ export type ProblemCode =
   | "invalid_key"
   | "not_found"
   | "payload_too_large"
+  | "unsupported_media_type"
   | "rate_limited"
   | "draining"
   | "not_ready"
@@ -23,6 +24,14 @@ export function requestId(headers: Headers): string {
   return `req_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+const TRACEPARENT = /^[0-9a-f]{2}-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$/;
+
+/** The caller's W3C `traceparent` when it is well formed, else null. It is passed on, never made up. */
+export function traceparent(headers: Headers): string | null {
+  const given = headers.get("traceparent");
+  return given !== null && TRACEPARENT.test(given) ? given : null;
+}
+
 export interface ProblemOptions {
   status: number;
   code: ProblemCode;
@@ -31,11 +40,14 @@ export interface ProblemOptions {
   requestId: string;
   /** Seconds, for a 429 or 503. */
   retryAfter?: number;
+  /** More headers, for example `WWW-Authenticate` on a 401. */
+  headers?: Record<string, string>;
 }
 
 /** An `application/problem+json` response. It never holds a secret or message text: callers pass fixed words. */
 export function problem(opts: ProblemOptions): Response {
   const headers: Record<string, string> = {
+    ...opts.headers,
     "Content-Type": "application/problem+json",
     "Cache-Control": "no-store",
     "X-Request-Id": opts.requestId,

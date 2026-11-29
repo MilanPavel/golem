@@ -13,6 +13,7 @@ from test_server import RpcClient, rpc_result, start_daemon, stop_daemon
 
 from golem.config import load_settings
 from golem.modes import (
+    APP_METHODS,
     CHANGE_METHODS,
     DEVICE_METHODS,
     EDIT_METHODS,
@@ -220,3 +221,11 @@ def test_every_method_is_refused_or_allowed_in_serve() -> None:
         )
     known = set(standard_methods())
     assert all(group <= known for group in groups)
+
+
+def test_an_app_may_call_only_methods_a_serve_golem_answers() -> None:
+    assert APP_METHODS <= SERVE_METHODS
+    assert set(standard_methods()) >= APP_METHODS
+    assert not any(name.startswith("serve.key.") for name in APP_METHODS)
+    assert "session.create" not in APP_METHODS
+    assert "connection.identify_app" not in APP_METHODS

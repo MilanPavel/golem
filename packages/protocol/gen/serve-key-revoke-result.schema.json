@@ -1,0 +1,75 @@
+{
+  "$defs": {
+    "AppKeyInfo": {
+      "additionalProperties": false,
+      "description": "One key of the app. The key itself is never shown again after it was made.",
+      "properties": {
+        "created_at": {
+          "title": "Created At",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "last_used_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Used At"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "revoked_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revoked At"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "created_at"
+      ],
+      "title": "AppKeyInfo",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``revoked`` is false when the key was already revoked.",
+  "properties": {
+    "key": {
+      "$ref": "#/$defs/AppKeyInfo"
+    },
+    "revoked": {
+      "title": "Revoked",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "key",
+    "revoked"
+  ],
+  "title": "ServeKeyRevokeResult",
+  "type": "object"
+}

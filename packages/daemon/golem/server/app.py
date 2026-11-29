@@ -109,6 +109,7 @@ from golem.skills.bundled import bundled_skills_dir
 from golem.skills.index import index_section
 from golem.skills.pinned import pinned_section
 from golem.skills.registry import SkillRegistry
+from golem.store.app_keys import AppKeyStore
 from golem.store.artifacts import ArtifactStore
 from golem.store.blobs import BlobStore
 from golem.store.checkpoints import open_checkpoints
@@ -591,6 +592,7 @@ class DaemonApp:
                 devices = DeviceStore(database)
                 devices.on_change = self._devices_changed
                 self.state.devices = devices
+                self.state.app_keys = AppKeyStore(database)
                 if self.caps.devices:
                     self.state.pairing = PairingManager(
                         devices,
@@ -782,6 +784,7 @@ class DaemonApp:
                 self.state.pairing.close()
             self.state.pairing = None
             self.state.devices = None
+            self.state.app_keys = None
             self.state.sessions = None
             self.state.memory = None
             self._lock.release()
