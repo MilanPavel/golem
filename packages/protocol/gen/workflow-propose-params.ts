@@ -2,7 +2,9 @@
 
 export type Ask = string;
 export type Code = string;
-export type Id = string;
+export type Draft = string | null;
+export type Folder = string | null;
+export type Id = string | null;
 export type PreviousCode = string | null;
 export type PreviousNote = string | null;
 
@@ -10,11 +12,17 @@ export type PreviousNote = string | null;
  * ``workflow.propose``. Ask golem for a change to the workflow ``id``: ``code`` is the text
  * in the editor and ``ask`` the sentence. ``previous_code`` and ``previous_note`` are the last
  * proposal and its note, for a refine (one more sentence on top of it). Nothing is written.
+ *
+ * A text that is not a file yet (a draft on ``/workflows/new``) is named by ``draft``, the typed
+ * name as in ``workflow.create``, with ``folder`` the project it would be saved in, in place of
+ * ``id``. Exactly one of ``id`` and ``draft`` is given.
  */
 export interface WorkflowProposeParams {
   ask: Ask;
   code: Code;
-  id: Id;
+  draft?: Draft;
+  folder?: Folder;
+  id?: Id;
   previous_code?: PreviousCode;
   previous_note?: PreviousNote;
 }

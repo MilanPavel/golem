@@ -32949,18 +32949,30 @@ public struct WorkflowCancelResult: Codable {
 /// with ``code`` it checks that text and returns its outline (no file is read or written,
 /// and
 /// no model is asked).
+///
+/// A text that is not a file yet (a draft on ``/workflows/new``) is named by ``draft``, the
+/// typed
+/// name as in ``workflow.create``, with ``folder`` the project it would be saved in, in
+/// place of
+/// ``id``. Exactly one of ``id`` and ``draft`` is given.
 // MARK: - WorkflowCheckParams
 public struct WorkflowCheckParams: Codable {
     public let code: String?
-    public let id: String
+    public let draft: String?
+    public let folder: String?
+    public let id: String?
 
     public enum CodingKeys: String, CodingKey {
         case code = "code"
+        case draft = "draft"
+        case folder = "folder"
         case id = "id"
     }
 
-    public init(code: String?, id: String) {
+    public init(code: String?, draft: String?, folder: String?, id: String?) {
         self.code = code
+        self.draft = draft
+        self.folder = folder
         self.id = id
     }
 }
@@ -33758,24 +33770,36 @@ public struct WorkflowDraftResultWorkflowModelInfo: Codable {
 /// added when the call lacks it. Refused for a code step, an argument the code computes and
 /// a
 /// value that is not valid for it.
+///
+/// A text that is not a file yet (a draft on ``/workflows/new``) is named by ``draft``, the
+/// typed
+/// name as in ``workflow.create``, with ``folder`` the project it would be saved in, in
+/// place of
+/// ``id``. Exactly one of ``id`` and ``draft`` is given.
 // MARK: - WorkflowEditStepParams
 public struct WorkflowEditStepParams: Codable {
     public let code: String
-    public let id: String
+    public let draft: String?
+    public let folder: String?
+    public let id: String?
     public let name: String
     public let stepID: String
     public let value: Value?
 
     public enum CodingKeys: String, CodingKey {
         case code = "code"
+        case draft = "draft"
+        case folder = "folder"
         case id = "id"
         case name = "name"
         case stepID = "step_id"
         case value = "value"
     }
 
-    public init(code: String, id: String, name: String, stepID: String, value: Value?) {
+    public init(code: String, draft: String?, folder: String?, id: String?, name: String, stepID: String, value: Value?) {
         self.code = code
+        self.draft = draft
+        self.folder = folder
         self.id = id
         self.name = name
         self.stepID = stepID
@@ -34836,26 +34860,39 @@ public struct WorkflowProblem: Codable {
 /// ``workflow.propose``. Ask golem for a change to the workflow ``id``: ``code`` is the text
 /// in the editor and ``ask`` the sentence. ``previous_code`` and ``previous_note`` are the
 /// last
-/// proposal and its note, for a refine (one more sentence on top of it). Nothing is written.
+/// proposal and its note, for a refine (one more sentence on top of it). Nothing is
+/// written.
+///
+/// A text that is not a file yet (a draft on ``/workflows/new``) is named by ``draft``, the
+/// typed
+/// name as in ``workflow.create``, with ``folder`` the project it would be saved in, in
+/// place of
+/// ``id``. Exactly one of ``id`` and ``draft`` is given.
 // MARK: - WorkflowProposeParams
 public struct WorkflowProposeParams: Codable {
     public let ask: String
     public let code: String
-    public let id: String
+    public let draft: String?
+    public let folder: String?
+    public let id: String?
     public let previousCode: String?
     public let previousNote: String?
 
     public enum CodingKeys: String, CodingKey {
         case ask = "ask"
         case code = "code"
+        case draft = "draft"
+        case folder = "folder"
         case id = "id"
         case previousCode = "previous_code"
         case previousNote = "previous_note"
     }
 
-    public init(ask: String, code: String, id: String, previousCode: String?, previousNote: String?) {
+    public init(ask: String, code: String, draft: String?, folder: String?, id: String?, previousCode: String?, previousNote: String?) {
         self.ask = ask
         self.code = code
+        self.draft = draft
+        self.folder = folder
         self.id = id
         self.previousCode = previousCode
         self.previousNote = previousNote
