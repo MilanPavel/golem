@@ -112,6 +112,11 @@ export type { DataExportParams } from "../../protocol/gen/data-export-params.ts"
 export type { DataExportResult } from "../../protocol/gen/data-export-result.ts";
 export type { DataDownloadCancelResult } from "../../protocol/gen/data-download-cancel-result.ts";
 export type { DataRefreshResult } from "../../protocol/gen/data-refresh-result.ts";
+export type { DataSnapshot } from "../../protocol/gen/data-snapshot.ts";
+export type { DataSnapshotTable } from "../../protocol/gen/data-snapshot-table.ts";
+export type { DataSnapshotDeleteResult } from "../../protocol/gen/data-snapshot-delete-result.ts";
+export type { DataSnapshotPlanResult } from "../../protocol/gen/data-snapshot-plan-result.ts";
+export type { DataSnapshotTakeResult } from "../../protocol/gen/data-snapshot-take-result.ts";
 export type { DataUrlCheckResult } from "../../protocol/gen/data-url-check-result.ts";
 export type { DataExtensionInstallResult } from "../../protocol/gen/data-extension-install-result.ts";
 export type { DataResult } from "../../protocol/gen/data-result.ts";

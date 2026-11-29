@@ -5,6 +5,8 @@ import {
   countText,
   downloadLine,
   downloadProgress,
+  snapshotLine,
+  snapshotProgress,
   groupSources,
   kindWord,
   PRIVACY_CHIP,
@@ -187,6 +189,12 @@ export function detailLines(detail: DataDetail | null, name: string, columns: nu
   const progress = downloadProgress(source);
   if (progress !== null) lines.push({ text: `  downloading · ${progress.text}`, mark: { text: "…", tone: "wait" } });
   if (source.kind === "url" && source.warning) lines.push({ text: `  ${source.warning}`, mark: { text: "✘", tone: "bad" } });
+  // A database that reads a snapshot: how old it is, how far a new one is, and why one failed. Read-only too.
+  const copy = snapshotLine(source);
+  if (copy !== null) lines.push({ text: `  ${copy}`, dim: true });
+  const taking = snapshotProgress(source.snapshot);
+  if (taking !== null) lines.push({ text: `  copying · ${taking.text}`, mark: { text: "…", tone: "wait" } });
+  if (source.snapshot?.error) lines.push({ text: `  ${source.snapshot.error}`, mark: { text: "✘", tone: "bad" } });
   if (source.privacy_reason) lines.push({ text: `  ${source.privacy_reason}`, dim: true });
   for (const each of result.tables) {
     lines.push({ text: "" }, { text: `${each.name}${each.rows === null || each.rows === undefined ? "" : `  ${countText(each.rows)} rows`}`, bold: true });

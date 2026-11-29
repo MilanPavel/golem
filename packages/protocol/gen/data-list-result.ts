@@ -17,8 +17,16 @@ export type Project = string | null;
 export type Refresh = ('manual' | 'daily' | 'weekly') | null;
 export type Rows = number | null;
 export type Scope = 'builtin' | 'user' | 'project';
+export type Bytes = number;
+export type Error1 = string | null;
+export type On = boolean;
+export type Tables = string[];
+export type TakenAt = string | null;
+export type TakingDone = number | null;
+export type TakingTable = string | null;
+export type TakingTotal = number | null;
 export type Status = 'ready' | 'reading' | 'untrusted' | 'error';
-export type Tables = number | null;
+export type Tables1 = number | null;
 export type TimeoutS = number | null;
 export type Warning = string | null;
 export type Watch = boolean;
@@ -54,9 +62,26 @@ export interface DataSource {
   refresh?: Refresh;
   rows?: Rows;
   scope: Scope;
+  snapshot?: DataSnapshot | null;
   status: Status;
-  tables?: Tables;
+  tables?: Tables1;
   timeout_s?: TimeoutS;
   warning?: Warning;
   watch?: Watch;
+}
+/**
+ * The snapshot of a database source: Parquet copies of some of its tables.
+ *
+ * This interface was referenced by `DataListResult`'s JSON-Schema
+ * via the `definition` "DataSnapshot".
+ */
+export interface DataSnapshot {
+  bytes?: Bytes;
+  error?: Error1;
+  on?: On;
+  tables?: Tables;
+  taken_at?: TakenAt;
+  taking_done?: TakingDone;
+  taking_table?: TakingTable;
+  taking_total?: TakingTotal;
 }

@@ -1853,6 +1853,56 @@ test("data.url.check, data.refresh and data.download.cancel send their params, a
   }
 });
 
+test("data.snapshot.plan, take and delete send their params, and a malformed answer is refused", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const plan = { cap: 2000000000, tables: [{ name: "orders", rows: 2100000, bytes: 134000000, fits: true }, { name: "events", rows: 310000000, bytes: 6200000000, fits: false, reason: "too big for a snapshot at the 2 GB cap" }] };
+  const server = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: { "data.snapshot.plan": plan, "data.snapshot.take": {}, "data.snapshot.delete": {} },
+      onRequest: (_socket, method, params) => {
+        if (method.startsWith("data.snapshot")) {
+          sent.push({ method, ...params });
+        }
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: server.socketPath, clientName: "cli", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    assert.deepEqual(await client.planDataSnapshot("shop"), plan);
+    await client.planDataSnapshot("shop", "/work/shop");
+    await client.takeDataSnapshot("shop", ["orders", "customers"]);
+    await client.takeDataSnapshot("shop");
+    await client.takeDataSnapshot("shop", undefined, "/work/shop");
+    await client.deleteDataSnapshot("shop");
+    await client.deleteDataSnapshot("shop", "/work/shop");
+    assert.deepEqual(sent, [
+      { method: "data.snapshot.plan", source: "shop" },
+      { method: "data.snapshot.plan", source: "shop", project: "/work/shop" },
+      { method: "data.snapshot.take", source: "shop", tables: ["orders", "customers"] },
+      { method: "data.snapshot.take", source: "shop" },
+      { method: "data.snapshot.take", source: "shop", project: "/work/shop" },
+      { method: "data.snapshot.delete", source: "shop" },
+      { method: "data.snapshot.delete", source: "shop", project: "/work/shop" },
+    ]);
+  } finally {
+    client.close();
+    await server.close();
+  }
+  const bad = await listen((socket) => {
+    attach(socket, { answerPing: true, results: { "data.snapshot.plan": { cap: "big", tables: [] }, "data.snapshot.take": "no", "data.snapshot.delete": 1 } });
+  });
+  const other = connectGolem({ socketPath: bad.socketPath, clientName: "cli", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    await assert.rejects(other.planDataSnapshot("shop"), /invalid data.snapshot.plan result/);
+    await assert.rejects(other.takeDataSnapshot("shop"), /invalid data.snapshot.take result/);
+    await assert.rejects(other.deleteDataSnapshot("shop"), /invalid data.snapshot.delete result/);
+  } finally {
+    other.close();
+    await bad.close();
+  }
+});
+
 test("data.query sends its params and result_id, data.cancel sends the id, and a malformed query result is refused", async () => {
   const result = {
     result_id: "cli-1",

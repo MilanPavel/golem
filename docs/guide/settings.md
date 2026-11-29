@@ -425,6 +425,7 @@ A Postgres or MySQL source is read live and read-only: golem opens the connectio
 | `privacy` | `"local"` | `"open"`: any model reads rows. `"local"`: only a local model does. `"schema"`: models read names and types only |
 | `watch` | `false` | Notice when files appear in the folder |
 | `refresh` | none | For an https `url`: `"daily"` or `"weekly"`. Left out, it is downloaded again only when you press Refresh or run `golem data refresh <name>` |
+| `snapshot` | `false` | For a Postgres or MySQL source: read the Parquet copies of its tables (taken under Settings, Snapshot, or with `golem data snapshot`) instead of the server. Tables that are not in the snapshot are still read live. The files are in `~/.golem/data/snapshots/<name>/`, are never larger than `max_download`, and are deleted with the source. `refresh = "daily"` or `"weekly"` takes the snapshot again on its own |
 | `password` | none | Only `keychain:data/<name>`, with the source's own name. The add dialog and `golem data add` store the password in the macOS Keychain under that name |
 | `timeout_s` | `15` | For a database: seconds a query may run on the server before it is cut |
 | `tables` | none | `{ include = [...], exclude = [...] }`: the tables the lists show |

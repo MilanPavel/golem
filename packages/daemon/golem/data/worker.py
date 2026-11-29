@@ -7,7 +7,8 @@ request, and ``cancel`` (``args.id``) can interrupt it. A request that fails ans
 its error and the worker stays up. The worker ends when stdin closes.
 
 Ops: ``ping``, ``attach``, ``detach``, ``tables``, ``describe``, ``profile``, ``browse``,
-``query``, ``install_extension``, ``load_table``, ``result_page``, ``export``, ``cancel``.
+``query``, ``install_extension``, ``load_table``, ``result_page``, ``export``, ``snapshot_plan``,
+``snapshot_table``, ``cancel``.
 """
 
 from __future__ import annotations
@@ -105,6 +106,10 @@ class Worker:
             return self._query(ident, source, args)
         if op in ("profile", "browse"):
             return self._view(ident, op, source, args)
+        if op == "snapshot_plan":
+            return {"tables": source.snapshot_plan()}
+        if op == "snapshot_table":
+            return self._snapshot(ident, source, args)
         if op == "load_table":
             rows = source.load_table(
                 str(args.get("table", "")),
@@ -183,6 +188,24 @@ class Worker:
             with self._lock:
                 self._running.pop(ident, None)
             cursor.close()
+
+    def _snapshot(self, ident: int, source: Source, args: dict[str, Any]) -> dict[str, Any]:
+        """Copy one table into the file the daemon named. ``cancel`` interrupts the copy."""
+
+        def started(connection: Any) -> None:
+            with self._lock:
+                if ident in self._cancelled:
+                    self._cancelled.discard(ident)
+                    raise DataError("The snapshot was cancelled.")
+                self._running[ident] = connection
+
+        try:
+            return source.snapshot_table(
+                str(args.get("table", "")), Path(str(args["path"])), started
+            )
+        finally:
+            with self._lock:
+                self._running.pop(ident, None)
 
     def _cancel(self, ident: object) -> None:
         if not isinstance(ident, int):

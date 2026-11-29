@@ -1,0 +1,59 @@
+{
+  "additionalProperties": false,
+  "description": "One table that could be copied, with an estimate made from the catalog.",
+  "properties": {
+    "bytes": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Bytes"
+    },
+    "fits": {
+      "title": "Fits",
+      "type": "boolean"
+    },
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "rows": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rows"
+    }
+  },
+  "required": [
+    "name",
+    "fits"
+  ],
+  "title": "DataSnapshotTable",
+  "type": "object"
+}

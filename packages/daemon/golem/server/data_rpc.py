@@ -94,6 +94,14 @@ from golem_protocol.commands import (
     DataResult,
     DataResultPageParams,
     DataSavedQuery,
+    DataSnapshot,
+    DataSnapshotDeleteParams,
+    DataSnapshotDeleteResult,
+    DataSnapshotPlanParams,
+    DataSnapshotPlanResult,
+    DataSnapshotTable,
+    DataSnapshotTakeParams,
+    DataSnapshotTakeResult,
     DataSource,
     DataTable,
     DataUpdateParams,
@@ -171,6 +179,23 @@ def wire_source(info: SourceInfo) -> DataSource:
         download_bytes=info.download_bytes,
         download_done=info.download_done,
         download_total=info.download_total,
+        snapshot=_wire_snapshot(info),
+    )
+
+
+def _wire_snapshot(info: SourceInfo) -> DataSnapshot | None:
+    taking = info.snapshot_total is not None
+    if info.snapshot_taken_at is None and not taking and info.snapshot_error is None:
+        return None
+    return DataSnapshot(
+        on=info.snapshot_on,
+        taken_at=info.snapshot_taken_at,
+        tables=list(info.snapshot_tables),
+        bytes=info.snapshot_bytes or 0,
+        taking_done=info.snapshot_done,
+        taking_total=info.snapshot_total,
+        taking_table=info.snapshot_table,
+        error=info.snapshot_error,
     )
 
 
@@ -178,6 +203,7 @@ def wire_table(table: TableInfo) -> DataTable:
     return DataTable(
         name=table.name,
         rows=table.rows,
+        live=table.live,
         columns=[
             DataColumn(
                 name=c.name,
@@ -619,9 +645,17 @@ async def data_update(ctx: RequestContext, params: DataUpdateParams) -> DataUpda
     if params.watch is not None:
         changes["watch"] = True if params.watch else None
     if params.refresh is not None:
-        if info.kind != "url":
-            raise RpcCallError(INVALID_PARAMS, "Only a file on the web is downloaded again.")
+        if info.kind not in ("url", "postgres", "mysql"):
+            raise RpcCallError(
+                INVALID_PARAMS, "Only a file on the web or a database snapshot is taken again."
+            )
         changes["refresh"] = None if params.refresh == "manual" else params.refresh
+    if params.snapshot is not None:
+        if info.kind not in ("postgres", "mysql"):
+            raise RpcCallError(INVALID_PARAMS, "Only a Postgres or MySQL source has a snapshot.")
+        if params.snapshot and info.snapshot_taken_at is None:
+            raise RpcCallError(INVALID_PARAMS, "There is no snapshot yet. Take one first.")
+        changes["snapshot"] = True if params.snapshot else None
     if params.include is not None or params.exclude is not None:
         try:
             current = load_data_sources(path)[params.name].tables
@@ -653,7 +687,7 @@ async def data_remove(ctx: RequestContext, params: DataRemoveParams) -> DataRemo
     except (OSError, ValueError) as exc:
         raise RpcCallError(INTERNAL_ERROR, f"could not write the config file: {exc}") from exc
     await sources.forget(params.name)
-    if info.kind == "url":
+    if info.kind in ("url", "postgres", "mysql"):
         await sources.discard(params.name, None if info.project is None else Path(info.project))
     # The Keychain entry goes with its source, unless another source of that name still uses it.
     if info.in_keychain and params.name not in sources.taken_names(root):
@@ -690,6 +724,64 @@ async def data_download_cancel(
     except DataError as exc:
         raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
     return DataDownloadCancelResult()
+
+
+async def data_snapshot_plan(
+    ctx: RequestContext, params: DataSnapshotPlanParams
+) -> DataSnapshotPlanResult:
+    """The tables that could be copied, with the estimate of each and whether it fits the cap."""
+    root = await _where(ctx, params.session_id, params.project)
+    sources = _sources(ctx)
+    try:
+        found = await sources.snapshot_plan(root, params.source)
+    except DataError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    return DataSnapshotPlanResult(
+        tables=[
+            DataSnapshotTable(
+                name=item.name,
+                rows=item.rows,
+                bytes=item.bytes,
+                fits=item.fits,
+                reason=item.reason,
+            )
+            for item in found
+        ],
+        cap=sources.snapshots.cap,
+    )
+
+
+async def data_snapshot_take(
+    ctx: RequestContext, params: DataSnapshotTakeParams
+) -> DataSnapshotTakeResult:
+    """Start copying tables into Parquet files. It returns at once; ``data.changed`` reports."""
+    root = await _where(ctx, params.session_id, params.project)
+    try:
+        await _sources(ctx).take_snapshot(root, params.source, params.tables)
+    except DataError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    return DataSnapshotTakeResult()
+
+
+async def data_snapshot_delete(
+    ctx: RequestContext, params: DataSnapshotDeleteParams
+) -> DataSnapshotDeleteResult:
+    """Delete the copies. The source reads the server again."""
+    root = await _where(ctx, params.session_id, params.project)
+    sources = _sources(ctx)
+    try:
+        info = next((i for i in sources.snapshot(root) if i.name == params.source), None)
+        await sources.delete_snapshot(root, params.source)
+        if info is not None and info.snapshot_on:
+            _, path = _find(sources, root, params.source)
+            await asyncio.to_thread(update_data_source, path, params.source, {"snapshot": None})
+    except DataError as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    except (OSError, ValueError) as exc:
+        raise RpcCallError(INTERNAL_ERROR, f"could not write the config file: {exc}") from exc
+    await sources.forget(params.source)
+    _announce(ctx, params.source, "updated")
+    return DataSnapshotDeleteResult()
 
 
 async def data_extension_install(

@@ -1,5 +1,5 @@
 import type { DataColumn, DataDescribeResult, DataListResult, DataSavedQuery } from "@golem/client";
-import { countText, downloadLine, downloadProgress, kindWord, PRIVACY_CHIP, withoutSingleFile } from "@golem/view";
+import { countText, downloadLine, downloadProgress, kindWord, PRIVACY_CHIP, snapshotLine, snapshotProgress, snapshotSummary, withoutSingleFile } from "@golem/view";
 
 type Source = DataListResult["sources"][number];
 export type Cell = string | number | boolean | null;
@@ -51,7 +51,8 @@ export function formatDataList(sources: readonly Source[]): string {
   const rows = [["NAME", "KIND", "SCOPE", "TABLES", "ROWS", "PRIVACY", "STATUS"]];
   for (const source of sources) {
     const progress = downloadProgress(source);
-    const status = source.status === "error" && source.error ? `error: ${source.error}` : progress === null ? source.status : `downloading ${progress.text}`;
+    const taking = snapshotProgress(source.snapshot);
+    const status = source.status === "error" && source.error ? `error: ${source.error}` : taking !== null ? `copying ${taking.text}` : progress === null ? source.status : `downloading ${progress.text}`;
     rows.push([
       source.name,
       kindWord(source.kind),
@@ -84,6 +85,11 @@ export function formatDataDescribe(result: DataDescribeResult): string {
   const age = downloadLine(source);
   if (age !== null) lines.push(`  ${age}`);
   if (source.kind === "url" && source.warning) lines.push(`  ${source.warning}`);
+  const copy = snapshotLine(source) ?? (source.snapshot?.taken_at ? `▣ Snapshot ${snapshotSummary(source.snapshot)} · not read: the source reads the server` : null);
+  if (copy !== null) lines.push(`  ${copy}`);
+  if (source.snapshot?.error) lines.push(`  ${source.snapshot.error}`);
+  const live = result.tables.filter((each) => each.live === true).map((each) => each.name);
+  if (live.length > 0) lines.push(`  live tables (read from the server now): ${live.join(", ")}`);
   if (source.privacy_reason) lines.push(`  ${source.privacy_reason}`);
   for (const each of result.tables) {
     lines.push("", `${each.name}${each.rows === null || each.rows === undefined ? "" : `  ${countText(each.rows)} rows`}`);

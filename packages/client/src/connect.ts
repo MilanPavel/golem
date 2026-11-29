@@ -77,6 +77,9 @@ import type { DataExportParams } from "../../protocol/gen/data-export-params.ts"
 import type { DataExportResult } from "../../protocol/gen/data-export-result.ts";
 import type { DataDownloadCancelResult } from "../../protocol/gen/data-download-cancel-result.ts";
 import type { DataRefreshResult } from "../../protocol/gen/data-refresh-result.ts";
+import type { DataSnapshotDeleteResult } from "../../protocol/gen/data-snapshot-delete-result.ts";
+import type { DataSnapshotPlanResult } from "../../protocol/gen/data-snapshot-plan-result.ts";
+import type { DataSnapshotTakeResult } from "../../protocol/gen/data-snapshot-take-result.ts";
 import type { DataUrlCheckResult } from "../../protocol/gen/data-url-check-result.ts";
 import type { DataExtensionInstallResult } from "../../protocol/gen/data-extension-install-result.ts";
 import type { DataCancelResult } from "../../protocol/gen/data-cancel-result.ts";
@@ -344,6 +347,9 @@ import {
   isDataDownloadCancelResult,
   isDataExtensionInstallResult,
   isDataRefreshResult,
+  isDataSnapshotDeleteResult,
+  isDataSnapshotPlanResult,
+  isDataSnapshotTakeResult,
   isDataUrlCheckResult,
   isDataDescribeResult,
   isDataInspectResult,
@@ -1032,6 +1038,12 @@ export interface GolemClient {
   refreshData(source: string, project?: string): Promise<DataRefreshResult>;
   /** `data.download.cancel`: stop the download of a url source. Its last copy stays. */
   cancelDataDownload(source: string, project?: string): Promise<DataDownloadCancelResult>;
+  /** `data.snapshot.plan`: the tables of a database source that could be copied, each with a size estimate and whether it fits the cap. Reads the catalog only. */
+  planDataSnapshot(source: string, project?: string): Promise<DataSnapshotPlanResult>;
+  /** `data.snapshot.take`: copy tables into Parquet files. `tables` left out takes the tables of the last snapshot again. It returns at once; `data.changed` (reason `progress`, then `updated`) follows. */
+  takeDataSnapshot(source: string, tables?: readonly string[], project?: string): Promise<DataSnapshotTakeResult>;
+  /** `data.snapshot.delete`: delete the copies. The source reads the server again. */
+  deleteDataSnapshot(source: string, project?: string): Promise<DataSnapshotDeleteResult>;
   /** `data.inspect`: look at a location before it is added. Nothing is saved. */
   inspectData(location: string): Promise<DataInspectResult>;
   /** `data.inspect` of a Postgres or MySQL database. The password is used for this one connection and is not stored. */
@@ -3557,6 +3569,30 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       const result = await call("data.download.cancel", project === undefined ? { source } : { source, project });
       if (!isDataDownloadCancelResult(result)) {
         throw new Error("invalid data.download.cancel result");
+      }
+      return result;
+    },
+    async planDataSnapshot(source: string, project?: string): Promise<DataSnapshotPlanResult> {
+      await ready;
+      const result = await call("data.snapshot.plan", project === undefined ? { source } : { source, project });
+      if (!isDataSnapshotPlanResult(result)) {
+        throw new Error("invalid data.snapshot.plan result");
+      }
+      return result;
+    },
+    async takeDataSnapshot(source: string, tables?: readonly string[], project?: string): Promise<DataSnapshotTakeResult> {
+      await ready;
+      const result = await call("data.snapshot.take", { source, ...(tables === undefined ? {} : { tables: [...tables] }), ...(project === undefined ? {} : { project }) });
+      if (!isDataSnapshotTakeResult(result)) {
+        throw new Error("invalid data.snapshot.take result");
+      }
+      return result;
+    },
+    async deleteDataSnapshot(source: string, project?: string): Promise<DataSnapshotDeleteResult> {
+      await ready;
+      const result = await call("data.snapshot.delete", project === undefined ? { source } : { source, project });
+      if (!isDataSnapshotDeleteResult(result)) {
+        throw new Error("invalid data.snapshot.delete result");
       }
       return result;
     },

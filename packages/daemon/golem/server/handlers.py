@@ -104,6 +104,9 @@ from golem.server.data_rpc import (
     data_refresh,
     data_remove,
     data_result_page,
+    data_snapshot_delete,
+    data_snapshot_plan,
+    data_snapshot_take,
     data_update,
     data_url_check,
 )
@@ -333,6 +336,9 @@ from golem_protocol.commands import (
     DataRefreshParams,
     DataRemoveParams,
     DataResultPageParams,
+    DataSnapshotDeleteParams,
+    DataSnapshotPlanParams,
+    DataSnapshotTakeParams,
     DataUpdateParams,
     DataUrlCheckParams,
     DeviceListParams,
@@ -2665,6 +2671,15 @@ def standard_methods() -> dict[str, Method]:
         "data.refresh": Method("data.refresh", DataRefreshParams, True, data_refresh),
         "data.download.cancel": Method(
             "data.download.cancel", DataDownloadCancelParams, True, data_download_cancel
+        ),
+        "data.snapshot.plan": Method(
+            "data.snapshot.plan", DataSnapshotPlanParams, True, data_snapshot_plan
+        ),
+        "data.snapshot.take": Method(
+            "data.snapshot.take", DataSnapshotTakeParams, True, data_snapshot_take
+        ),
+        "data.snapshot.delete": Method(
+            "data.snapshot.delete", DataSnapshotDeleteParams, True, data_snapshot_delete
         ),
         "data.extension.install": Method(
             "data.extension.install", DataExtensionInstallParams, True, data_extension_install

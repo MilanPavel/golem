@@ -1,0 +1,57 @@
+{
+  "additionalProperties": false,
+  "description": "``data.snapshot.take``. Copy tables into Parquet files. It returns at once; ``data.changed``\nfollows for each table.",
+  "properties": {
+    "project": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Project"
+    },
+    "session_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Session Id"
+    },
+    "source": {
+      "minLength": 1,
+      "title": "Source",
+      "type": "string"
+    },
+    "tables": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tables"
+    }
+  },
+  "required": [
+    "source"
+  ],
+  "title": "DataSnapshotTakeParams",
+  "type": "object"
+}

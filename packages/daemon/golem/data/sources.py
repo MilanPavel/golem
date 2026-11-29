@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from golem.config import DATA_RESERVED, DataSourceSettings, WebSettings, load_data_sources
 from golem.data import builtin
 from golem.data import download as dl
+from golem.data import snapshot as snap
 from golem.data.client import DataWorker
 from golem.data.database import (
     WRITE_WARNING,
@@ -51,6 +52,7 @@ from golem.data.queries import (
     write_queries,
 )
 from golem.data.results import ResultStore
+from golem.data.snapshots import Snapshots
 from golem.data.types import DATABASE_KINDS, DataError, Downloading, NeedsExtension, SourceSpec
 from golem.paths import GolemPaths
 from golem.secrets import SecretMissingError, SecretStore, SecretStoreError, resolve
@@ -106,6 +108,8 @@ class TableInfo:
     name: str
     rows: int | None = None
     columns: tuple[ColumnInfo, ...] = ()
+    live: bool = False
+    """True when its source reads a snapshot and this table is not in it: it is read live."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +147,18 @@ class SourceInfo:
     download_done: int | None = None
     download_total: int | None = None
     """While a url source downloads: bytes so far, and how many to expect when the server said."""
+    snapshot_on: bool = False
+    """For a database: the source reads its snapshot (``snapshot = true``)."""
+    snapshot_taken_at: str | None = None
+    """For a database: when its snapshot was taken, as an ISO time. None: there is no snapshot."""
+    snapshot_tables: tuple[str, ...] = ()
+    snapshot_bytes: int | None = None
+    snapshot_done: int | None = None
+    snapshot_total: int | None = None
+    snapshot_table: str | None = None
+    """While a snapshot is taken: the tables done, how many there are, and the one in progress."""
+    snapshot_error: str | None = None
+    """Why the last snapshot or retake failed. The snapshot the source had stays."""
 
     @property
     def rows(self) -> int | None:
@@ -271,6 +287,8 @@ class _Open:
     error: str | None = None
     needs: str | None = None
     warning: str | None = None
+    offline: str | None = None
+    """For a database that reads a snapshot and could not reach its server: what it said."""
     files: int | None = None
     dates: tuple[str, str] | None = None
     stamp: tuple[tuple[str, int, int], ...] = ()
@@ -304,6 +322,9 @@ class DataSources:
         self.downloads = Downloads(paths, network=network, web=web, cap=max_download)
         self.downloads.progress = lambda _key, name: self.changed(name, "progress")
         self.downloads.done = self._downloaded
+        self.snapshots = Snapshots(paths, worker, cap=self.downloads.cap)
+        self.snapshots.progress = lambda _key, name: self.changed(name, "progress")
+        self.snapshots.done = self._snapshotted
         self._roots: set[Path] = set()
         self._refresher: asyncio.Task[None] | None = None
         self.results = ResultStore(paths.data_results_dir)
@@ -340,6 +361,7 @@ class DataSources:
         for task in [*self._warming, *([self._watcher] if self._watcher else []), *extra]:
             task.cancel()
         await self.downloads.close()
+        await self.snapshots.close()
         await self._worker.close()
 
     # -- what a folder sees -------------------------------------------------------------------
@@ -389,6 +411,8 @@ class DataSources:
             base = replace(base, needs_extension=opened.needs)
         if entry.kind == "url" and settings is not None:
             base = self._url_info(entry, settings, base)
+        if entry.kind in DATABASE_KINDS and settings is not None:
+            base = self._snapshot_info(entry, settings, base)
         if self._untrusted(entry):
             return replace(
                 base,
@@ -401,6 +425,8 @@ class DataSources:
             return base
         if opened.error is not None:
             return replace(base, status="error", error=opened.error)
+        if opened.offline is not None:
+            base = replace(base, snapshot_error=opened.offline)
         return replace(
             base,
             tables=self._visible(entry, opened.tables),
@@ -433,6 +459,43 @@ class DataSources:
         job = self.downloads.job(entry.key)
         if job is not None:
             base = replace(base, download_done=job.progress.done, download_total=job.progress.total)
+        return base
+
+    def _snapshot_info(
+        self, entry: _Entry, settings: DataSourceSettings, base: SourceInfo
+    ) -> SourceInfo:
+        """What a database adds: its refresh, its snapshot, how far a copy is, and a failure."""
+        base = replace(base, refresh=settings.refresh)
+        meta = snap.read_meta(self.snapshots.folder(entry.name, entry.project))
+        if meta is not None:
+            base = replace(
+                base,
+                snapshot_on=settings.snapshot,
+                snapshot_taken_at=meta.taken_at,
+                snapshot_tables=tuple(t.name for t in meta.tables),
+                snapshot_bytes=meta.bytes,
+            )
+        job = self.snapshots.job(entry.key)
+        if job is not None:
+            base = replace(
+                base,
+                snapshot_done=job.done,
+                snapshot_total=job.total,
+                snapshot_table=job.table,
+            )
+        failed = self.snapshots.failure(entry.key)
+        if failed is not None:
+            now = self.snapshots.now()
+            kept = (
+                f" Showing the snapshot from {dl.when_text(meta.taken_at, now)}."
+                if meta is not None
+                else ""
+            )
+            base = replace(
+                base,
+                snapshot_error=f"The snapshot failed at "
+                f"{datetime.fromisoformat(failed.at):%H:%M}: {failed.reason}.{kept}",
+            )
         return base
 
     def _visible(self, entry: _Entry, tables: tuple[TableInfo, ...]) -> tuple[TableInfo, ...]:
@@ -585,13 +648,38 @@ class DataSources:
             entry.location,
             await self._password(entry),
             settings.timeout_s or DEFAULT_TIMEOUT,
+            await self._snapshot_files(entry, opened),
         )
-        await self._need_extension(spec)
+        try:
+            await self._need_extension(spec)
+        except NeedsExtension:
+            if not spec.snapshot:
+                raise  # with a snapshot the copied tables work without the server's extension
         listed = await self._worker.attach(spec)
         info = self._worker.server_info(entry.key)
         if info.get("can_write"):
             opened.warning = _write_warning(parse_url(entry.location))
-        return tuple(TableInfo(item["name"], item.get("rows")) for item in listed)
+        if info.get("offline"):
+            opened.offline = (
+                "golem cannot reach the server, so only the tables in the snapshot work. "
+                f"{str(info['offline']).splitlines()[0]}"
+            )
+        return tuple(
+            TableInfo(item["name"], item.get("rows"), live=bool(item.get("live")))
+            for item in listed
+        )
+
+    async def _snapshot_files(self, entry: _Entry, opened: _Open) -> tuple[tuple[str, str], ...]:
+        """The tables to read from files: the copied ones, when the source reads its snapshot."""
+        settings = entry.settings
+        if settings is None or not settings.snapshot:
+            return ()
+        folder = self.snapshots.folder(entry.name, entry.project)
+        meta = await asyncio.to_thread(snap.read_meta, folder)
+        if meta is None:
+            opened.warning = "The snapshot is gone, so this source reads the server."
+            return ()
+        return tuple((table.name, str(folder / table.file)) for table in meta.tables)
 
     async def _need_extension(self, spec: SourceSpec) -> None:
         """Raise :class:`NeedsExtension` when ``spec`` needs one that is not installed yet."""
@@ -717,7 +805,8 @@ class DataSources:
 
     def cancel_download(self, root: Path | None, name: str) -> bool:
         """Stop the download of ``name``. The copy it had stays; a partial file is removed."""
-        return self.downloads.cancel(self._entry(root, name).key)
+        key = self._entry(root, name).key
+        return self.downloads.cancel(key) or self.snapshots.cancel(key)
 
     async def _downloaded(self, key: str, name: str) -> None:
         await self._drop(key)
@@ -733,26 +822,52 @@ class DataSources:
         key = name if project is None else f"{name}@{project}"
         self.downloads.cancel(key)
         await asyncio.to_thread(dl.remove_copy, self.downloads.folder(name, project))
+        await self.snapshots.remove(key, self.snapshots.folder(name, project))
 
     async def refresh_due(self) -> list[str]:
-        """Start the download of each url source whose ``refresh`` has come due."""
+        """Start the download of each url source, and the new snapshot of each database,
+        whose ``refresh`` has come due."""
         started: list[str] = []
         seen: set[str] = set()
         now = self.downloads.now()
         for root in [None, *sorted(self._roots)]:
             for entry in self._entries(root):
                 settings = entry.settings
-                if settings is None or entry.kind != "url" or settings.refresh is None:
+                if settings is None or settings.refresh is None:
+                    continue
+                if entry.kind not in ("url", *DATABASE_KINDS):
                     continue
                 if entry.key in seen or self._untrusted(entry):
                     continue
                 seen.add(entry.key)
+                if entry.kind != "url":
+                    if await self._retake_due(entry, settings.refresh, self.snapshots.now()):
+                        started.append(entry.name)
+                    continue
                 if self.downloads.job(entry.key) is not None:
                     continue
                 if self._due(entry, settings.refresh, now):
                     await self._begin(entry)
                     started.append(entry.name)
         return started
+
+    async def _retake_due(self, entry: _Entry, refresh: str, now: datetime) -> bool:
+        """Take the snapshot of a database again when its ``refresh`` has come due."""
+        folder = self.snapshots.folder(entry.name, entry.project)
+        meta = await asyncio.to_thread(snap.read_meta, folder)
+        if meta is None or self.snapshots.job(entry.key) is not None:
+            return False
+        failed = self.snapshots.failure(entry.key)
+        stamps = [meta.taken_at, *([failed.at] if failed else [])]
+        if not dl.is_due(refresh, max(datetime.fromisoformat(stamp) for stamp in stamps), now):
+            return False
+        try:
+            await self._take(entry, None)
+        except DataError as exc:
+            self.snapshots.note_failure(entry.key, str(exc))
+            self.changed(entry.name, "updated")
+            return False
+        return True
 
     def _due(self, entry: _Entry, refresh: str, now: datetime) -> bool:
         meta = dl.read_meta(self.downloads.folder(entry.name, entry.project))
@@ -761,6 +876,103 @@ class DataSources:
         tried = [meta.downloaded_at, meta.checked_at, meta.failed_at]
         last = max(datetime.fromisoformat(stamp) for stamp in tried if stamp)
         return dl.is_due(refresh, last, now)
+
+    # -- snapshots ----------------------------------------------------------------------------
+
+    def _database(self, root: Path | None, name: str) -> _Entry:
+        entry = self._entry(root, name)
+        if entry.settings is None or entry.kind not in DATABASE_KINDS:
+            raise DataError(
+                f"{name} is not a Postgres or MySQL source. A file is already on this computer, "
+                "so there is nothing to copy."
+            )
+        if self._untrusted(entry):
+            raise DataError(
+                f"The source {name} comes from a project that is not trusted, so it is not opened."
+            )
+        return entry
+
+    async def snapshot_plan(self, root: Path | None, name: str) -> list[snap.Candidate]:
+        """The tables of a database that could be copied, each with its size estimate and
+        whether it fits under the cap. It reads the server's catalog and no rows."""
+        entry = self._database(root, name)
+        return await self._plan(entry)
+
+    async def _plan(self, entry: _Entry) -> list[snap.Candidate]:
+        assert entry.settings is not None
+        await self._ensure(entry)
+        include, exclude = entry.settings.tables.include, entry.settings.tables.exclude
+        found = await self._worker.snapshot_plan(entry.key)
+        return [
+            snap.candidate(item["name"], item["rows"], item["types"], self.snapshots.cap)
+            for item in found
+            if (not include or any(fnmatchcase(item["name"], p) for p in include))
+            and not any(fnmatchcase(item["name"], p) for p in exclude)
+        ]
+
+    async def take_snapshot(self, root: Path | None, name: str, tables: list[str] | None) -> None:
+        """Copy ``tables`` into Parquet files now. It returns at once; ``changed`` reports each
+        table. ``None`` takes the tables of the last snapshot again, or every table that fits."""
+        await self._take(self._database(root, name), tables)
+
+    async def _take(self, entry: _Entry, tables: list[str] | None) -> None:
+        plan = {item.name: item for item in await self._plan(entry)}
+        folder = self.snapshots.folder(entry.name, entry.project)
+        if tables is None:
+            meta = await asyncio.to_thread(snap.read_meta, folder)
+            before = [t.name for t in meta.tables] if meta is not None else list(plan)
+            tables = [t for t in before if t in plan and plan[t].fits]
+        if not tables:
+            raise DataError("Pick at least one table to copy.")
+        cap = self.snapshots.cap
+        for table in tables:
+            item = plan.get(table)
+            if item is None:
+                known = ", ".join(plan) or "none"
+                raise DataError(
+                    f"There is no table called {table} to copy. The tables are: {known}."
+                )
+            if not item.fits:
+                raise DataError(f"{table} is {item.reason}.")
+        total = sum(plan[t].bytes or 0 for t in tables)
+        if total > cap:
+            raise DataError(
+                f"Together these tables come to about {snap.cap_text(total)}, over the "
+                f"{snap.cap_text(cap)} cap. Pick fewer tables."
+            )
+        if self.snapshots.start(entry.key, entry.name, folder, list(tables)):
+            self.changed(entry.name, "progress")
+
+    async def delete_snapshot(self, root: Path | None, name: str) -> None:
+        """Delete the files of a snapshot. The source reads the server again."""
+        entry = self._database(root, name)
+        await self.snapshots.remove(entry.key, self.snapshots.folder(entry.name, entry.project))
+        await self._drop(entry.key)
+        self.changed(entry.name, "updated")
+
+    async def _snapshotted(self, key: str, name: str, taken: bool, first: bool) -> None:
+        """A take ended. The first snapshot of a source is read from then on; a retake is not."""
+        if taken and first:
+            with contextlib.suppress(OSError, ValueError, DataError):
+                await self._read_snapshot(key)
+        await self._drop(key)
+        self.changed(name, "updated")
+
+    async def _read_snapshot(self, key: str) -> None:
+        """Write ``snapshot = true`` for the source with ``key``, so it reads its first snapshot."""
+        from golem.config_edit import update_data_source
+
+        for root in [None, *sorted(self._roots)]:
+            for entry in self._entries(root):
+                if entry.key != key or entry.settings is None:
+                    continue
+                path = (
+                    self.config_file
+                    if entry.project is None
+                    else entry.project / ".golem" / "config.toml"
+                )
+                await asyncio.to_thread(update_data_source, path, entry.name, {"snapshot": True})
+                return
 
     def start_refreshing(self, every: float = REFRESH_SECONDS) -> None:
         """Look at the url sources every ``every`` seconds and fetch those that are due.
@@ -1144,7 +1356,7 @@ class DataSources:
         if cached is not None and self._clock() - cached[0] < CACHE_SECONDS:
             return cached[1]
         answer = await self._worker.describe(entry.key, table.name)
-        info = _table_info(table.name, answer)
+        info = replace(_table_info(table.name, answer), live=table.live)
         opened.described[table.name] = (self._clock(), info)
         return info
 

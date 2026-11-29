@@ -98,6 +98,18 @@
       "default": null,
       "title": "Session Id"
     },
+    "snapshot": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snapshot"
+    },
     "timeout_s": {
       "anyOf": [
         {

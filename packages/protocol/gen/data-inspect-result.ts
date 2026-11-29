@@ -16,6 +16,7 @@ export type Name = string;
 export type NullFraction = number | null;
 export type Type = string;
 export type Columns = DataColumn[];
+export type Live = boolean;
 export type Name1 = string;
 export type Rows = number | null;
 export type Tables = DataTable[];
@@ -50,6 +51,7 @@ export interface Sample {
  */
 export interface DataTable {
   columns?: Columns;
+  live?: Live;
   name: Name1;
   rows?: Rows;
 }

@@ -78,6 +78,9 @@ import type { DataChanged } from "../../protocol/gen/data-changed.ts";
 import type { DataExportResult } from "../../protocol/gen/data-export-result.ts";
 import type { DataDownloadCancelResult } from "../../protocol/gen/data-download-cancel-result.ts";
 import type { DataRefreshResult } from "../../protocol/gen/data-refresh-result.ts";
+import type { DataSnapshotDeleteResult } from "../../protocol/gen/data-snapshot-delete-result.ts";
+import type { DataSnapshotPlanResult } from "../../protocol/gen/data-snapshot-plan-result.ts";
+import type { DataSnapshotTakeResult } from "../../protocol/gen/data-snapshot-take-result.ts";
 import type { DataUrlCheckResult } from "../../protocol/gen/data-url-check-result.ts";
 import type { DataExtensionInstallResult } from "../../protocol/gen/data-extension-install-result.ts";
 import type { DataCancelResult } from "../../protocol/gen/data-cancel-result.ts";
@@ -690,6 +693,23 @@ export function isDataUrlCheckResult(value: unknown): value is DataUrlCheckResul
 }
 
 export function isDataRefreshResult(value: unknown): value is DataRefreshResult {
+  return isRecord(value);
+}
+
+export function isDataSnapshotPlanResult(value: unknown): value is DataSnapshotPlanResult {
+  return (
+    isRecord(value) &&
+    typeof value["cap"] === "number" &&
+    Array.isArray(value["tables"]) &&
+    value["tables"].every((table) => isRecord(table) && typeof table["name"] === "string" && typeof table["fits"] === "boolean")
+  );
+}
+
+export function isDataSnapshotTakeResult(value: unknown): value is DataSnapshotTakeResult {
+  return isRecord(value);
+}
+
+export function isDataSnapshotDeleteResult(value: unknown): value is DataSnapshotDeleteResult {
   return isRecord(value);
 }
 

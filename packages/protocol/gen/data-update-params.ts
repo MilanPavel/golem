@@ -7,6 +7,7 @@ export type Password = string | null;
 export type Privacy = ('open' | 'local' | 'schema') | null;
 export type Refresh = ('manual' | 'daily' | 'weekly') | null;
 export type SessionId = string | null;
+export type Snapshot = boolean | null;
 export type TimeoutS = number | null;
 export type Watch = boolean | null;
 
@@ -21,6 +22,7 @@ export interface DataUpdateParams {
   privacy?: Privacy;
   refresh?: Refresh;
   session_id?: SessionId;
+  snapshot?: Snapshot;
   timeout_s?: TimeoutS;
   watch?: Watch;
 }

@@ -7053,6 +7053,28 @@ class DataTable(BaseModel):
     name: str = Field(min_length=1)
     rows: int | None = Field(default=None, ge=0)
     columns: list[DataColumn] = Field(default_factory=list[DataColumn])
+    live: bool = False
+    """True when the source reads a snapshot and this table is not in it: it is read live."""
+
+
+class DataSnapshot(BaseModel):
+    """The snapshot of a database source: Parquet copies of some of its tables."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    on: bool = False
+    """True when the source reads the copies. False: it reads the server, and the files stay."""
+    taken_at: str | None = None
+    """When the copies were taken, as an ISO time. Null while there are none."""
+    tables: list[str] = Field(default_factory=list[str])
+    """The tables that were copied."""
+    bytes: int = Field(default=0, ge=0)
+    taking_done: int | None = Field(default=None, ge=0)
+    taking_total: int | None = Field(default=None, ge=0)
+    taking_table: str | None = None
+    """While a snapshot is taken: the tables done, how many there are, and the one in progress."""
+    error: str | None = None
+    """Why the last take failed. The copies the source had stay."""
 
 
 class DataSource(BaseModel):
@@ -7091,6 +7113,8 @@ class DataSource(BaseModel):
     download_done: int | None = Field(default=None, ge=0)
     download_total: int | None = Field(default=None, ge=0)
     """While a url source downloads: bytes so far, and how many to expect when the server said."""
+    snapshot: DataSnapshot | None = None
+    """For a Postgres or MySQL source with a snapshot, or one being taken. Null otherwise."""
 
 
 class DataSavedQuery(BaseModel):
@@ -7220,7 +7244,10 @@ class DataUpdateParams(BaseModel):
     privacy: DataPrivacy | None = None
     watch: bool | None = None
     refresh: DataRefresh | None = None
-    """For a url source: how often it is downloaded again. ``manual`` stops the schedule."""
+    """For a url source: how often it is downloaded again. For a database with a snapshot: how
+    often the snapshot is taken again. ``manual`` stops the schedule."""
+    snapshot: bool | None = None
+    """For a database: true reads its snapshot, false reads the server. The files stay."""
     password: SecretStr | None = None
     """A new password for a database source. It goes to the Keychain and is never returned."""
     timeout_s: float | None = Field(default=None, gt=0, le=3600)
@@ -7273,8 +7300,80 @@ class DataRefreshResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class DataSnapshotPlanParams(BaseModel):
+    """``data.snapshot.plan``. The tables of a database source that could be copied."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: str = Field(min_length=1)
+    session_id: str | None = Field(default=None, min_length=1)
+    project: str | None = Field(default=None, min_length=1)
+    """A trusted project folder whose sources count, when there is no ``session_id``."""
+
+
+class DataSnapshotTable(BaseModel):
+    """One table that could be copied, with an estimate made from the catalog."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1)
+    rows: int | None = Field(default=None, ge=0)
+    """The server's row estimate. Null when it gave none."""
+    bytes: int | None = Field(default=None, ge=0)
+    """About how large the Parquet file will be. Null when the rows are not known."""
+    fits: bool
+    """False when the estimate is over the cap."""
+    reason: str | None = None
+    """When it does not fit, why, as a sentence."""
+
+
+class DataSnapshotPlanResult(BaseModel):
+    """The tables, and the most one snapshot may take (``[data] max_download``)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tables: list[DataSnapshotTable]
+    cap: int = Field(ge=0)
+
+
+class DataSnapshotTakeParams(BaseModel):
+    """``data.snapshot.take``. Copy tables into Parquet files. It returns at once; ``data.changed``
+    follows for each table."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: str = Field(min_length=1)
+    tables: list[str] | None = None
+    """The tables to copy. Null: those of the last snapshot, or every table that fits."""
+    session_id: str | None = Field(default=None, min_length=1)
+    project: str | None = Field(default=None, min_length=1)
+
+
+class DataSnapshotTakeResult(BaseModel):
+    """Empty."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class DataSnapshotDeleteParams(BaseModel):
+    """``data.snapshot.delete``. Delete the copies. The source reads the server again."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: str = Field(min_length=1)
+    session_id: str | None = Field(default=None, min_length=1)
+    project: str | None = Field(default=None, min_length=1)
+
+
+class DataSnapshotDeleteResult(BaseModel):
+    """Empty."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class DataDownloadCancelParams(BaseModel):
-    """``data.download.cancel``. Stop the download of a url source. Its last copy stays."""
+    """``data.download.cancel``. Stop the download of a url source, or the snapshot being taken
+    of a database. What the source had before stays."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -7798,6 +7897,14 @@ __all__ = [
     "DataResultPageParams",
     "DataSavedQuery",
     "DataScope",
+    "DataSnapshot",
+    "DataSnapshotDeleteParams",
+    "DataSnapshotDeleteResult",
+    "DataSnapshotPlanParams",
+    "DataSnapshotPlanResult",
+    "DataSnapshotTable",
+    "DataSnapshotTakeParams",
+    "DataSnapshotTakeResult",
     "DataSource",
     "DataSourceKind",
     "DataSourceStatus",

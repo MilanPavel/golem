@@ -192,6 +192,15 @@ export function DataSourceScreen({ name, tab }: { name: string; tab: DataTab }) 
         onRefreshSetting={async (refresh) => {
           await actions.dataUpdate({ name, refresh });
         }}
+        snapshot={{
+          onPlan: () => actions.dataSnapshotPlan(name, project),
+          onTake: (tables) => actions.dataSnapshotTake(name, tables, project),
+          onDelete: () => actions.dataSnapshotDelete(name, project),
+          onSwitch: async (on) => {
+            await actions.dataUpdate({ name, snapshot: on });
+          },
+          onCancel: () => actions.dataCancelDownload(name, project),
+        }}
         onInstallExtension={actions.dataInstallExtension}
         onRemove={async () => {
           await actions.dataRemove(name);

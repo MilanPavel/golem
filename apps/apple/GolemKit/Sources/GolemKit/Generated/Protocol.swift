@@ -4683,6 +4683,7 @@ public struct DataAddResultSource: Codable {
     public let refresh: Refresh?
     public let rows: Int?
     public let scope: SourceScope
+    public let snapshot: PurpleDataSnapshot?
     public let status: SourceStatus
     public let tables: Int?
     public let timeoutS: Double?
@@ -4707,6 +4708,7 @@ public struct DataAddResultSource: Codable {
         case refresh = "refresh"
         case rows = "rows"
         case scope = "scope"
+        case snapshot = "snapshot"
         case status = "status"
         case tables = "tables"
         case timeoutS = "timeout_s"
@@ -4714,7 +4716,7 @@ public struct DataAddResultSource: Codable {
         case watch = "watch"
     }
 
-    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, snapshot: PurpleDataSnapshot?, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
         self.downloadBytes = downloadBytes
         self.downloadDone = downloadDone
         self.downloadTotal = downloadTotal
@@ -4732,6 +4734,7 @@ public struct DataAddResultSource: Codable {
         self.refresh = refresh
         self.rows = rows
         self.scope = scope
+        self.snapshot = snapshot
         self.status = status
         self.tables = tables
         self.timeoutS = timeoutS
@@ -4751,6 +4754,41 @@ public enum SourceScope: String, Codable {
     case builtin = "builtin"
     case project = "project"
     case user = "user"
+}
+
+/// The snapshot of a database source: Parquet copies of some of its tables.
+// MARK: - PurpleDataSnapshot
+public struct PurpleDataSnapshot: Codable {
+    public let bytes: Int?
+    public let error: String?
+    public let on: Bool?
+    public let tables: [String]?
+    public let takenAt: String?
+    public let takingDone: Int?
+    public let takingTable: String?
+    public let takingTotal: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case error = "error"
+        case on = "on"
+        case tables = "tables"
+        case takenAt = "taken_at"
+        case takingDone = "taking_done"
+        case takingTable = "taking_table"
+        case takingTotal = "taking_total"
+    }
+
+    public init(bytes: Int?, error: String?, on: Bool?, tables: [String]?, takenAt: String?, takingDone: Int?, takingTable: String?, takingTotal: Int?) {
+        self.bytes = bytes
+        self.error = error
+        self.on = on
+        self.tables = tables
+        self.takenAt = takenAt
+        self.takingDone = takingDone
+        self.takingTable = takingTable
+        self.takingTotal = takingTotal
+    }
 }
 
 public enum SourceStatus: String, Codable {
@@ -5381,6 +5419,7 @@ public struct DataDescribeResultSource: Codable {
     public let refresh: Refresh?
     public let rows: Int?
     public let scope: SourceScope
+    public let snapshot: FluffyDataSnapshot?
     public let status: SourceStatus
     public let tables: Int?
     public let timeoutS: Double?
@@ -5405,6 +5444,7 @@ public struct DataDescribeResultSource: Codable {
         case refresh = "refresh"
         case rows = "rows"
         case scope = "scope"
+        case snapshot = "snapshot"
         case status = "status"
         case tables = "tables"
         case timeoutS = "timeout_s"
@@ -5412,7 +5452,7 @@ public struct DataDescribeResultSource: Codable {
         case watch = "watch"
     }
 
-    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, snapshot: FluffyDataSnapshot?, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
         self.downloadBytes = downloadBytes
         self.downloadDone = downloadDone
         self.downloadTotal = downloadTotal
@@ -5430,6 +5470,7 @@ public struct DataDescribeResultSource: Codable {
         self.refresh = refresh
         self.rows = rows
         self.scope = scope
+        self.snapshot = snapshot
         self.status = status
         self.tables = tables
         self.timeoutS = timeoutS
@@ -5438,21 +5479,59 @@ public struct DataDescribeResultSource: Codable {
     }
 }
 
+/// The snapshot of a database source: Parquet copies of some of its tables.
+// MARK: - FluffyDataSnapshot
+public struct FluffyDataSnapshot: Codable {
+    public let bytes: Int?
+    public let error: String?
+    public let on: Bool?
+    public let tables: [String]?
+    public let takenAt: String?
+    public let takingDone: Int?
+    public let takingTable: String?
+    public let takingTotal: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case error = "error"
+        case on = "on"
+        case tables = "tables"
+        case takenAt = "taken_at"
+        case takingDone = "taking_done"
+        case takingTable = "taking_table"
+        case takingTotal = "taking_total"
+    }
+
+    public init(bytes: Int?, error: String?, on: Bool?, tables: [String]?, takenAt: String?, takingDone: Int?, takingTable: String?, takingTotal: Int?) {
+        self.bytes = bytes
+        self.error = error
+        self.on = on
+        self.tables = tables
+        self.takenAt = takenAt
+        self.takingDone = takingDone
+        self.takingTable = takingTable
+        self.takingTotal = takingTotal
+    }
+}
+
 /// One table. ``rows`` is null when unknown or hidden.
 // MARK: - DataDescribeResultTable
 public struct DataDescribeResultTable: Codable {
     public let columns: [PurpleDataColumn]?
+    public let live: Bool?
     public let name: String
     public let rows: Int?
 
     public enum CodingKeys: String, CodingKey {
         case columns = "columns"
+        case live = "live"
         case name = "name"
         case rows = "rows"
     }
 
-    public init(columns: [PurpleDataColumn]?, name: String, rows: Int?) {
+    public init(columns: [PurpleDataColumn]?, live: Bool?, name: String, rows: Int?) {
         self.columns = columns
+        self.live = live
         self.name = name
         self.rows = rows
     }
@@ -5490,7 +5569,8 @@ public struct PurpleDataColumn: Codable {
     }
 }
 
-/// ``data.download.cancel``. Stop the download of a url source. Its last copy stays.
+/// ``data.download.cancel``. Stop the download of a url source, or the snapshot being taken
+/// of a database. What the source had before stays.
 // MARK: - DataDownloadCancelParams
 public struct DataDownloadCancelParams: Codable {
     public let project: String?
@@ -5693,17 +5773,20 @@ public struct DataInspectResult: Codable {
 // MARK: - DataInspectResultTable
 public struct DataInspectResultTable: Codable {
     public let columns: [FluffyDataColumn]?
+    public let live: Bool?
     public let name: String
     public let rows: Int?
 
     public enum CodingKeys: String, CodingKey {
         case columns = "columns"
+        case live = "live"
         case name = "name"
         case rows = "rows"
     }
 
-    public init(columns: [FluffyDataColumn]?, name: String, rows: Int?) {
+    public init(columns: [FluffyDataColumn]?, live: Bool?, name: String, rows: Int?) {
         self.columns = columns
+        self.live = live
         self.name = name
         self.rows = rows
     }
@@ -5792,6 +5875,7 @@ public struct SourceElement: Codable {
     public let refresh: Refresh?
     public let rows: Int?
     public let scope: SourceScope
+    public let snapshot: TentacledDataSnapshot?
     public let status: SourceStatus
     public let tables: Int?
     public let timeoutS: Double?
@@ -5816,6 +5900,7 @@ public struct SourceElement: Codable {
         case refresh = "refresh"
         case rows = "rows"
         case scope = "scope"
+        case snapshot = "snapshot"
         case status = "status"
         case tables = "tables"
         case timeoutS = "timeout_s"
@@ -5823,7 +5908,7 @@ public struct SourceElement: Codable {
         case watch = "watch"
     }
 
-    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, snapshot: TentacledDataSnapshot?, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
         self.downloadBytes = downloadBytes
         self.downloadDone = downloadDone
         self.downloadTotal = downloadTotal
@@ -5841,11 +5926,47 @@ public struct SourceElement: Codable {
         self.refresh = refresh
         self.rows = rows
         self.scope = scope
+        self.snapshot = snapshot
         self.status = status
         self.tables = tables
         self.timeoutS = timeoutS
         self.warning = warning
         self.watch = watch
+    }
+}
+
+/// The snapshot of a database source: Parquet copies of some of its tables.
+// MARK: - TentacledDataSnapshot
+public struct TentacledDataSnapshot: Codable {
+    public let bytes: Int?
+    public let error: String?
+    public let on: Bool?
+    public let tables: [String]?
+    public let takenAt: String?
+    public let takingDone: Int?
+    public let takingTable: String?
+    public let takingTotal: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case error = "error"
+        case on = "on"
+        case tables = "tables"
+        case takenAt = "taken_at"
+        case takingDone = "taking_done"
+        case takingTable = "taking_table"
+        case takingTotal = "taking_total"
+    }
+
+    public init(bytes: Int?, error: String?, on: Bool?, tables: [String]?, takenAt: String?, takingDone: Int?, takingTable: String?, takingTotal: Int?) {
+        self.bytes = bytes
+        self.error = error
+        self.on = on
+        self.tables = tables
+        self.takenAt = takenAt
+        self.takingDone = takingDone
+        self.takingTable = takingTable
+        self.takingTotal = takingTotal
     }
 }
 
@@ -6401,6 +6522,191 @@ public struct DataSavedQuery: Codable {
     }
 }
 
+/// ``data.snapshot.delete``. Delete the copies. The source reads the server again.
+// MARK: - DataSnapshotDeleteParams
+public struct DataSnapshotDeleteParams: Codable {
+    public let project: String?
+    public let sessionID: String?
+    public let source: String
+
+    public enum CodingKeys: String, CodingKey {
+        case project = "project"
+        case sessionID = "session_id"
+        case source = "source"
+    }
+
+    public init(project: String?, sessionID: String?, source: String) {
+        self.project = project
+        self.sessionID = sessionID
+        self.source = source
+    }
+}
+
+/// Empty.
+// MARK: - DataSnapshotDeleteResult
+public struct DataSnapshotDeleteResult: Codable {
+
+    public init() {
+    }
+}
+
+/// ``data.snapshot.plan``. The tables of a database source that could be copied.
+// MARK: - DataSnapshotPlanParams
+public struct DataSnapshotPlanParams: Codable {
+    public let project: String?
+    public let sessionID: String?
+    public let source: String
+
+    public enum CodingKeys: String, CodingKey {
+        case project = "project"
+        case sessionID = "session_id"
+        case source = "source"
+    }
+
+    public init(project: String?, sessionID: String?, source: String) {
+        self.project = project
+        self.sessionID = sessionID
+        self.source = source
+    }
+}
+
+/// The tables, and the most one snapshot may take (``[data] max_download``).
+// MARK: - DataSnapshotPlanResult
+public struct DataSnapshotPlanResult: Codable {
+    public let cap: Int
+    public let tables: [TableElement]
+
+    public enum CodingKeys: String, CodingKey {
+        case cap = "cap"
+        case tables = "tables"
+    }
+
+    public init(cap: Int, tables: [TableElement]) {
+        self.cap = cap
+        self.tables = tables
+    }
+}
+
+/// One table that could be copied, with an estimate made from the catalog.
+// MARK: - TableElement
+public struct TableElement: Codable {
+    public let bytes: Int?
+    public let fits: Bool
+    public let name: String
+    public let reason: String?
+    public let rows: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case fits = "fits"
+        case name = "name"
+        case reason = "reason"
+        case rows = "rows"
+    }
+
+    public init(bytes: Int?, fits: Bool, name: String, reason: String?, rows: Int?) {
+        self.bytes = bytes
+        self.fits = fits
+        self.name = name
+        self.reason = reason
+        self.rows = rows
+    }
+}
+
+/// One table that could be copied, with an estimate made from the catalog.
+// MARK: - DataSnapshotTable
+public struct DataSnapshotTable: Codable {
+    public let bytes: Int?
+    public let fits: Bool
+    public let name: String
+    public let reason: String?
+    public let rows: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case fits = "fits"
+        case name = "name"
+        case reason = "reason"
+        case rows = "rows"
+    }
+
+    public init(bytes: Int?, fits: Bool, name: String, reason: String?, rows: Int?) {
+        self.bytes = bytes
+        self.fits = fits
+        self.name = name
+        self.reason = reason
+        self.rows = rows
+    }
+}
+
+/// ``data.snapshot.take``. Copy tables into Parquet files. It returns at once;
+/// ``data.changed``
+/// follows for each table.
+// MARK: - DataSnapshotTakeParams
+public struct DataSnapshotTakeParams: Codable {
+    public let project: String?
+    public let sessionID: String?
+    public let source: String
+    public let tables: [String]?
+
+    public enum CodingKeys: String, CodingKey {
+        case project = "project"
+        case sessionID = "session_id"
+        case source = "source"
+        case tables = "tables"
+    }
+
+    public init(project: String?, sessionID: String?, source: String, tables: [String]?) {
+        self.project = project
+        self.sessionID = sessionID
+        self.source = source
+        self.tables = tables
+    }
+}
+
+/// Empty.
+// MARK: - DataSnapshotTakeResult
+public struct DataSnapshotTakeResult: Codable {
+
+    public init() {
+    }
+}
+
+/// The snapshot of a database source: Parquet copies of some of its tables.
+// MARK: - DataSnapshot
+public struct DataSnapshot: Codable {
+    public let bytes: Int?
+    public let error: String?
+    public let on: Bool?
+    public let tables: [String]?
+    public let takenAt: String?
+    public let takingDone: Int?
+    public let takingTable: String?
+    public let takingTotal: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case error = "error"
+        case on = "on"
+        case tables = "tables"
+        case takenAt = "taken_at"
+        case takingDone = "taking_done"
+        case takingTable = "taking_table"
+        case takingTotal = "taking_total"
+    }
+
+    public init(bytes: Int?, error: String?, on: Bool?, tables: [String]?, takenAt: String?, takingDone: Int?, takingTable: String?, takingTotal: Int?) {
+        self.bytes = bytes
+        self.error = error
+        self.on = on
+        self.tables = tables
+        self.takenAt = takenAt
+        self.takingDone = takingDone
+        self.takingTable = takingTable
+        self.takingTotal = takingTotal
+    }
+}
+
 /// One data source. ``location`` is for display and never holds a password.
 // MARK: - DataSource
 public struct DataSource: Codable {
@@ -6421,6 +6727,7 @@ public struct DataSource: Codable {
     public let refresh: Refresh?
     public let rows: Int?
     public let scope: SourceScope
+    public let snapshot: DataSourceDataSnapshot?
     public let status: SourceStatus
     public let tables: Int?
     public let timeoutS: Double?
@@ -6445,6 +6752,7 @@ public struct DataSource: Codable {
         case refresh = "refresh"
         case rows = "rows"
         case scope = "scope"
+        case snapshot = "snapshot"
         case status = "status"
         case tables = "tables"
         case timeoutS = "timeout_s"
@@ -6452,7 +6760,7 @@ public struct DataSource: Codable {
         case watch = "watch"
     }
 
-    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, snapshot: DataSourceDataSnapshot?, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
         self.downloadBytes = downloadBytes
         self.downloadDone = downloadDone
         self.downloadTotal = downloadTotal
@@ -6470,6 +6778,7 @@ public struct DataSource: Codable {
         self.refresh = refresh
         self.rows = rows
         self.scope = scope
+        self.snapshot = snapshot
         self.status = status
         self.tables = tables
         self.timeoutS = timeoutS
@@ -6478,21 +6787,59 @@ public struct DataSource: Codable {
     }
 }
 
+/// The snapshot of a database source: Parquet copies of some of its tables.
+// MARK: - DataSourceDataSnapshot
+public struct DataSourceDataSnapshot: Codable {
+    public let bytes: Int?
+    public let error: String?
+    public let on: Bool?
+    public let tables: [String]?
+    public let takenAt: String?
+    public let takingDone: Int?
+    public let takingTable: String?
+    public let takingTotal: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case error = "error"
+        case on = "on"
+        case tables = "tables"
+        case takenAt = "taken_at"
+        case takingDone = "taking_done"
+        case takingTable = "taking_table"
+        case takingTotal = "taking_total"
+    }
+
+    public init(bytes: Int?, error: String?, on: Bool?, tables: [String]?, takenAt: String?, takingDone: Int?, takingTable: String?, takingTotal: Int?) {
+        self.bytes = bytes
+        self.error = error
+        self.on = on
+        self.tables = tables
+        self.takenAt = takenAt
+        self.takingDone = takingDone
+        self.takingTable = takingTable
+        self.takingTotal = takingTotal
+    }
+}
+
 /// One table. ``rows`` is null when unknown or hidden.
 // MARK: - DataTable
 public struct DataTable: Codable {
     public let columns: [DataTableColumn]?
+    public let live: Bool?
     public let name: String
     public let rows: Int?
 
     public enum CodingKeys: String, CodingKey {
         case columns = "columns"
+        case live = "live"
         case name = "name"
         case rows = "rows"
     }
 
-    public init(columns: [DataTableColumn]?, name: String, rows: Int?) {
+    public init(columns: [DataTableColumn]?, live: Bool?, name: String, rows: Int?) {
         self.columns = columns
+        self.live = live
         self.name = name
         self.rows = rows
     }
@@ -6557,6 +6904,7 @@ public struct DataUpdateParams: Codable {
     public let privacy: SuggestedPrivacyEnum?
     public let refresh: Refresh?
     public let sessionID: String?
+    public let snapshot: Bool?
     public let timeoutS: Double?
     public let watch: Bool?
 
@@ -6568,11 +6916,12 @@ public struct DataUpdateParams: Codable {
         case privacy = "privacy"
         case refresh = "refresh"
         case sessionID = "session_id"
+        case snapshot = "snapshot"
         case timeoutS = "timeout_s"
         case watch = "watch"
     }
 
-    public init(exclude: [String]?, include: [String]?, name: String, password: String?, privacy: SuggestedPrivacyEnum?, refresh: Refresh?, sessionID: String?, timeoutS: Double?, watch: Bool?) {
+    public init(exclude: [String]?, include: [String]?, name: String, password: String?, privacy: SuggestedPrivacyEnum?, refresh: Refresh?, sessionID: String?, snapshot: Bool?, timeoutS: Double?, watch: Bool?) {
         self.exclude = exclude
         self.include = include
         self.name = name
@@ -6580,6 +6929,7 @@ public struct DataUpdateParams: Codable {
         self.privacy = privacy
         self.refresh = refresh
         self.sessionID = sessionID
+        self.snapshot = snapshot
         self.timeoutS = timeoutS
         self.watch = watch
     }
@@ -6619,6 +6969,7 @@ public struct DataUpdateResultSource: Codable {
     public let refresh: Refresh?
     public let rows: Int?
     public let scope: SourceScope
+    public let snapshot: StickyDataSnapshot?
     public let status: SourceStatus
     public let tables: Int?
     public let timeoutS: Double?
@@ -6643,6 +6994,7 @@ public struct DataUpdateResultSource: Codable {
         case refresh = "refresh"
         case rows = "rows"
         case scope = "scope"
+        case snapshot = "snapshot"
         case status = "status"
         case tables = "tables"
         case timeoutS = "timeout_s"
@@ -6650,7 +7002,7 @@ public struct DataUpdateResultSource: Codable {
         case watch = "watch"
     }
 
-    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
+    public init(downloadBytes: Int?, downloadDone: Int?, downloadTotal: Int?, downloadedAt: String?, error: String?, inKeychain: Bool?, kind: KindKind, location: String, name: String, needsExtension: NeedsExtensionEnum?, notesPath: String?, privacy: SuggestedPrivacyEnum, privacyReason: String?, project: String?, refresh: Refresh?, rows: Int?, scope: SourceScope, snapshot: StickyDataSnapshot?, status: SourceStatus, tables: Int?, timeoutS: Double?, warning: String?, watch: Bool?) {
         self.downloadBytes = downloadBytes
         self.downloadDone = downloadDone
         self.downloadTotal = downloadTotal
@@ -6668,11 +7020,47 @@ public struct DataUpdateResultSource: Codable {
         self.refresh = refresh
         self.rows = rows
         self.scope = scope
+        self.snapshot = snapshot
         self.status = status
         self.tables = tables
         self.timeoutS = timeoutS
         self.warning = warning
         self.watch = watch
+    }
+}
+
+/// The snapshot of a database source: Parquet copies of some of its tables.
+// MARK: - StickyDataSnapshot
+public struct StickyDataSnapshot: Codable {
+    public let bytes: Int?
+    public let error: String?
+    public let on: Bool?
+    public let tables: [String]?
+    public let takenAt: String?
+    public let takingDone: Int?
+    public let takingTable: String?
+    public let takingTotal: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case error = "error"
+        case on = "on"
+        case tables = "tables"
+        case takenAt = "taken_at"
+        case takingDone = "taking_done"
+        case takingTable = "taking_table"
+        case takingTotal = "taking_total"
+    }
+
+    public init(bytes: Int?, error: String?, on: Bool?, tables: [String]?, takenAt: String?, takingDone: Int?, takingTable: String?, takingTotal: Int?) {
+        self.bytes = bytes
+        self.error = error
+        self.on = on
+        self.tables = tables
+        self.takenAt = takenAt
+        self.takingDone = takingDone
+        self.takingTable = takingTable
+        self.takingTotal = takingTotal
     }
 }
 
