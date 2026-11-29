@@ -37,6 +37,7 @@ from golem_protocol.commands import (
     SkillRegistryChanged,
     WorkflowOutputEvent,
     WorkflowRunEvent,
+    WorkflowRunEventParams,
     WorkflowStepEvent,
     WorkflowStepProgressEvent,
 )
@@ -529,6 +530,20 @@ class WorkflowOutputAddedNotification(BaseModel):
     params: WorkflowOutputEvent
 
 
+class WorkflowRunEventNotification(BaseModel):
+    """Server → the one connection that subscribed: ``workflow.run.event``. Not stored.
+
+    One event of a run, with its ``seq``, after ``workflow.events`` with ``subscribe``. Only an
+    app's connection that asked for the run (and owns it) gets it.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    jsonrpc: Literal["2.0"] = "2.0"
+    method: Literal["workflow.run.event"] = "workflow.run.event"
+    params: WorkflowRunEventParams
+
+
 __all__ = [
     "AgentRegistryChangedNotification",
     "DataChangedNotification",
@@ -567,6 +582,7 @@ __all__ = [
     "WorkflowOutputAddedNotification",
     "WorkflowRunCancelledNotification",
     "WorkflowRunDoneNotification",
+    "WorkflowRunEventNotification",
     "WorkflowRunFailedNotification",
     "WorkflowRunResumedNotification",
     "WorkflowRunStartedNotification",

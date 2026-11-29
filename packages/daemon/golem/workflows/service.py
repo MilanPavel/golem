@@ -39,6 +39,7 @@ from golem.workflows.llm import Llm
 from golem.workflows.propose import Proposal, ProposeError, draft, numbered_outline, propose
 from golem.workflows.registry import WorkflowEntry, WorkflowRegistry
 from golem.workflows.rerun import code_changed_before
+from golem.workflows.run_events import RunEvents
 from golem.workflows.starter import StarterError, add_starter
 from golem.workflows.tools import WorkflowTools
 from golem_protocol import rpc
@@ -158,6 +159,7 @@ class WorkflowService:
         check_env: CheckEnv | None = None,
     ) -> None:
         self.runs = runs
+        self.events = RunEvents(runs.database, runs)
         self.check_env = check_env or CheckEnv()
         self._llm = llm
         self._agents = agents
@@ -275,6 +277,7 @@ class WorkflowService:
             else WorkflowStepEvent
         )
         self._broadcast(model(params=params.model_validate(payload)))
+        self.events.record(name, payload)
         ended = _ENDED.get(name)
         if ended is not None and self.on_ended is not None:
             try:
@@ -587,9 +590,14 @@ class WorkflowService:
         model: str | None = None,
         again: tuple[WorkflowRunRecord, str, list[WorkflowStepRecord], bool] | None = None,
         principal: str = "",
+        metadata: dict[str, str] | None = None,
+        idempotency: tuple[str, str, str] | None = None,
     ) -> tuple[str, str | None]:
         """Write a run and launch it. Returns ``(run id, session id)``; the session id is None
         until a step needs a session, so it is usually None here.
+
+        ``idempotency`` is (app key id, key, digest); see :meth:`WorkflowRuns.create_run`, whose
+        :class:`IdempotentReplayError` and :class:`IdempotencyConflictError` pass through.
 
         ``again`` is ``(old run, step key, steps to take over)`` of a run started again from a
         step: the steps are written into the new run before it launches."""
@@ -610,6 +618,8 @@ class WorkflowService:
             source_text=data.decode("utf-8", errors="replace"),
             file_changed=None if again is None else again[3],
             principal=principal,
+            metadata_json=json.dumps(metadata) if metadata else None,
+            idempotency=idempotency,
         )
         if again is not None:
             await self.runs.copy_steps(run_id, again[2])
@@ -780,6 +790,7 @@ class WorkflowService:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         self._tasks.clear()
+        await self.events.aclose()
 
 
 def review_item(run_id: str, review: WorkflowReviewRecord) -> PendingItem:

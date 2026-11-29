@@ -1,12 +1,12 @@
 ---
 title: Serve API
-description: The HTTP API of golem in serve mode, version 1. Planned, not built yet.
+description: The HTTP API of golem in serve mode, version 1. The runs calls are built; the rest is planned.
 ---
 
 # Serve API
 
-::: warning Planned. Not built yet.
-Nothing on this page runs today. `golem serve` and the API below do not exist. This is the contract that the serve-mode tickets ([Phase 21](https://github.com/MilanPavel/golem/issues/2010)) build against. The curl examples show what a call will look like.
+::: warning Partly built.
+`golem serve` answers the runs calls: start a run, read it, list runs, follow its events and cancel it. Answering a review (`resume`), chat, deleting a user and the limits are not built yet. This is the contract that the serve-mode tickets ([Phase 21](https://github.com/MilanPavel/golem/issues/2010)) build against. The curl examples show what a call looks like.
 :::
 
 In serve mode golem runs in a container behind your app. Your app's backend calls this API, on a private network, with a key. It starts workflow runs for your own users, follows them, and answers the review questions they raise. It can also chat with an agent in the OpenAI shape.
@@ -21,7 +21,7 @@ In serve mode golem runs in a container behind your app. Your app's backend call
 |---|---|
 | Base path | `/v1`. The contract changes only by adding. |
 | Auth | `Authorization: Bearer gk_...`. A missing or wrong key is `401`. |
-| Who a run is for | `user` in the request: your own id for a person. A run of another user is `404`, never `403`. |
+| Who a run is for | `user`: your own id for a person. It is in the body of a start, and in the `user` query parameter of every other runs call. A run of another user is `404`, never `403`. |
 | Retries | `Idempotency-Key` on a request that creates. |
 | Errors | `application/problem+json` with `code` and `request_id`. Branch on `code`. |
 | Limits | `429` with `Retry-After`. |
@@ -61,23 +61,23 @@ X-Request-Id: req_a81
 
 {"id": "run_7Hq2Kd9x", "workflow": "draft_reply", "user": "u_8f2c", "status": "submitted",
  "created_at": "2026-12-01T09:00:00Z", "updated_at": "2026-12-01T09:00:00Z",
- "interrupts": [], "usage": {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0}, "metadata": {}}
+ "interrupts": [], "usage": {"cost_usd": 0}, "metadata": {}}
 ```
 
-Send the same request again with the same `Idempotency-Key` and you get the same run. The same key with another body is `409`.
+Send the same request again with the same `Idempotency-Key` and you get the same run, with `200`. The same key with another body is `409`. `usage` has the cost golem recorded. It has no token counts, because golem does not keep them for workflow steps.
 
 ## 2. Follow it
 
 Poll the run:
 
 ```sh
-curl "$GOLEM/v1/runs/run_7Hq2Kd9x" -H "Authorization: Bearer $KEY"
+curl "$GOLEM/v1/runs/run_7Hq2Kd9x?user=u_8f2c" -H "Authorization: Bearer $KEY"
 ```
 
 Or follow its events. `-N` keeps curl from buffering:
 
 ```sh
-curl -N "$GOLEM/v1/runs/run_7Hq2Kd9x/events" -H "Authorization: Bearer $KEY"
+curl -N "$GOLEM/v1/runs/run_7Hq2Kd9x/events?user=u_8f2c" -H "Authorization: Bearer $KEY"
 ```
 
 ```text
@@ -105,7 +105,7 @@ data: {"status": "input-required"}
 The stream stays open while the run waits, and ends after the final event. If the connection drops, ask again from where you were:
 
 ```sh
-curl -N "$GOLEM/v1/runs/run_7Hq2Kd9x/events" \
+curl -N "$GOLEM/v1/runs/run_7Hq2Kd9x/events?user=u_8f2c" \
   -H "Authorization: Bearer $KEY" -H "Last-Event-ID: 5"
 ```
 
@@ -129,7 +129,7 @@ When the run is `completed`, `GET /v1/runs/{id}` has its `output`.
 ## Cancel a run
 
 ```sh
-curl -X POST "$GOLEM/v1/runs/run_7Hq2Kd9x/cancel" -H "Authorization: Bearer $KEY"
+curl -X POST "$GOLEM/v1/runs/run_7Hq2Kd9x/cancel?user=u_8f2c" -H "Authorization: Bearer $KEY"
 ```
 
 It is safe to call twice. A run that has ended is returned as it is.
@@ -179,7 +179,7 @@ The `code` values are fixed. New ones are only added.
 | `run_not_waiting` | 409 | The run is not `input-required`. |
 | `answers_incomplete` | 422 | An open interrupt has no answer. |
 | `answer_invalid` | 422 | An unknown id, an unknown verdict, or an `edit` without `text`. |
-| `user_required` | 400 | A chat request with no `safety_identifier` or `user`. |
+| `user_required` | 400 | A runs call with no `user`, or a chat request with no `safety_identifier` or `user`. |
 | `tools_not_supported` | 400 | The request has `tools` or the like. |
 | `unsupported_parameter` | 400 | A chat field that version 1 does not do. |
 | `payload_too_large` | 413 | The body is too big. |
@@ -196,7 +196,7 @@ The `code` values are fixed. New ones are only added.
 
 | Call | Meaning |
 |---|---|
-| `GET /v1/runs?user=&status=&after=&limit=` | List runs, newest first. Pass `next` as `after` for the next page. |
+| `GET /v1/runs?user=&status=&after=&limit=` | List one user's runs, newest first. `user` is required. Pass `next` as `after` for the next page. |
 | `GET /v1/models` | The agents of the app. |
 | `DELETE /v1/users/{user}` | Delete everything held about one user. |
 | `GET /healthz`, `GET /readyz` | No key needed. |

@@ -1,0 +1,79 @@
+{
+  "$defs": {
+    "WorkflowLoggedEvent": {
+      "additionalProperties": false,
+      "description": "One event of a run as the daemon logged it: the ``workflow.run.*``, ``workflow.step.*`` or\n``workflow.output.added`` notification that was sent, with the run's ``seq`` for it.\n\n``name`` is the notification's method, or ``workflow.run.error``, which follows\n``workflow.run.failed`` as an event of its own (its ``params`` hold the ``error``). A\n``workflow.run.waiting`` carries ``reviewing`` and a ``workflow.step.waiting`` the review's\n``ask`` and ``draft``, both added by the daemon. ``workflow.step.progress`` is not logged.",
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "name",
+        "at",
+        "params"
+      ],
+      "title": "WorkflowLoggedEvent",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``events`` after ``after_seq``. ``first_seq`` is the lowest ``seq`` the log still holds\nfor the run (0 when it holds none) and ``last_seq`` the highest. ``ended`` is true when the\nrun is over and ``events`` reach its end: nothing more will come. ``subscribed`` is true\nwhen notifications follow.",
+  "properties": {
+    "ended": {
+      "default": false,
+      "title": "Ended",
+      "type": "boolean"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/WorkflowLoggedEvent"
+      },
+      "title": "Events",
+      "type": "array"
+    },
+    "first_seq": {
+      "default": 0,
+      "minimum": 0,
+      "title": "First Seq",
+      "type": "integer"
+    },
+    "last_seq": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Last Seq",
+      "type": "integer"
+    },
+    "more": {
+      "default": false,
+      "title": "More",
+      "type": "boolean"
+    },
+    "subscribed": {
+      "default": false,
+      "title": "Subscribed",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "events"
+  ],
+  "title": "WorkflowEventsResult",
+  "type": "object"
+}

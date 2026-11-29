@@ -1,0 +1,32 @@
+{
+  "additionalProperties": false,
+  "description": "One event of a run as the daemon logged it: the ``workflow.run.*``, ``workflow.step.*`` or\n``workflow.output.added`` notification that was sent, with the run's ``seq`` for it.\n\n``name`` is the notification's method, or ``workflow.run.error``, which follows\n``workflow.run.failed`` as an event of its own (its ``params`` hold the ``error``). A\n``workflow.run.waiting`` carries ``reviewing`` and a ``workflow.step.waiting`` the review's\n``ask`` and ``draft``, both added by the daemon. ``workflow.step.progress`` is not logged.",
+  "properties": {
+    "at": {
+      "title": "At",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "params": {
+      "additionalProperties": true,
+      "title": "Params",
+      "type": "object"
+    },
+    "seq": {
+      "minimum": 1,
+      "title": "Seq",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seq",
+    "name",
+    "at",
+    "params"
+  ],
+  "title": "WorkflowLoggedEvent",
+  "type": "object"
+}

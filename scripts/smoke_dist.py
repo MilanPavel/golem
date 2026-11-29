@@ -187,6 +187,71 @@ def http_get(url: str) -> tuple[int, dict[str, str], bytes]:
         return res.status, headers, res.read()
 
 
+EXAMPLE_WORKFLOW = (
+    Path(__file__).resolve().parent.parent
+    / "examples"
+    / "serve"
+    / "app"
+    / "workflows"
+    / "count_words.py"
+)
+
+
+def call_json(
+    method: str, url: str, key: str, body: dict[str, object] | None = None
+) -> tuple[int, dict[str, str], dict[str, object]]:
+    """One JSON call to the serve API; an error status is returned, not raised."""
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as res:
+            headers = {k.lower(): v for k, v in res.headers.items()}
+            return res.status, headers, json.loads(res.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        headers = {k.lower(): v for k, v in exc.headers.items()}
+        return exc.code, headers, json.loads(exc.read() or b"{}")
+
+
+def check_run_over_http(base: str, key: str) -> list[str]:
+    """Start a run of the example workflow over HTTP, follow its events and read its output.
+
+    Returns the problems found; an empty list is a pass. The workflow counts four words."""
+    problems: list[str] = []
+    status, headers, run = call_json(
+        "POST",
+        f"{base}/v1/workflows/count_words/runs",
+        key,
+        {"input": {"text": "one two three four"}, "user": "smoke-user"},
+    )
+    if status != 202 or not str(headers.get("location", "")).startswith("/v1/runs/"):
+        return [f"starting a run answered {status} {headers.get('location')!r}: {run!r}"]
+    place = headers["location"]
+    request = urllib.request.Request(
+        f"{base}{place}/events?user=smoke-user", headers={"Authorization": f"Bearer {key}"}
+    )
+    with urllib.request.urlopen(request, timeout=60) as res:
+        stream = res.read().decode()
+    ids = [int(n) for n in re.findall(r"^id: (\d+)$", stream, re.M)]
+    if not ids or ids != list(range(1, len(ids) + 1)):
+        problems.append(f"the events were not numbered from 1 without a gap: {ids}")
+    if not stream.rstrip().endswith('data: {"status":"completed"}'):
+        problems.append(f"the stream did not end with the run completed: {stream[-200:]!r}")
+    status, _, done = call_json("GET", f"{base}{place}?user=smoke-user", key)
+    output = done.get("output")
+    result = output.get("result") if isinstance(output, dict) else None
+    if status != 200 or done.get("status") != "completed" or result != {"words": 4}:
+        problems.append(f"the run did not end with its output: {status} {done!r}")
+    status, _, _ = call_json("GET", f"{base}{place}?user=someone-else", key)
+    if status != 404:
+        problems.append(f"another user's run answered {status}, not 404")
+    return problems
+
+
 def read_first_line(proc: subprocess.Popen[bytes], limit: float) -> bytes:
     """The first stdout line of ``proc``, or b"" when none comes within ``limit`` seconds."""
     assert proc.stdout is not None
@@ -363,12 +428,16 @@ def free_port() -> int:
 
 
 def check_golem_serve(tree: Path, env: dict[str, str], config_home: Path) -> bool:
-    """``golem serve`` answers /healthz, wants a key under /v1, makes keys, and stops on SIGTERM."""
+    """``golem serve``: /healthz, a key for /v1, key making, a run over HTTP, and SIGTERM."""
     golem = tree / "bin" / "golem"
     home = Path(tempfile.mkdtemp(prefix="gv", dir="/tmp"))
     (home / "run").mkdir()
     (home / "config.toml").write_text(
         (config_home / "config.toml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (home / "workflows").mkdir()
+    (home / "workflows" / EXAMPLE_WORKFLOW.name).write_text(
+        EXAMPLE_WORKFLOW.read_text(encoding="utf-8"), encoding="utf-8"
     )
     port = free_port()
     serve_env = {**env, "GOLEM_HOME": str(home), "GOLEM_LISTEN": f"127.0.0.1:{port}"}
@@ -418,6 +487,7 @@ def check_golem_serve(tree: Path, env: dict[str, str], config_home: Path) -> boo
                     listed = json.loads(response.read())
                 if listed.get("object") != "list":
                     problems.append(f"/v1/models with a key answered {listed!r}")
+                problems.extend(check_run_over_http(base, key))
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         problems.append(f"golem serve check failed: {exc}")
     finally:

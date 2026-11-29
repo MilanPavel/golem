@@ -6,9 +6,10 @@ response, the problem codes the document uses are in the enum, and the run state
 ones ADR-064 names.
 """
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 import pytest
 import yaml
@@ -126,3 +127,52 @@ def test_the_calls_of_the_contract_exist(spec: dict[str, Any]) -> None:
         "GET /healthz",
         "GET /readyz",
     }
+
+
+def test_a_runs_call_that_names_a_run_or_lists_takes_a_required_user(spec: dict[str, Any]) -> None:
+    """The daemon looks a run up for one user, so the id-addressed calls say whose it is."""
+    for path, method in (
+        ("/v1/runs", "get"),
+        ("/v1/runs/{id}", "get"),
+        ("/v1/runs/{id}/events", "get"),
+        ("/v1/runs/{id}/cancel", "post"),
+    ):
+        params = [
+            _resolve(spec, p["$ref"]) if "$ref" in p else p
+            for p in spec["paths"][path][method]["parameters"]
+        ]
+        user = next(p for p in params if p["name"] == "user")
+        assert user["in"] == "query" and user["required"] is True, path
+        assert "400" in spec["paths"][path][method]["responses"], path
+    assert (
+        spec["components"]["schemas"]["StartRunRequest"]["properties"]["user"]["maxLength"] == 128
+    )
+
+
+def test_usage_has_the_cost_and_no_token_counts_unless_they_are_kept(spec: dict[str, Any]) -> None:
+    usage = spec["components"]["schemas"]["Usage"]
+    assert usage["required"] == ["cost_usd"]
+    for _, node in _walk(spec["components"]["examples"]):
+        if isinstance(node, dict) and "usage" in node:
+            assert set(cast("dict[str, Any]", node["usage"])) == {"cost_usd"}
+
+
+def test_the_gateway_maps_every_state_and_event_the_daemon_has() -> None:
+    """``runs-map.ts`` holds the state map and the event map (ADR-064); both must be total."""
+    from golem.workflows.run_events import ERROR_EVENT, LOGGED
+    from golem.workflows.service import _NOTIFICATIONS  # pyright: ignore[reportPrivateUsage]
+    from golem_protocol.commands import WorkflowRunStatus
+
+    root = Path(__file__).resolve().parents[2]
+    text = (root / "gateway" / "src" / "bun" / "runs-map.ts").read_text(encoding="utf-8")
+    states = re.search(r"GOLEM_STATES = \[(.*?)\] as const", text, re.S)
+    assert states is not None
+    assert set(re.findall(r'"(\w+)"', states.group(1))) == set(get_args(WorkflowRunStatus))
+    api = re.search(r"API_STATES = \[(.*?)\] as const", text, re.S)
+    assert api is not None
+    assert set(re.findall(r'"([\w-]+)"', api.group(1))) == STATES
+    block = re.search(r"EVENT_MAP: .*? = \{(.*?)\n\};", text, re.S)
+    assert block is not None
+    mapped = set(re.findall(r'^  "(workflow\.[\w.]+)":', block.group(1), re.M))
+    assert mapped == set(_NOTIFICATIONS) | {ERROR_EVENT}
+    assert mapped >= LOGGED

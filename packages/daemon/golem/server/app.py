@@ -902,6 +902,8 @@ class DaemonApp:
                 await connection.flush(FLUSH_TIMEOUT_SECONDS)
             finally:
                 self._connections.discard(connection)
+                if self.state.workflows is not None:
+                    self.state.workflows.events.drop(connection)
                 connection.close()
                 writer.close()
             with contextlib.suppress(ConnectionError, OSError):

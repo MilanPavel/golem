@@ -1,0 +1,49 @@
+{
+  "additionalProperties": false,
+  "description": "``workflow.events``. The events of one run after ``after_seq`` (0: from the first), in\norder, at most ``limit``.\n\nWith ``subscribe``, the connection that asked also gets the run's later events as\n``workflow.run.event`` notifications, and only that connection does. It stops after the\nevent that ends the run, or when the connection ends. A page that does not reach the end of\nthe log (``more``) does not subscribe: ask again from its last ``seq``.",
+  "properties": {
+    "after_seq": {
+      "default": 0,
+      "minimum": 0,
+      "title": "After Seq",
+      "type": "integer"
+    },
+    "limit": {
+      "default": 500,
+      "maximum": 2000,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    },
+    "principal": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Principal"
+    },
+    "subscribe": {
+      "default": false,
+      "title": "Subscribe",
+      "type": "boolean"
+    },
+    "workflow_run_id": {
+      "minLength": 1,
+      "title": "Workflow Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "workflow_run_id"
+  ],
+  "title": "WorkflowEventsParams",
+  "type": "object"
+}

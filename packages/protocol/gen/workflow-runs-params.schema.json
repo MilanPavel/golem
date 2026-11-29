@@ -1,0 +1,88 @@
+{
+  "$defs": {
+    "WorkflowRunsTerm": {
+      "additionalProperties": false,
+      "description": "One way a run may match ``workflow.runs``.",
+      "properties": {
+        "reviewing": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reviewing"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "running",
+            "waiting",
+            "done",
+            "failed",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "WorkflowRunsTerm",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``workflow.runs``. The runs of one principal, newest first.\n\n``where`` is a list of ``{status, reviewing}`` terms, any of which may match (empty: every\nrun). ``reviewing`` true keeps only a run with an open review, false only one with none,\nnull does not look. ``after`` is the ``next`` of the last page.",
+  "properties": {
+    "after": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "After"
+    },
+    "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    },
+    "principal": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Principal"
+    },
+    "where": {
+      "items": {
+        "$ref": "#/$defs/WorkflowRunsTerm"
+      },
+      "title": "Where",
+      "type": "array"
+    }
+  },
+  "title": "WorkflowRunsParams",
+  "type": "object"
+}

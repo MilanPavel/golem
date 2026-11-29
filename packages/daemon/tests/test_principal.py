@@ -42,6 +42,7 @@ HELLO = {"protocol_major": 2, "protocol_minor": 0, "client": "t"}
 # The methods of the app list that name a run, with the extra params each needs.
 RUN_METHODS: dict[str, dict[str, object]] = {
     "workflow.status": {},
+    "workflow.events": {"subscribe": True},
     "workflow.read_output": {"index": 0},
     "workflow.cancel": {},
     "workflow.resume": {},
@@ -90,8 +91,12 @@ async def _app_client(app: DaemonApp, owner: RpcClient, name: str) -> RpcClient:
     return peer
 
 
+LIST_METHODS = {"workflow.runs"}
+"""The app methods that list a principal's runs instead of naming one."""
+
+
 def test_every_app_method_that_names_a_run_is_covered() -> None:
-    named = {m for m in APP_METHODS if m.startswith("workflow.")}
+    named = {m for m in APP_METHODS if m.startswith("workflow.")} - LIST_METHODS
     assert named == set(RUN_METHODS)
 
 

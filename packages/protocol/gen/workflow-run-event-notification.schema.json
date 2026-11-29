@@ -1,0 +1,80 @@
+{
+  "$defs": {
+    "WorkflowLoggedEvent": {
+      "additionalProperties": false,
+      "description": "One event of a run as the daemon logged it: the ``workflow.run.*``, ``workflow.step.*`` or\n``workflow.output.added`` notification that was sent, with the run's ``seq`` for it.\n\n``name`` is the notification's method, or ``workflow.run.error``, which follows\n``workflow.run.failed`` as an event of its own (its ``params`` hold the ``error``). A\n``workflow.run.waiting`` carries ``reviewing`` and a ``workflow.step.waiting`` the review's\n``ask`` and ``draft``, both added by the daemon. ``workflow.step.progress`` is not logged.",
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "name",
+        "at",
+        "params"
+      ],
+      "title": "WorkflowLoggedEvent",
+      "type": "object"
+    },
+    "WorkflowRunEventParams": {
+      "additionalProperties": false,
+      "description": "The params of ``workflow.run.event``.",
+      "properties": {
+        "event": {
+          "$ref": "#/$defs/WorkflowLoggedEvent"
+        },
+        "workflow_run_id": {
+          "minLength": 1,
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id",
+        "event"
+      ],
+      "title": "WorkflowRunEventParams",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Server → the one connection that subscribed: ``workflow.run.event``. Not stored.\n\nOne event of a run, with its ``seq``, after ``workflow.events`` with ``subscribe``. Only an\napp's connection that asked for the run (and owns it) gets it.",
+  "properties": {
+    "jsonrpc": {
+      "const": "2.0",
+      "default": "2.0",
+      "title": "Jsonrpc",
+      "type": "string"
+    },
+    "method": {
+      "const": "workflow.run.event",
+      "default": "workflow.run.event",
+      "title": "Method",
+      "type": "string"
+    },
+    "params": {
+      "$ref": "#/$defs/WorkflowRunEventParams"
+    }
+  },
+  "required": [
+    "params"
+  ],
+  "title": "WorkflowRunEventNotification",
+  "type": "object"
+}

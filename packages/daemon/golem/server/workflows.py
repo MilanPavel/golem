@@ -9,11 +9,13 @@ is not made yet (``session_id`` stays null until agent steps need it).
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import hashlib
 import json
 import statistics
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from golem.server.dispatcher import (
     INTERNAL_ERROR,
@@ -23,7 +25,12 @@ from golem.server.dispatcher import (
     principal_of,
 )
 from golem.server.routines import routine_update
-from golem.store.workflow_runs import WorkflowRunRecord, WorkflowStepRecord
+from golem.store.workflow_runs import (
+    IdempotencyConflictError,
+    IdempotentReplayError,
+    WorkflowRunRecord,
+    WorkflowStepRecord,
+)
 from golem.workflows.check import CheckEnv, Problem
 from golem.workflows.create import CreateError, file_name
 from golem.workflows.edit import EditError, remove_argument, set_argument
@@ -33,12 +40,14 @@ from golem.workflows.outline import OutlineError, WorkflowOutline, outline
 from golem.workflows.outputs import OutputError, read_marked_file
 from golem.workflows.propose import ProposeError
 from golem.workflows.registry import WorkflowEntry
+from golem.workflows.run_events import ENDING
 from golem.workflows.service import (
     ResumeError,
     ReviewError,
     SaveError,
     StartError,
     WorkflowService,
+    input_problem,
 )
 from golem.workflows.starter import STARTERS, StarterError
 from golem.workflows.starter import get as get_starter
@@ -57,6 +66,8 @@ from golem_protocol.commands import (
     WorkflowEditStepParams,
     WorkflowEditStepResult,
     WorkflowEntryInfo,
+    WorkflowEventsParams,
+    WorkflowEventsResult,
     WorkflowGetParams,
     WorkflowGetResult,
     WorkflowInputInfo,
@@ -75,6 +86,8 @@ from golem_protocol.commands import (
     WorkflowReviewAnswerResult,
     WorkflowReviewInfo,
     WorkflowRunInfo,
+    WorkflowRunsParams,
+    WorkflowRunsResult,
     WorkflowSaveParams,
     WorkflowSaveResult,
     WorkflowStarterInfo,
@@ -501,6 +514,8 @@ async def workflow_start(ctx: RequestContext, params: WorkflowStartParams) -> Wo
         except StartError as exc:
             raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
         return WorkflowStartResult(workflow_run_id=again)
+    if params.name is not None:
+        return await _start_named(ctx, service, params, principal or "")
     assert params.id is not None  # the params check says id or from_run
     entry = _find(await service.refresh([]), params.id)
     if entry.state == "untrusted":
@@ -515,6 +530,58 @@ async def workflow_start(ctx: RequestContext, params: WorkflowStartParams) -> Wo
     run_id, _ = await service.start_run(
         entry, inputs, params.trigger, params.model, principal=principal or ""
     )
+    return WorkflowStartResult(workflow_run_id=run_id)
+
+
+def _with_code(code: str, message: str, **more: object) -> RpcCallError:
+    """An invalid-params error whose ``data.code`` is a stable word the gateway maps."""
+    return RpcCallError(INVALID_PARAMS, message, {"code": code, **more})
+
+
+def _bad_input(entry: WorkflowEntry, inputs: dict[str, Any]) -> tuple[str, str] | None:
+    """The first input that does not fit what the workflow declares: its name and what is wrong."""
+    for key, value in inputs.items():
+        problem = input_problem(entry, {key: value})
+        if problem is not None:
+            return key, problem
+    return None
+
+
+async def _start_named(
+    ctx: RequestContext, service: WorkflowService, params: WorkflowStartParams, principal: str
+) -> WorkflowStartResult:
+    """``workflow.start`` by name, as an app does it: the inputs are checked against the ones the
+    workflow declares before anything is written, and the key makes the start once-only."""
+    assert params.name is not None
+    found = [e for e in await service.refresh([]) if e.name == params.name]
+    entry = next((e for e in found if e.state == "ok"), None)
+    if entry is None:
+        why = "" if not found else f" ({found[0].state}: {(found[0].error or '').strip()[-200:]})"
+        raise _with_code("workflow_not_found", f"no workflow {params.name} that can run{why}")
+    bad = _bad_input(entry, params.inputs)
+    if bad is not None:
+        raise _with_code("input_invalid", bad[1], field=bad[0])
+    idempotency = (
+        None
+        if params.idempotency_key is None or params.request_digest is None
+        else (ctx.connection.app or "", params.idempotency_key, params.request_digest)
+    )
+    try:
+        run_id, _ = await service.start_run(
+            entry,
+            params.inputs,
+            params.trigger,
+            params.model,
+            principal=principal,
+            metadata=params.metadata,
+            idempotency=idempotency,
+        )
+    except IdempotentReplayError as replay:
+        return WorkflowStartResult(workflow_run_id=replay.run_id, replayed=True)
+    except IdempotencyConflictError as exc:
+        raise _with_code(
+            "idempotency_conflict", "the key was used before with another request"
+        ) from exc
     return WorkflowStartResult(workflow_run_id=run_id)
 
 
@@ -542,6 +609,7 @@ async def _run_info(service: WorkflowService, run: WorkflowRunRecord) -> Workflo
     entry = next((e for e in service.registry.entries() if e.id == run.workflow_id), None)
     spec = None if entry is None else entry.spec
     outputs = await service.runs.list_outputs(run.workflow_run_id)
+    last = await service.events.last_at(run.workflow_run_id)
     return WorkflowRunInfo.model_validate(
         {
             "workflow_run_id": run.workflow_run_id,
@@ -565,6 +633,12 @@ async def _run_info(service: WorkflowService, run: WorkflowRunRecord) -> Workflo
             "steps_expected": await service.engine.expected(run.workflow_run_id),
             "usual_ms": await _usual_ms(service, run),
             "from_run": await _origin(service, run),
+            "created_at": run.created_at,
+            "updated_at": max(
+                t for t in (run.created_at, run.started_at, run.finished_at, last) if t
+            ),
+            "metadata": json.loads(run.metadata_json) if run.metadata_json else {},
+            "cost_usd": await service.runs.cost_of(run.workflow_run_id),
         }
     )
 
@@ -642,6 +716,94 @@ async def workflow_status(
         ],
         reviews=reviews,
     )
+
+
+def _cursor(run: WorkflowRunRecord) -> str:
+    raw = json.dumps([run.created_at, run.workflow_run_id]).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _from_cursor(text: str) -> tuple[str, str]:
+    try:
+        found = cast(object, json.loads(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))))
+        if isinstance(found, list) and len(cast(list[object], found)) == 2:
+            created, run_id = cast(list[object], found)
+            if isinstance(created, str) and isinstance(run_id, str):
+                return created, run_id
+    except (ValueError, binascii.Error):
+        pass
+    raise RpcCallError(INVALID_PARAMS, "the cursor is not one this daemon gave")
+
+
+async def workflow_runs(ctx: RequestContext, params: WorkflowRunsParams) -> WorkflowRunsResult:
+    """A page of one principal's runs, newest first. From an app, the principal is required."""
+    service = _service(ctx)
+    principal = principal_of(ctx, params.principal)
+    if principal is None:
+        raise RpcCallError(INVALID_PARAMS, "principal is required")
+    after = None if params.after is None else _from_cursor(params.after)
+    runs, reviewing = await service.runs.list_page(
+        principal, [(t.status, t.reviewing) for t in params.where], params.limit, after
+    )
+    page = runs[: params.limit]
+    return WorkflowRunsResult(
+        runs=[await _run_info(service, r) for r in page],
+        reviewing=[r.workflow_run_id for r in page if r.workflow_run_id in reviewing],
+        next=_cursor(page[-1]) if len(runs) > params.limit else None,
+    )
+
+
+async def workflow_events(
+    ctx: RequestContext, params: WorkflowEventsParams
+) -> WorkflowEventsResult:
+    """The events of a run after ``after_seq``, and with ``subscribe`` the ones to come, to this
+    connection only. The run is looked up with the caller's principal first, as everywhere."""
+    service = _service(ctx)
+    run = await _own_run(ctx, service, params.workflow_run_id, params.principal)
+    log = service.events
+    await log.flush()
+    follower = (
+        log.follow(ctx.connection, run.workflow_run_id, params.after_seq)
+        if (params.subscribe)
+        else None
+    )
+    try:
+        events, more = await log.read(run.workflow_run_id, params.after_seq, params.limit)
+        first, last = await log.bounds(run.workflow_run_id)
+        ended = any(e.name in ENDING for e in events)
+        if not ended and not more:
+            # The run is over, its end event is in the log, and none of it is left to read.
+            current = await service.runs.get_run(run.workflow_run_id)
+            over = current is not None and current.status in ("done", "failed", "cancelled")
+            if over and params.after_seq >= last and await log.has_ending(run.workflow_run_id):
+                ended = True
+            elif over and last == 0:
+                # A run from before events were logged: there is nothing to follow.
+                ended = True
+        subscribed = False
+        if follower is not None:
+            if more or ended:
+                log.unfollow(follower)
+            else:
+                read_to = events[-1].seq if events else params.after_seq
+                events = [*events, *log.catch_up(follower, read_to)]
+                if any(e.name in ENDING for e in events):
+                    ended = True
+                    log.unfollow(follower)
+                else:
+                    subscribed = True
+        return WorkflowEventsResult(
+            events=events,
+            more=more,
+            ended=ended,
+            subscribed=subscribed,
+            first_seq=first,
+            last_seq=max(last, events[-1].seq if events else 0),
+        )
+    except BaseException:
+        if follower is not None:
+            log.unfollow(follower)
+        raise
 
 
 async def workflow_read_output(

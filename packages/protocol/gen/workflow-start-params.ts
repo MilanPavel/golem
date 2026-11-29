@@ -3,8 +3,11 @@
 export type FromKey = string | null;
 export type FromRun = string | null;
 export type Id = string | null;
+export type IdempotencyKey = string | null;
 export type Model = string | null;
+export type Name = string | null;
 export type Principal = string | null;
+export type RequestDigest = string | null;
 export type Trigger = 'manual' | 'try' | 'chat';
 
 /**
@@ -22,11 +25,18 @@ export interface WorkflowStartParams {
   from_key?: FromKey;
   from_run?: FromRun;
   id?: Id;
+  idempotency_key?: IdempotencyKey;
   inputs?: Inputs;
+  metadata?: Metadata;
   model?: Model;
+  name?: Name;
   principal?: Principal;
+  request_digest?: RequestDigest;
   trigger?: Trigger;
 }
 export interface Inputs {
   [k: string]: unknown;
+}
+export interface Metadata {
+  [k: string]: string;
 }
