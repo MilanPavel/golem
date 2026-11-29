@@ -74,7 +74,7 @@ flowchart LR
   publish --> tap["pull request on the<br/>Homebrew tap<br/>(stable versions only)"]
 ```
 
-- The release has `golem-<version>-darwin-arm64.tar.gz` and `golem-<version>-darwin-arm64.tar.gz.sha256`. The archive unpacks to one folder, `golem-<version>-darwin-arm64/`.
+- The release has `golem-<version>-<os>-<arch>.tar.gz` and a `.sha256` for each of `darwin-arm64` (signed, built on `macos-15`), `linux-x64` (`ubuntu-24.04`) and `linux-arm64` (`ubuntu-24.04-arm`). An archive unpacks to one folder, `golem-<version>-<os>-<arch>/`. The three builds run side by side and upload their archive as a workflow artifact; one `draft` job makes the draft release from them. Only the Mac build runs `just check` and signs. Each archive is verified on its own kind of runner, and only the `darwin-arm64` checksum goes to the Homebrew formula.
 - The notes are the tag's `CHANGELOG.md` section, printed by `scripts/changelog.sh notes`. A tag pushed by hand, without a section, fails in the first step, before anything is built.
 - A tag with a `-`, such as `v0.2.0-rc.1`, makes a prerelease.
 - Nothing is published until a clean runner has checked the exact files users download. If a job fails, the draft stays. Fix the cause, then re-run the workflow. The build replaces the draft's files, and its notes with the current `CHANGELOG.md` section of the tagged commit. A published release is never replaced; release a new version.

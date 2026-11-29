@@ -23,6 +23,11 @@ archive="$parent/$name.tar.gz"
 # metadata files: code signatures are inside the executables, not in xattrs.
 rm -f "$archive" "$archive.sha256"
 COPYFILE_DISABLE=1 tar -czf "$archive" -C "$parent" "$name"
-(cd "$parent" && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+# macOS has shasum; a minimal Linux image may have only sha256sum. Both print "<hash>  <file>".
+if command -v shasum >/dev/null 2>&1; then
+  (cd "$parent" && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+else
+  (cd "$parent" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+fi
 
 printf '%s\n' "$archive"

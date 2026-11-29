@@ -1,7 +1,7 @@
 name: release
 
-# A version tag builds, signs, and smoke-tests golem, and uploads the archive
-# and its checksum to a draft release, with the tag's CHANGELOG.md section as
+# A version tag builds, signs (macOS), and smoke-tests golem on macOS, Linux x64 and Linux arm64,
+# and uploads the archives and their checksums to a draft release, with the tag's CHANGELOG.md section as
 # its notes (`just release`, then `just tag`). A fresh runner downloads that draft,
 # checks it with no build tools installed, and only then publishes it. A stable
 # version then opens a pull request on the Homebrew tap, <owner>/homebrew-golem.
@@ -29,9 +29,15 @@ env:
 
 jobs:
   build:
-    runs-on: macos-15
-    permissions:
-      contents: write
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: darwin-arm64, runner: macos-15 }
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,10 +58,13 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      # One full check is enough: the Linux legs only build the archive.
       - name: Check
+        if: runner.os == 'macOS'
         run: just check
 
       - name: Import the signing certificate
+        if: runner.os == 'macOS'
         env:
           MACOS_SIGN_P12_BASE64: ${{ secrets.MACOS_SIGN_P12_BASE64 }}
           MACOS_SIGN_P12_PASSWORD: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
@@ -88,25 +97,68 @@ jobs:
         run: |
           set -euo pipefail
           tree=$(just dist | tail -n 1)
-          just check-signature "$tree" --identity-hash "$GOLEM_SIGN_IDENTITY"
+          if [ "$RUNNER_OS" = macOS ]; then
+            just check-signature "$tree" --identity-hash "$GOLEM_SIGN_IDENTITY"
+          fi
           just smoke-dist "$tree"
           archive=$(just package "$tree" | tail -n 1)
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
 
+      - name: Keep the archive for the draft release
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.target }}
+          path: |
+            ${{ env.ARCHIVE }}
+            ${{ env.ARCHIVE }}.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove the signing keychain
+        if: always() && runner.os == 'macOS'
+        run: |
+          if [ -n "${GOLEM_SIGN_KEYCHAIN:-}" ]; then
+            security delete-keychain "$GOLEM_SIGN_KEYCHAIN" || true
+          fi
+
+  draft:
+    # One job makes the draft, so the three builds never race to create it.
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            scripts/changelog.sh
+            CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - name: The tag's changelog section
+        run: sh scripts/changelog.sh notes "$TAG" > "$RUNNER_TEMP/notes.md"
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          path: ${{ runner.temp }}/archives
+          merge-multiple: true
+
       - name: Upload to a draft release
         run: |
           set -eu
+          files=$(ls "$RUNNER_TEMP"/archives/golem-*.tar.gz "$RUNNER_TEMP"/archives/golem-*.tar.gz.sha256)
           state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo missing)
           case "$state" in
             missing)
               prerelease=""
               case "$TAG" in *-*) prerelease="--prerelease" ;; esac
               gh release create "$TAG" --draft --verify-tag $prerelease \
-                --title "golem ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" \
-                "$ARCHIVE" "$ARCHIVE.sha256"
+                --title "golem ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" $files
               ;;
             true)
-              gh release upload "$TAG" --clobber "$ARCHIVE" "$ARCHIVE.sha256"
+              gh release upload "$TAG" --clobber $files
               gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
               ;;
             *)
@@ -115,17 +167,18 @@ jobs:
               ;;
           esac
 
-      - name: Remove the signing keychain
-        if: always()
-        run: |
-          if [ -n "${GOLEM_SIGN_KEYCHAIN:-}" ]; then
-            security delete-keychain "$GOLEM_SIGN_KEYCHAIN" || true
-          fi
-
   verify:
     # A fresh runner with no uv, pnpm, or bun: only what a user's Mac has.
-    needs: build
-    runs-on: macos-15
+    needs: draft
+    name: verify (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: darwin-arm64, runner: macos-15 }
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
     permissions:
       # A draft release is visible only with write access.
       contents: write
@@ -139,7 +192,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Download the draft release
-        run: gh release download "$TAG" --pattern 'golem-*.tar.gz*' --dir "$RUNNER_TEMP/release"
+        run: gh release download "$TAG" --pattern 'golem-*-${{ matrix.target }}.tar.gz*' --dir "$RUNNER_TEMP/release"
 
       - name: Check the archive
         env:
@@ -147,16 +200,22 @@ jobs:
         run: |
           set -eu
           cd "$RUNNER_TEMP/release"
-          shasum -a 256 -c ./*.sha256
+          if [ "$RUNNER_OS" = macOS ]; then
+            shasum -a 256 -c ./*.sha256
+          else
+            sha256sum -c ./*.sha256
+          fi
           mkdir unpacked
           tar -xzf ./*.tar.gz -C unpacked
           tree=$(ls -d "$PWD"/unpacked/golem-*)
           echo "TREE=$tree" >> "$GITHUB_ENV"
-          /usr/bin/python3 "$GITHUB_WORKSPACE/scripts/sign_dist.py" check "$tree" --identity-hash "$MACOS_SIGN_IDENTITY"
+          if [ "$RUNNER_OS" = macOS ]; then
+            /usr/bin/python3 "$GITHUB_WORKSPACE/scripts/sign_dist.py" check "$tree" --identity-hash "$MACOS_SIGN_IDENTITY"
+          fi
           "$tree/bin/golem" --version | grep -qx "golem ${TAG#v}"
 
       - name: Smoke the archive
-        run: /usr/bin/python3 scripts/smoke_dist.py "$TREE"
+        run: python3 scripts/smoke_dist.py "$TREE"
 
   publish:
     needs: verify
@@ -200,7 +259,7 @@ jobs:
       - name: Render the formula
         run: |
           set -eu
-          sha256=$(gh release download "$TAG" --pattern 'golem-*.tar.gz.sha256' --output - | awk '{print $1}')
+          sha256=$(gh release download "$TAG" --pattern 'golem-*-darwin-arm64.tar.gz.sha256' --output - | awk '{print $1}')
           sh scripts/render_formula.sh "${TAG#v}" "$sha256" "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/golem.rb"
 
       - name: Open a pull request on the tap
