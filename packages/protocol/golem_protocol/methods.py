@@ -240,6 +240,7 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "serve.key.check": "local",
     "serve.chat.run": "local",
     "serve.usage": "local",
+    "serve.webhook.deliveries": "local",
 }
 
 BROWSER_METHODS: Final[frozenset[str]] = frozenset(

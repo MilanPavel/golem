@@ -18,7 +18,13 @@ from pydantic import BaseModel
 from golem.agents.bundled import bundled_agents_dir
 from golem.agents.registry import AgentRegistry
 from golem.coding.changes import ChangeStore
-from golem.config import DelegateSettings, MemorySettings, ModelPrice, load_settings
+from golem.config import (
+    DelegateSettings,
+    GolemSettings,
+    MemorySettings,
+    ModelPrice,
+    load_settings,
+)
 from golem.data.client import DataWorker
 from golem.data.download import parse_size
 from golem.data.section import data_section
@@ -74,8 +80,9 @@ from golem.permissions.policy import Policy
 from golem.routine_query import DataQueryRoutines
 from golem.routine_scheduler import RoutineScheduler
 from golem.routine_watcher import FileWatcher
-from golem.secrets import KeychainSecrets, SecretStore
+from golem.secrets import KeychainSecrets, SecretMissingError, SecretStore, resolve
 from golem.serve_limits import ServeLimits
+from golem.serve_webhooks import Outbox, WebhookSender, known_events, secret_problem, url_problem
 from golem.server.connection import ClientConnection
 from golem.server.dispatcher import (
     PARSE_ERROR,
@@ -605,6 +612,8 @@ class DaemonApp:
                     self.state.serve_limits = ServeLimits(lambda: limits, usage)
                     budget.serve = self.state.serve_limits
                     self.state.workflows.limits = self.state.serve_limits
+                if not self.caps.silent:
+                    self.state.webhooks = self._webhook_sender(settings, database)
                 if self.caps.devices:
                     self.state.pairing = PairingManager(
                         devices,
@@ -705,6 +714,8 @@ class DaemonApp:
                     if self.caps.triggers:
                         routines.start()
                     self.state.workflows.start()
+                    if self.state.webhooks is not None:
+                        self.state.webhooks.start()
                     self._trimmer = sessions.helper_trimmer(
                         lambda: load_settings(home=home, project_dir=home).agents,
                         lambda: self.state.clock(),
@@ -798,9 +809,40 @@ class DaemonApp:
             self.state.devices = None
             self.state.app_keys = None
             self.state.serve_limits = None
+            self.state.webhooks = None
             self.state.sessions = None
             self.state.memory = None
             self._lock.release()
+
+    def _webhook_sender(self, settings: GolemSettings, database: Database) -> WebhookSender | None:
+        """The sender of ``[serve.webhooks]``, or None when the section is absent or unsound.
+
+        A section that ``golem serve check`` would refuse is logged and left off: the deployment
+        still serves, and a run's state is never held back by a bad webhook setting."""
+        hooks = settings.serve.webhooks
+        runs = None if self.state.workflows is None else self.state.workflows.runs
+        if hooks is None or runs is None:
+            return None
+        problem = url_problem(hooks.url)
+        unknown = known_events(hooks.events)
+        if problem is None and unknown:
+            problem = f"unknown event {', '.join(unknown)}"
+        secret = ""
+        if problem is None:
+            try:
+                store = self.state.secrets
+                secret = "" if store is None else resolve(hooks.secret, store)
+            except SecretMissingError:
+                problem = f"secret {hooks.secret} is not set"
+        problem = problem or secret_problem(secret)
+        if problem is not None:
+            log.error("[serve.webhooks] is off: %s", problem)
+            return None
+        outbox = Outbox(database, frozenset(hooks.events))
+        runs.outbox = outbox
+        return WebhookSender(
+            outbox, url=hooks.url, secret=secret, allow_private=settings.web.allow_private
+        )
 
     def _default_poster(self) -> Poster:
         """The macOS poster, and nothing for a golem that has no notifications."""
@@ -935,6 +977,8 @@ class DaemonApp:
             await self.state.routines.aclose()
         if self._trimmer is not None:
             await self._trimmer.aclose()
+        if self.state.webhooks is not None:
+            await self.state.webhooks.aclose()
         if self.state.sessions is not None:
             await self.state.sessions.cancel_all()
         await self._dispatcher.drain()

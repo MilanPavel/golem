@@ -8,7 +8,7 @@ import pytest
 
 from golem.cli import main
 from golem.paths import GolemPaths, resolve_paths
-from golem.serve_check import check_app
+from golem.serve_check import check_app, warnings_of
 
 GOOD_CONFIG = """
 default_model = "openai/gpt-x"
@@ -175,6 +175,95 @@ def test_a_user_limit_above_the_key_limit_is_a_line(tmp_path: Path) -> None:
     config = GOOD_CONFIG + LIMITS + "user_usd_per_day = 9.0\nkey_usd_per_day = 5.0\n"
     [line] = check_app(app(tmp_path, config))
     assert "user_usd_per_day (9.0)" in line and "key_usd_per_day (5.0)" in line
+
+
+WEBHOOKS = (
+    '\n[serve.webhooks]\nurl = "https://app.example/hooks/golem"\nsecret = "secret:webhook/app"\n'
+)
+WHSEC = "whsec_" + "dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXk="
+
+
+def _with_secret(monkeypatch: pytest.MonkeyPatch, value: str = WHSEC) -> None:
+    monkeypatch.setenv("GOLEM_SECRET_WEBHOOK_APP", value)
+
+
+def test_sound_webhooks_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _with_secret(monkeypatch)
+    config = GOOD_CONFIG + WEBHOOKS + 'events = ["run.failed", "run.input_required"]\n'
+    assert check_app(app(tmp_path, config)) == []
+
+
+def test_a_webhook_url_that_is_not_https_is_a_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _with_secret(monkeypatch)
+    config = GOOD_CONFIG + WEBHOOKS.replace("https://app.example", "http://app.example")
+    [line] = check_app(app(tmp_path, config))
+    assert "[serve.webhooks] url" in line and "not https" in line
+
+
+def test_plain_http_to_a_private_name_passes_with_a_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _with_secret(monkeypatch)
+    paths = app(tmp_path)
+    for url in ("http://localhost:3000/hooks", "http://app:3000/hooks", "http://10.0.0.5/hooks"):
+        config = GOOD_CONFIG + WEBHOOKS.replace("https://app.example/hooks/golem", url)
+        (paths.app_root / "config.toml").write_text(config, encoding="utf-8")
+        assert check_app(paths) == []
+        [warning] = warnings_of(paths)
+        assert "plain http" in warning
+    (paths.app_root / "config.toml").write_text(GOOD_CONFIG + WEBHOOKS, encoding="utf-8")
+    assert warnings_of(paths) == []
+
+
+def test_a_webhook_secret_that_is_not_set_is_a_line(tmp_path: Path) -> None:
+    [line] = check_app(app(tmp_path, GOOD_CONFIG + WEBHOOKS))
+    assert "serve.webhooks" in line and "webhook/app is not set" in line
+
+
+def test_a_webhook_secret_that_is_not_whsec_and_base64_is_a_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = app(tmp_path, GOOD_CONFIG + WEBHOOKS)
+    for value in ("not-a-secret", "whsec_***not base64***"):
+        _with_secret(monkeypatch, value)
+        [line] = check_app(paths)
+        assert "[serve.webhooks] secret webhook/app" in line and "whsec_" in line
+
+
+def test_a_webhook_section_without_a_secret_or_a_url_is_a_line_each(tmp_path: Path) -> None:
+    config = GOOD_CONFIG + '\n[serve.webhooks]\nurl = "https://app.example/hooks"\n'
+    paths = app(tmp_path, config)
+    [line] = check_app(paths)
+    assert line.startswith("config.toml: serve.webhooks.secret:")
+    (paths.app_root / "config.toml").write_text(
+        GOOD_CONFIG + "\n[serve.webhooks]\nevents = []\n", encoding="utf-8"
+    )
+    lines = check_app(paths)
+    assert [line.split(":")[1].strip() for line in lines] == [
+        "serve.webhooks.url",
+        "serve.webhooks.secret",
+    ]
+
+
+def test_an_unknown_webhook_event_is_a_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _with_secret(monkeypatch)
+    config = GOOD_CONFIG + WEBHOOKS + 'events = ["run.completed", "run.exploded"]\n'
+    [line] = check_app(app(tmp_path, config))
+    assert "events" in line and "run.exploded" in line and "run.completed" not in line.split(";")[0]
+
+
+def test_the_secret_value_is_never_printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _with_secret(monkeypatch, "whsec_***not base64***")
+    app(tmp_path, GOOD_CONFIG + WEBHOOKS)
+    assert main(["serve-check"]) == 1
+    seen = capsys.readouterr()
+    assert "not base64" not in seen.out + seen.err
 
 
 def test_the_command_prints_one_line_for_each_problem_and_exits_1(

@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "ServeWebhookDelivery": {
+      "additionalProperties": false,
+      "description": "One delivery. ``id`` is the ``webhook-id`` the receiver sees, the same on every try.\n``next_try`` is absent once the delivery is delivered or given up (``gave_up`` is True).",
+      "properties": {
+        "attempts": {
+          "minimum": 0,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "created_at": {
+          "title": "Created At",
+          "type": "string"
+        },
+        "gave_up": {
+          "default": false,
+          "title": "Gave Up",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "last_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Error"
+        },
+        "last_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Status"
+        },
+        "next_try": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Try"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "delivered",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "run_id",
+        "status",
+        "attempts",
+        "created_at"
+      ],
+      "title": "ServeWebhookDelivery",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "deliveries": {
+      "items": {
+        "$ref": "#/$defs/ServeWebhookDelivery"
+      },
+      "title": "Deliveries",
+      "type": "array"
+    }
+  },
+  "required": [
+    "deliveries"
+  ],
+  "title": "ServeWebhookDeliveriesResult",
+  "type": "object"
+}

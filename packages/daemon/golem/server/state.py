@@ -38,6 +38,7 @@ from golem.routine_watcher import FileWatcher
 from golem.routines import local_zone
 from golem.secrets import SecretStore
 from golem.serve_limits import ServeLimits
+from golem.serve_webhooks import WebhookSender
 from golem.sessions.agent_usage import AgentUsage
 from golem.sessions.drafts import ModelDrafts
 from golem.sessions.manager import SessionManager
@@ -80,6 +81,8 @@ class DaemonState:
     serve_limits: ServeLimits | None = None
     """The counts and money limits of ``[serve.limits]``, in a serve deployment once the database
     is open."""
+    webhooks: WebhookSender | None = None
+    """Sends the outbox of ``[serve.webhooks]``, in a serve deployment that sets the section."""
     pairing: PairingManager | None = None
     """The open phone pairing, if any. Made with the registry."""
     models: ModelDiscovery | None = None

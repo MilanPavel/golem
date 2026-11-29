@@ -1,0 +1,32 @@
+{
+  "additionalProperties": false,
+  "description": "``serve.webhook.deliveries``: the latest webhook deliveries of the app key this connection\nspeaks for (step 21.13), newest first. An app connection only.\n\nA delivery belongs to the key that started the run, so no ``principal`` is sent: the list is\nthe key's, like ``serve.usage`` without one.",
+  "properties": {
+    "limit": {
+      "default": 50,
+      "maximum": 200,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "enum": [
+            "pending",
+            "delivered",
+            "failed"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Status"
+    }
+  },
+  "title": "ServeWebhookDeliveriesParams",
+  "type": "object"
+}

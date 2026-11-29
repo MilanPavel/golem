@@ -11,9 +11,13 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
 from golem.sessions.ids import new_id
 from golem.store.database import Database, Params, Transaction
+
+if TYPE_CHECKING:
+    from golem.serve_webhooks import Outbox
 
 __all__ = [
     "IDEMPOTENCY_KEEP",
@@ -146,6 +150,9 @@ def _review(row: sqlite3.Row) -> WorkflowReviewRecord:
 class WorkflowRuns:
     def __init__(self, database: Database) -> None:
         self._database = database
+        self.outbox: Outbox | None = None
+        """The webhook outbox of a serve deployment (step 21.13). A change of a run's state writes
+        its delivery in the same transaction."""
 
     @property
     def database(self) -> Database:
@@ -416,13 +423,23 @@ class WorkflowRuns:
         ``finished_at``, so a resumed run does not keep the time it stopped.
         """
         finished = status in ("done", "failed", "cancelled")
-        await self._write(
-            "UPDATE workflow_runs SET status = ?, error = ?,"
-            " started_at = CASE WHEN ? AND started_at IS NULL THEN ? ELSE started_at END,"
-            " finished_at = CASE WHEN ? THEN ? ELSE NULL END"
-            " WHERE workflow_run_id = ?",
-            (status, error, status == "running", at, finished, at, run_id),
-        )
+        queued = False
+        async with self._database.transaction() as tx:
+            before = await tx.fetch_all(
+                "SELECT status FROM workflow_runs WHERE workflow_run_id = ?", (run_id,)
+            )
+            await tx.execute(
+                "UPDATE workflow_runs SET status = ?, error = ?,"
+                " started_at = CASE WHEN ? AND started_at IS NULL THEN ? ELSE started_at END,"
+                " finished_at = CASE WHEN ? THEN ? ELSE NULL END"
+                " WHERE workflow_run_id = ?",
+                (status, error, status == "running", at, finished, at, run_id),
+            )
+            # One delivery for each change into a state that is told, never one for a repeat.
+            if self.outbox is not None and before and before[0]["status"] != status:
+                queued = await self.outbox.enqueue(tx, run_id, status, at)
+        if queued and self.outbox is not None:
+            self.outbox.notify()
 
     async def set_run_session(self, run_id: str, session_id: str) -> None:
         await self._write(

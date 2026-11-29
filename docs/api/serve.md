@@ -1,12 +1,12 @@
 ---
 title: Serve API
-description: The HTTP API of golem in serve mode, version 1. Runs, review, chat, models, usage and the limits are built; deleting a user is planned.
+description: The HTTP API of golem in serve mode, version 1. Runs, review, chat, models, usage, the limits and webhooks are built; deleting a user is planned.
 ---
 
 # Serve API
 
 ::: warning Partly built.
-`golem serve` answers `GET /v1/models`, chat completions, and the runs calls: start a run, read it, list runs, follow its events, answer a review (`resume`) and cancel it. `GET /v1/usage` and the limits (`429`) are built too. Deleting a user (`DELETE /v1/users/{user}`) is not built yet; the [Phase 21](https://github.com/MilanPavel/golem/issues/2010) tickets build them against this contract.
+`golem serve` answers `GET /v1/models`, chat completions, and the runs calls: start a run, read it, list runs, follow its events, answer a review (`resume`) and cancel it. `GET /v1/usage`, the limits (`429`) and [webhooks](#webhooks) are built too. Deleting a user (`DELETE /v1/users/{user}`) is not built yet; the [Phase 21](https://github.com/MilanPavel/golem/issues/2010) tickets build them against this contract.
 :::
 
 In serve mode golem runs in a container behind your app. Your app's backend calls this API, on a private network, with a key. It starts workflow runs for your own users, follows them, and answers the review questions they raise. It can also chat with an agent in the OpenAI shape.
@@ -267,6 +267,103 @@ One user, or one leaked key, cannot run up the bill or starve the others. You se
 
 `limits` names the settings that apply; a money limit you did not set is left out, and so is `remaining_usd`. Show "you have used 80%" from `cost_usd` and `user_usd_per_day`.
 
+## Webhooks
+
+Instead of polling, let golem call your app when a run ends or needs an answer. Set it in the app's `config.toml` ([the table](../guide/settings.md#serve-webhooks)):
+
+```toml
+[serve.webhooks]
+url = "https://app.example/hooks/golem"
+secret = "secret:webhook/app"      # the value is whsec_ and base64
+events = ["run.completed", "run.failed", "run.canceled", "run.input_required"]
+```
+
+golem follows the [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md) 1.0 spec. It sends a `POST` with a JSON body for each run an app key started, once for each event:
+
+| `type` | When |
+|---|---|
+| `run.completed` | The run is `completed`. |
+| `run.failed` | The run is `failed`. |
+| `run.canceled` | The run is `canceled`. |
+| `run.input_required` | The run waits on a review (`input-required`). A run that is answered and waits again sends it again. |
+
+```http
+POST /hooks/golem HTTP/1.1
+Content-Type: application/json
+webhook-id: msg_2f1c0b9a7e4d4c0f8a1b3d5e6f708192
+webhook-timestamp: 1796115600
+webhook-signature: v1,K5oZfzN95Z9UkDG9n6bC6Wt2Ow3xC5kq1pU0m0hQ0aY=
+
+{"type":"run.input_required","timestamp":"2026-12-01T09:00:00+00:00","data":{"run":{"id":"run_7Hq2Kd9x","workflow":"draft_reply","status":"input-required","user":"u_8f2c"}}}
+```
+
+The body is thin on purpose. It has no input, no output and no review draft, so nothing private leaves golem in it. Read the run with `GET /v1/runs/{id}?user=...` for the rest.
+
+### Check the signature
+
+The signed text is `webhook-id`, `.`, `webhook-timestamp`, `.` and the raw body, as they came. The key is the base64 part of the secret (after `whsec_`). The signature is `v1,` and the base64 HMAC-SHA256 of that text. Check it on the raw bytes, before you parse the JSON, with a constant-time compare, and refuse a `webhook-timestamp` more than five minutes from your clock.
+
+```python
+import base64, hashlib, hmac, time
+
+def verify(secret: str, headers: dict[str, str], body: bytes) -> bool:
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    if abs(time.time() - int(headers["webhook-timestamp"])) > 300:
+        return False
+    signed = f"{headers['webhook-id']}.{headers['webhook-timestamp']}.".encode() + body
+    expected = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
+    return any(
+        hmac.compare_digest(expected, part.removeprefix("v1,"))
+        for part in headers["webhook-signature"].split()
+        if part.startswith("v1,")
+    )
+```
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+export function verify(secret: string, headers: Headers, body: string): boolean {
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const id = headers.get("webhook-id") ?? "";
+  const timestamp = headers.get("webhook-timestamp") ?? "";
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const expected = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest();
+  return (headers.get("webhook-signature") ?? "").split(" ").some((part) => {
+    if (!part.startsWith("v1,")) return false;
+    const given = Buffer.from(part.slice(3), "base64");
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  });
+}
+```
+
+### Delivery and retries
+
+- Answer `2xx` to end it. Any other answer, a refused connection and a wait of more than 10 seconds count as a failure. golem does not follow redirects.
+- It tries again after about 5 seconds, 30 seconds, 2 minutes, 10 minutes and 1 hour, then every 6 hours, and gives up after 3 days. `webhook-id` is the same on every try of one delivery, so use it to ignore a repeat. `webhook-timestamp` and the signature are new on each try.
+- `410 Gone` means "stop": golem sends nothing more to that URL until it restarts, and logs it.
+- A delivery is written in the same step that changes the run's state, and sent after. A restart loses none, and a crash cannot send one for a state that was not saved. Deliveries are not promised in order, so read the run for its state now.
+- golem sends only where its outgoing rules allow: the URL must be `https`, or plain `http` to `localhost` or a private name. It never logs the secret or a signature.
+
+`GET /v1/webhooks/deliveries?status=failed&limit=50` shows an operator what is stuck. `status` is `pending` (not tried yet), `delivered` or `failed` (a try failed: it will be tried again, or `gave_up` is true). It lists the latest deliveries of the runs this key started, newest first:
+
+```json
+{
+  "data": [
+    {
+      "id": "msg_2f1c0b9a7e4d4c0f8a1b3d5e6f708192",
+      "type": "run.completed",
+      "run_id": "run_7Hq2Kd9x",
+      "status": "failed",
+      "attempts": 2,
+      "last_status": 500,
+      "last_error": "the receiver answered 500",
+      "created_at": "2026-12-01T09:00:00.000+00:00",
+      "next_try": "2026-12-01T09:02:30.000+00:00"
+    }
+  ]
+}
+```
+
 ## Other calls
 
 | Call | Meaning |
@@ -274,6 +371,7 @@ One user, or one leaked key, cannot run up the bill or starve the others. You se
 | `GET /v1/runs?user=&status=&after=&limit=` | List one user's runs, newest first. `user` is required. Pass `next` as `after` for the next page. |
 | `GET /v1/models` | The agents of the app. |
 | `GET /v1/usage?user=` | What one user, or the key without `user`, has spent today (UTC) and the limits. See [Limits](#limits). |
+| `GET /v1/webhooks/deliveries?status=&limit=` | The latest webhook deliveries of this key's runs, to see what is stuck. See [Webhooks](#webhooks). |
 | `DELETE /v1/users/{user}` | Delete everything held about one user. |
 | `GET /healthz`, `GET /readyz` | No key needed. |
 | `GET /metrics` | Prometheus text. Off unless `[serve] metrics = true`; needs a key. See [Watching a served golem](../ops/watching.md). |

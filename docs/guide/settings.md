@@ -410,6 +410,16 @@ What one key and one user of the app may use ([Serve API](../api/serve.md#limits
 | `user_usd_per_day` | none | Most one user may cost in a UTC day. Unset means no limit. Must not be above `key_usd_per_day` |
 | `key_usd_per_day` | none | Most everything started through one key may cost in a UTC day. Unset means no limit |
 
+### `[serve.webhooks]`
+
+Where golem tells the app that a run ended or needs an answer ([Webhooks](../api/serve.md#webhooks)). Only your own file sets these, and personal mode ignores the table. Leave it out and nothing is sent.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `url` | none, required | The receiver. It must be `https`. Plain `http` is allowed only for `localhost`, an address on a private network, and a private name (no dot, or ending in `.local` or `.internal`); `golem serve check` warns about it. No user name or password in it |
+| `secret` | none, required | The signing secret as `secret:webhook/<name>`. Its value is `whsec_` and base64. Read from the file `$GOLEM_SECRETS_DIR/webhook_<name>` or the variable `GOLEM_SECRET_WEBHOOK_<NAME>` |
+| `events` | all four | The events to send, from `run.completed`, `run.failed`, `run.canceled` and `run.input_required`. An unknown name is refused by `golem serve check` |
+
 ### `[skills]`
 
 Only your own file sets these ([Skills](./skills.md)).

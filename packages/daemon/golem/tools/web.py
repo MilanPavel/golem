@@ -231,6 +231,7 @@ async def pinned_stream(
     addresses: list[str],
     *,
     headers: Mapping[str, str] | None = None,
+    content: bytes | None = None,
 ) -> AsyncGenerator[httpx.Response]:
     """Stream a request that connects to one of ``addresses``, never to a fresh lookup.
 
@@ -246,7 +247,7 @@ async def pinned_stream(
     last: httpx.ConnectError | httpx.ConnectTimeout | None = None
     for address in addresses:
         request = client.build_request(
-            method, url, headers=headers, extensions={"sni_hostname": host}
+            method, url, headers=headers, content=content, extensions={"sni_hostname": host}
         )
         request.url = request.url.copy_with(host=address.split("%")[0])
         request.headers["Host"] = authority
