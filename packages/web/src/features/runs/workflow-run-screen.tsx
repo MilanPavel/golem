@@ -10,7 +10,7 @@ import { WorkflowRunView } from "./workflow-run-view.tsx";
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <div data-screen="run" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-5">
+    <div data-screen="run" className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-5">
       {children}
     </div>
   );

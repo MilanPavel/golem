@@ -35,7 +35,7 @@ export function RunsPanel({ runs, error = null, selected, selectedRun = null, no
           Open Runs
         </Link>
       </p>
-      <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-0.5">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-0.5">
         {note === null ? null : <p className="px-2.5 py-2 text-sm text-muted">{note}</p>}
         {runs === null
           ? null

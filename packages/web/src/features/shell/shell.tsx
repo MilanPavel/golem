@@ -86,9 +86,9 @@ export function Shell() {
   // A session has its own top bar, with the ☰ in it; the other pages get a slim one when the window is narrow.
   const ownBar = route === "session" || route === "trace";
   return (
-    <div className="flex h-dvh bg-bg text-ink">
+    <div className="flex h-dvh overflow-hidden bg-bg text-ink">
       {welcome ? null : <SidebarShell />}
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="relative flex min-w-0 flex-1 flex-col">
         {welcome || ownBar ? null : <MenuBar />}
         <Content />
       </main>
