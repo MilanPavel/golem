@@ -707,6 +707,11 @@ class WorkflowService:
             for entry in found:
                 if entry.project == scope:
                     return entry
+        if project is not None:
+            # A run recorded before B.98 keeps the opened folder as its project: the file is in it.
+            for entry in found:
+                if entry.path.parent == project:
+                    return entry
         return None
 
     def problem(self, name: str, project: Path | None, inputs: dict[str, Any]) -> str | None:

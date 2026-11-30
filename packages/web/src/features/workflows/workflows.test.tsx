@@ -470,6 +470,16 @@ test("an opened folder is its own group, an empty one says so, a missing one sho
   expect(onRemoveFolder).toHaveBeenCalledWith("/Users/me/ext/flows");
 });
 
+test("an opened workflows folder of a project shows its files in the opened group, though their project is the parent", () => {
+  const inFolder = { ...SAMPLE_HELLO, id: "/Users/me/app/golem/workflows/hi.py::hi", name: "hi", path: "/Users/me/app/golem/workflows/hi.py", project: "/Users/me/app/golem" };
+  const list: WorkflowListResult = { workflows: [inFolder], opened: [{ path: "/Users/me/app/golem/workflows", error: null }] };
+  render(<WorkflowsPanel list={list} selected={null} onNavigate={vi.fn()} onOpenFolder={vi.fn()} onRemoveFolder={vi.fn()} folderBrowser={() => null} />);
+  expect(screen.getAllByRole("link", { name: /hi/ })).toHaveLength(1);
+  expect(screen.queryByText("No workflow files here.")).toBeNull();
+  const group = document.querySelector('[data-opened-folder="/Users/me/app/golem/workflows"]');
+  expect(group?.querySelector("a")).not.toBeNull();
+});
+
 test("a refusal from the daemon shows under the buttons", async () => {
   const user = userEvent.setup();
   render(

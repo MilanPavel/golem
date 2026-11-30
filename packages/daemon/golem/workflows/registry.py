@@ -209,10 +209,12 @@ class WorkflowRegistry:
     def _refresh(self) -> bool:
         sources: list[tuple[Path, Path | None]] = [(f, None) for f in _files(self._user_dir)]
         # Opened folders come before projects: a file in both is listed under the opened one.
+        projects = list(self._projects())
         for folder in self._opened():
+            owner = self._owner(folder, projects)
             for where in (folder, folder / PROJECT_DIR):
-                sources.extend((f, folder) for f in _files(where) if _defines_workflow(f))
-        for project in self._projects():
+                sources.extend((f, owner) for f in _files(where) if _defines_workflow(f))
+        for project in projects:
             sources.extend((f, project) for f in _files(project / PROJECT_DIR))
         seen: set[Path] = set()
         entries: list[WorkflowEntry] = []
@@ -235,6 +237,14 @@ class WorkflowRegistry:
         if changed and self._on_change is not None:
             self._on_change()
         return changed
+
+    def _owner(self, folder: Path, projects: list[Path]) -> Path:
+        """The project an opened folder belongs to: ``P`` for ``<P>/workflows`` when ``P`` is a
+        trusted project, else the folder itself. Runs, tools and MCP servers resolve from it."""
+        parent = folder.parent
+        if folder.name == PROJECT_DIR and parent in projects and self._trusted(parent):
+            return parent
+        return folder
 
     def _load(
         self, path: Path, project: Path | None, stamp: Stamp, trusted: bool

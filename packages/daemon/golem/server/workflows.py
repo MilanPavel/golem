@@ -44,7 +44,7 @@ from golem.workflows.model_view import step_model, workflow_model
 from golem.workflows.outline import OutlineError, WorkflowOutline, outline
 from golem.workflows.outputs import OutputError, read_marked_file
 from golem.workflows.propose import ProposeError
-from golem.workflows.registry import WorkflowEntry
+from golem.workflows.registry import PROJECT_DIR, WorkflowEntry
 from golem.workflows.run_events import ENDING
 from golem.workflows.service import (
     AnswersError,
@@ -212,7 +212,18 @@ def _opened_info(folder: Path) -> WorkflowOpenedFolder:
 async def _list(service: WorkflowService, folders: list[Path]) -> WorkflowListResult:
     entries = await service.refresh(folders)
     opened = service.opened_folders()
-    shown = [e for e in entries if e.project is None or e.project in folders or e.project in opened]
+    inside = {*opened, *(f / PROJECT_DIR for f in opened)}
+
+    def wanted(e: WorkflowEntry) -> bool:
+        # A file of an opened folder shows even when its project (the parent) was not asked for.
+        return (
+            e.project is None
+            or e.project in folders
+            or e.project in opened
+            or e.path.parent in inside
+        )
+
+    shown = [e for e in entries if wanted(e)]
     return WorkflowListResult(
         workflows=[_info(e) for e in shown],
         opened=[await asyncio.to_thread(_opened_info, f) for f in opened],
