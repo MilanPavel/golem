@@ -46,7 +46,7 @@ export function SidebarPanel({ title, label = title, chip, action, onHide, handl
           <TooltipContent>Hide sidebar {modShortcut("B")}</TooltipContent>
         </Tooltip>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
       {foot}
       {handle}
     </aside>

@@ -141,7 +141,7 @@ export function RunsView({ runs, error = null, now, workflow = null, by = null, 
   let line = "What golem did while you were away, and what needs you.";
   if (shown !== null && shown.length > 0) line = runsSummary(shown);
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-7 py-5">
+    <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-7 py-5">
       <div className="flex flex-col gap-1">
         <h1 className="font-prose text-2xl font-normal tracking-tight">Runs</h1>
         <p className="text-sm text-muted">{line}</p>
