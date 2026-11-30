@@ -60,6 +60,14 @@ export const OPEN_FOLDER_LINE = "golem reads the Python files in this folder tha
 type OpenedFolder = NonNullable<WorkflowListResult["opened"]>[number];
 
 /** A folder the person opened from disk: its own group, with the way to take it off the list. */
+/** The opened folder a file is in (its own folder, or the folder whose `workflows` folder holds it), whatever its project is. */
+function openedFolderOf(workflow: WorkflowEntryInfo, opened: Set<string>): string | null {
+  const dir = workflow.path.slice(0, Math.max(workflow.path.lastIndexOf("/"), 0));
+  if (opened.has(dir)) return dir;
+  const parent = dir.slice(0, Math.max(dir.lastIndexOf("/"), 0));
+  return dir.endsWith("/workflows") && opened.has(parent) ? parent : null;
+}
+
 function OpenedGroup({ folder, workflows, filtering, selected, onNavigate, onRemove }: { folder: OpenedFolder; workflows: WorkflowEntryInfo[]; filtering: boolean; selected: string | null; onNavigate: (path: string) => void; onRemove?: (path: string) => void }) {
   const headingId = useId();
   return (
@@ -156,7 +164,7 @@ export function WorkflowsPanel({ list, error = null, starters = [], selected, on
   const openedPaths = opened.map((folder) => folder.path).join("\n");
   const grouped = useMemo(() => {
     const own = new Set(openedPaths.split("\n"));
-    return workflowGroups(shown.filter((workflow) => workflow.project == null || !own.has(workflow.project)));
+    return workflowGroups(shown.filter((workflow) => (workflow.project == null || !own.has(workflow.project)) && openedFolderOf(workflow, own) === null));
   }, [shown, openedPaths]);
   async function run(job: Promise<unknown>): Promise<void> {
     try {
@@ -235,7 +243,7 @@ export function WorkflowsPanel({ list, error = null, starters = [], selected, on
           <OpenedGroup
             key={folder.path}
             folder={folder}
-            workflows={shown.filter((workflow) => workflow.project === folder.path)}
+            workflows={shown.filter((workflow) => workflow.project === folder.path || openedFolderOf(workflow, new Set([folder.path])) === folder.path)}
             filtering={needle !== ""}
             selected={selected}
             onNavigate={onNavigate}

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
+import sys
 import threading
 from pathlib import Path
 from typing import cast
@@ -624,6 +626,62 @@ async def test_open_and_close_folder(
         closed = rpc_result(await client.call("workflow.close_folder", {"path": str(ext)}))
         assert closed["opened"] == [] and "adder" not in _by_name(closed)
         assert (ext / "script.py").exists()
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+ECHO_FLOW = """\
+from golem.workflow import workflow, Run, manual
+
+
+@workflow(trigger=manual())
+async def asks(run: Run):
+    return await run.tool("mcp__x__echo", text="hello from the project")
+"""
+
+FAKE_MCP = str(Path(__file__).with_name("fake_mcp_server.py"))
+
+
+def _project_with_mcp(root: Path) -> Path:
+    project = (root / "app" / "golem").resolve()
+    (project / ".golem").mkdir(parents=True)
+    (project / ".golem" / "config.toml").write_text(
+        f'[mcp.x]\ncommand = "{sys.executable}"\nargs = ["{FAKE_MCP}"]\napproval = "read-only"\n',
+        encoding="utf-8",
+    )
+    _write(project / "workflows", "asks.py", ECHO_FLOW)
+    return project
+
+
+@pytest.mark.parametrize("open_the_folder", [False, True])
+async def test_a_run_in_a_trusted_project_reaches_its_mcp_server(
+    short_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, open_the_folder: bool
+) -> None:
+    """B.98: the project's ``[mcp.*]`` servers are there with or without its folder opened."""
+    monkeypatch.setenv("HOME", str(tmp_path.resolve()))
+    project = _project_with_mcp(tmp_path)
+    (short_home / "config.toml").write_text(f'trusted_projects = ["{project}"]\n', encoding="utf-8")
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await client.call("hello", HELLO)
+        if open_the_folder:
+            params = {"path": str(project / "workflows")}
+            opened = rpc_result(await client.call("workflow.open_folder", params, timeout=20))
+            listed = _by_name(opened)
+        else:
+            params = {"folders": [str(project)]}
+            listed = _by_name(rpc_result(await client.call("workflow.list", params, timeout=20)))
+        entry = listed["asks"]
+        assert (entry["state"], entry["project"]) == ("ok", str(project))
+        if open_the_folder:  # a later plain list shows it once, under the project
+            again = rpc_result(await client.call("workflow.list", {}, timeout=20))
+            assert [w["project"] for w in cast(Rows, again["workflows"])] == [str(project)]
+        started = rpc_result(await client.call("workflow.start", {"id": entry["id"]}))
+        got = await _until(client, str(started["workflow_run_id"]), "done")
+        run = cast(dict[str, object], got["run"])
+        assert "hello from the project" in json.dumps(run)
     finally:
         await client.close()
         await stop_daemon(app, task)

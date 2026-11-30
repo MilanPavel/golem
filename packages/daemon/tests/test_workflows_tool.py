@@ -20,7 +20,7 @@ from golem.permissions.policy import Policy
 from golem.store.database import Database
 from golem.store.workflow_runs import WorkflowRuns
 from golem.tools.registry import ArtifactPage, Tool, ToolContext, ToolRegistry, ToolResult
-from golem.workflow import idempotency_key
+from golem.workflow import WorkflowError, idempotency_key
 from golem.workflows.service import WorkflowService
 from golem.workflows.tools import WorkflowTools
 
@@ -346,3 +346,28 @@ async def test_the_default_key_is_used_once_per_run(
     run_id = await run_to(tmp_path, store, tools, TWICE, "failed")
     run = await store.get_run(run_id)
     assert run is not None and "used twice" in (run.error or "")
+
+
+async def test_an_unknown_tool_lists_at_most_ten_names_then_the_count(tmp_path: Path) -> None:
+    async def call(name: str, args: Mapping[str, object]) -> CallResult:
+        raise AssertionError(f"{name} {args}")
+
+    def make(count: int) -> WorkflowTools:
+        listed = [
+            McpTool(name=f"t{i:02}", description="t", input_schema={"type": "object"})
+            for i in range(count)
+        ]
+        return WorkflowTools(
+            registry=ToolRegistry(mcp_tools("x", listed, call)),
+            policy=Policy(tmp_path / "config.toml", home=tmp_path),
+        )
+
+    with pytest.raises(WorkflowError) as many:
+        await make(13).decide(None, "nope", {})
+    names = [f"mcp__x__t{i:02}" for i in range(13)]
+    assert str(many.value) == (
+        f"unknown tool 'nope'; the tools are {', '.join(names[:10])} and 3 more"
+    )
+    with pytest.raises(WorkflowError) as few:
+        await make(2).decide(None, "nope", {})
+    assert str(few.value) == f"unknown tool 'nope'; the tools are {', '.join(names[:2])}"

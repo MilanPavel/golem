@@ -170,7 +170,61 @@ def test_an_opened_workflows_folder_of_a_trusted_project_lists_its_files(tmp_pat
         opened=lambda: [opened],
     )
     reg.refresh()
-    assert [(e.name, e.project, e.state) for e in reg.entries()] == [("digest", opened, "ok")]
+    assert [(e.name, e.project, e.state) for e in reg.entries()] == [("digest", project, "ok")]
+
+
+def _opened_registry(tmp_path: Path, opened: Path, trusted_project: bool) -> WorkflowRegistry:
+    project = tmp_path / "proj"
+    return WorkflowRegistry(
+        user_dir=tmp_path / "home" / "workflows",
+        projects=lambda: [project],
+        trusted=lambda p: p == opened or (trusted_project and p == project),
+        opened=lambda: [opened],
+    )
+
+
+def test_an_opened_workflows_folder_of_a_trusted_project_belongs_to_the_project(
+    tmp_path: Path,
+) -> None:
+    project = tmp_path / "proj"
+    folder = project / "workflows"
+    folder.mkdir(parents=True)
+    (folder / "a.py").write_text(OK)
+    reg = _opened_registry(tmp_path, folder, trusted_project=True)
+    reg.refresh()
+    # One entry, not two: the project scan reaches the same file.
+    assert [(e.name, e.project, e.state) for e in reg.entries()] == [("digest", project, "ok")]
+
+
+def test_an_opened_project_folder_lists_its_files_under_itself(tmp_path: Path) -> None:
+    project = tmp_path / "proj"
+    (project / "workflows").mkdir(parents=True)
+    (project / "workflows" / "a.py").write_text(OK)
+    (project / "b.py").write_text(OK.replace("digest", "second"))
+    reg = _opened_registry(tmp_path, project, trusted_project=True)
+    reg.refresh()
+    found = [(e.name, e.project, e.state) for e in reg.entries()]
+    assert sorted(found) == [("digest", project, "ok"), ("second", project, "ok")]
+
+
+def test_an_opened_workflows_folder_of_an_untrusted_project_keeps_the_folder(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "proj" / "workflows"
+    folder.mkdir(parents=True)
+    (folder / "a.py").write_text(OK)
+    reg = _opened_registry(tmp_path, folder, trusted_project=False)
+    reg.refresh()
+    assert [(e.name, e.project, e.state) for e in reg.entries()] == [("digest", folder, "ok")]
+
+
+def test_an_opened_unrelated_folder_keeps_the_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "elsewhere" / "workflows"
+    folder.mkdir(parents=True)
+    (folder / "a.py").write_text(OK)
+    reg = _opened_registry(tmp_path, folder, trusted_project=True)
+    reg.refresh()
+    assert [(e.name, e.project, e.state) for e in reg.entries()] == [("digest", folder, "ok")]
 
 
 def test_opened_folder_skips_a_huge_file(tmp_path: Path) -> None:

@@ -8,7 +8,7 @@ allowed, denied or asked exactly when a chat would be.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -23,6 +23,17 @@ KEY_ARG = "idempotency_key"
 
 SESSION_TOOLS = frozenset({"read_artifact", "remember", "load_skill"})
 """The tools that read the session they run in. A run makes its session before it calls one."""
+
+MAX_LISTED_TOOLS = 10
+
+
+def _known(names: Iterable[str]) -> str:
+    """``the tools are a, b, ...`` with at most ``MAX_LISTED_TOOLS`` names, then ``and N more``."""
+    listed = list(names)
+    text = ", ".join(listed[:MAX_LISTED_TOOLS])
+    more = len(listed) - MAX_LISTED_TOOLS
+    return f"the tools are {text}" + (f" and {more} more" if more > 0 else "")
+
 
 _WRAPPED = re.compile(r"\A.*?\n<mcp_output[^>\n]*>\n(.*)\n</mcp_output>\Z", re.DOTALL)
 
@@ -63,7 +74,7 @@ class WorkflowTools:
         """
         view, root = await self._view(cwd)
         if view.get(name) is None:
-            raise WorkflowError(f"unknown tool {name!r}; the tools are {', '.join(view.names)}")
+            raise WorkflowError(f"unknown tool {name!r}; {_known(view.names)}")
         try:
             view.validate(name, args)
         except ToolError as exc:
