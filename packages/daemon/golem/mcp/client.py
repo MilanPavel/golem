@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from golem import __version__
-from golem.mcp.transport import Launch, McpError, StdioTransport, Transport
+from golem.mcp.transport import HTTP_ERROR, Launch, McpError, StdioTransport, Transport
 
 log = logging.getLogger(__name__)
 
@@ -138,9 +138,19 @@ class McpClient:
             structured=result.get("structuredContent"),
         )
 
-    async def ping(self, timeout: float) -> None:
-        """Ask whether the server still answers. Raises :class:`McpError`."""
-        await self._request("ping", {}, timeout)
+    async def ping(self, timeout: float) -> bool:
+        """Ask whether the server still answers. Raises :class:`McpError`.
+
+        Returns False when the server answered with a JSON-RPC error, such as "method not
+        found": it does not do ``ping``, but it is alive. Asking again would only repeat it.
+        """
+        try:
+            await self._request("ping", {}, timeout)
+        except McpError as exc:
+            if exc.code is None or exc.code == HTTP_ERROR:
+                raise
+            return False
+        return True
 
     async def wait_closed(self) -> str:
         """Wait until the server is gone, and say why."""
@@ -198,7 +208,8 @@ class McpClient:
         if isinstance(error, dict):
             text = cast(dict[str, Any], error).get("message")
             reason = text if isinstance(text, str) and text else "the server returned an error"
-            future.set_exception(McpError(reason))
+            code = cast(dict[str, Any], error).get("code")
+            future.set_exception(McpError(reason, code if isinstance(code, int) else None))
             return
         result = message.get("result")
         future.set_result(cast(dict[str, Any], result) if isinstance(result, dict) else {})

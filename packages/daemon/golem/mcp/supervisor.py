@@ -97,6 +97,11 @@ class Timing:
     reload_seconds: float = 2.0
     prepare_seconds: float = 10.0
     ping_seconds: float = 10.0
+    http_ping_misses: int = 3
+    """Pings an HTTP server may miss in a row before it counts as down. A request over the
+    network is lost or slow now and then; a program on a pipe is not."""
+    reconnect_seconds: float = 15.0
+    """How long a call to a tool of an HTTP server that is reconnecting waits for it."""
     log_batch_seconds: float = 0.25
     login_seconds: float = oauth.LOGIN_SECONDS
 
@@ -675,7 +680,7 @@ class McpSupervisor:
             await client.start(START_SECONDS)
             server.instructions = client.instructions
             await self._list(server, client)
-            return await self._watch_health(client)
+            return await self._watch_health(client, misses=self._ping_misses(transport))
         except McpError as exc:
             return str(exc)
         except Exception as exc:
@@ -685,23 +690,42 @@ class McpSupervisor:
             if isinstance(transport, HttpTransport):
                 server.needs_auth = transport.needs_auth
                 server.authenticate = transport.authenticate or server.authenticate
-            server.tools, server.hidden = [], []
-            server.read_only = set()
+            if not isinstance(transport, HttpTransport) or server.needs_auth:
+                # A program that ended has no tools. An HTTP server is only out of reach for
+                # now: its tools stay, and a call waits for the next connection.
+                server.tools, server.hidden = [], []
+                server.read_only = set()
             if server.client is not None:
                 await server.client.close()
                 server.client = None
 
-    async def _watch_health(self, client: McpClient) -> str:
+    def _ping_misses(self, transport: object) -> int:
+        return self._timing.http_ping_misses if isinstance(transport, HttpTransport) else 1
+
+    async def _watch_health(self, client: McpClient, misses: int = 1) -> str:
+        """Ping until the server goes away. ``misses`` unanswered pings in a row end it.
+
+        A server that answers ``ping`` with an error (it does not know the method) is alive,
+        and is not asked again.
+        """
         closed = asyncio.create_task(client.wait_closed())
+        missed = 0
+        pings = True
         try:
             while True:
                 done, _ = await asyncio.wait({closed}, timeout=self._timing.health_seconds)
                 if done:
                     return closed.result()
+                if not pings:
+                    continue
                 try:
-                    await client.ping(self._timing.ping_seconds)
+                    pings = await client.ping(self._timing.ping_seconds)
+                    missed = 0
                 except McpError as exc:
-                    return f"the server stopped answering: {exc}"
+                    missed += 1
+                    if missed >= misses or closed.done():
+                        return f"the server stopped answering: {exc}"
+                    log.info("mcp ping missed (%d of %d): %s", missed, misses, exc)
         finally:
             closed.cancel()
 
@@ -709,7 +733,8 @@ class McpSupervisor:
         timeout = float(server.settings.timeout_seconds)
 
         async def call(name: str, arguments: Mapping[str, object]) -> CallResult:
-            return await client.call_tool(name, arguments, timeout)
+            now = await self._connected(server)
+            return await now.call_tool(name, arguments, timeout)
 
         listed = await client.list_tools(LIST_SECONDS)
         wanted = server.settings.tools
@@ -721,6 +746,32 @@ class McpSupervisor:
         server.read_only = {tool_name(server.name, t.name) for t in listed if t.read_only}
         log.info("mcp server %s is running with %d tools", server.name, len(server.tools))
         self._set(server, "running")
+
+    async def _connected(self, server: _Server) -> McpClient:
+        """The client of ``server``, waiting a while for a reconnect that is under way."""
+        deadline = time.monotonic() + self._timing.reconnect_seconds
+        while True:
+            client = server.client
+            if client is not None and server.status.state == "running":
+                return client
+            if server.status.state in ("needs_auth", "disabled") or time.monotonic() >= deadline:
+                raise McpError(self._not_connected(server))
+            await asyncio.sleep(0.05)
+
+    @staticmethod
+    def _not_connected(server: _Server) -> str:
+        why = server.status.error or {
+            "starting": "it is still starting",
+            "idle": "it has not started",
+        }.get(server.status.state, server.status.state)
+        return f"MCP server {server.name!r} is not connected: {why}"
+
+    def unavailable(self, scope: ToolScope, name: str) -> str | None:
+        """Why tool ``name`` is missing when it belongs to a server of ``scope`` that is down."""
+        for server in self._visible(scope):
+            if name.startswith(f"mcp__{server.name}__") and server.status.state != "running":
+                return self._not_connected(server)
+        return None
 
     def _relist_soon(self, server: _Server) -> None:
         client = server.client

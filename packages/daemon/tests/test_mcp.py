@@ -141,6 +141,9 @@ class _Source:
     async def prepare(self, scope: ToolScope) -> None:
         self.prepared.append(scope)
 
+    def unavailable(self, scope: ToolScope, name: str) -> str | None:
+        return None
+
 
 async def test_server_tools_become_golem_tools_that_ask_first(client: McpClient) -> None:
     async def call(name: str, arguments: object) -> CallResult:

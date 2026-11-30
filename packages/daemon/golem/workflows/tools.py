@@ -74,7 +74,7 @@ class WorkflowTools:
         """
         view, root = await self._view(cwd)
         if view.get(name) is None:
-            raise WorkflowError(f"unknown tool {name!r}; {_known(view.names)}")
+            raise WorkflowError(view.unknown(name, _known(view.names)))
         try:
             view.validate(name, args)
         except ToolError as exc:
@@ -92,7 +92,7 @@ class WorkflowTools:
         view, root = await self._view(cwd)
         tool = view.get(name)
         if tool is None:
-            raise WorkflowError(f"unknown tool {name!r}")
+            raise WorkflowError(view.unknown(name, _known(view.names)))
         given = dict(args)
         key = idempotency_key()
         if key is not None and KEY_ARG not in given and _takes_key(tool.schema()):
