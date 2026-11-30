@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``config.raw.set`` and ``config.raw.set_protected``. Check a new text, and write it.\n\n``base_mtime_ns`` is the ``mtime_ns`` the text was read at, null for a file\nthat did not exist. A file changed since is refused. ``dry_run`` checks and\nwrites nothing. ``config.raw.set`` refuses a change inside the protected\nsections (providers, trusted projects, shell, web, skill folders), and\n``config.raw.set_protected``, which only a local client may call, does not.",
+  "description": "``config.raw.set`` and ``config.raw.set_protected``. Check a new text, and write it.\n\n``base_version`` is the ``version`` the text was read at. A file changed since is\nrefused. An older client sends ``base_mtime_ns`` instead (null for a file that did\nnot exist), which is used only when ``base_version`` is missing. ``dry_run`` checks\nand writes nothing. ``config.raw.set`` refuses a change inside the protected\nsections (providers, trusted projects, shell, web, skill folders), and\n``config.raw.set_protected``, which only a local client may call, does not.",
   "properties": {
     "base_mtime_ns": {
       "anyOf": [
@@ -13,6 +13,19 @@
       ],
       "default": null,
       "title": "Base Mtime Ns"
+    },
+    "base_version": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Version"
     },
     "dry_run": {
       "default": false,

@@ -5,6 +5,7 @@ export type Message = string;
 export type Errors = SkillIssue[];
 export type MtimeNs = number | null;
 export type Ok = boolean;
+export type Version = string | null;
 export type Warnings = SkillIssue[];
 export type Written = boolean;
 
@@ -13,12 +14,13 @@ export type Written = boolean;
  *
  * ``ok`` is false when the write was refused because the file changed since it was
  * read, and ``errors`` then says so. A text with errors is still written unless
- * ``dry_run`` is set, and then lists as broken. ``mtime_ns`` is the file's now.
+ * ``dry_run`` is set, and then lists as broken. ``mtime_ns`` and ``version`` are the file's now.
  */
 export interface SkillWriteResult {
   errors?: Errors;
   mtime_ns?: MtimeNs;
   ok: Ok;
+  version?: Version;
   warnings?: Warnings;
   written: Written;
 }

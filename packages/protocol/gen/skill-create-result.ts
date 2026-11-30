@@ -2,11 +2,13 @@
 
 export type MtimeNs = number;
 export type Path = string;
+export type Version = string | null;
 
 /**
- * The new ``SKILL.md``'s path and ``mtime_ns``.
+ * The new ``SKILL.md``'s path, ``mtime_ns`` and ``version``.
  */
 export interface SkillCreateResult {
   mtime_ns: MtimeNs;
   path: Path;
+  version?: Version;
 }

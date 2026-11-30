@@ -60,19 +60,19 @@ function harness(options: {
   edits: (string | null)[];
   sets: { ok: boolean; errors?: { line?: number; message: string }[]; restart_needed?: string[] }[];
   keys?: string[];
-  files?: { text: string; mtime_ns: number }[];
+  files?: { text: string; version: string; mtime_ns: number }[];
 }) {
   const written: string[] = [];
-  const sent: { text: string; base: number | null }[] = [];
+  const sent: { text: string; base: string | null }[] = [];
   const asked: string[] = [];
   const shown: string[] = [];
   let restarted = 0;
   let reads = 0;
-  const files = options.files ?? [{ text: FILE, mtime_ns: 7 }];
+  const files = options.files ?? [{ text: FILE, version: "v7", mtime_ns: 7 }];
   const api: RawApi = {
-    get: async () => ({ path: "/h/config.toml", ...(files[Math.min(reads++, files.length - 1)] as { text: string; mtime_ns: number }) }),
+    get: async () => ({ path: "/h/config.toml", ...(files[Math.min(reads++, files.length - 1)] as { text: string; version: string; mtime_ns: number }) }),
     set: async (text, base) => {
-      sent.push({ text, base });
+      sent.push({ text, base: base.version ?? null });
       const next = options.sets.shift();
       assert.ok(next, "an unexpected save");
       return next;
@@ -99,10 +99,10 @@ function harness(options: {
   return { api, io, written, sent, asked, shown, restarted: () => restarted };
 }
 
-test("a valid edit is saved against the mtime it was read at", async () => {
+test("a valid edit is saved against the version it was read at", async () => {
   const run = harness({ edits: ['[mcp.git]\ncommand = "x"\n[mcp.git.env]\nA = "b"\n'], sets: [{ ok: true }] });
   assert.equal(await editConfig(run.api, mcpRegion("git"), run.io), 0);
-  assert.equal(run.sent[0]?.base, 7);
+  assert.equal(run.sent[0]?.base, "v7");
   assert.match(run.sent[0]?.text ?? "", /command = "x"/);
   assert.deepEqual(run.written, ["saved /h/config.toml"]);
 });
@@ -128,7 +128,7 @@ test("an error shows its line, and Edit again reopens the editor on the person's
   assert.equal(await editConfig(run.api, mcpRegion("git"), run.io), 0);
   assert.equal(run.written[0], "line 2: invalid TOML");
   assert.equal(run.shown[1], '[mcp.git]\ncommand = \n');
-  assert.deepEqual(run.sent.map((each) => each.base), [7, 7]);
+  assert.deepEqual(run.sent.map((each) => each.base), ["v7", "v7"]);
 });
 
 test("Discard leaves the file as it was, and no save is tried again", async () => {
@@ -142,21 +142,21 @@ test("Discard leaves the file as it was, and no save is tried again", async () =
   assert.equal(run.sent.length, 1);
 });
 
-test("a conflict offers a reload, which reads the file again at its new mtime", async () => {
+test("a conflict offers a reload, which reads the file again at its new version", async () => {
   const changed = FILE.replace('"uvx"', '"uvx2"');
   const run = harness({
     edits: ['[mcp.git]\ncommand = "mine"\n', '[mcp.git]\ncommand = "again"\n'],
     sets: [{ ok: false, errors: [{ message: "config.toml changed on disk; reload" }] }, { ok: true }],
     keys: ["r"],
     files: [
-      { text: FILE, mtime_ns: 7 },
-      { text: changed, mtime_ns: 9 },
+      { text: FILE, version: "v7", mtime_ns: 7 },
+      { text: changed, version: "v9", mtime_ns: 9 },
     ],
   });
   assert.equal(await editConfig(run.api, mcpRegion("git"), run.io), 0);
   assert.match(run.asked[0] ?? "", /\[r\]eload/);
   assert.match(run.shown[1] ?? "", /uvx2/);
-  assert.deepEqual(run.sent.map((each) => each.base), [7, 9]);
+  assert.deepEqual(run.sent.map((each) => each.base), ["v7", "v9"]);
 });
 
 test("a setting read only at start offers a restart", async () => {

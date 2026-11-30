@@ -4,13 +4,19 @@ export type Exists = boolean;
 export type MtimeNs = number | null;
 export type Path = string;
 export type Text = string;
+export type Version = string | null;
 
 /**
- * The file's path and text, and its ``mtime_ns`` for a later ``config.raw.set``.
+ * The file's path and text, and its ``version`` for a later ``config.raw.set``.
+ *
+ * ``version`` is the SHA-256 of the text, as hex. A page holds it exactly, which it
+ * cannot do for ``mtime_ns`` (a nanosecond time is larger than 2^53). ``mtime_ns``
+ * stays for older clients.
  */
 export interface ConfigRawGetResult {
   exists: Exists;
   mtime_ns?: MtimeNs;
   path: Path;
   text: Text;
+  version?: Version;
 }

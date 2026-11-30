@@ -274,13 +274,13 @@ export type PageActions = {
   sendStronger(sessionId: string, text: string): Promise<void>;
   /** Pins a skill for the session, or unpins it. The pinned list arrives as `chat.activeSkills`. */
   pinSkill(sessionId: string, name: string, pin: boolean): Promise<void>;
-  /** The `SKILL.md` of the skill `name` that a session in `cwd` sees, with its `mtime_ns`. */
+  /** The `SKILL.md` of the skill `name` that a session in `cwd` sees, with its `version`. */
   readSkill(name: string, cwd: string | null): Promise<SkillReadResult>;
   /**
-   * Checks a `SKILL.md` and, unless `dryRun`, writes it when the file is still at `baseMtimeNs`. A refusal
+   * Checks a `SKILL.md` and, unless `dryRun`, writes it when the file is still at `baseVersion`. A refusal
    * to write is in the result (`ok: false`). A project skill of an untrusted project rejects.
    */
-  writeSkill(params: { path: string; text: string; baseMtimeNs: number; cwd: string | null; dryRun: boolean }): Promise<SkillWriteResult>;
+  writeSkill(params: { path: string; text: string; baseVersion: string; cwd: string | null; dryRun: boolean }): Promise<SkillWriteResult>;
   /** Makes a skill folder with a `SKILL.md`. A project skill of an untrusted project rejects. */
   createSkill(params: { name: string; description: string; scope: "user" | "project"; cwd: string | null; modelInvocable: boolean }): Promise<SkillCreateResult>;
   /** Sets the model wish of an agent type in the folder's list. Resolves to the type as it is now, and puts it in the list the page holds. */
@@ -540,14 +540,14 @@ export type PageActions = {
   scanMcpImport(sessionId: string | null, text: string | null): Promise<McpImportScanResult>;
   /** Adds the picked candidates of a scan, once. A pick that fails is in `failed`, and the rest are added. */
   applyMcpImport(params: McpImportApplyParams, sessionId: string | null): Promise<McpImportApplyResult>;
-  /** The text of `config.toml` (the session's project's with `project`), and its `mtime_ns`. */
+  /** The text of `config.toml` (the session's project's with `project`), and its `version` (a hash of the text: a nanosecond time does not survive a JavaScript number). */
   getConfigRaw(project: boolean, sessionId: string | null): Promise<ConfigRawGetResult>;
   /**
-   * Checks a new text and, unless `dryRun`, writes it when the file is still at `baseMtimeNs`. The page's write
+   * Checks a new text and, unless `dryRun`, writes it when the file is still at `baseVersion`. The page's write
    * may not change the protected sections. A refusal is in the result (`ok: false`), not a rejection.
    */
   setConfigRaw(
-    params: { text: string; baseMtimeNs: number | null; project: boolean; dryRun: boolean },
+    params: { text: string; baseVersion: string; project: boolean; dryRun: boolean },
     sessionId: string | null,
   ): Promise<ConfigRawResult>;
   /** Adds a server to the user's config and starts it. Rejects with the daemon's reason. */
@@ -887,8 +887,8 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
         await client.setSkills(sessionId, pin ? { pin: [name] } : { unpin: [name] });
       },
       readSkill: (name, cwd) => (cwd === null ? client.readSkill(name) : client.readSkill(name, cwd)),
-      async writeSkill({ path, text, baseMtimeNs, cwd, dryRun }) {
-        const result = await client.writeSkill({ path, text, baseMtimeNs, dryRun, ...(cwd === null ? {} : { cwd }) });
+      async writeSkill({ path, text, baseVersion, cwd, dryRun }) {
+        const result = await client.writeSkill({ path, text, baseVersion, dryRun, ...(cwd === null ? {} : { cwd }) });
         if (result.written) void queryClient.invalidateQueries({ queryKey: SKILL_LIST_KEY });
         return result;
       },
@@ -1310,7 +1310,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       async setConfigRaw(params, sessionId) {
         const result = await client.configRawSet({
           text: params.text,
-          baseMtimeNs: params.baseMtimeNs,
+          baseVersion: params.baseVersion,
           scope: params.project ? "project" : "user",
           dryRun: params.dryRun,
           ...(sessionId === null ? {} : { sessionId }),

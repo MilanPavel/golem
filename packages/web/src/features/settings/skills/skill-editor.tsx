@@ -13,7 +13,7 @@ type Check = { text: string; errors: readonly SkillIssue[]; warnings: readonly S
 
 /**
  * The `SKILL.md` of one skill in the code editor: checked as you type (`dry_run`, nothing written),
- * saved with the `mtime_ns` it was read at. A bundled skill is shown read-only.
+ * saved with the `version` it was read at. A bundled skill is shown read-only.
  */
 export function SkillEditor({ skill, cwd, onCopy }: { skill: ListedSkill; cwd: string | null; onCopy: () => void }) {
   const actions = usePageActions();
@@ -50,7 +50,7 @@ export function SkillEditor({ skill, cwd, onCopy }: { skill: ListedSkill; cwd: s
       cwd={cwd}
       path={file.data.path}
       original={file.data.text}
-      base={file.data.mtime_ns}
+      base={file.data.version ?? ""}
       bundled={file.data.source === "bundled"}
       saved={saved}
       onSaved={() => {
@@ -82,7 +82,7 @@ function Editor({
   cwd: string | null;
   path: string;
   original: string;
-  base: number;
+  base: string;
   bundled: boolean;
   saved: boolean;
   onSaved: () => void;
@@ -104,7 +104,7 @@ function Editor({
     const mine = ++turn.current;
     const timer = setTimeout(
       () => {
-        actions.writeSkill({ path, text, baseMtimeNs: base, cwd, dryRun: true }).then(
+        actions.writeSkill({ path, text, baseVersion: base, cwd, dryRun: true }).then(
           (result) => {
             if (mine !== turn.current) return;
             setCheck({ text, errors: result.errors ?? [], warnings: result.warnings ?? [], stale: !result.ok && changedOnDisk(result.errors ?? []) });
@@ -131,7 +131,7 @@ function Editor({
     setSaving(true);
     setFailure(null);
     try {
-      const result = await actions.writeSkill({ path, text, baseMtimeNs: base, cwd, dryRun: false });
+      const result = await actions.writeSkill({ path, text, baseVersion: base, cwd, dryRun: false });
       if (result.ok) {
         onSaved();
         return;

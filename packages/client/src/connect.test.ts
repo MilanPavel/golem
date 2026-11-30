@@ -1310,7 +1310,7 @@ test("config.raw reads the text, and the terminal's write is the protected one",
     attach(socket, {
       answerPing: true,
       results: {
-        "config.raw.get": { path: "/h/config.toml", text: "a = 1\n", mtime_ns: 5, exists: true },
+        "config.raw.get": { path: "/h/config.toml", text: "a = 1\n", mtime_ns: 5, version: "abc", exists: true },
         "config.raw.set": { ok: false, errors: [{ line: 2, message: "bad" }] },
         "config.raw.set_protected": { ok: true, restart_needed: ["web"], mtime_ns: 6 },
       },
@@ -1326,12 +1326,12 @@ test("config.raw reads the text, and the terminal's write is the protected one",
   try {
     const got = await client.configRawGet({ scope: "project", sessionId: "s1" });
     assert.equal(got.mtime_ns, 5);
-    assert.equal((await client.configRawSet({ text: "x", baseMtimeNs: 5 })).ok, false);
-    const local = await client.configRawSet({ text: "x", baseMtimeNs: 5, dryRun: true }, { local: true });
+    assert.equal((await client.configRawSet({ text: "x", baseVersion: "abc" })).ok, false);
+    const local = await client.configRawSet({ text: "x", baseVersion: "abc", baseMtimeNs: 5, dryRun: true }, { local: true });
     assert.deepEqual(local.restart_needed, ["web"]);
     assert.deepEqual(methods, ["config.raw.get", "config.raw.set", "config.raw.set_protected"]);
     assert.deepEqual(bodies[0], { scope: "project", session_id: "s1" });
-    assert.deepEqual(bodies[2], { scope: "user", text: "x", base_mtime_ns: 5, dry_run: true });
+    assert.deepEqual(bodies[2], { scope: "user", text: "x", base_version: "abc", base_mtime_ns: 5, dry_run: true });
   } finally {
     client.close();
     await server.close();
@@ -1483,7 +1483,7 @@ test("skill.read, write, create and set_disabled send their params, and local cl
   const client = connectGolem({ socketPath: server.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
   try {
     assert.equal((await client.readSkill("ship", "/repo")).mtime_ns, 5);
-    assert.equal((await client.writeSkill({ path: "/s/ship/SKILL.md", text: "y", baseMtimeNs: 5 })).mtime_ns, 6);
+    assert.equal((await client.writeSkill({ path: "/s/ship/SKILL.md", text: "y", baseVersion: "abc" })).mtime_ns, 6);
     const local = await client.writeSkill(
       { path: "/s/ship/SKILL.md", text: "y", baseMtimeNs: 5, cwd: "/repo", dryRun: true },
       { local: true },
@@ -1498,7 +1498,7 @@ test("skill.read, write, create and set_disabled send their params, and local cl
     assert.deepEqual(await client.setSkillDisabled("ship", true), { name: "ship", disabled: true });
     assert.deepEqual(sent, [
       { method: "skill.read", name: "ship", cwd: "/repo" },
-      { method: "skill.write", path: "/s/ship/SKILL.md", text: "y", base_mtime_ns: 5 },
+      { method: "skill.write", path: "/s/ship/SKILL.md", text: "y", base_version: "abc" },
       { method: "skill.write_protected", path: "/s/ship/SKILL.md", text: "y", base_mtime_ns: 5, cwd: "/repo", dry_run: true },
       { method: "skill.create", name: "new", scope: "user", description: "d" },
       { method: "skill.create_protected", name: "new", scope: "project", description: "d", cwd: "/repo", model_invocable: false },

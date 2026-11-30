@@ -25,6 +25,7 @@ from golem.config_edit import (
     read_raw,
     remove_mcp_server,
     replace_mcp_server,
+    text_version,
     write_raw,
 )
 from golem.config_raw import ADDRESS_FIELDS, check_text, owns
@@ -232,7 +233,13 @@ async def config_raw_get(ctx: RequestContext, params: ConfigRawGetParams) -> Con
         text, mtime = await asyncio.to_thread(read_raw, path)
     except (OSError, ValueError) as exc:
         raise RpcCallError(INTERNAL_ERROR, f"could not read {path}: {exc}") from exc
-    return ConfigRawGetResult(path=str(path), text=text, mtime_ns=mtime, exists=mtime is not None)
+    return ConfigRawGetResult(
+        path=str(path),
+        text=text,
+        mtime_ns=mtime,
+        version=text_version(text),
+        exists=mtime is not None,
+    )
 
 
 async def config_raw_set(ctx: RequestContext, params: ConfigRawSetParams) -> ConfigRawResult:
@@ -255,7 +262,11 @@ async def _raw_set(
         current, mtime = await asyncio.to_thread(read_raw, path)
     except (OSError, ValueError) as exc:
         raise RpcCallError(INTERNAL_ERROR, f"could not read {path}: {exc}") from exc
-    if mtime != params.base_mtime_ns:
+    if params.base_version is not None:
+        stale = text_version(current) != params.base_version
+    else:
+        stale = mtime != params.base_mtime_ns
+    if stale:
         return _failed("config.toml changed on disk; reload")
     checked = await asyncio.to_thread(
         check_text,
@@ -274,9 +285,20 @@ async def _raw_set(
             ],
         )
     if params.dry_run:
-        return ConfigRawResult(ok=True, restart_needed=checked.restart_needed, mtime_ns=mtime)
+        return ConfigRawResult(
+            ok=True,
+            restart_needed=checked.restart_needed,
+            mtime_ns=mtime,
+            version=text_version(current),
+        )
     try:
-        written = await asyncio.to_thread(write_raw, path, params.text, params.base_mtime_ns)
+        written = await asyncio.to_thread(
+            write_raw,
+            path,
+            params.text,
+            params.base_mtime_ns,
+            base_version=params.base_version,
+        )
     except RawConflictError as exc:
         return _failed(str(exc))
     except OSError as exc:
@@ -284,7 +306,16 @@ async def _raw_set(
     if ctx.state.mcp is not None:
         ctx.state.mcp.reload(path)
     log.info("wrote %s (%d bytes)", path, len(params.text))
-    return ConfigRawResult(ok=True, restart_needed=checked.restart_needed, mtime_ns=written)
+    return ConfigRawResult(
+        ok=True,
+        restart_needed=checked.restart_needed,
+        mtime_ns=written,
+        version=(await asyncio.to_thread(_version_of, path)),
+    )
+
+
+def _version_of(path: Path) -> str:
+    return text_version(read_raw(path)[0])
 
 
 def _failed(message: str) -> ConfigRawResult:

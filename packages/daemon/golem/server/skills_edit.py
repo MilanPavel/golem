@@ -56,10 +56,12 @@ async def skill_read(ctx: RequestContext, params: SkillReadParams) -> SkillReadR
     entry = next((e for e in entries if e.usable), entries[0])
     file = entry.skill.file
     try:
-        text, mtime = await asyncio.to_thread(_read, file)
+        text, mtime, version = await asyncio.to_thread(_read, file)
     except OSError as exc:
         raise RpcCallError(INTERNAL_ERROR, f"could not read {file}: {exc}") from exc
-    return SkillReadResult(path=str(file), text=text, mtime_ns=mtime, source=entry.origin)
+    return SkillReadResult(
+        path=str(file), text=text, mtime_ns=mtime, version=version, source=entry.origin
+    )
 
 
 async def skill_write(ctx: RequestContext, params: SkillWriteParams) -> SkillWriteResult:
@@ -112,17 +114,32 @@ async def _write(
     errors = [SkillIssue(line=i.line, message=i.message) for i in checked.errors]
     warnings = [SkillIssue(line=i.line, message=i.message) for i in checked.warnings]
     try:
-        current = (await asyncio.to_thread(file.stat)).st_mtime_ns
+        _, current, version = await asyncio.to_thread(_read, file)
     except OSError as exc:
         raise RpcCallError(INTERNAL_ERROR, f"could not read {file}: {exc}") from exc
-    if current != params.base_mtime_ns:
+    if params.base_version is not None:
+        stale = version != params.base_version
+    else:
+        stale = current != params.base_mtime_ns
+    if stale:
         return _conflict(f"{SKILL_FILE} changed on disk; reload")
     if params.dry_run:
         return SkillWriteResult(
-            ok=True, written=False, errors=errors, warnings=warnings, mtime_ns=current
+            ok=True,
+            written=False,
+            errors=errors,
+            warnings=warnings,
+            mtime_ns=current,
+            version=version,
         )
     try:
-        written = await asyncio.to_thread(edit.write, file, params.text, params.base_mtime_ns)
+        written = await asyncio.to_thread(
+            edit.write,
+            file,
+            params.text,
+            params.base_mtime_ns,
+            base_version=params.base_version,
+        )
     except SkillConflictError as exc:
         return _conflict(str(exc))
     except SkillEditError as exc:
@@ -132,7 +149,12 @@ async def _write(
     registry.check()
     log.info("wrote %s (%d characters)", file, len(params.text))
     return SkillWriteResult(
-        ok=True, written=True, errors=errors, warnings=warnings, mtime_ns=written
+        ok=True,
+        written=True,
+        errors=errors,
+        warnings=warnings,
+        mtime_ns=written,
+        version=edit.file_version(params.text.encode("utf-8")),
     )
 
 
@@ -158,25 +180,26 @@ async def _create(
             params.description,
             model_invocable=params.model_invocable,
         )
-        mtime = (await asyncio.to_thread(file.stat)).st_mtime_ns
+        _, mtime, version = await asyncio.to_thread(_read, file)
     except SkillEditError as exc:
         raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
     except OSError as exc:
         raise RpcCallError(INTERNAL_ERROR, f"could not create the skill: {exc}") from exc
     registry.check()
     log.info("created %s", file)
-    return SkillCreateResult(path=str(file), mtime_ns=mtime)
+    return SkillCreateResult(path=str(file), mtime_ns=mtime, version=version)
 
 
 def _conflict(message: str) -> SkillWriteResult:
     return SkillWriteResult(ok=False, written=False, errors=[SkillIssue(message=message)])
 
 
-def _read(file: Path) -> tuple[str, int]:
+def _read(file: Path) -> tuple[str, int, str]:
+    """The text, ``mtime_ns`` and version of a ``SKILL.md``."""
     with file.open("rb") as handle:
         data = handle.read()
         mtime = os.fstat(handle.fileno()).st_mtime_ns
-    return data.decode("utf-8", errors="replace"), mtime
+    return data.decode("utf-8", errors="replace"), mtime, edit.file_version(data)
 
 
 def _need_trusted(ctx: RequestContext, root: Path | None) -> None:

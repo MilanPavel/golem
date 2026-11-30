@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import cast
 
@@ -80,6 +81,88 @@ async def test_a_stale_mtime_is_refused_and_the_file_is_unchanged(short_home: Pa
 
         assert result["ok"] is False and result["written"] is False
         assert file.read_text(encoding="utf-8") == before
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+ODD_NS = 1_764_500_000_123_456_789
+"""Not a multiple of 1024, and larger than 2**53: no JavaScript number holds it."""
+
+
+def _lossy(value: object) -> int:
+    """What a JavaScript page makes of a number it read from JSON."""
+    return int(float(cast(int, value)))
+
+
+async def test_the_page_can_save_a_skill_whose_mtime_a_javascript_number_cannot_hold(
+    short_home: Path,
+) -> None:
+    file = _skill(short_home / "skills", "notes")
+    os.utime(file, ns=(ODD_NS, ODD_NS))
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await client.call("hello", HELLO)
+        read = rpc_result(await client.call("skill.read", {"name": "notes"}))
+        mtime = cast(int, read["mtime_ns"])
+        assert mtime % 1024 != 0 and _lossy(mtime) != mtime  # the old base never matches
+        params = {"path": str(file), "text": "x", "base_mtime_ns": _lossy(mtime)}
+        old = rpc_result(await client.call("skill.write", params))
+        assert old["ok"] is False and file.read_text(encoding="utf-8").startswith("---")
+
+        text = "---\ndescription: Changed.\n---\nBody\n"
+        version = cast(str, read["version"])
+        saved = rpc_result(
+            await client.call(
+                "skill.write", {"path": str(file), "text": text, "base_version": version}
+            )
+        )
+        assert saved["ok"] is True and saved["written"] is True
+        assert file.read_text(encoding="utf-8") == text
+        again = rpc_result(
+            await client.call(
+                "skill.write",
+                {"path": str(file), "text": text + "y", "base_version": saved["version"]},
+            )
+        )
+        assert again["written"] is True
+        # The older way still works for a client that sends the number exactly.
+        exact = rpc_result(await client.call("skill.read", {"name": "notes"}))
+        legacy = rpc_result(
+            await client.call(
+                "skill.write",
+                {"path": str(file), "text": text, "base_mtime_ns": exact["mtime_ns"]},
+            )
+        )
+        assert legacy["written"] is True
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_skill_changed_on_disk_is_refused_by_version_and_a_touch_is_not(
+    short_home: Path,
+) -> None:
+    file = _skill(short_home / "skills", "notes")
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await client.call("hello", HELLO)
+        read = rpc_result(await client.call("skill.read", {"name": "notes"}))
+        base = {
+            "path": str(file),
+            "text": "---\ndescription: Mine.\n---\n",
+            "base_version": read["version"],
+        }
+        os.utime(file, ns=(ODD_NS, ODD_NS))  # a touch changes no text
+        dry = rpc_result(await client.call("skill.write", {**base, "dry_run": True}))
+        assert dry["ok"] is True
+        file.write_text("---\ndescription: Theirs.\n---\n", encoding="utf-8")
+        refused = rpc_result(await client.call("skill.write", base))
+        assert refused["ok"] is False and refused["written"] is False
+        assert "changed on disk" in cast(list[dict[str, str]], refused["errors"])[0]["message"]
+        assert "Theirs" in file.read_text(encoding="utf-8")
     finally:
         await client.close()
         await stop_daemon(app, task)

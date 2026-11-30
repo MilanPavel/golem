@@ -801,14 +801,15 @@ export interface GolemClient {
   mcpCall(params: { name: string; tool: string; arguments?: Record<string, unknown>; sessionId?: string }): Promise<McpCallResult>;
   /** `mcp.server.log`: new log lines of any server, at most one batch every 250 ms. */
   onMcpLog(listener: (log: McpServerLog) => void): () => void;
-  /** The text of `config.toml` (a trusted project's with `scope: "project"` and a session), and its `mtime_ns`. */
+  /** The text of `config.toml` (a trusted project's with `scope: "project"` and a session), and its `version` (a hash of the text, which a page holds exactly). */
   configRawGet(options?: { scope?: "user" | "project"; sessionId?: string }): Promise<ConfigRawGetResult>;
   /**
-   * Check a new text, and write it when the file is still at `baseMtimeNs`. `local` uses the terminal's write,
+   * Check a new text, and write it when the file is still at `baseVersion` (the `version` it was read at; `baseMtimeNs` is the older way, and
+   * a page cannot hold it exactly). `local` uses the terminal's write,
    * which may also change the protected sections (`config.raw.set_protected`).
    */
   configRawSet(
-    params: { text: string; baseMtimeNs: number | null; scope?: "user" | "project"; sessionId?: string; dryRun?: boolean },
+    params: { text: string; baseVersion?: string; baseMtimeNs?: number | null; scope?: "user" | "project"; sessionId?: string; dryRun?: boolean },
     options?: { local?: boolean },
   ): Promise<ConfigRawResult>;
   /** Find the servers other apps have, or read pasted JSON. Secret values stay in the daemon under `scan_id`. */
@@ -879,12 +880,12 @@ export interface GolemClient {
   ): Promise<SkillCreateResult>;
   /**
    * `skill.write`: check `text` and write it over the `SKILL.md` at `path` when
-   * the file is still as it was read (`baseMtimeNs`). `dryRun` only checks.
+   * the file is still as it was read (`baseVersion`, or the older `baseMtimeNs`). `dryRun` only checks.
    * With `local`, a project skill is written even when the project is not
    * trusted (`skill.write_protected`).
    */
   writeSkill(
-    params: { path: string; text: string; baseMtimeNs: number; cwd?: string; dryRun?: boolean },
+    params: { path: string; text: string; baseVersion?: string; baseMtimeNs?: number; cwd?: string; dryRun?: boolean },
     options?: { local?: boolean },
   ): Promise<SkillWriteResult>;
   /** `routine.list`: the user's routines, and those of the trusted project `folders`, with the next and last run of each. Also the lines of the files that did not parse. */
@@ -2781,7 +2782,8 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         {
           scope: params.scope ?? "user",
           text: params.text,
-          base_mtime_ns: params.baseMtimeNs,
+          ...(params.baseVersion === undefined ? {} : { base_version: params.baseVersion }),
+          ...(params.baseMtimeNs === undefined ? {} : { base_mtime_ns: params.baseMtimeNs }),
           ...(params.dryRun === true ? { dry_run: true } : {}),
         },
         params.sessionId,
@@ -2973,7 +2975,8 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       const body = {
         path: params.path,
         text: params.text,
-        base_mtime_ns: params.baseMtimeNs,
+        ...(params.baseVersion === undefined ? {} : { base_version: params.baseVersion }),
+        ...(params.baseMtimeNs === undefined ? {} : { base_mtime_ns: params.baseMtimeNs }),
         ...(params.cwd === undefined ? {} : { cwd: params.cwd }),
         ...(params.dryRun === true ? { dry_run: true } : {}),
       };

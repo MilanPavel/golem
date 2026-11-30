@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import cast
@@ -253,6 +254,86 @@ async def test_remove_keeps_a_secret_another_server_names(short_home: Path) -> N
         assert secrets.secrets == {"mcp/shared": "token"}
         removed = rpc_result(await client.call("mcp.remove", {"name": "shared"}))
         assert removed["secret"] is True and secrets.secrets == {}
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+ODD_NS = 1_764_500_000_123_456_789
+"""Not a multiple of 1024, and larger than 2**53: no JavaScript number holds it."""
+
+
+async def test_raw_set_works_for_a_file_whose_mtime_a_javascript_number_cannot_hold(
+    short_home: Path,
+) -> None:
+    path = short_home / "config.toml"
+    path.write_text('log_level = "INFO"\n', encoding="utf-8")
+    os.utime(path, ns=(ODD_NS, ODD_NS))
+    app, task, client = await _start(short_home)
+    try:
+        got = rpc_result(await client.call("config.raw.get", {}))
+        mtime = cast(int, got["mtime_ns"])
+        assert mtime % 1024 != 0 and int(float(mtime)) != mtime
+        text = '# mine\nlog_level = "INFO"\n[[rule]]\ntool = "bash"\naction = "ask"\n'
+        # The base a page held before: the number, as a JavaScript number keeps it.
+        old = rpc_result(
+            await client.call(
+                "config.raw.set",
+                {"text": text, "base_mtime_ns": int(float(mtime)), "dry_run": True},
+            )
+        )
+        assert old["ok"] is False
+
+        checked = rpc_result(
+            await client.call(
+                "config.raw.set", {"text": text, "base_version": got["version"], "dry_run": True}
+            )
+        )
+        assert checked["ok"] is True
+        saved = rpc_result(
+            await client.call("config.raw.set", {"text": text, "base_version": got["version"]})
+        )
+        assert saved["ok"] is True and path.read_text(encoding="utf-8") == text
+        assert saved["version"] == rpc_result(await client.call("config.raw.get", {}))["version"]
+        # The version the save returned is the base of the next one.
+        more = rpc_result(
+            await client.call(
+                "config.raw.set", {"text": text + "\n# more\n", "base_version": saved["version"]}
+            )
+        )
+        assert more["ok"] is True
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_raw_set_refuses_a_real_change_by_version_and_ignores_a_touch(
+    short_home: Path,
+) -> None:
+    path = short_home / "config.toml"
+    path.write_text('log_level = "INFO"\n', encoding="utf-8")
+    app, task, client = await _start(short_home)
+    try:
+        got = rpc_result(await client.call("config.raw.get", {}))
+        params = {"text": 'log_level = "DEBUG"\n', "base_version": got["version"]}
+        os.utime(path, ns=(ODD_NS, ODD_NS))  # a touch changes no text
+        assert rpc_result(await client.call("config.raw.set", {**params, "dry_run": True}))["ok"]
+        path.write_text('log_level = "WARNING"\n', encoding="utf-8")  # someone else's edit
+        for extra in ({"dry_run": True}, {}):
+            refused = rpc_result(await client.call("config.raw.set", {**params, **extra}))
+            assert refused["ok"] is False
+            assert cast(list[dict[str, object]], refused["errors"])[0]["message"] == (
+                "config.toml changed on disk; reload"
+            )
+        assert path.read_text(encoding="utf-8") == 'log_level = "WARNING"\n'
+        # Save anyway: read the file as it is now, and write over it.
+        now = rpc_result(await client.call("config.raw.get", {}))
+        over = rpc_result(
+            await client.call(
+                "config.raw.set", {"text": params["text"], "base_version": now["version"]}
+            )
+        )
+        assert over["ok"] is True and path.read_text(encoding="utf-8") == params["text"]
     finally:
         await client.close()
         await stop_daemon(app, task)

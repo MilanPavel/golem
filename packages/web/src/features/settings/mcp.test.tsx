@@ -938,7 +938,7 @@ test("axe finds nothing on the Import tab, in both themes", async () => {
 const TOML = '[mcp.git]\ncommand = "uvx"\nargs = ["mcp-server-git"]\n';
 
 function fileOf(text: string, mtime = 100) {
-  return { exists: true, mtime_ns: mtime, path: "/Users/me/.golem/config.toml", text };
+  return { exists: true, mtime_ns: mtime, version: `ver-${mtime}`, path: "/Users/me/.golem/config.toml", text };
 }
 
 function mountConfig(text = TOML, session: string | null = null, file: ReturnType<typeof fileOf> = fileOf(text)) {
@@ -962,7 +962,7 @@ test("typing asks the daemon to check the text after a pause, writing nothing, a
   await user.type(box, "# hi");
   expect(screen.getByText("checking…")).toBeTruthy();
   await waitFor(() => expect(fake.raw.configRawSet).toHaveBeenCalled());
-  expect(fake.raw.configRawSet.mock.calls.at(-1)![0]).toMatchObject({ text: `${TOML}# hi`, baseMtimeNs: 100, scope: "user", dryRun: true });
+  expect(fake.raw.configRawSet.mock.calls.at(-1)![0]).toMatchObject({ text: `${TOML}# hi`, baseVersion: "ver-100", scope: "user", dryRun: true });
   expect(await screen.findByText("✔ valid")).toBeTruthy();
   expect((screen.getByRole("button", { name: "Review changes" }) as HTMLButtonElement).disabled).toBe(false);
 });
@@ -978,7 +978,7 @@ test("a problem is listed with its line, marks the gutter, and keeps Review off"
   expect((screen.getByRole("button", { name: "Review changes" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-test("Review shows what changes as a diff, and Save writes with the file's mtime, then reloads and says saved", async () => {
+test("Review shows what changes as a diff, and Save writes with the file's version, then reloads and says saved", async () => {
   const { fake, user } = mountConfig();
   const box = await configBox();
   await user.clear(box);
@@ -994,7 +994,7 @@ test("Review shows what changes as a diff, and Save writes with the file's mtime
   await user.click(within(dialog).getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved.")).toBeTruthy();
   const last = fake.raw.configRawSet.mock.calls.at(-1)![0];
-  expect(last).toMatchObject({ baseMtimeNs: 100, scope: "user", dryRun: false });
+  expect(last).toMatchObject({ baseVersion: "ver-100", scope: "user", dryRun: false });
   expect(((await screen.findByRole("textbox", { name: "Config file text" })) as HTMLTextAreaElement).value).toContain("git-mcp");
 });
 
@@ -1011,19 +1011,98 @@ test("a save that needs a restart says which settings and gives the command", as
   expect(within(status).getByText("golem daemon restart")).toBeTruthy();
 });
 
-test("a file that changed on disk offers Reload or Keep editing, and Reload drops the edits", async () => {
-  const { fake, user } = mountConfig();
+const CHANGED = { ok: false, errors: [{ message: "config.toml changed on disk; reload" }] };
+const OTHER = '[mcp.other]\ncommand = "x"\n';
+
+/** The page has typed `# mine`, and the file then changes on disk: the check says so. */
+async function conflicted() {
+  const made = mountConfig();
   const box = await configBox();
-  await user.type(box, "# mine");
+  made.fake.raw.configRawGet.mockResolvedValue(fileOf(OTHER, 300));
+  made.fake.raw.configRawSet.mockResolvedValue(CHANGED);
+  await made.user.type(box, "# mine");
+  await screen.findByRole("alert");
+  return made;
+}
+
+test("a file that changed on disk is a message with three choices, not a disabled button", async () => {
+  await conflicted();
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain("/Users/me/.golem/config.toml changed on disk since you opened it. Nothing was saved.");
+  for (const name of ["Reload", "Save anyway", "Discard"]) expect(within(alert).getByRole("button", { name })).toBeTruthy();
+  expect(screen.getByText(/the file changed on disk: choose Reload, Save anyway or Discard/)).toBeTruthy();
+});
+
+test("Reload takes the file as it is now into the box and keeps your text to compare", async () => {
+  const { user } = await conflicted();
+  await user.click(screen.getByRole("button", { name: "Reload" }));
+  expect(((await configBox()) as HTMLTextAreaElement).value).toBe(OTHER);
+  expect(screen.getByText("Your text from before the reload, against the file as it is now.")).toBeTruthy();
+  expect(screen.queryByText(/changed on disk since you opened it/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Use my text again" }));
+  expect(((await configBox()) as HTMLTextAreaElement).value).toBe(`${TOML}# mine`);
+});
+
+test("Save anyway shows the diff against the file as it is now, and saves against its version", async () => {
+  const { fake, user } = await conflicted();
+  fake.raw.configRawSet.mockResolvedValue({ ok: true });
+  await user.click(screen.getByRole("button", { name: "Save anyway" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText('command = "x"')).toBeTruthy();
+  await user.click(within(dialog).getByRole("button", { name: "Save" }));
+  await screen.findByText("Saved.");
+  expect(fake.raw.configRawSet.mock.calls.at(-1)![0]).toMatchObject({ text: `${TOML}# mine`, baseVersion: "ver-300", dryRun: false });
+});
+
+test("Discard drops your text and takes the file as it is now", async () => {
+  const { user } = await conflicted();
+  await user.click(screen.getByRole("button", { name: "Discard" }));
+  expect(((await configBox()) as HTMLTextAreaElement).value).toBe(OTHER);
+  expect(screen.queryByText(/Your text from before the reload/)).toBeNull();
+  expect(screen.getByText("no changes")).toBeTruthy();
+});
+
+test("a save refused as changed on disk offers the same three choices", async () => {
+  const { fake, user } = mountConfig();
+  await user.type(await configBox(), "# mine");
   await screen.findByText("✔ valid");
-  fake.raw.configRawSet.mockResolvedValue({ ok: false, errors: [{ message: "config.toml changed on disk since it was read" }] });
+  fake.raw.configRawGet.mockResolvedValue(fileOf(OTHER, 300));
+  fake.raw.configRawSet.mockResolvedValue(CHANGED);
   await user.click(screen.getByRole("button", { name: "Review changes" }));
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Save" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("The file changed on disk");
-  fake.raw.configRawGet.mockResolvedValue(fileOf("[mcp.other]\ncommand = \"x\"\n", 300));
-  await user.click(screen.getByRole("button", { name: "Reload the file" }));
-  await waitFor(() => expect(((screen.getByRole("textbox", { name: "Config file text" })) as HTMLTextAreaElement).value).toContain("mcp.other"));
-  expect(screen.queryByText(/changed on disk/)).toBeNull();
+  const alert = await screen.findByRole("alert");
+  expect(within(alert).getByRole("button", { name: "Save anyway" })).toBeTruthy();
+});
+
+test("a save says when each changed setting takes effect, [[rule]] at the next tool call", async () => {
+  const { fake, user } = mountConfig();
+  fake.raw.configRawSet.mockResolvedValue({ ok: true, restart_needed: [] });
+  await user.click(await configBox());
+  await user.paste('\n[[rule]]\ntool = "bash"\naction = "ask"\n');
+  await screen.findByText("✔ valid");
+  await user.click(screen.getByRole("button", { name: "Review changes" }));
+  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Save" }));
+  const status = (await screen.findByText("Saved.")).closest("div") as HTMLElement;
+  expect(status.textContent).toContain("[[rule]] takes effect at the next tool call.");
+});
+
+test("unsaved text asks before the page closes, and before switching to the project's file", async () => {
+  const { user } = mountConfig(TOML, "s1");
+  const box = await configBox();
+  const clean = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(clean);
+  expect(clean.defaultPrevented).toBe(false);
+  await user.type(box, "# x");
+  const dirty = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(dirty);
+  expect(dirty.defaultPrevented).toBe(true);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  await user.click(screen.getByRole("button", { name: "This project" }));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "This project" }).getAttribute("aria-pressed")).toBe("false");
+  await user.click(screen.getByRole("button", { name: "This project" }));
+  expect(screen.getByRole("button", { name: "This project" }).getAttribute("aria-pressed")).toBe("true");
+  confirm.mockRestore();
 });
 
 test("a refused save shows the daemon's message and Discard puts the text back", async () => {

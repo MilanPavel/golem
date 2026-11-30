@@ -43,6 +43,11 @@ export const DEFAULT_SETTINGS_SECTION = "info";
 
 export type Router = StoreSource<Route> & {
   navigate(path: string, options?: { replace?: boolean }): void;
+  /**
+   * While `message` is set, a `navigate` that is not a `replace` asks it first and stays when the person says no.
+   * A page with unsaved text sets it, and clears it with `null` when the text is saved, dropped, or the page closes.
+   */
+  guardLeave(message: string | null): void;
   /** Stop listening to back and forward. */
   stop(): void;
 };
@@ -282,11 +287,16 @@ export function createRouter(): Router {
     }
   }
 
+  let leaveMessage: string | null = null;
   window.addEventListener("popstate", sync);
   return {
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
+    guardLeave(message) {
+      leaveMessage = message;
+    },
     navigate(path, options) {
+      if (leaveMessage !== null && !options?.replace && !window.confirm(leaveMessage)) return;
       if (options?.replace) {
         history.replaceState(null, "", path);
       } else {

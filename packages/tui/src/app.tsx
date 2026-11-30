@@ -5603,7 +5603,7 @@ export function App({
         { local: true },
       );
       const written = await client.writeSkill(
-        { path: created.path, text: original.text, baseMtimeNs: created.mtime_ns },
+        { path: created.path, text: original.text, ...(created.version ? { baseVersion: created.version } : { baseMtimeNs: created.mtime_ns }) },
         { local: true },
       );
       if (!written.written) {

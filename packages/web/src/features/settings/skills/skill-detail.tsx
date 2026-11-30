@@ -185,7 +185,7 @@ export function SkillDetail({
         cwd: null,
         modelInvocable: skill.model_invocable !== false,
       });
-      await actions.writeSkill({ path: created.path, text: source.text, baseMtimeNs: created.mtime_ns, cwd, dryRun: false });
+      await actions.writeSkill({ path: created.path, text: source.text, baseVersion: created.version ?? "", cwd, dryRun: false });
       onOpened(created.path.replace(/\/SKILL\.md$/, ""));
     }, `Could not copy ${skill.name}.`);
 

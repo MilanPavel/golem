@@ -4,13 +4,17 @@ export type MtimeNs = number;
 export type Path = string;
 export type Source = 'project' | 'user' | 'bundled';
 export type Text = string;
+export type Version = string | null;
 
 /**
- * The file's path and text, and its ``mtime_ns`` for a later ``skill.write``.
+ * The file's path and text, and its ``version`` for a later ``skill.write``.
+ *
+ * ``version`` is the SHA-256 of the bytes, as hex. ``mtime_ns`` stays for older clients.
  */
 export interface SkillReadResult {
   mtime_ns: MtimeNs;
   path: Path;
   source: Source;
   text: Text;
+  version?: Version;
 }

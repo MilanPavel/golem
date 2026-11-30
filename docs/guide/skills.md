@@ -76,7 +76,7 @@ Type `/release-notes v0.5`. The model gets that skill's instructions, with `v0.5
 
 A client (the web app, and later the terminal) edits a skill through the daemon, which checks the text the way `golem skills check` does before it writes.
 
-- **Edit.** `skill.read` returns the file's text and its `mtime_ns`. `skill.write` takes the new text with that `mtime_ns`. If the file changed since you read it, the write is refused and nothing changes. `dry_run` only checks. A mistake comes back with its line number. Without `dry_run` the text is saved even with a mistake, and the skill lists as broken until it is fixed.
+- **Edit.** `skill.read` returns the file's text and its `version`, a hash of the bytes. `skill.write` takes the new text with that `version` as `base_version`. If the file changed since you read it, the write is refused and nothing changes. (A client may still send `base_mtime_ns`, the file's modification time, when it has no `base_version`; a web page cannot hold that number exactly.) `dry_run` only checks. A mistake comes back with its line number. Without `dry_run` the text is saved even with a mistake, and the skill lists as broken until it is fixed.
 - **Create.** `skill.create` makes `~/.golem/skills/<name>/SKILL.md` for you, or `<project>/.agents/skills/<name>/SKILL.md` for a project, with a `name` and a `description`. A name that is taken, or that is not lowercase letters, digits and single hyphens, is refused.
 - **Turn off.** `skill.set_disabled` adds the name to `[skills] disabled` in `config.toml`, or takes it out, and keeps your comments there. The skill stays in the list, marked off.
 - Only a `SKILL.md` in a folder golem reads can be written. A bundled skill, a path outside those folders, and a symlink are refused.

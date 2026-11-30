@@ -105,7 +105,11 @@ async function edit(client: GolemClient, scope: "user" | "project", sessionId: s
   const session = sessionId === undefined ? {} : { sessionId };
   const api: RawApi = {
     get: () => client.configRawGet({ scope, ...session }),
-    set: (text, base) => client.configRawSet({ text, baseMtimeNs: base, scope, ...session }, { local: true }),
+    set: (text, base) =>
+      client.configRawSet(
+        { text, ...(base.version ? { baseVersion: base.version } : { baseMtimeNs: base.mtime_ns ?? null }), scope, ...session },
+        { local: true },
+      ),
   };
   return editConfig(api, region, editIo(fileName, deps));
 }
