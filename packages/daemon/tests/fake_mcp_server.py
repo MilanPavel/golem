@@ -6,8 +6,9 @@ exits, ``grow`` adds a tool and says the list changed, ``replies`` shows
 what golem answered to the server's own requests, ``pid`` is the process id,
 and ``env`` reads an environment variable. ``tools/list`` comes in
 pages of two. ``--exit-at-start`` exits before the handshake, ``--deaf``
-never answers ``ping``, ``--hang`` never answers ``initialize``, and ``--noise``
-writes the variable ``NOISE`` to stderr at the start.
+never answers ``ping``, ``--no-ping`` answers it with "method not found",
+``--hang`` never answers ``initialize``, and ``--noise`` writes the variable ``NOISE``
+to stderr at the start.
 """
 
 from __future__ import annotations
@@ -105,6 +106,11 @@ def handle(message: dict[str, Any]) -> None:
         }
     elif method == "ping":
         if "--deaf" in sys.argv:
+            return
+        if "--no-ping" in sys.argv:
+            send(
+                {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32601, "message": "no"}}
+            )
             return
         result = {}
     elif method == "tools/list":

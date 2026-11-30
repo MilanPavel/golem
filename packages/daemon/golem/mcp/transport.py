@@ -37,8 +37,27 @@ HTTP_ERROR = -32000
 Deliver = Callable[[dict[str, Any]], Awaitable[None]]
 
 
+def _rpc_error_code(body: str) -> int | None:
+    """The code of a JSON-RPC error that an HTTP error status carries in its body, if any."""
+    try:
+        data: object = json.loads(body)
+    except ValueError:
+        return None
+    error = cast(dict[str, object], data).get("error") if isinstance(data, dict) else None
+    code = cast(dict[str, object], error).get("code") if isinstance(error, dict) else None
+    return code if isinstance(code, int) and not isinstance(code, bool) else None
+
+
 class McpError(Exception):
-    """The server did not start, broke the protocol, went away, or answered with an error."""
+    """The server did not start, broke the protocol, went away, or answered with an error.
+
+    ``code`` is the JSON-RPC error code when the server itself answered with one. It is None
+    for a failure on golem's side of the wire, and :data:`HTTP_ERROR` for a bare HTTP error.
+    """
+
+    def __init__(self, message: str, code: int | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class Transport(Protocol):
@@ -344,7 +363,7 @@ class HttpTransport:
                 reason = f"HTTP {response.status_code}" + (f": {body[:200]}" if body else "")
                 if request_id is None:
                     raise McpError(reason)
-                await self._answer_error(request_id, reason)
+                await self._answer_error(request_id, reason, _rpc_error_code(body))
                 return False
             kind = response.headers.get("content-type", "")
             if "text/event-stream" in kind:
@@ -377,10 +396,10 @@ class HttpTransport:
             if isinstance(item, dict):
                 await self._deliver(cast(dict[str, Any], item))
 
-    async def _answer_error(self, request_id: object, reason: str) -> None:
+    async def _answer_error(self, request_id: object, reason: str, code: int | None = None) -> None:
         if request_id is None or self._deliver is None:
             return
-        error = {"code": HTTP_ERROR, "message": reason}
+        error = {"code": HTTP_ERROR if code is None else code, "message": reason}
         await self._deliver({"jsonrpc": "2.0", "id": request_id, "error": error})
 
     def _request_headers(self) -> dict[str, str]:

@@ -307,6 +307,10 @@ class ToolSource(Protocol):
         """The tools ``scope`` sees right now."""
         ...
 
+    def unavailable(self, scope: ToolScope, name: str) -> str | None:
+        """Why tool ``name`` is missing, when it belongs to a source that is down. Else None."""
+        ...
+
     async def prepare(self, scope: ToolScope) -> None:
         """Start what ``scope`` needs, and wait a little for it to be ready."""
         ...
@@ -334,6 +338,7 @@ class ToolRegistry:
         # Offered without a scope: no run, so no memory, so no memory tools.
         self._schemas = self._plain_schemas
         self._extra: dict[str, Tool[Any]] = {}
+        self._scope: ToolScope | None = None
         self.delegate_text: Callable[[Path | None], str] | None = None
         """The description of ``delegate`` for a session folder, with the agent types it sees.
         The session manager sets it. None: ``delegate`` keeps its own description."""
@@ -350,6 +355,7 @@ class ToolRegistry:
             view._schemas = [t.schema() for t in view._tools.values() if not t.plan_only]
             view._plain_schemas = view._all_schemas = view._schemas
             view._extra = {}
+            view._scope = None
             view.delegate_text = None
             view.delegate_hidden = None
             return view
@@ -362,6 +368,7 @@ class ToolRegistry:
             view._schemas = self._plain_schemas
         found: Iterable[Tool[Any]] = () if self._source is None else self._source.tools(scope)
         view._extra = {tool.name: tool for tool in found if tool.name not in self._tools}
+        view._scope = scope
         view.delegate_text = self.delegate_text
         view.delegate_hidden = self.delegate_hidden
         if self.delegate_hidden is not None and self.delegate_hidden():
@@ -452,8 +459,20 @@ class ToolRegistry:
     def _tool(self, name: str) -> Tool[Any]:
         tool = self.get(name)
         if tool is None:
-            raise ToolError(f"unknown tool {name!r}; the tools are {', '.join(self.names)}")
+            raise ToolError(self.unknown(name, f"the tools are {', '.join(self.names)}"))
         return tool
+
+    def unknown(self, name: str, known: str) -> str:
+        """The text for a call to tool ``name``, which this view does not have.
+
+        A tool of a source that is down (an MCP server that is not connected) says so and
+        why, not "unknown tool" with a list of others. ``known`` ends the plain message.
+        """
+        if self._source is not None and self._scope is not None:
+            down = self._source.unavailable(self._scope, name)
+            if down is not None:
+                return down
+        return f"unknown tool {name!r}; {known}"
 
 
 def _function_name(schema: Mapping[str, object]) -> object:
