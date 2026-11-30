@@ -63,6 +63,12 @@ test("a run.list answer with a workflow run is accepted", async () => {
   const row = { session_id: "s_1", kind: "workflow", origin: "workflow:morning_briefing", status: "succeeded", approvals: 0, steps: 7, workflow_run_id: "wr_1" };
   assert.equal(isRunListResult({ runs: [row] }), true);
   assert.equal(isRunListResult({ runs: [{ ...row, kind: "chat" }] }), false);
+  // A workflow run with no session still has its run id.
+  assert.equal(isRunListResult({ runs: [{ ...row, session_id: null }] }), true);
+  assert.equal(isRunListResult({ runs: [{ ...row, session_id: undefined }] }), true);
+  // A row with neither id, or a non-string session id, is rejected.
+  assert.equal(isRunListResult({ runs: [{ ...row, session_id: null, workflow_run_id: undefined }] }), false);
+  assert.equal(isRunListResult({ runs: [{ ...row, session_id: 7 }] }), false);
 });
 
 test("a saved query's answer has a name and its SQL", () => {
