@@ -365,7 +365,9 @@ const RUN_STATUSES = ["queued", "running", "waiting", "succeeded", "failed", "sk
 function isRunInfo(value: unknown): boolean {
   return (
     isRecord(value) &&
-    typeof value["session_id"] === "string" &&
+    (value["session_id"] === undefined || value["session_id"] === null || typeof value["session_id"] === "string") &&
+    // A routine or ask run has a session; a workflow run may have only its run id.
+    (typeof value["session_id"] === "string" || typeof value["workflow_run_id"] === "string") &&
     typeof value["origin"] === "string" &&
     typeof value["kind"] === "string" &&
     RUN_KINDS.includes(value["kind"]) &&
