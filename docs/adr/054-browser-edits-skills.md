@@ -15,7 +15,7 @@ The daemon cannot tell which client a line came from, and the gateway does not s
 
 | Method | Access | What it does |
 |---|---|---|
-| `skill.read` | browser | The text, `mtime_ns`, and source of any listed skill, in any project |
+| `skill.read` | browser | The text, `version` (a hash), `mtime_ns`, and source of any listed skill, in any project |
 | `skill.write` | browser | A checked write of a `SKILL.md`. A project skill only when the project is in `trusted_projects` |
 | `skill.create` | browser | A new skill folder with valid frontmatter. A project skill only in a trusted project |
 | `skill.set_disabled` | browser | Add or remove a name in `[skills] disabled` of the user's `config.toml` |
@@ -23,7 +23,7 @@ The daemon cannot tell which client a line came from, and the gateway does not s
 
 - **User skills** (`~/.golem/skills` and the other user folders) are editable from the browser.
 - **Project skills** are editable from the browser only when the session folder is in `trusted_projects`. An untrusted project gives the browser `skill.read` and nothing more. The TUI and the CLI can still write there, because the person at the terminal has the project open.
-- **Every write** goes only to a `SKILL.md` directly inside a skill folder of a folder the registry lists for that `cwd`. Never a bundled skill, never a path outside, never through a symlink. A changed file is refused (`base_mtime_ns`, as in `config.raw.set`).
+- **Every write** goes only to a `SKILL.md` directly inside a skill folder of a folder the registry lists for that `cwd`. Never a bundled skill, never a path outside, never through a symlink. A changed file is refused (`base_version`, a hash of the file, as in `config.raw.set`; the older `base_mtime_ns` is still accepted, but a nanosecond time is larger than a JavaScript number holds, so a page cannot send it back. Protocol 2.203).
 - **After a write** the daemon checks the registry at once, so `skill.registry.changed` goes out without waiting for the poll.
 
 ### Writing a skill never trusts it

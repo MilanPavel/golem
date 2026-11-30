@@ -30,7 +30,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "What the check found, and whether the file was written.\n\n``ok`` is false when the write was refused because the file changed since it was\nread, and ``errors`` then says so. A text with errors is still written unless\n``dry_run`` is set, and then lists as broken. ``mtime_ns`` is the file's now.",
+  "description": "What the check found, and whether the file was written.\n\n``ok`` is false when the write was refused because the file changed since it was\nread, and ``errors`` then says so. A text with errors is still written unless\n``dry_run`` is set, and then lists as broken. ``mtime_ns`` and ``version`` are the file's now.",
   "properties": {
     "errors": {
       "items": {
@@ -54,6 +54,18 @@
     "ok": {
       "title": "Ok",
       "type": "boolean"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Version"
     },
     "warnings": {
       "items": {

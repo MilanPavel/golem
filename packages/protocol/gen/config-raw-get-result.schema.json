@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "The file's path and text, and its ``mtime_ns`` for a later ``config.raw.set``.",
+  "description": "The file's path and text, and its ``version`` for a later ``config.raw.set``.\n\n``version`` is the SHA-256 of the text, as hex. A page holds it exactly, which it\ncannot do for ``mtime_ns`` (a nanosecond time is larger than 2^53). ``mtime_ns``\nstays for older clients.",
   "properties": {
     "exists": {
       "title": "Exists",
@@ -25,6 +25,18 @@
     "text": {
       "title": "Text",
       "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Version"
     }
   },
   "required": [

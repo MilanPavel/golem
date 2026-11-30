@@ -7,6 +7,7 @@ and never a bundled one or one reached through a symlink out of its folder.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import tempfile
@@ -75,16 +76,36 @@ def check(folder_name: str, text: str) -> Checked:
     )
 
 
-def write(file: Path, text: str, base_mtime_ns: int) -> int:
+def file_version(data: bytes) -> str:
+    """The version of a ``SKILL.md``: the SHA-256 of its bytes, as hex.
+
+    A page holds this exactly. A nanosecond time does not fit in a JavaScript number.
+    """
+    return hashlib.sha256(data).hexdigest()
+
+
+def write(
+    file: Path,
+    text: str,
+    base_mtime_ns: int | None = None,
+    *,
+    base_version: str | None = None,
+) -> int:
     """Replace ``file`` with ``text`` when it is still as it was read. Returns the new mtime.
 
-    Raises :class:`SkillConflictError` when its ``mtime_ns`` is not ``base_mtime_ns``.
+    The file is as it was read when its bytes have the version ``base_version``. Without
+    that, when its ``mtime_ns`` is ``base_mtime_ns``. Raises :class:`SkillConflictError`
+    otherwise.
     """
     try:
+        data = file.read_bytes()
         current = file.stat().st_mtime_ns
     except FileNotFoundError:
         raise SkillConflictError(f"{SKILL_FILE} was removed; reload") from None
-    if current != base_mtime_ns:
+    stale = (
+        file_version(data) != base_version if base_version is not None else current != base_mtime_ns
+    )
+    if stale:
         raise SkillConflictError(f"{SKILL_FILE} changed on disk; reload")
     _replace(file, text, mode=file.stat().st_mode & 0o777)
     return file.stat().st_mtime_ns

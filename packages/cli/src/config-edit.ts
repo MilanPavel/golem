@@ -1,9 +1,18 @@
+/**
+ * What the text was read at: its `version` (a hash, which survives JSON), or for an older daemon its `mtime_ns`
+ * (a nanosecond time is too big for a JavaScript number, so only the version is safe).
+ */
+export interface RawBase {
+  version?: string | null;
+  mtime_ns?: number | null;
+}
+
 /** What an edit of `config.toml`, or of one `[mcp.<name>]` in it, needs from the daemon and the person. */
 export interface RawApi {
-  get(): Promise<{ path: string; text: string; mtime_ns?: number | null }>;
+  get(): Promise<{ path: string; text: string; version?: string | null; mtime_ns?: number | null }>;
   set(
     text: string,
-    base: number | null,
+    base: RawBase,
   ): Promise<{
     ok: boolean;
     errors?: { line?: number | null; column?: number | null; path?: string | null; message: string }[];
@@ -117,7 +126,7 @@ export async function editConfig(api: RawApi, region: Region, io: EditIo): Promi
       io.write("no changes");
       return 0;
     }
-    const result = await api.set(region.splice(file.text, edited), file.mtime_ns ?? null);
+    const result = await api.set(region.splice(file.text, edited), { version: file.version ?? null, mtime_ns: file.mtime_ns ?? null });
     if (result.ok) {
       io.write(`saved ${file.path}`);
       const restart = result.restart_needed ?? [];

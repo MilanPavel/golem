@@ -3885,52 +3885,62 @@ public enum Scope: String, Codable {
     case user = "user"
 }
 
-/// The file's path and text, and its ``mtime_ns`` for a later ``config.raw.set``.
+/// The file's path and text, and its ``version`` for a later ``config.raw.set``.
+///
+/// ``version`` is the SHA-256 of the text, as hex. A page holds it exactly, which it
+/// cannot do for ``mtime_ns`` (a nanosecond time is larger than 2^53). ``mtime_ns``
+/// stays for older clients.
 // MARK: - ConfigRawGetResult
 public struct ConfigRawGetResult: Codable {
     public let exists: Bool
     public let mtimeNS: Int?
     public let path: String
     public let text: String
+    public let version: String?
 
     public enum CodingKeys: String, CodingKey {
         case exists = "exists"
         case mtimeNS = "mtime_ns"
         case path = "path"
         case text = "text"
+        case version = "version"
     }
 
-    public init(exists: Bool, mtimeNS: Int?, path: String, text: String) {
+    public init(exists: Bool, mtimeNS: Int?, path: String, text: String, version: String?) {
         self.exists = exists
         self.mtimeNS = mtimeNS
         self.path = path
         self.text = text
+        self.version = version
     }
 }
 
 /// ``ok`` is false when anything was wrong, and the file is then untouched.
 ///
 /// ``restart_needed`` names the top-level sections that changed and are read
-/// only when the daemon starts. ``mtime_ns`` is the new file's.
+/// only when the daemon starts. ``mtime_ns`` and ``version`` are the file's now.
 // MARK: - ConfigRawResult
 public struct ConfigRawResult: Codable {
     public let errors: [ConfigRawResultError]?
     public let mtimeNS: Int?
     public let ok: Bool
     public let restartNeeded: [String]?
+    public let version: String?
 
     public enum CodingKeys: String, CodingKey {
         case errors = "errors"
         case mtimeNS = "mtime_ns"
         case ok = "ok"
         case restartNeeded = "restart_needed"
+        case version = "version"
     }
 
-    public init(errors: [ConfigRawResultError]?, mtimeNS: Int?, ok: Bool, restartNeeded: [String]?) {
+    public init(errors: [ConfigRawResultError]?, mtimeNS: Int?, ok: Bool, restartNeeded: [String]?, version: String?) {
         self.errors = errors
         self.mtimeNS = mtimeNS
         self.ok = ok
         self.restartNeeded = restartNeeded
+        self.version = version
     }
 }
 
@@ -3961,14 +3971,16 @@ public struct ConfigRawResultError: Codable {
 
 /// ``config.raw.set`` and ``config.raw.set_protected``. Check a new text, and write it.
 ///
-/// ``base_mtime_ns`` is the ``mtime_ns`` the text was read at, null for a file
-/// that did not exist. A file changed since is refused. ``dry_run`` checks and
-/// writes nothing. ``config.raw.set`` refuses a change inside the protected
+/// ``base_version`` is the ``version`` the text was read at. A file changed since is
+/// refused. An older client sends ``base_mtime_ns`` instead (null for a file that did
+/// not exist), which is used only when ``base_version`` is missing. ``dry_run`` checks
+/// and writes nothing. ``config.raw.set`` refuses a change inside the protected
 /// sections (providers, trusted projects, shell, web, skill folders), and
 /// ``config.raw.set_protected``, which only a local client may call, does not.
 // MARK: - ConfigRawSetParams
 public struct ConfigRawSetParams: Codable {
     public let baseMtimeNS: Int?
+    public let baseVersion: String?
     public let dryRun: Bool?
     public let scope: Scope?
     public let sessionID: String?
@@ -3976,14 +3988,16 @@ public struct ConfigRawSetParams: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case baseMtimeNS = "base_mtime_ns"
+        case baseVersion = "base_version"
         case dryRun = "dry_run"
         case scope = "scope"
         case sessionID = "session_id"
         case text = "text"
     }
 
-    public init(baseMtimeNS: Int?, dryRun: Bool?, scope: Scope?, sessionID: String?, text: String) {
+    public init(baseMtimeNS: Int?, baseVersion: String?, dryRun: Bool?, scope: Scope?, sessionID: String?, text: String) {
         self.baseMtimeNS = baseMtimeNS
+        self.baseVersion = baseVersion
         self.dryRun = dryRun
         self.scope = scope
         self.sessionID = sessionID
@@ -31308,20 +31322,23 @@ public struct SkillCreateParams: Codable {
     }
 }
 
-/// The new ``SKILL.md``'s path and ``mtime_ns``.
+/// The new ``SKILL.md``'s path, ``mtime_ns`` and ``version``.
 // MARK: - SkillCreateResult
 public struct SkillCreateResult: Codable {
     public let mtimeNS: Int
     public let path: String
+    public let version: String?
 
     public enum CodingKeys: String, CodingKey {
         case mtimeNS = "mtime_ns"
         case path = "path"
+        case version = "version"
     }
 
-    public init(mtimeNS: Int, path: String) {
+    public init(mtimeNS: Int, path: String, version: String?) {
         self.mtimeNS = mtimeNS
         self.path = path
+        self.version = version
     }
 }
 
@@ -31526,26 +31543,31 @@ public struct SkillReadParams: Codable {
     }
 }
 
-/// The file's path and text, and its ``mtime_ns`` for a later ``skill.write``.
+/// The file's path and text, and its ``version`` for a later ``skill.write``.
+///
+/// ``version`` is the SHA-256 of the bytes, as hex. ``mtime_ns`` stays for older clients.
 // MARK: - SkillReadResult
 public struct SkillReadResult: Codable {
     public let mtimeNS: Int
     public let path: String
     public let source: Origin
     public let text: String
+    public let version: String?
 
     public enum CodingKeys: String, CodingKey {
         case mtimeNS = "mtime_ns"
         case path = "path"
         case source = "source"
         case text = "text"
+        case version = "version"
     }
 
-    public init(mtimeNS: Int, path: String, source: Origin, text: String) {
+    public init(mtimeNS: Int, path: String, source: Origin, text: String, version: String?) {
         self.mtimeNS = mtimeNS
         self.path = path
         self.source = source
         self.text = text
+        self.version = version
     }
 }
 
@@ -31736,13 +31758,16 @@ public enum SkillSkippedEventType: String, Codable {
 /// ``skill.write`` and ``skill.write_protected``. Check a new ``SKILL.md``, and write it.
 ///
 /// ``path`` is a ``SKILL.md`` in a folder ``skill.list`` shows for ``cwd``,
-/// never a bundled one. ``base_mtime_ns`` is the ``mtime_ns`` the text was read
-/// at: a file changed since is refused. ``dry_run`` checks and writes nothing.
+/// never a bundled one. ``base_version`` is the ``version`` the text was read
+/// at: a file changed since is refused. An older client sends ``base_mtime_ns``
+/// instead, which is used only when ``base_version`` is missing. ``dry_run`` checks
+/// and writes nothing.
 /// ``skill.write`` refuses a project skill unless ``cwd`` is a trusted project;
 /// ``skill.write_protected``, which only a local client may call, does not.
 // MARK: - SkillWriteParams
 public struct SkillWriteParams: Codable {
-    public let baseMtimeNS: Int
+    public let baseMtimeNS: Int?
+    public let baseVersion: String?
     public let cwd: String?
     public let dryRun: Bool?
     public let path: String
@@ -31750,14 +31775,16 @@ public struct SkillWriteParams: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case baseMtimeNS = "base_mtime_ns"
+        case baseVersion = "base_version"
         case cwd = "cwd"
         case dryRun = "dry_run"
         case path = "path"
         case text = "text"
     }
 
-    public init(baseMtimeNS: Int, cwd: String?, dryRun: Bool?, path: String, text: String) {
+    public init(baseMtimeNS: Int?, baseVersion: String?, cwd: String?, dryRun: Bool?, path: String, text: String) {
         self.baseMtimeNS = baseMtimeNS
+        self.baseVersion = baseVersion
         self.cwd = cwd
         self.dryRun = dryRun
         self.path = path
@@ -31769,12 +31796,14 @@ public struct SkillWriteParams: Codable {
 ///
 /// ``ok`` is false when the write was refused because the file changed since it was
 /// read, and ``errors`` then says so. A text with errors is still written unless
-/// ``dry_run`` is set, and then lists as broken. ``mtime_ns`` is the file's now.
+/// ``dry_run`` is set, and then lists as broken. ``mtime_ns`` and ``version`` are the file's
+/// now.
 // MARK: - SkillWriteResult
 public struct SkillWriteResult: Codable {
     public let errors: [ErrorElement]?
     public let mtimeNS: Int?
     public let ok: Bool
+    public let version: String?
     public let warnings: [ErrorElement]?
     public let written: Bool
 
@@ -31782,14 +31811,16 @@ public struct SkillWriteResult: Codable {
         case errors = "errors"
         case mtimeNS = "mtime_ns"
         case ok = "ok"
+        case version = "version"
         case warnings = "warnings"
         case written = "written"
     }
 
-    public init(errors: [ErrorElement]?, mtimeNS: Int?, ok: Bool, warnings: [ErrorElement]?, written: Bool) {
+    public init(errors: [ErrorElement]?, mtimeNS: Int?, ok: Bool, version: String?, warnings: [ErrorElement]?, written: Bool) {
         self.errors = errors
         self.mtimeNS = mtimeNS
         self.ok = ok
+        self.version = version
         self.warnings = warnings
         self.written = written
     }

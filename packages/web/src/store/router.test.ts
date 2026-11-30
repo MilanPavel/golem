@@ -313,3 +313,21 @@ test("a step change is a route change, the same step is not", () => {
   expect(router.getSnapshot()).toEqual({ name: "welcome", step: "model", from: null });
   router.stop();
 });
+
+test("guardLeave asks before navigating, stays on no, goes on yes, and does not ask for a replace", () => {
+  const router = createRouter();
+  history.replaceState(null, "", "/settings/config");
+  router.guardLeave("Leave?");
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  router.navigate("/settings/chat");
+  expect(location.pathname).toBe("/settings/config");
+  router.navigate("/settings/chat");
+  expect(location.pathname).toBe("/settings/chat");
+  router.navigate("/settings/mcp", { replace: true });
+  expect(confirm).toHaveBeenCalledTimes(2);
+  router.guardLeave(null);
+  router.navigate("/settings/info");
+  expect(confirm).toHaveBeenCalledTimes(2);
+  confirm.mockRestore();
+  router.stop();
+});

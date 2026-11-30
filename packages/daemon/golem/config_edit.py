@@ -6,6 +6,7 @@ and moved into place, so a crash never leaves half a config.
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections.abc import Sequence
 from pathlib import Path
@@ -194,17 +195,34 @@ def read_raw(config_file: Path) -> tuple[str, int | None]:
         return "", None
 
 
-def write_raw(config_file: Path, text: str, base_mtime_ns: int | None) -> int:
+def text_version(text: str) -> str:
+    """The version of a file's text: its SHA-256, as hex.
+
+    A page holds this exactly. A nanosecond time does not fit in a JavaScript number.
+    A missing file has the version of the empty text.
+    """
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def write_raw(
+    config_file: Path,
+    text: str,
+    base_mtime_ns: int | None = None,
+    *,
+    base_version: str | None = None,
+) -> int:
     """Write ``text`` when the file is still as it was read, and return the new ``mtime_ns``.
 
-    Raises :class:`RawConflictError` when its ``mtime_ns`` is not ``base_mtime_ns``
-    (None for a file that did not exist).
+    The file is as it was read when its text has the version ``base_version``. Without
+    that, when its ``mtime_ns`` is ``base_mtime_ns`` (None for a file that did not
+    exist). Raises :class:`RawConflictError` otherwise.
     """
-    try:
-        current = config_file.stat().st_mtime_ns
-    except FileNotFoundError:
-        current = None
-    if current != base_mtime_ns:
+    current_text, current = read_raw(config_file)
+    if base_version is not None:
+        stale = text_version(current_text) != base_version
+    else:
+        stale = current != base_mtime_ns
+    if stale:
         raise RawConflictError("config.toml changed on disk; reload")
     _write(config_file, tomlkit.parse(text))
     return config_file.stat().st_mtime_ns

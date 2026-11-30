@@ -68,6 +68,11 @@ export function useNavigate(): (path: string, options?: { replace?: boolean }) =
   return usePage().router.navigate;
 }
 
+/** Asks `message` before the page navigates away, while it is not null. See `Router.guardLeave`. */
+export function useLeaveGuard(): (message: string | null) => void {
+  return usePage().router.guardLeave;
+}
+
 /** Whether a job keeps the gateway running. Unknown until `/healthz` answers. */
 export function usePageHost(): PageHostSnapshot {
   const { pageHost } = usePage();

@@ -152,7 +152,7 @@ test("Pin in this chat calls session.set_skills for the session Settings came fr
 
 async function openEditor(name: string, text: string, over: Partial<{ source: "user" | "project" | "bundled"; path: string }> = {}) {
   const made = mount();
-  made.fake.raw.readSkill.mockResolvedValue({ path: `/Users/you/.golem/skills/${name}/SKILL.md`, text, mtime_ns: 7, source: "user", ...over });
+  made.fake.raw.readSkill.mockResolvedValue({ path: `/Users/you/.golem/skills/${name}/SKILL.md`, text, mtime_ns: 7, version: "ver-7", source: "user", ...over });
   await screen.findByText("6 skills · 3 usable");
   await made.user.click(row(name));
   await made.user.click(screen.getByRole("tab", { name: "SKILL.md" }));
@@ -170,20 +170,20 @@ test("a broken text disables Save and shows the line", async () => {
   expect(screen.getByText("Not saved · the registry reloads on save")).toBeTruthy();
 });
 
-test("a good save calls skill.write with base_mtime_ns, and a dry run first", async () => {
+test("a good save calls skill.write with base_version, and a dry run first", async () => {
   const { fake, user, box } = await openEditor("morning-brief", "---\nname: morning-brief\n---\n");
   fake.raw.writeSkill.mockResolvedValue({ ok: true, written: false, mtime_ns: 7 });
   await user.type(box, "x");
   const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
   await waitFor(() => expect(save.disabled).toBe(false));
-  expect(fake.raw.writeSkill).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true, baseMtimeNs: 7, text: "---\nname: morning-brief\n---\nx" }));
+  expect(fake.raw.writeSkill).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true, baseVersion: "ver-7", text: "---\nname: morning-brief\n---\nx" }));
   fake.raw.writeSkill.mockResolvedValue({ ok: true, written: true, mtime_ns: 8 });
   await user.click(save);
   await waitFor(() =>
     expect(fake.raw.writeSkill).toHaveBeenLastCalledWith({
       path: "/Users/you/.golem/skills/morning-brief/SKILL.md",
       text: "---\nname: morning-brief\n---\nx",
-      baseMtimeNs: 7,
+      baseVersion: "ver-7",
       dryRun: false,
       cwd: FOLDER,
     }),
@@ -209,7 +209,7 @@ test("a save that hits a changed file says so and offers Reload", async () => {
 test("a project skill of a project that is not trusted says so in plain words", async () => {
   const { fake, user } = await (async () => {
     const made = mount();
-    made.fake.raw.readSkill.mockResolvedValue({ path: `${FOLDER}/.agents/skills/ship/SKILL.md`, text: "x", mtime_ns: 3, source: "project" });
+    made.fake.raw.readSkill.mockResolvedValue({ path: `${FOLDER}/.agents/skills/ship/SKILL.md`, text: "x", mtime_ns: 3, version: "ver-3", source: "project" });
     made.fake.raw.writeSkill.mockRejectedValue(rpcError(INVALID_PARAMS_CODE, `${FOLDER} is not in trusted_projects: trust it before the browser edits its skills`));
     await screen.findByText("6 skills · 3 usable");
     await made.user.click(row("ship", "usable"));
@@ -229,8 +229,8 @@ test("a bundled skill has no Edit and no Save: it offers Copy to Yours, which cr
   await screen.findByText("6 skills · 3 usable");
   await user.click(row("release-notes"));
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-  fake.raw.readSkill.mockResolvedValue({ path: "/app/skills/release-notes/SKILL.md", text: "---\nname: release-notes\n---\nbody", mtime_ns: 1, source: "bundled" });
-  fake.raw.createSkill.mockResolvedValue({ path: "/Users/you/.golem/skills/release-notes/SKILL.md", mtime_ns: 5 });
+  fake.raw.readSkill.mockResolvedValue({ path: "/app/skills/release-notes/SKILL.md", text: "---\nname: release-notes\n---\nbody", mtime_ns: 1, version: "ver-1", source: "bundled" });
+  fake.raw.createSkill.mockResolvedValue({ path: "/Users/you/.golem/skills/release-notes/SKILL.md", mtime_ns: 5, version: "ver-5" });
   await user.click(screen.getByRole("tab", { name: "SKILL.md" }));
   expect(await screen.findByText("Bundled with golem: copy it to Yours to change it.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
@@ -240,7 +240,7 @@ test("a bundled skill has no Edit and no Save: it offers Copy to Yours, which cr
   expect(fake.raw.writeSkill).toHaveBeenCalledWith({
     path: "/Users/you/.golem/skills/release-notes/SKILL.md",
     text: "---\nname: release-notes\n---\nbody",
-    baseMtimeNs: 5,
+    baseVersion: "ver-5",
     cwd: FOLDER,
     dryRun: false,
   });
@@ -302,7 +302,7 @@ test("axe is clean in both themes, on the list, the overview and the editor", as
     document.documentElement.dataset.theme = theme;
     expect((await axe.run(container, noContrast)).violations).toEqual([]);
   }
-  fake.raw.readSkill.mockResolvedValue({ path: `${FOLDER}/.agents/skills/ship/SKILL.md`, text: "---\nname: ship\n---\n", mtime_ns: 1, source: "project" });
+  fake.raw.readSkill.mockResolvedValue({ path: `${FOLDER}/.agents/skills/ship/SKILL.md`, text: "---\nname: ship\n---\n", mtime_ns: 1, version: "ver-1", source: "project" });
   await user.click(screen.getByRole("tab", { name: "SKILL.md" }));
   await screen.findByRole("textbox", { name: "ship SKILL.md" });
   for (const theme of ["slip", "kiln"]) {

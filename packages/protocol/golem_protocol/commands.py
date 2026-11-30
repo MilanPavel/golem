@@ -2140,13 +2140,17 @@ class SkillReadParams(BaseModel):
 
 
 class SkillReadResult(BaseModel):
-    """The file's path and text, and its ``mtime_ns`` for a later ``skill.write``."""
+    """The file's path and text, and its ``version`` for a later ``skill.write``.
+
+    ``version`` is the SHA-256 of the bytes, as hex. ``mtime_ns`` stays for older clients.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     path: str
     text: str
     mtime_ns: int
+    version: str | None = None
     source: SkillSource
 
 
@@ -2154,8 +2158,10 @@ class SkillWriteParams(BaseModel):
     """``skill.write`` and ``skill.write_protected``. Check a new ``SKILL.md``, and write it.
 
     ``path`` is a ``SKILL.md`` in a folder ``skill.list`` shows for ``cwd``,
-    never a bundled one. ``base_mtime_ns`` is the ``mtime_ns`` the text was read
-    at: a file changed since is refused. ``dry_run`` checks and writes nothing.
+    never a bundled one. ``base_version`` is the ``version`` the text was read
+    at: a file changed since is refused. An older client sends ``base_mtime_ns``
+    instead, which is used only when ``base_version`` is missing. ``dry_run`` checks
+    and writes nothing.
     ``skill.write`` refuses a project skill unless ``cwd`` is a trusted project;
     ``skill.write_protected``, which only a local client may call, does not.
     """
@@ -2164,7 +2170,8 @@ class SkillWriteParams(BaseModel):
 
     path: str = Field(min_length=1)
     text: str
-    base_mtime_ns: int
+    base_mtime_ns: int | None = None
+    base_version: str | None = Field(default=None, min_length=1)
     cwd: str | None = Field(default=None, min_length=1)
     dry_run: bool = False
 
@@ -2183,7 +2190,7 @@ class SkillWriteResult(BaseModel):
 
     ``ok`` is false when the write was refused because the file changed since it was
     read, and ``errors`` then says so. A text with errors is still written unless
-    ``dry_run`` is set, and then lists as broken. ``mtime_ns`` is the file's now.
+    ``dry_run`` is set, and then lists as broken. ``mtime_ns`` and ``version`` are the file's now.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -2193,6 +2200,7 @@ class SkillWriteResult(BaseModel):
     errors: list[SkillIssue] = Field(default_factory=list[SkillIssue])
     warnings: list[SkillIssue] = Field(default_factory=list[SkillIssue])
     mtime_ns: int | None = None
+    version: str | None = None
 
 
 class SkillCreateParams(BaseModel):
@@ -2213,12 +2221,13 @@ class SkillCreateParams(BaseModel):
 
 
 class SkillCreateResult(BaseModel):
-    """The new ``SKILL.md``'s path and ``mtime_ns``."""
+    """The new ``SKILL.md``'s path, ``mtime_ns`` and ``version``."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     path: str
     mtime_ns: int
+    version: str | None = None
 
 
 class SkillSetDisabledParams(BaseModel):
@@ -4586,22 +4595,29 @@ class ConfigRawGetParams(BaseModel):
 
 
 class ConfigRawGetResult(BaseModel):
-    """The file's path and text, and its ``mtime_ns`` for a later ``config.raw.set``."""
+    """The file's path and text, and its ``version`` for a later ``config.raw.set``.
+
+    ``version`` is the SHA-256 of the text, as hex. A page holds it exactly, which it
+    cannot do for ``mtime_ns`` (a nanosecond time is larger than 2^53). ``mtime_ns``
+    stays for older clients.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     path: str
     text: str
     mtime_ns: int | None = None
+    version: str | None = None
     exists: bool
 
 
 class ConfigRawSetParams(BaseModel):
     """``config.raw.set`` and ``config.raw.set_protected``. Check a new text, and write it.
 
-    ``base_mtime_ns`` is the ``mtime_ns`` the text was read at, null for a file
-    that did not exist. A file changed since is refused. ``dry_run`` checks and
-    writes nothing. ``config.raw.set`` refuses a change inside the protected
+    ``base_version`` is the ``version`` the text was read at. A file changed since is
+    refused. An older client sends ``base_mtime_ns`` instead (null for a file that did
+    not exist), which is used only when ``base_version`` is missing. ``dry_run`` checks
+    and writes nothing. ``config.raw.set`` refuses a change inside the protected
     sections (providers, trusted projects, shell, web, skill folders), and
     ``config.raw.set_protected``, which only a local client may call, does not.
     """
@@ -4612,6 +4628,7 @@ class ConfigRawSetParams(BaseModel):
     session_id: str | None = Field(default=None, min_length=1)
     text: str
     base_mtime_ns: int | None = None
+    base_version: str | None = Field(default=None, min_length=1)
     dry_run: bool = False
 
 
@@ -4633,7 +4650,7 @@ class ConfigRawResult(BaseModel):
     """``ok`` is false when anything was wrong, and the file is then untouched.
 
     ``restart_needed`` names the top-level sections that changed and are read
-    only when the daemon starts. ``mtime_ns`` is the new file's.
+    only when the daemon starts. ``mtime_ns`` and ``version`` are the file's now.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -4642,6 +4659,7 @@ class ConfigRawResult(BaseModel):
     errors: list[ConfigError] = Field(default_factory=list[ConfigError])
     restart_needed: list[str] = Field(default_factory=list[str])
     mtime_ns: int | None = None
+    version: str | None = None
 
 
 class ConfigGetParams(BaseModel):

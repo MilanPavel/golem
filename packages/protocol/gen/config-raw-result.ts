@@ -8,18 +8,20 @@ export type Errors = ConfigError[];
 export type MtimeNs = number | null;
 export type Ok = boolean;
 export type RestartNeeded = string[];
+export type Version = string | null;
 
 /**
  * ``ok`` is false when anything was wrong, and the file is then untouched.
  *
  * ``restart_needed`` names the top-level sections that changed and are read
- * only when the daemon starts. ``mtime_ns`` is the new file's.
+ * only when the daemon starts. ``mtime_ns`` and ``version`` are the file's now.
  */
 export interface ConfigRawResult {
   errors?: Errors;
   mtime_ns?: MtimeNs;
   ok: Ok;
   restart_needed?: RestartNeeded;
+  version?: Version;
 }
 /**
  * One problem in a config text. ``line`` and ``column`` count from 1, when known.

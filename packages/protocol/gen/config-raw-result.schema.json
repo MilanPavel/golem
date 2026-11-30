@@ -55,7 +55,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "``ok`` is false when anything was wrong, and the file is then untouched.\n\n``restart_needed`` names the top-level sections that changed and are read\nonly when the daemon starts. ``mtime_ns`` is the new file's.",
+  "description": "``ok`` is false when anything was wrong, and the file is then untouched.\n\n``restart_needed`` names the top-level sections that changed and are read\nonly when the daemon starts. ``mtime_ns`` and ``version`` are the file's now.",
   "properties": {
     "errors": {
       "items": {
@@ -86,6 +86,18 @@
       },
       "title": "Restart Needed",
       "type": "array"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Version"
     }
   },
   "required": [

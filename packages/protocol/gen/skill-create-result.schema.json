@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "The new ``SKILL.md``'s path and ``mtime_ns``.",
+  "description": "The new ``SKILL.md``'s path, ``mtime_ns`` and ``version``.",
   "properties": {
     "mtime_ns": {
       "title": "Mtime Ns",
@@ -9,6 +9,18 @@
     "path": {
       "title": "Path",
       "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Version"
     }
   },
   "required": [

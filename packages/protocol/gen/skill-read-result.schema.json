@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "The file's path and text, and its ``mtime_ns`` for a later ``skill.write``.",
+  "description": "The file's path and text, and its ``version`` for a later ``skill.write``.\n\n``version`` is the SHA-256 of the bytes, as hex. ``mtime_ns`` stays for older clients.",
   "properties": {
     "mtime_ns": {
       "title": "Mtime Ns",
@@ -22,6 +22,18 @@
     "text": {
       "title": "Text",
       "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Version"
     }
   },
   "required": [

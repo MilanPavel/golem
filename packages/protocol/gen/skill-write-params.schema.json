@@ -1,10 +1,31 @@
 {
   "additionalProperties": false,
-  "description": "``skill.write`` and ``skill.write_protected``. Check a new ``SKILL.md``, and write it.\n\n``path`` is a ``SKILL.md`` in a folder ``skill.list`` shows for ``cwd``,\nnever a bundled one. ``base_mtime_ns`` is the ``mtime_ns`` the text was read\nat: a file changed since is refused. ``dry_run`` checks and writes nothing.\n``skill.write`` refuses a project skill unless ``cwd`` is a trusted project;\n``skill.write_protected``, which only a local client may call, does not.",
+  "description": "``skill.write`` and ``skill.write_protected``. Check a new ``SKILL.md``, and write it.\n\n``path`` is a ``SKILL.md`` in a folder ``skill.list`` shows for ``cwd``,\nnever a bundled one. ``base_version`` is the ``version`` the text was read\nat: a file changed since is refused. An older client sends ``base_mtime_ns``\ninstead, which is used only when ``base_version`` is missing. ``dry_run`` checks\nand writes nothing.\n``skill.write`` refuses a project skill unless ``cwd`` is a trusted project;\n``skill.write_protected``, which only a local client may call, does not.",
   "properties": {
     "base_mtime_ns": {
-      "title": "Base Mtime Ns",
-      "type": "integer"
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Mtime Ns"
+    },
+    "base_version": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Version"
     },
     "cwd": {
       "anyOf": [
@@ -36,8 +57,7 @@
   },
   "required": [
     "path",
-    "text",
-    "base_mtime_ns"
+    "text"
   ],
   "title": "SkillWriteParams",
   "type": "object"
