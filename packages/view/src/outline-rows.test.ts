@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { groupWords, lastRunLine, outlineLine, outlineNotes, outlineRows, repeatWords, stepKindWords, stepRanTimes } from "./outline-rows.ts";
+import { endWords, groupWords, lastRunLine, loopWords, nextWords, outlineLine, outlineNotes, outlineRows, repeatWords, stepKindWords, stepRanTimes } from "./outline-rows.ts";
 
 test("a kind reads in words, and an unknown kind reads as it is", () => {
   assert.deepEqual(["step", "llm", "agent", "review", "notify", "tool", "skill", "code"].map(stepKindWords), ["Python", "Model", "Agent", "Review", "Inbox", "Tool", "Skill", "Code"]);
@@ -60,4 +60,44 @@ test("the last run says when, how it ended and what it cost", () => {
   assert.equal(lastRunLine({ started_at: null, status: "failed" }, [], NOW), "last run · failed");
   assert.equal(lastRunLine(null, steps, NOW), "");
   assert.deepEqual([...stepRanTimes(steps, NOW)], [["list", "08:30"]]);
+});
+
+test("an end says whether the workflow finishes or stops, and the message of a stop", () => {
+  assert.equal(stepKindWords("end"), "End");
+  assert.equal(endWords({ end: "finish" }), "The workflow ends here");
+  assert.equal(endWords({ end: "fail", does: "the stories do not fit" }), "The workflow stops: the stories do not fit");
+  assert.equal(endWords({ end: "fail" }), "The workflow stops here");
+  assert.equal(endWords({ end: null }), null);
+  assert.equal(endWords({}), null);
+});
+
+test("a loop reads as its title, and no loop reads as nothing", () => {
+  assert.equal(loopWords({ id: "loop-1", title: "Up to 2 tries" }), "Up to 2 tries");
+  assert.equal(loopWords({ id: "loop-1", title: "" }), null);
+  assert.equal(loopWords(null), null);
+  assert.equal(loopWords(undefined), null);
+});
+
+test("what happens next reads one line each", () => {
+  assert.deepEqual(
+    nextWords([
+      { when: "not wrong", to: "finish" },
+      { when: "error", to: "next_try" },
+      { when: "else", to: "next_try" },
+    ]),
+    ["If not wrong, finish", "If it goes wrong, try again", "Otherwise, try again"],
+  );
+  assert.deepEqual(nextWords([]), []);
+  assert.deepEqual(nextWords(null), []);
+});
+
+test("the rows and notes carry the loop, the end and what happens next", () => {
+  const steps = [
+    { id: "a", kind: "llm", title: "Draft", loop: { id: "loop-1", title: "Up to 2 tries" }, next: [{ when: "error", to: "next_try" }] },
+    { id: "b", kind: "end", title: "Finish", end: "finish" },
+  ];
+  assert.deepEqual(outlineNotes(steps[0] as never), ["llm", "Up to 2 tries"]);
+  assert.deepEqual(outlineNotes(steps[1] as never), ["end", "The workflow ends here"]);
+  const rows = outlineRows(steps);
+  assert.deepEqual(rows.map((row) => [row.loop, row.next]), [["Up to 2 tries", ["If it goes wrong, try again"]], [null, []]]);
 });

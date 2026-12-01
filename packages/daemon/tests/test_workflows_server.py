@@ -349,7 +349,7 @@ async def test_get_returns_the_outline_and_tolerates_a_bad_file(short_home: Path
         await client.call("workflow.list", {}, timeout=20)
         got = rpc_result(await client.call("workflow.get", {"id": f"{good}::adder"}))
         steps = cast(Rows, got["steps"])
-        assert [s["title"] for s in steps] == ["first", "second"]
+        assert [s["title"] for s in steps] == ["first", "second", "Finish"]
         assert got["code"] == TWO_STEPS
         broken = rpc_result(await client.call("workflow.get", {"id": str(bad)}))
         assert cast(dict[str, object], broken["workflow"])["state"] == "broken"
@@ -454,7 +454,7 @@ async def test_check_and_save(short_home: Path, tmp_path: Path) -> None:
 
         saved_file = rpc_result(await client.call("workflow.check", {"id": ident}))
         assert [p["message"] for p in cast(Rows, saved_file["problems"])] == [TRIGGER_UNUSED]
-        assert len(cast(Rows, saved_file["steps"])) == 2
+        assert len(cast(Rows, saved_file["steps"])) == 3  # two steps and the return
 
         broken_code = TWO_STEPS.replace("run.step(", "run.llm(", 1).replace(
             '"first", add, n, 1', '"x", modle="local"'
@@ -485,7 +485,7 @@ async def test_check_and_save(short_home: Path, tmp_path: Path) -> None:
         )
         assert good.read_text(encoding="utf-8") == changed
         assert cast(dict[str, object], done["workflow"])["description"] == "Adds more."
-        assert done["code_hash"] != digest and len(cast(Rows, done["steps"])) == 2
+        assert done["code_hash"] != digest and len(cast(Rows, done["steps"])) == 3
 
         fixed = rpc_result(
             await client.call(
@@ -543,7 +543,7 @@ async def test_a_draft_is_checked_and_edited_by_its_name(short_home: Path) -> No
         draft: dict[str, object] = {"draft": "Weekly flow", "code": text}
         checked = rpc_result(await client.call("workflow.check", draft))
         steps = cast(Rows, checked["steps"])
-        assert len(steps) == 2
+        assert len(steps) == 3  # two steps and the return
         edit: dict[str, object] = {**draft, "step_id": steps[0]["id"], "name": "key", "value": "k"}
         done = rpc_result(await client.call("workflow.edit_step", edit))
         assert done["code"] == text.replace("n, 1)", 'n, 1, key="k")')

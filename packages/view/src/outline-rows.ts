@@ -28,7 +28,18 @@ export type OutlineStepLike = {
   does?: string | null;
   /** The first and last line in the file. The generated type leaves the pair open. */
   lines?: readonly unknown[];
+  /** For a step of kind `end`: `finish` for a `return`, `fail` for a `raise` (then `does` is the message). */
+  end?: string | null;
+  /** The loop of the workflow function the step is inside. */
+  loop?: LoopLike | null;
+  /** What happens after the step, when the code shows it plainly. */
+  next?: readonly NextLike[] | null;
 };
+
+/** The parts of a `WorkflowOutlineLoop` these words read. */
+export type LoopLike = { id: string; title: string };
+/** The parts of a `WorkflowOutlineNext` these words read. */
+export type NextLike = { when: string; to: string };
 
 export type OutlineRow = {
   /** From 1, in file order. */
@@ -41,6 +52,10 @@ export type OutlineRow = {
   notes: string[];
   /** The words of the group the step is in ("At the same time" or the group's title), or null. */
   group: string | null;
+  /** The loop the step is in as words ("Up to 2 tries"), or null. */
+  loop: string | null;
+  /** What happens after the step, one line each, such as `If it goes wrong, try again`. */
+  next: string[];
   /** The step's first line in the file, or null. */
   line: number | null;
   key: string | null;
@@ -75,6 +90,7 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
   tool: "Tool",
   skill: "Skill",
   code: "Code",
+  end: "End",
 };
 
 /** What a step's kind is called to a person: `step` is Python, `llm` is Model, `notify` is Inbox. An unknown kind reads as it is. */
@@ -82,11 +98,37 @@ export function stepKindWords(kind: string): string {
   return KIND_WORDS[kind] ?? kind;
 }
 
+/** What an end step says: `finish` is a return, `fail` a raise with its message. Null for a step that is not an end. */
+export function endWords(step: Pick<OutlineStepLike, "end" | "does">): string | null {
+  if (step.end === "finish") return "The workflow ends here";
+  if (step.end === "fail") return step.does ? `The workflow stops: ${step.does}` : "The workflow stops here";
+  return null;
+}
+
+/** The loop a step is in as words: its title (`Up to 2 tries`, `3 times`, `Once for each f in folders`), or null. */
+export function loopWords(loop: LoopLike | null | undefined): string | null {
+  return loop !== null && loop !== undefined && loop.title !== "" ? loop.title : null;
+}
+
+/** What happens after a step, one line each: an error, a condition that ends the workflow, or the end of the loop. */
+export function nextWords(next: readonly NextLike[] | null | undefined): string[] {
+  return (next ?? []).map(({ when, to }) => {
+    const target = to === "next_try" ? "try again" : to === "finish" ? "finish" : to;
+    if (when === "error") return `If it goes wrong, ${target}`;
+    if (when === "else") return `Otherwise, ${target}`;
+    return `If ${when}, ${target}`;
+  });
+}
+
 /** How one step reads: its kind, then agent, `for each`, `if`, `gets` and `budget`. */
 export function outlineNotes(step: OutlineStepLike): string[] {
   const notes: string[] = [step.kind];
+  const end = endWords(step);
+  if (end) notes.push(end);
   if (step.agent) notes.push(`agent ${step.agent}`);
   if (step.for_each) notes.push(repeatWords(step.for_each));
+  const loop = loopWords(step.loop);
+  if (loop) notes.push(loop);
   if (step.condition) notes.push(`if ${step.condition}`);
   if (step.gets) notes.push(`gets ${step.gets}`);
   if (step.budget) notes.push(`budget ${step.budget}`);
@@ -102,6 +144,8 @@ export function outlineRows(steps: readonly OutlineStepLike[]): OutlineRow[] {
     item: step.item ?? null,
     notes: outlineNotes(step),
     group: groupWords(step),
+    loop: loopWords(step.loop),
+    next: nextWords(step.next),
     line: outlineLine(step),
     key: step.key ?? null,
   }));

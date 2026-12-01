@@ -267,7 +267,10 @@ async def test_the_handlers_create_and_draft_over_the_service(
     drafted = await workflow_draft(
         ctx, WorkflowDraftParams(name="Weekly invoices", ask="add up my invoices")
     )
-    assert [s.title for s in drafted.steps] == ["Read the files"] and drafted.model == "fake/model"
+    assert [s.title for s in drafted.steps] == [
+        "Read the files",
+        "Finish",
+    ] and drafted.model == "fake/model"
     made = await workflow_create(
         ctx, WorkflowCreateParams(name="Weekly invoices", code=drafted.code)
     )

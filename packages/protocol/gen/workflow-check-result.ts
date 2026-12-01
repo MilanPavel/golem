@@ -22,6 +22,7 @@ export type Budget = string | null;
 export type BudgetLine = number | null;
 export type Condition = string | null;
 export type Does = string | null;
+export type End = string | null;
 export type ForEach = string | null;
 export type Gets = string | null;
 export type Group = string | null;
@@ -29,16 +30,28 @@ export type GroupTitle = string | null;
 export type Id = string;
 export type Item = string | null;
 export type Key = string | null;
+export type KeyLater = string[];
 export type Kind = string;
 /**
  * @minItems 2
  * @maxItems 2
  */
 export type Lines = [unknown, unknown];
+export type Id1 = string;
+/**
+ * @minItems 2
+ * @maxItems 2
+ */
+export type Lines1 = [unknown, unknown];
+export type Title = string;
 export type Model = string | null;
 export type ModelNow = string | null;
 export type ModelReady = boolean | null;
-export type Title = string;
+export type To = string;
+export type When = string;
+export type Next = WorkflowOutlineNext[];
+export type Title1 = string;
+export type TitleLater = string[];
 export type Steps = WorkflowOutlineStep[];
 export type Model1 = string | null;
 export type Note = string | null;
@@ -88,6 +101,7 @@ export interface WorkflowOutlineStep {
   budget_line?: BudgetLine;
   condition?: Condition;
   does?: Does;
+  end?: End;
   for_each?: ForEach;
   gets?: Gets;
   group?: Group;
@@ -95,12 +109,16 @@ export interface WorkflowOutlineStep {
   id: Id;
   item?: Item;
   key?: Key;
+  key_later?: KeyLater;
   kind: Kind;
   lines: Lines;
+  loop?: WorkflowOutlineLoop | null;
   model?: Model;
   model_now?: ModelNow;
   model_ready?: ModelReady;
-  title: Title;
+  next?: Next;
+  title: Title1;
+  title_later?: TitleLater;
 }
 /**
  * One argument of a ``run.*`` call, with its exact place in the source.
@@ -122,6 +140,28 @@ export interface WorkflowStepArg {
   name: Name;
   source: Source;
   value?: Value;
+}
+/**
+ * The ``for`` or ``while`` of the workflow function a step is inside, in words.
+ *
+ * This interface was referenced by `WorkflowCheckResult`'s JSON-Schema
+ * via the `definition` "WorkflowOutlineLoop".
+ */
+export interface WorkflowOutlineLoop {
+  id: Id1;
+  lines: Lines1;
+  title: Title;
+}
+/**
+ * What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+ * ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+ *
+ * This interface was referenced by `WorkflowCheckResult`'s JSON-Schema
+ * via the `definition` "WorkflowOutlineNext".
+ */
+export interface WorkflowOutlineNext {
+  to: To;
+  when: When;
 }
 /**
  * The workflow's own model (``@workflow(model=)``), for the header of the editor.

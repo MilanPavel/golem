@@ -26,6 +26,20 @@ Rules, in short:
 * ``getattr(run, x)(...)`` and unknown ``run.foo(...)`` are ``code`` steps titled
   by their source text.
 * ``after`` lists the steps whose results this step reads, by following names.
+* A ``title=`` or ``key=`` of the form ``"A" if c else "B"`` gives ``A``; the other texts go to
+  ``title_later`` and ``key_later``.
+* A code step is named, in this order, by a ``# step: Some words`` comment right above it (the
+  comment line after it is ``does``), the first docstring line of the function it calls when the
+  file defines it, the called name made readable (a call on ``run.inputs`` is "Take the inputs"),
+  and last its source text. ``does`` is only filled from words the title did not use.
+* A ``return`` in the workflow function is a step of kind ``end`` with ``end="finish"``; a
+  ``raise`` is ``end="fail"`` and ``does`` is the message. Falling off the end gives no step.
+* Each step inside a ``for``/``while`` of the workflow function has ``loop``: ``Up to n tries``
+  (a literal list or ``range(n)`` whose body can ``return`` or ``break``), ``n times``, or the
+  ``for_each`` words. ``for_each`` stays as it was.
+* ``next`` is filled only for plain shapes: ``except ...: continue`` around the step is
+  ``error`` to ``next_try``; ``if <cond>: return`` straight after it is ``<cond>`` to ``finish``;
+  falling to the end of a loop that can leave early is ``else`` to ``next_try``.
 """
 
 from __future__ import annotations
@@ -113,6 +127,30 @@ class OutlineArg:
 
 
 @dataclass(frozen=True)
+class OutlineLoop:
+    """The ``for`` or ``while`` of the workflow function a step is inside, in words."""
+
+    id: str
+    title: str
+    lines: tuple[int, int]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.id, "title": self.title, "lines": list(self.lines)}
+
+
+@dataclass(frozen=True)
+class OutlineNext:
+    """What happens after a step: ``when`` (``error``, ``else`` or a condition's source) goes ``to``
+    ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns)."""
+
+    when: str
+    to: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"when": self.when, "to": self.to}
+
+
+@dataclass(frozen=True)
 class OutlineStep:
     id: str
     kind: str
@@ -132,6 +170,11 @@ class OutlineStep:
     item: str | None = None
     group_title: str | None = None
     does: str | None = None
+    title_later: tuple[str, ...] = ()
+    key_later: tuple[str, ...] = ()
+    end: str | None = None
+    loop: OutlineLoop | None = None
+    next: tuple[OutlineNext, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -153,6 +196,11 @@ class OutlineStep:
             "item": self.item,
             "group_title": self.group_title,
             "does": self.does,
+            "title_later": list(self.title_later),
+            "key_later": list(self.key_later),
+            "end": self.end,
+            "loop": None if self.loop is None else self.loop.to_dict(),
+            "next": [n.to_dict() for n in self.next],
         }
 
 
@@ -290,6 +338,87 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40]
 
 
+def _pure_call(call: ast.Call) -> bool:
+    """A call that is no step of its own: a plain builtin, or a method of a string literal."""
+    f = call.func
+    if isinstance(f, ast.Name):
+        return f.id in _PURE_BUILTINS
+    return (
+        isinstance(f, ast.Attribute)
+        and isinstance(f.value, ast.Constant)
+        and isinstance(f.value.value, str)
+    )
+
+
+def _scoped(node: ast.AST, *, loops: bool = True) -> list[ast.AST]:
+    """The nodes below ``node`` in the same function (not inside a nested ``def``, ``class`` or
+    ``lambda``), and not inside a nested loop unless ``loops``."""
+    out: list[ast.AST] = []
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda):
+            continue
+        out.append(child)
+        if loops or not isinstance(child, ast.For | ast.AsyncFor | ast.While):
+            out += _scoped(child, loops=loops)
+    return out
+
+
+def has_exit(st: ast.stmt) -> bool:
+    """Whether ``st`` is, or holds, a ``return`` or a ``raise`` of the workflow function."""
+    return isinstance(st, ast.Return | ast.Raise) or any(
+        isinstance(n, ast.Return | ast.Raise) for n in _scoped(st)
+    )
+
+
+def _leaves_early(body: list[ast.stmt]) -> bool:
+    """Whether a loop body can end the loop before it runs out: a ``return`` or a ``break``."""
+    for st in body:
+        if isinstance(st, ast.Return) or any(isinstance(n, ast.Return) for n in _scoped(st)):
+            return True
+        if isinstance(st, ast.For | ast.AsyncFor | ast.While):
+            continue
+        if isinstance(st, ast.Break) or any(
+            isinstance(n, ast.Break) for n in _scoped(st, loops=False)
+        ):
+            return True
+    return False
+
+
+def _literal_count(it: ast.expr) -> int | None:
+    """n for a literal tuple or list of n items, or ``range(n)``; else None."""
+    if isinstance(it, ast.Tuple | ast.List) and not any(
+        isinstance(e, ast.Starred) for e in it.elts
+    ):
+        return len(it.elts)
+    if (
+        isinstance(it, ast.Call)
+        and isinstance(it.func, ast.Name)
+        and it.func.id == "range"
+        and len(it.args) == 1
+        and isinstance(it.args[0], ast.Constant)
+        and isinstance(it.args[0].value, int)
+        and not isinstance(it.args[0].value, bool)
+    ):
+        return it.args[0].value
+    return None
+
+
+def _is_return_if(st: ast.stmt) -> bool:
+    return (
+        isinstance(st, ast.If)
+        and not st.orelse
+        and len(st.body) == 1
+        and isinstance(st.body[0], ast.Return)
+    )
+
+
+def _branches(node: ast.expr) -> list[ast.expr]:
+    """The values a conditional expression can give, in order: ``A if c else B`` is ``[A, B]``."""
+    if isinstance(node, ast.IfExp):
+        return [*_branches(node.body), *_branches(node.orelse)]
+    return [node]
+
+
 # ---- walking the body ----
 
 
@@ -302,6 +431,7 @@ class _Ctx:
     deps: frozenset[str] = frozenset()
     start: int | None = None  # outermost enclosing `for` line
     fixed: tuple[int, int] | None = None  # whole statement, inside a comprehension
+    loop: OutlineLoop | None = None  # the innermost ``for``/``while`` of the workflow function
 
 
 class Builder:
@@ -322,6 +452,8 @@ class Builder:
         self.used: set[str] = set()
         self.counts: dict[str, int] = {}
         self.groups = 0
+        self.loops = 0
+        self.retry_loops: set[str] = set()
         self.stmt: ast.stmt = fn
         self.nodes: dict[str, ast.Call] = {}
         self.raw = io.StringIO(source, newline="").readlines()
@@ -402,6 +534,7 @@ class Builder:
         if doc is not None:
             body = body[1:]
         self.body(body, _Ctx())
+        self.mark_next(body, None)
         first = min([fn.lineno, *(d.lineno for d in fn.decorator_list)])
         return WorkflowOutline(
             name=fn.name,
@@ -415,22 +548,72 @@ class Builder:
 
     # -- statements
     def body(self, stmts: list[ast.stmt], ctx: _Ctx) -> None:
-        pending: tuple[int, int] | None = None
+        pending: list[ast.stmt] = []
         for st in stmts:
             if self.is_code(st):
-                span = (st.lineno, st.end_lineno or st.lineno)
-                pending = (pending[0], span[1]) if pending else span
+                if pending and self.step_comment(st) is not None:
+                    self.add_code(pending, ctx)
+                    pending = []
+                pending.append(st)
                 continue
             if pending:
                 self.add_code(pending, ctx)
-                pending = None
+                pending = []
             self.statement(st, ctx)
         if pending:
             self.add_code(pending, ctx)
 
-    def add_code(self, span: tuple[int, int], ctx: _Ctx) -> None:
-        title = _first_line(self.src[span[0] - 1]) if span[0] <= len(self.src) else "code"
-        self.emit("code", title, span, ctx, slug=None)
+    def add_code(self, stmts: list[ast.stmt], ctx: _Ctx) -> None:
+        span = (stmts[0].lineno, stmts[-1].end_lineno or stmts[-1].lineno)
+        title, does = self.code_words(stmts[0], span)
+        self.emit("code", title, span, ctx, slug=None, does=does)
+
+    def step_comment(self, st: ast.stmt) -> tuple[str, str | None] | None:
+        """The words of a ``# step: Some words`` comment right above ``st``, and the comment line
+        after it (what the step does), if any."""
+        block: list[str] = []
+        at = st.lineno - 2
+        while 0 <= at < len(self.src) and self.src[at].strip().startswith("#"):
+            block.insert(0, self.src[at].strip().lstrip("#").strip())
+            at -= 1
+        for n, text in enumerate(block):
+            if text.lower().startswith("step:"):
+                title = text[5:].strip()
+                if not title:
+                    return None
+                more = block[n + 1] if n + 1 < len(block) and block[n + 1] else None
+                return title, more
+        return None
+
+    @staticmethod
+    def first_call(st: ast.stmt) -> ast.Call | None:
+        calls = [n for n in ast.walk(st) if isinstance(n, ast.Call) and not _pure_call(n)]
+        calls.sort(key=lambda n: (n.lineno, n.col_offset))
+        return calls[0] if calls else None
+
+    def code_words(self, st: ast.stmt, span: tuple[int, int]) -> tuple[str, str | None]:
+        """A code step's title and what it does: a ``# step:`` comment, else the docstring of the
+        function it calls (when the file defines it), else the called name made readable, else
+        the source text. ``does`` is filled from what the title did not use; nothing is invented."""
+        call = self.first_call(st)
+        fn = self.defined.get(call.func.id) if call and isinstance(call.func, ast.Name) else None
+        doc = ast.get_docstring(fn) if fn is not None else None
+        doc_line = _first_line(doc).rstrip(".") if doc and doc.strip() else None
+        found = self.step_comment(st)
+        if found is not None:
+            return _first_line(found[0]), found[1] or doc_line
+        if doc_line:
+            return doc_line, None
+        if call is not None:
+            if any(
+                ast.unparse(n) == f"{self.run}.inputs"
+                for n in ast.walk(call)
+                if isinstance(n, ast.Attribute)
+            ):
+                return "Take the inputs", None
+            if isinstance(call.func, ast.Name):
+                return _capital(call.func.id.strip("_").replace("_", " ")), None
+        return (_first_line(self.src[span[0] - 1]) if span[0] <= len(self.src) else "code"), None
 
     def has_run_call(self, node: ast.AST) -> bool:
         return any(
@@ -440,15 +623,13 @@ class Builder:
     def is_code(self, st: ast.stmt) -> bool:
         if self.has_run_call(st):
             return False
-        if isinstance(st, ast.With | ast.AsyncWith | ast.Try | ast.While | ast.Match):
-            return True
         if isinstance(st, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
             return False
-        return any(
-            isinstance(n, ast.Call)
-            and not (isinstance(n.func, ast.Name) and n.func.id in _PURE_BUILTINS)
-            for n in ast.walk(st)
-        )
+        if has_exit(st):  # a return or raise is an end step of its own
+            return False
+        if isinstance(st, ast.With | ast.AsyncWith | ast.Try | ast.While | ast.Match):
+            return True
+        return any(isinstance(n, ast.Call) and not _pure_call(n) for n in ast.walk(st))
 
     def statement(self, st: ast.stmt, ctx: _Ctx) -> None:
         self.stmt = st
@@ -464,10 +645,16 @@ class Builder:
             deps = ctx.deps | ids | self.names_deps(st.iter)
             label = f"for each {self.seg(st.target)} in {self.seg(st.iter)}"
             self.bind(st.target, deps)
+            loop = self.new_loop(st, f"Once {label}", count=_literal_count(st.iter))
             inner = replace(
-                ctx, for_each=(*ctx.for_each, label), deps=deps, start=ctx.start or st.lineno
+                ctx,
+                for_each=(*ctx.for_each, label),
+                deps=deps,
+                start=ctx.start or st.lineno,
+                loop=loop,
             )
             self.body(st.body, inner)
+            self.mark_next(st.body, loop)
             self.body(st.orelse, ctx)
         elif isinstance(st, ast.With | ast.AsyncWith):
             for item in st.items:
@@ -482,7 +669,9 @@ class Builder:
         elif isinstance(st, ast.While):
             self.expr(st.test, ctx)
             label = f"while {self.seg(st.test)}"
-            self.body(st.body, replace(ctx, for_each=(*ctx.for_each, label)))
+            loop = self.new_loop(st, label, count=None)
+            self.body(st.body, replace(ctx, for_each=(*ctx.for_each, label), loop=loop))
+            self.mark_next(st.body, loop)
         elif isinstance(st, ast.Match):
             for case in st.cases:
                 self.body(case.body, ctx)
@@ -496,8 +685,96 @@ class Builder:
             ordered = [s.id for s in self.steps if s.id in ids]
             for t in targets:
                 self.bind(t, deps, positional=ordered)
-        elif isinstance(st, ast.Expr | ast.Return) and st.value is not None:
+        elif isinstance(st, ast.Return):
+            self.emit_end(st, "finish", "Finish", None, ctx, st.value)
+        elif isinstance(st, ast.Raise):
+            exc = st.exc
+            says = _text(exc.args[0]) if isinstance(exc, ast.Call) and exc.args else None
+            self.emit_end(st, "fail", "Give up", says, ctx, exc)
+        elif isinstance(st, ast.Expr):
             self.expr(st.value, ctx)
+
+    def emit_end(
+        self,
+        st: ast.stmt,
+        end: str,
+        title: str,
+        does: str | None,
+        ctx: _Ctx,
+        node: ast.expr | None,
+    ) -> None:
+        """A ``return`` or ``raise`` of the workflow function: a step of kind ``end``."""
+        ids = self.expr(node, ctx) if node is not None else frozenset[str]()
+        span = (st.lineno, st.end_lineno or st.lineno)
+        self.emit(
+            "end",
+            title,
+            span,
+            ctx,
+            slug=_slug(title),
+            extra_deps=ids,
+            node=node,
+            does=does,
+            end=end,
+        )
+
+    def new_loop(
+        self, st: ast.For | ast.AsyncFor | ast.While, words: str, count: int | None
+    ) -> OutlineLoop:
+        self.loops += 1
+        early = _leaves_early(st.body)
+        title = words
+        if count is not None and count > 0:
+            if early:
+                title = "Up to 1 try" if count == 1 else f"Up to {count} tries"
+            else:
+                title = "1 time" if count == 1 else f"{count} times"
+        loop = OutlineLoop(f"loop-{self.loops}", title, (st.lineno, st.end_lineno or st.lineno))
+        if early:
+            self.retry_loops.add(loop.id)
+        return loop
+
+    def produces_steps(self, st: ast.stmt) -> bool:
+        return self.has_run_call(st) or self.is_code(st) or has_exit(st)
+
+    def mark_next(self, stmts: list[ast.stmt], loop: OutlineLoop | None) -> None:
+        """Fill ``next`` of the steps of a statement list: ``except: continue`` around a step is
+        an error that goes to the next try, an ``if <cond>: return`` straight after the last step
+        goes to the finish, and falling to the end of a loop that can leave early goes to the next
+        try."""
+        retry = loop is not None and loop.id in self.retry_loops
+        for i, st in enumerate(stmts):
+            if not isinstance(st, ast.Try | ast.Assign | ast.AnnAssign | ast.AugAssign | ast.Expr):
+                continue
+            last_line = st.end_lineno or st.lineno
+            if isinstance(st, ast.Try) and st.body:
+                last_line = st.body[-1].end_lineno or last_line
+            own = [
+                n
+                for n, s in enumerate(self.steps)
+                if st.lineno <= s.lines[1] <= last_line and s.kind != "end"
+            ]
+            if not own:
+                continue
+            errors = (
+                [OutlineNext("error", "next_try")]
+                if retry
+                and isinstance(st, ast.Try)
+                and any(h.body and isinstance(h.body[-1], ast.Continue) for h in st.handlers)
+                else []
+            )
+            for n in own[:-1]:
+                self.steps[n] = replace(self.steps[n], next=tuple(errors))
+            after = [*errors]
+            j = i + 1
+            while j < len(stmts) and _is_return_if(stmts[j]):
+                found = stmts[j]
+                assert isinstance(found, ast.If)
+                after.append(OutlineNext(self.seg(found.test), "finish"))
+                j += 1
+            if retry and not any(self.produces_steps(r) for r in stmts[j:]):
+                after.append(OutlineNext("else", "next_try"))
+            self.steps[own[-1]] = replace(self.steps[own[-1]], next=tuple(after))
 
     def bind(
         self, target: ast.expr, deps: frozenset[str], positional: list[str] | None = None
@@ -609,16 +886,19 @@ class Builder:
         kw = {k.arg: k.value for k in call.keywords if k.arg}
         first = call.args[0] if call.args else kw.get("type")
         key_node = kw.get("key")
+        key_first = _branches(key_node)[0] if key_node is not None else None
         key_literal = (
-            key_node.value
-            if isinstance(key_node, ast.Constant) and isinstance(key_node.value, str)
+            key_first.value
+            if isinstance(key_first, ast.Constant) and isinstance(key_first.value, str)
             else None
         )
         brief = kw.get("brief")
         agent: str | None = None
         slug: str | None = None
         # A tool's keyword arguments are the tool's own, so ``title=`` is never its title.
-        given = None if kind in ("tool", "step") else self.given_title(call, kind, kw)
+        titles = [] if kind in ("tool", "step") else self.given_titles(call, kind, kw)
+        given = titles[0] if titles else None
+        keys = _branches(key_node) if key_node is not None else []
         item: str | None = None
         does: str | None = None
         if kind == "agent":
@@ -634,7 +914,7 @@ class Builder:
         elif kind == "notify":
             title = given or "Notification"
         elif kind == "llm":
-            key_text = _text(key_node) if key_node is not None else ""
+            key_text = _text(key_first) if key_first is not None else ""
             title = given or (_capital(key_text) if key_text else "Ask the model")
             if isinstance(first, ast.Constant):
                 slug = _slug(_first_line(_text(first)))
@@ -649,6 +929,7 @@ class Builder:
             title = given or (_first_line(_text(first)) if first is not None else kind)
             if isinstance(first, ast.Constant):
                 slug = _slug(title)
+        key = None if key_first is None else _text(key_first)
         budget_node = kw.get("budget")
         budget = (
             str(budget_node.value)
@@ -661,7 +942,9 @@ class Builder:
             span,
             ctx,
             slug=slug,
-            key=None if key_node is None else _text(key_node),
+            key=key,
+            title_later=tuple(t for t in titles[1:] if t != given),
+            key_later=tuple(t for t in dict.fromkeys(_text(k) for k in keys[1:]) if t != key),
             key_literal=key_literal,
             agent=agent,
             gets=self.seg(kw["gets"]) if "gets" in kw else None,
@@ -677,14 +960,15 @@ class Builder:
         self.nodes[sid] = call
         return [sid]
 
-    def given_title(self, call: ast.Call, kind: str, kw: dict[str, ast.expr]) -> str | None:
-        """The text of the ``title=`` argument (also when it is passed by position), or None."""
+    def given_titles(self, call: ast.Call, kind: str, kw: dict[str, ast.expr]) -> list[str]:
+        """The texts of the ``title=`` argument (also when it is passed by position): one, or
+        the branches of ``"A" if c else "B"`` in order. Empty when there is none."""
         node = kw.get("title")
         names = PARAMS.get(kind, ())
         if node is None and "title" in names and names.index("title") < len(call.args):
             node = call.args[names.index("title")]
-        text = _text(node).strip() if node is not None else ""
-        return _first_line(text) if text else None
+        found = [_text(b).strip() for b in _branches(node)] if node is not None else []
+        return [_first_line(t) for t in found if t]
 
     def does_of(self, call: ast.Call) -> str | None:
         """The first sentence of the docstring of the function a ``run.step`` calls."""
@@ -723,6 +1007,9 @@ class Builder:
         args: tuple[OutlineArg, ...] = (),
         item: str | None = None,
         does: str | None = None,
+        title_later: tuple[str, ...] = (),
+        key_later: tuple[str, ...] = (),
+        end: str | None = None,
     ) -> str:
         sid = self.make_id(kind, key_literal, slug)
         reads: frozenset[str] = ctx.deps | extra_deps
@@ -749,6 +1036,10 @@ class Builder:
                 item=item,
                 group_title=ctx.group_title,
                 does=does,
+                title_later=title_later,
+                key_later=key_later,
+                end=end,
+                loop=None if end else ctx.loop,
             )
         )
         return sid

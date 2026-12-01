@@ -454,6 +454,7 @@ def test_the_briefing_outline_reads_in_words() -> None:
         (None, "Count what was found", None),
         (None, "Save it as a file", None),
         (None, "Morning briefing", None),
+        (None, "Finish", None),
     ]
 
 
