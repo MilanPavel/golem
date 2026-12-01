@@ -24,6 +24,8 @@ from golem.models.router import ModelConfigError, ModelRouter
 
 DATA = Path(__file__).parent / "data"
 MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+# 2026-06-01: before the price file's deprecation dates for the Gemini 2.5 models.
+CLOCK_BEFORE_DEPRECATION = 1780272000.0
 
 
 def _recorded(name: str) -> object:
@@ -37,6 +39,7 @@ def _discovery(handler: httpx.MockTransport, store: MemoryKeyStore | None = None
         transport=handler,
         detect_ram=False,
         fetch_prices=False,
+        clock=lambda: CLOCK_BEFORE_DEPRECATION,
         hosted=[
             HostedEntry("google/gemini-2.5-flash", "Gemini 2.5 Flash", "b", ("general",)),
             HostedEntry("google/gemini-2.5-pro", "Gemini 2.5 Pro", "b", ("general",)),
