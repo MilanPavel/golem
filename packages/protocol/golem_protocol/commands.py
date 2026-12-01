@@ -6804,6 +6804,27 @@ class WorkflowStepArg(BaseModel):
     end_col: int = Field(ge=0)
 
 
+class WorkflowOutlineLoop(BaseModel):
+    """The ``for`` or ``while`` of the workflow function a step is inside, in words."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1)
+    title: str
+    """Such as ``Up to 2 tries``, ``3 times`` or ``Once for each f in folders``."""
+    lines: tuple[int, int]
+
+
+class WorkflowOutlineNext(BaseModel):
+    """What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+    ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    when: str
+    to: str
+
+
 class WorkflowOutlineStep(BaseModel):
     """One step read from the source, without running it.
 
@@ -6838,6 +6859,17 @@ class WorkflowOutlineStep(BaseModel):
     does: str | None = None
     """The first sentence of the docstring of the function a ``run.step`` calls, when that
     function is in the same file."""
+    title_later: list[str] = Field(default_factory=list[str])
+    """The other titles of ``title="A" if ... else "B"``; ``title`` is the first."""
+    key_later: list[str] = Field(default_factory=list[str])
+    """The other keys of ``key="a" if ... else "b"``; ``key`` is the first."""
+    end: str | None = None
+    """For a step of kind ``end``: ``finish`` for a ``return``, ``fail`` for a ``raise`` (then
+    ``does`` is the message). Null for any other step."""
+    loop: WorkflowOutlineLoop | None = None
+    """The loop of the workflow function the step is inside, or null."""
+    next: list[WorkflowOutlineNext] = Field(default_factory=list[WorkflowOutlineNext])
+    """What happens after the step, when the code shows it plainly; empty otherwise."""
     model: str | None = None
     """For a model step (``llm``, ``agent``, ``skill``): the ``model=`` as written, or null."""
     model_now: str | None = None

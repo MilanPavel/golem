@@ -49,6 +49,62 @@
       "title": "WorkflowModelInfo",
       "type": "object"
     },
+    "WorkflowOutlineLoop": {
+      "additionalProperties": false,
+      "description": "The ``for`` or ``while`` of the workflow function a step is inside, in words.",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "lines": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Lines",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "lines"
+      ],
+      "title": "WorkflowOutlineLoop",
+      "type": "object"
+    },
+    "WorkflowOutlineNext": {
+      "additionalProperties": false,
+      "description": "What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and\n``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).",
+      "properties": {
+        "to": {
+          "title": "To",
+          "type": "string"
+        },
+        "when": {
+          "title": "When",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "to"
+      ],
+      "title": "WorkflowOutlineNext",
+      "type": "object"
+    },
     "WorkflowOutlineStep": {
       "additionalProperties": false,
       "description": "One step read from the source, without running it.\n\n``lines`` is the first and last line in the file (from 1). ``key`` and ``group`` are the\nstep's key and the group it belongs to, when the source says them. ``for_each`` and\n``condition`` are the source text of the loop and the guard. ``after`` lists the ids of the\nsteps this one follows.",
@@ -141,6 +197,18 @@
           "default": null,
           "title": "Does"
         },
+        "end": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End"
+        },
         "for_each": {
           "anyOf": [
             {
@@ -218,6 +286,13 @@
           "default": null,
           "title": "Key"
         },
+        "key_later": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Key Later",
+          "type": "array"
+        },
         "kind": {
           "minLength": 1,
           "title": "Kind",
@@ -236,6 +311,17 @@
           ],
           "title": "Lines",
           "type": "array"
+        },
+        "loop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkflowOutlineLoop"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "model": {
           "anyOf": [
@@ -273,9 +359,23 @@
           "default": null,
           "title": "Model Ready"
         },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/WorkflowOutlineNext"
+          },
+          "title": "Next",
+          "type": "array"
+        },
         "title": {
           "title": "Title",
           "type": "string"
+        },
+        "title_later": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Title Later",
+          "type": "array"
         }
       },
       "required": [

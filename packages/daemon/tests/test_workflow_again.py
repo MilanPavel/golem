@@ -257,3 +257,33 @@ async def test_a_step_in_a_group_and_bad_params_are_refused(
     finally:
         await client.close()
         await stop_daemon(app, task)
+
+
+CONDITIONAL = """\
+from golem.workflow import workflow, Run
+
+
+@workflow()
+async def flow(run: Run):
+    base = {base}
+    for attempt in (1, 2):
+        await run.llm(
+            "go",
+            key="first" if attempt == 1 else "second",
+            title="Go" if attempt == 1 else "Go again",
+        )
+"""
+
+
+def test_a_step_with_two_titles_is_found_by_key_or_by_either_title() -> None:
+    from golem.workflows.rerun import code_changed_before
+
+    old = CONDITIONAL.replace("{base}", "1")
+    other = CONDITIONAL.replace("{base}", "2")
+    for title, key in (("Go again", "second"), ("Go again", None), ("whatever", "second")):
+        assert code_changed_before(old, old, "flow", "llm", title, key) is None
+        why = code_changed_before(old, other, "flow", "llm", title, key)
+        assert why is not None and "changed since that run" in why
+    assert "cannot be found" in (
+        code_changed_before(old, other, "flow", "llm", "Nothing", "none") or ""
+    )

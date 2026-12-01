@@ -89,6 +89,8 @@ The outline of the same file, read from the code by fixed rules:
 | 5 | You are asked: open these pull requests? | review |
 | 6 | For each approved one, a pull request is opened, exactly once | code, keyed |
 
+The same rules name things in words. A `title=` or `key=` written as `"A" if c else "B"` shows `A`, and the other texts go to `title_later` and `key_later`. A code step is named by a `# step: Some words` comment above it, else by the first docstring line of the function it calls, else by that function's name. A `return` is an `end` step (`finish`), a `raise` an `end` step (`fail`) whose `does` is the message. A step inside a `for` or `while` has a `loop` such as "Up to 2 tries", and `next` says where a step goes on an error, on an early `return`, or at the end of the loop. Old fields (`for_each`, `condition`, `title`) keep their meaning.
+
 ## Run lifecycle
 
 | State | Meaning |

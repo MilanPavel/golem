@@ -1,0 +1,20 @@
+{
+  "additionalProperties": false,
+  "description": "What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and\n``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).",
+  "properties": {
+    "to": {
+      "title": "To",
+      "type": "string"
+    },
+    "when": {
+      "title": "When",
+      "type": "string"
+    }
+  },
+  "required": [
+    "when",
+    "to"
+  ],
+  "title": "WorkflowOutlineNext",
+  "type": "object"
+}

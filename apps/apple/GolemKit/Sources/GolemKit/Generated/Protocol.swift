@@ -35542,6 +35542,7 @@ public struct WorkflowCheckResultStep: Codable {
     public let budgetLine: Int?
     public let condition: String?
     public let does: String?
+    public let end: String?
     public let forEach: String?
     public let gets: String?
     public let group: String?
@@ -35549,12 +35550,16 @@ public struct WorkflowCheckResultStep: Codable {
     public let id: String
     public let item: String?
     public let key: String?
+    public let keyLater: [String]?
     public let kind: String
     public let lines: [Int]
+    public let loop: PurpleWorkflowOutlineLoop?
     public let model: String?
     public let modelNow: String?
     public let modelReady: Bool?
+    public let next: [PurpleWorkflowOutlineNext]?
     public let title: String
+    public let titleLater: [String]?
 
     public enum CodingKeys: String, CodingKey {
         case after = "after"
@@ -35565,6 +35570,7 @@ public struct WorkflowCheckResultStep: Codable {
         case budgetLine = "budget_line"
         case condition = "condition"
         case does = "does"
+        case end = "end"
         case forEach = "for_each"
         case gets = "gets"
         case group = "group"
@@ -35572,15 +35578,19 @@ public struct WorkflowCheckResultStep: Codable {
         case id = "id"
         case item = "item"
         case key = "key"
+        case keyLater = "key_later"
         case kind = "kind"
         case lines = "lines"
+        case loop = "loop"
         case model = "model"
         case modelNow = "model_now"
         case modelReady = "model_ready"
+        case next = "next"
         case title = "title"
+        case titleLater = "title_later"
     }
 
-    public init(after: [String]?, agent: String?, args: [PurpleWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, kind: String, lines: [Int], model: String?, modelNow: String?, modelReady: Bool?, title: String) {
+    public init(after: [String]?, agent: String?, args: [PurpleWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, end: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, keyLater: [String]?, kind: String, lines: [Int], loop: PurpleWorkflowOutlineLoop?, model: String?, modelNow: String?, modelReady: Bool?, next: [PurpleWorkflowOutlineNext]?, title: String, titleLater: [String]?) {
         self.after = after
         self.agent = agent
         self.args = args
@@ -35589,6 +35599,7 @@ public struct WorkflowCheckResultStep: Codable {
         self.budgetLine = budgetLine
         self.condition = condition
         self.does = does
+        self.end = end
         self.forEach = forEach
         self.gets = gets
         self.group = group
@@ -35596,12 +35607,16 @@ public struct WorkflowCheckResultStep: Codable {
         self.id = id
         self.item = item
         self.key = key
+        self.keyLater = keyLater
         self.kind = kind
         self.lines = lines
+        self.loop = loop
         self.model = model
         self.modelNow = modelNow
         self.modelReady = modelReady
+        self.next = next
         self.title = title
+        self.titleLater = titleLater
     }
 }
 
@@ -35644,6 +35659,44 @@ public struct PurpleWorkflowStepArg: Codable {
         self.name = name
         self.source = source
         self.value = value
+    }
+}
+
+/// The ``for`` or ``while`` of the workflow function a step is inside, in words.
+// MARK: - PurpleWorkflowOutlineLoop
+public struct PurpleWorkflowOutlineLoop: Codable {
+    public let id: String
+    public let lines: [Int]
+    public let title: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case lines = "lines"
+        case title = "title"
+    }
+
+    public init(id: String, lines: [Int], title: String) {
+        self.id = id
+        self.lines = lines
+        self.title = title
+    }
+}
+
+/// What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+/// ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+// MARK: - PurpleWorkflowOutlineNext
+public struct PurpleWorkflowOutlineNext: Codable {
+    public let to: String
+    public let when: String
+
+    public enum CodingKeys: String, CodingKey {
+        case to = "to"
+        case when = "when"
+    }
+
+    public init(to: String, when: String) {
+        self.to = to
+        self.when = when
     }
 }
 
@@ -35796,6 +35849,7 @@ public struct WorkflowCreateResultStep: Codable {
     public let budgetLine: Int?
     public let condition: String?
     public let does: String?
+    public let end: String?
     public let forEach: String?
     public let gets: String?
     public let group: String?
@@ -35803,12 +35857,16 @@ public struct WorkflowCreateResultStep: Codable {
     public let id: String
     public let item: String?
     public let key: String?
+    public let keyLater: [String]?
     public let kind: String
     public let lines: [Int]
+    public let loop: FluffyWorkflowOutlineLoop?
     public let model: String?
     public let modelNow: String?
     public let modelReady: Bool?
+    public let next: [FluffyWorkflowOutlineNext]?
     public let title: String
+    public let titleLater: [String]?
 
     public enum CodingKeys: String, CodingKey {
         case after = "after"
@@ -35819,6 +35877,7 @@ public struct WorkflowCreateResultStep: Codable {
         case budgetLine = "budget_line"
         case condition = "condition"
         case does = "does"
+        case end = "end"
         case forEach = "for_each"
         case gets = "gets"
         case group = "group"
@@ -35826,15 +35885,19 @@ public struct WorkflowCreateResultStep: Codable {
         case id = "id"
         case item = "item"
         case key = "key"
+        case keyLater = "key_later"
         case kind = "kind"
         case lines = "lines"
+        case loop = "loop"
         case model = "model"
         case modelNow = "model_now"
         case modelReady = "model_ready"
+        case next = "next"
         case title = "title"
+        case titleLater = "title_later"
     }
 
-    public init(after: [String]?, agent: String?, args: [FluffyWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, kind: String, lines: [Int], model: String?, modelNow: String?, modelReady: Bool?, title: String) {
+    public init(after: [String]?, agent: String?, args: [FluffyWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, end: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, keyLater: [String]?, kind: String, lines: [Int], loop: FluffyWorkflowOutlineLoop?, model: String?, modelNow: String?, modelReady: Bool?, next: [FluffyWorkflowOutlineNext]?, title: String, titleLater: [String]?) {
         self.after = after
         self.agent = agent
         self.args = args
@@ -35843,6 +35906,7 @@ public struct WorkflowCreateResultStep: Codable {
         self.budgetLine = budgetLine
         self.condition = condition
         self.does = does
+        self.end = end
         self.forEach = forEach
         self.gets = gets
         self.group = group
@@ -35850,12 +35914,16 @@ public struct WorkflowCreateResultStep: Codable {
         self.id = id
         self.item = item
         self.key = key
+        self.keyLater = keyLater
         self.kind = kind
         self.lines = lines
+        self.loop = loop
         self.model = model
         self.modelNow = modelNow
         self.modelReady = modelReady
+        self.next = next
         self.title = title
+        self.titleLater = titleLater
     }
 }
 
@@ -35898,6 +35966,44 @@ public struct FluffyWorkflowStepArg: Codable {
         self.name = name
         self.source = source
         self.value = value
+    }
+}
+
+/// The ``for`` or ``while`` of the workflow function a step is inside, in words.
+// MARK: - FluffyWorkflowOutlineLoop
+public struct FluffyWorkflowOutlineLoop: Codable {
+    public let id: String
+    public let lines: [Int]
+    public let title: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case lines = "lines"
+        case title = "title"
+    }
+
+    public init(id: String, lines: [Int], title: String) {
+        self.id = id
+        self.lines = lines
+        self.title = title
+    }
+}
+
+/// What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+/// ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+// MARK: - FluffyWorkflowOutlineNext
+public struct FluffyWorkflowOutlineNext: Codable {
+    public let to: String
+    public let when: String
+
+    public enum CodingKeys: String, CodingKey {
+        case to = "to"
+        case when = "when"
+    }
+
+    public init(to: String, when: String) {
+        self.to = to
+        self.when = when
     }
 }
 
@@ -36138,6 +36244,7 @@ public struct WorkflowDraftResultStep: Codable {
     public let budgetLine: Int?
     public let condition: String?
     public let does: String?
+    public let end: String?
     public let forEach: String?
     public let gets: String?
     public let group: String?
@@ -36145,12 +36252,16 @@ public struct WorkflowDraftResultStep: Codable {
     public let id: String
     public let item: String?
     public let key: String?
+    public let keyLater: [String]?
     public let kind: String
     public let lines: [Int]
+    public let loop: TentacledWorkflowOutlineLoop?
     public let model: String?
     public let modelNow: String?
     public let modelReady: Bool?
+    public let next: [TentacledWorkflowOutlineNext]?
     public let title: String
+    public let titleLater: [String]?
 
     public enum CodingKeys: String, CodingKey {
         case after = "after"
@@ -36161,6 +36272,7 @@ public struct WorkflowDraftResultStep: Codable {
         case budgetLine = "budget_line"
         case condition = "condition"
         case does = "does"
+        case end = "end"
         case forEach = "for_each"
         case gets = "gets"
         case group = "group"
@@ -36168,15 +36280,19 @@ public struct WorkflowDraftResultStep: Codable {
         case id = "id"
         case item = "item"
         case key = "key"
+        case keyLater = "key_later"
         case kind = "kind"
         case lines = "lines"
+        case loop = "loop"
         case model = "model"
         case modelNow = "model_now"
         case modelReady = "model_ready"
+        case next = "next"
         case title = "title"
+        case titleLater = "title_later"
     }
 
-    public init(after: [String]?, agent: String?, args: [TentacledWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, kind: String, lines: [Int], model: String?, modelNow: String?, modelReady: Bool?, title: String) {
+    public init(after: [String]?, agent: String?, args: [TentacledWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, end: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, keyLater: [String]?, kind: String, lines: [Int], loop: TentacledWorkflowOutlineLoop?, model: String?, modelNow: String?, modelReady: Bool?, next: [TentacledWorkflowOutlineNext]?, title: String, titleLater: [String]?) {
         self.after = after
         self.agent = agent
         self.args = args
@@ -36185,6 +36301,7 @@ public struct WorkflowDraftResultStep: Codable {
         self.budgetLine = budgetLine
         self.condition = condition
         self.does = does
+        self.end = end
         self.forEach = forEach
         self.gets = gets
         self.group = group
@@ -36192,12 +36309,16 @@ public struct WorkflowDraftResultStep: Codable {
         self.id = id
         self.item = item
         self.key = key
+        self.keyLater = keyLater
         self.kind = kind
         self.lines = lines
+        self.loop = loop
         self.model = model
         self.modelNow = modelNow
         self.modelReady = modelReady
+        self.next = next
         self.title = title
+        self.titleLater = titleLater
     }
 }
 
@@ -36240,6 +36361,44 @@ public struct TentacledWorkflowStepArg: Codable {
         self.name = name
         self.source = source
         self.value = value
+    }
+}
+
+/// The ``for`` or ``while`` of the workflow function a step is inside, in words.
+// MARK: - TentacledWorkflowOutlineLoop
+public struct TentacledWorkflowOutlineLoop: Codable {
+    public let id: String
+    public let lines: [Int]
+    public let title: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case lines = "lines"
+        case title = "title"
+    }
+
+    public init(id: String, lines: [Int], title: String) {
+        self.id = id
+        self.lines = lines
+        self.title = title
+    }
+}
+
+/// What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+/// ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+// MARK: - TentacledWorkflowOutlineNext
+public struct TentacledWorkflowOutlineNext: Codable {
+    public let to: String
+    public let when: String
+
+    public enum CodingKeys: String, CodingKey {
+        case to = "to"
+        case when = "when"
+    }
+
+    public init(to: String, when: String) {
+        self.to = to
+        self.when = when
     }
 }
 
@@ -36430,6 +36589,7 @@ public struct WorkflowEditStepResultStep: Codable {
     public let budgetLine: Int?
     public let condition: String?
     public let does: String?
+    public let end: String?
     public let forEach: String?
     public let gets: String?
     public let group: String?
@@ -36437,12 +36597,16 @@ public struct WorkflowEditStepResultStep: Codable {
     public let id: String
     public let item: String?
     public let key: String?
+    public let keyLater: [String]?
     public let kind: String
     public let lines: [Int]
+    public let loop: StickyWorkflowOutlineLoop?
     public let model: String?
     public let modelNow: String?
     public let modelReady: Bool?
+    public let next: [StickyWorkflowOutlineNext]?
     public let title: String
+    public let titleLater: [String]?
 
     public enum CodingKeys: String, CodingKey {
         case after = "after"
@@ -36453,6 +36617,7 @@ public struct WorkflowEditStepResultStep: Codable {
         case budgetLine = "budget_line"
         case condition = "condition"
         case does = "does"
+        case end = "end"
         case forEach = "for_each"
         case gets = "gets"
         case group = "group"
@@ -36460,15 +36625,19 @@ public struct WorkflowEditStepResultStep: Codable {
         case id = "id"
         case item = "item"
         case key = "key"
+        case keyLater = "key_later"
         case kind = "kind"
         case lines = "lines"
+        case loop = "loop"
         case model = "model"
         case modelNow = "model_now"
         case modelReady = "model_ready"
+        case next = "next"
         case title = "title"
+        case titleLater = "title_later"
     }
 
-    public init(after: [String]?, agent: String?, args: [StickyWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, kind: String, lines: [Int], model: String?, modelNow: String?, modelReady: Bool?, title: String) {
+    public init(after: [String]?, agent: String?, args: [StickyWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, end: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, keyLater: [String]?, kind: String, lines: [Int], loop: StickyWorkflowOutlineLoop?, model: String?, modelNow: String?, modelReady: Bool?, next: [StickyWorkflowOutlineNext]?, title: String, titleLater: [String]?) {
         self.after = after
         self.agent = agent
         self.args = args
@@ -36477,6 +36646,7 @@ public struct WorkflowEditStepResultStep: Codable {
         self.budgetLine = budgetLine
         self.condition = condition
         self.does = does
+        self.end = end
         self.forEach = forEach
         self.gets = gets
         self.group = group
@@ -36484,12 +36654,16 @@ public struct WorkflowEditStepResultStep: Codable {
         self.id = id
         self.item = item
         self.key = key
+        self.keyLater = keyLater
         self.kind = kind
         self.lines = lines
+        self.loop = loop
         self.model = model
         self.modelNow = modelNow
         self.modelReady = modelReady
+        self.next = next
         self.title = title
+        self.titleLater = titleLater
     }
 }
 
@@ -36532,6 +36706,44 @@ public struct StickyWorkflowStepArg: Codable {
         self.name = name
         self.source = source
         self.value = value
+    }
+}
+
+/// The ``for`` or ``while`` of the workflow function a step is inside, in words.
+// MARK: - StickyWorkflowOutlineLoop
+public struct StickyWorkflowOutlineLoop: Codable {
+    public let id: String
+    public let lines: [Int]
+    public let title: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case lines = "lines"
+        case title = "title"
+    }
+
+    public init(id: String, lines: [Int], title: String) {
+        self.id = id
+        self.lines = lines
+        self.title = title
+    }
+}
+
+/// What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+/// ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+// MARK: - StickyWorkflowOutlineNext
+public struct StickyWorkflowOutlineNext: Codable {
+    public let to: String
+    public let when: String
+
+    public enum CodingKeys: String, CodingKey {
+        case to = "to"
+        case when = "when"
+    }
+
+    public init(to: String, when: String) {
+        self.to = to
+        self.when = when
     }
 }
 
@@ -36813,6 +37025,7 @@ public struct WorkflowGetResultStep: Codable {
     public let budgetLine: Int?
     public let condition: String?
     public let does: String?
+    public let end: String?
     public let forEach: String?
     public let gets: String?
     public let group: String?
@@ -36820,12 +37033,16 @@ public struct WorkflowGetResultStep: Codable {
     public let id: String
     public let item: String?
     public let key: String?
+    public let keyLater: [String]?
     public let kind: String
     public let lines: [Int]
+    public let loop: IndigoWorkflowOutlineLoop?
     public let model: String?
     public let modelNow: String?
     public let modelReady: Bool?
+    public let next: [IndigoWorkflowOutlineNext]?
     public let title: String
+    public let titleLater: [String]?
 
     public enum CodingKeys: String, CodingKey {
         case after = "after"
@@ -36836,6 +37053,7 @@ public struct WorkflowGetResultStep: Codable {
         case budgetLine = "budget_line"
         case condition = "condition"
         case does = "does"
+        case end = "end"
         case forEach = "for_each"
         case gets = "gets"
         case group = "group"
@@ -36843,15 +37061,19 @@ public struct WorkflowGetResultStep: Codable {
         case id = "id"
         case item = "item"
         case key = "key"
+        case keyLater = "key_later"
         case kind = "kind"
         case lines = "lines"
+        case loop = "loop"
         case model = "model"
         case modelNow = "model_now"
         case modelReady = "model_ready"
+        case next = "next"
         case title = "title"
+        case titleLater = "title_later"
     }
 
-    public init(after: [String]?, agent: String?, args: [IndigoWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, kind: String, lines: [Int], model: String?, modelNow: String?, modelReady: Bool?, title: String) {
+    public init(after: [String]?, agent: String?, args: [IndigoWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, end: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, keyLater: [String]?, kind: String, lines: [Int], loop: IndigoWorkflowOutlineLoop?, model: String?, modelNow: String?, modelReady: Bool?, next: [IndigoWorkflowOutlineNext]?, title: String, titleLater: [String]?) {
         self.after = after
         self.agent = agent
         self.args = args
@@ -36860,6 +37082,7 @@ public struct WorkflowGetResultStep: Codable {
         self.budgetLine = budgetLine
         self.condition = condition
         self.does = does
+        self.end = end
         self.forEach = forEach
         self.gets = gets
         self.group = group
@@ -36867,12 +37090,16 @@ public struct WorkflowGetResultStep: Codable {
         self.id = id
         self.item = item
         self.key = key
+        self.keyLater = keyLater
         self.kind = kind
         self.lines = lines
+        self.loop = loop
         self.model = model
         self.modelNow = modelNow
         self.modelReady = modelReady
+        self.next = next
         self.title = title
+        self.titleLater = titleLater
     }
 }
 
@@ -36915,6 +37142,44 @@ public struct IndigoWorkflowStepArg: Codable {
         self.name = name
         self.source = source
         self.value = value
+    }
+}
+
+/// The ``for`` or ``while`` of the workflow function a step is inside, in words.
+// MARK: - IndigoWorkflowOutlineLoop
+public struct IndigoWorkflowOutlineLoop: Codable {
+    public let id: String
+    public let lines: [Int]
+    public let title: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case lines = "lines"
+        case title = "title"
+    }
+
+    public init(id: String, lines: [Int], title: String) {
+        self.id = id
+        self.lines = lines
+        self.title = title
+    }
+}
+
+/// What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+/// ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+// MARK: - IndigoWorkflowOutlineNext
+public struct IndigoWorkflowOutlineNext: Codable {
+    public let to: String
+    public let when: String
+
+    public enum CodingKeys: String, CodingKey {
+        case to = "to"
+        case when = "when"
+    }
+
+    public init(to: String, when: String) {
+        self.to = to
+        self.when = when
     }
 }
 
@@ -37302,6 +37567,44 @@ public struct WorkflowOpenedFolder: Codable {
     }
 }
 
+/// The ``for`` or ``while`` of the workflow function a step is inside, in words.
+// MARK: - WorkflowOutlineLoop
+public struct WorkflowOutlineLoop: Codable {
+    public let id: String
+    public let lines: [Int]
+    public let title: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case lines = "lines"
+        case title = "title"
+    }
+
+    public init(id: String, lines: [Int], title: String) {
+        self.id = id
+        self.lines = lines
+        self.title = title
+    }
+}
+
+/// What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+/// ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+// MARK: - WorkflowOutlineNext
+public struct WorkflowOutlineNext: Codable {
+    public let to: String
+    public let when: String
+
+    public enum CodingKeys: String, CodingKey {
+        case to = "to"
+        case when = "when"
+    }
+
+    public init(to: String, when: String) {
+        self.to = to
+        self.when = when
+    }
+}
+
 /// One step read from the source, without running it.
 ///
 /// ``lines`` is the first and last line in the file (from 1). ``key`` and ``group`` are the
@@ -37319,6 +37622,7 @@ public struct WorkflowOutlineStep: Codable {
     public let budgetLine: Int?
     public let condition: String?
     public let does: String?
+    public let end: String?
     public let forEach: String?
     public let gets: String?
     public let group: String?
@@ -37326,12 +37630,16 @@ public struct WorkflowOutlineStep: Codable {
     public let id: String
     public let item: String?
     public let key: String?
+    public let keyLater: [String]?
     public let kind: String
     public let lines: [Int]
+    public let loop: WorkflowOutlineStepWorkflowOutlineLoop?
     public let model: String?
     public let modelNow: String?
     public let modelReady: Bool?
+    public let next: [WorkflowOutlineStepNext]?
     public let title: String
+    public let titleLater: [String]?
 
     public enum CodingKeys: String, CodingKey {
         case after = "after"
@@ -37342,6 +37650,7 @@ public struct WorkflowOutlineStep: Codable {
         case budgetLine = "budget_line"
         case condition = "condition"
         case does = "does"
+        case end = "end"
         case forEach = "for_each"
         case gets = "gets"
         case group = "group"
@@ -37349,15 +37658,19 @@ public struct WorkflowOutlineStep: Codable {
         case id = "id"
         case item = "item"
         case key = "key"
+        case keyLater = "key_later"
         case kind = "kind"
         case lines = "lines"
+        case loop = "loop"
         case model = "model"
         case modelNow = "model_now"
         case modelReady = "model_ready"
+        case next = "next"
         case title = "title"
+        case titleLater = "title_later"
     }
 
-    public init(after: [String]?, agent: String?, args: [WorkflowOutlineStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, kind: String, lines: [Int], model: String?, modelNow: String?, modelReady: Bool?, title: String) {
+    public init(after: [String]?, agent: String?, args: [WorkflowOutlineStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, end: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, keyLater: [String]?, kind: String, lines: [Int], loop: WorkflowOutlineStepWorkflowOutlineLoop?, model: String?, modelNow: String?, modelReady: Bool?, next: [WorkflowOutlineStepNext]?, title: String, titleLater: [String]?) {
         self.after = after
         self.agent = agent
         self.args = args
@@ -37366,6 +37679,7 @@ public struct WorkflowOutlineStep: Codable {
         self.budgetLine = budgetLine
         self.condition = condition
         self.does = does
+        self.end = end
         self.forEach = forEach
         self.gets = gets
         self.group = group
@@ -37373,12 +37687,16 @@ public struct WorkflowOutlineStep: Codable {
         self.id = id
         self.item = item
         self.key = key
+        self.keyLater = keyLater
         self.kind = kind
         self.lines = lines
+        self.loop = loop
         self.model = model
         self.modelNow = modelNow
         self.modelReady = modelReady
+        self.next = next
         self.title = title
+        self.titleLater = titleLater
     }
 }
 
@@ -37421,6 +37739,44 @@ public struct WorkflowOutlineStepArg: Codable {
         self.name = name
         self.source = source
         self.value = value
+    }
+}
+
+/// The ``for`` or ``while`` of the workflow function a step is inside, in words.
+// MARK: - WorkflowOutlineStepWorkflowOutlineLoop
+public struct WorkflowOutlineStepWorkflowOutlineLoop: Codable {
+    public let id: String
+    public let lines: [Int]
+    public let title: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case lines = "lines"
+        case title = "title"
+    }
+
+    public init(id: String, lines: [Int], title: String) {
+        self.id = id
+        self.lines = lines
+        self.title = title
+    }
+}
+
+/// What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+/// ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+// MARK: - WorkflowOutlineStepNext
+public struct WorkflowOutlineStepNext: Codable {
+    public let to: String
+    public let when: String
+
+    public enum CodingKeys: String, CodingKey {
+        case to = "to"
+        case when = "when"
+    }
+
+    public init(to: String, when: String) {
+        self.to = to
+        self.when = when
     }
 }
 
@@ -37700,6 +38056,7 @@ public struct WorkflowProposeResultStep: Codable {
     public let budgetLine: Int?
     public let condition: String?
     public let does: String?
+    public let end: String?
     public let forEach: String?
     public let gets: String?
     public let group: String?
@@ -37707,12 +38064,16 @@ public struct WorkflowProposeResultStep: Codable {
     public let id: String
     public let item: String?
     public let key: String?
+    public let keyLater: [String]?
     public let kind: String
     public let lines: [Int]
+    public let loop: IndecentWorkflowOutlineLoop?
     public let model: String?
     public let modelNow: String?
     public let modelReady: Bool?
+    public let next: [IndecentWorkflowOutlineNext]?
     public let title: String
+    public let titleLater: [String]?
 
     public enum CodingKeys: String, CodingKey {
         case after = "after"
@@ -37723,6 +38084,7 @@ public struct WorkflowProposeResultStep: Codable {
         case budgetLine = "budget_line"
         case condition = "condition"
         case does = "does"
+        case end = "end"
         case forEach = "for_each"
         case gets = "gets"
         case group = "group"
@@ -37730,15 +38092,19 @@ public struct WorkflowProposeResultStep: Codable {
         case id = "id"
         case item = "item"
         case key = "key"
+        case keyLater = "key_later"
         case kind = "kind"
         case lines = "lines"
+        case loop = "loop"
         case model = "model"
         case modelNow = "model_now"
         case modelReady = "model_ready"
+        case next = "next"
         case title = "title"
+        case titleLater = "title_later"
     }
 
-    public init(after: [String]?, agent: String?, args: [IndecentWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, kind: String, lines: [Int], model: String?, modelNow: String?, modelReady: Bool?, title: String) {
+    public init(after: [String]?, agent: String?, args: [IndecentWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, end: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, keyLater: [String]?, kind: String, lines: [Int], loop: IndecentWorkflowOutlineLoop?, model: String?, modelNow: String?, modelReady: Bool?, next: [IndecentWorkflowOutlineNext]?, title: String, titleLater: [String]?) {
         self.after = after
         self.agent = agent
         self.args = args
@@ -37747,6 +38113,7 @@ public struct WorkflowProposeResultStep: Codable {
         self.budgetLine = budgetLine
         self.condition = condition
         self.does = does
+        self.end = end
         self.forEach = forEach
         self.gets = gets
         self.group = group
@@ -37754,12 +38121,16 @@ public struct WorkflowProposeResultStep: Codable {
         self.id = id
         self.item = item
         self.key = key
+        self.keyLater = keyLater
         self.kind = kind
         self.lines = lines
+        self.loop = loop
         self.model = model
         self.modelNow = modelNow
         self.modelReady = modelReady
+        self.next = next
         self.title = title
+        self.titleLater = titleLater
     }
 }
 
@@ -37802,6 +38173,44 @@ public struct IndecentWorkflowStepArg: Codable {
         self.name = name
         self.source = source
         self.value = value
+    }
+}
+
+/// The ``for`` or ``while`` of the workflow function a step is inside, in words.
+// MARK: - IndecentWorkflowOutlineLoop
+public struct IndecentWorkflowOutlineLoop: Codable {
+    public let id: String
+    public let lines: [Int]
+    public let title: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case lines = "lines"
+        case title = "title"
+    }
+
+    public init(id: String, lines: [Int], title: String) {
+        self.id = id
+        self.lines = lines
+        self.title = title
+    }
+}
+
+/// What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+/// ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+// MARK: - IndecentWorkflowOutlineNext
+public struct IndecentWorkflowOutlineNext: Codable {
+    public let to: String
+    public let when: String
+
+    public enum CodingKeys: String, CodingKey {
+        case to = "to"
+        case when = "when"
+    }
+
+    public init(to: String, when: String) {
+        self.to = to
+        self.when = when
     }
 }
 
@@ -39662,6 +40071,7 @@ public struct WorkflowSaveResultStep: Codable {
     public let budgetLine: Int?
     public let condition: String?
     public let does: String?
+    public let end: String?
     public let forEach: String?
     public let gets: String?
     public let group: String?
@@ -39669,12 +40079,16 @@ public struct WorkflowSaveResultStep: Codable {
     public let id: String
     public let item: String?
     public let key: String?
+    public let keyLater: [String]?
     public let kind: String
     public let lines: [Int]
+    public let loop: HilariousWorkflowOutlineLoop?
     public let model: String?
     public let modelNow: String?
     public let modelReady: Bool?
+    public let next: [HilariousWorkflowOutlineNext]?
     public let title: String
+    public let titleLater: [String]?
 
     public enum CodingKeys: String, CodingKey {
         case after = "after"
@@ -39685,6 +40099,7 @@ public struct WorkflowSaveResultStep: Codable {
         case budgetLine = "budget_line"
         case condition = "condition"
         case does = "does"
+        case end = "end"
         case forEach = "for_each"
         case gets = "gets"
         case group = "group"
@@ -39692,15 +40107,19 @@ public struct WorkflowSaveResultStep: Codable {
         case id = "id"
         case item = "item"
         case key = "key"
+        case keyLater = "key_later"
         case kind = "kind"
         case lines = "lines"
+        case loop = "loop"
         case model = "model"
         case modelNow = "model_now"
         case modelReady = "model_ready"
+        case next = "next"
         case title = "title"
+        case titleLater = "title_later"
     }
 
-    public init(after: [String]?, agent: String?, args: [HilariousWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, kind: String, lines: [Int], model: String?, modelNow: String?, modelReady: Bool?, title: String) {
+    public init(after: [String]?, agent: String?, args: [HilariousWorkflowStepArg]?, briefLine: Int?, budget: String?, budgetLine: Int?, condition: String?, does: String?, end: String?, forEach: String?, gets: String?, group: String?, groupTitle: String?, id: String, item: String?, key: String?, keyLater: [String]?, kind: String, lines: [Int], loop: HilariousWorkflowOutlineLoop?, model: String?, modelNow: String?, modelReady: Bool?, next: [HilariousWorkflowOutlineNext]?, title: String, titleLater: [String]?) {
         self.after = after
         self.agent = agent
         self.args = args
@@ -39709,6 +40128,7 @@ public struct WorkflowSaveResultStep: Codable {
         self.budgetLine = budgetLine
         self.condition = condition
         self.does = does
+        self.end = end
         self.forEach = forEach
         self.gets = gets
         self.group = group
@@ -39716,12 +40136,16 @@ public struct WorkflowSaveResultStep: Codable {
         self.id = id
         self.item = item
         self.key = key
+        self.keyLater = keyLater
         self.kind = kind
         self.lines = lines
+        self.loop = loop
         self.model = model
         self.modelNow = modelNow
         self.modelReady = modelReady
+        self.next = next
         self.title = title
+        self.titleLater = titleLater
     }
 }
 
@@ -39764,6 +40188,44 @@ public struct HilariousWorkflowStepArg: Codable {
         self.name = name
         self.source = source
         self.value = value
+    }
+}
+
+/// The ``for`` or ``while`` of the workflow function a step is inside, in words.
+// MARK: - HilariousWorkflowOutlineLoop
+public struct HilariousWorkflowOutlineLoop: Codable {
+    public let id: String
+    public let lines: [Int]
+    public let title: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case lines = "lines"
+        case title = "title"
+    }
+
+    public init(id: String, lines: [Int], title: String) {
+        self.id = id
+        self.lines = lines
+        self.title = title
+    }
+}
+
+/// What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+/// ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+// MARK: - HilariousWorkflowOutlineNext
+public struct HilariousWorkflowOutlineNext: Codable {
+    public let to: String
+    public let when: String
+
+    public enum CodingKeys: String, CodingKey {
+        case to = "to"
+        case when = "when"
+    }
+
+    public init(to: String, when: String) {
+        self.to = to
+        self.when = when
     }
 }
 

@@ -854,7 +854,7 @@ class WorkflowService:
         else:
             changed = (
                 code_changed_before(
-                    old.source_text, text, old.name, chosen.kind, chosen.title or from_key
+                    old.source_text, text, old.name, chosen.kind, chosen.title or from_key, from_key
                 )
                 is not None
             )

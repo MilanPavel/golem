@@ -23,6 +23,7 @@ export type Budget = string | null;
 export type BudgetLine = number | null;
 export type Condition = string | null;
 export type Does = string | null;
+export type End = string | null;
 export type ForEach = string | null;
 export type Gets = string | null;
 export type Group = string | null;
@@ -30,20 +31,32 @@ export type GroupTitle = string | null;
 export type Id = string;
 export type Item = string | null;
 export type Key = string | null;
+export type KeyLater = string[];
 export type Kind = string;
 /**
  * @minItems 2
  * @maxItems 2
  */
 export type Lines = [unknown, unknown];
+export type Id1 = string;
+/**
+ * @minItems 2
+ * @maxItems 2
+ */
+export type Lines1 = [unknown, unknown];
+export type Title = string;
 export type Model = string | null;
 export type ModelNow = string | null;
 export type ModelReady = boolean | null;
-export type Title = string;
+export type To = string;
+export type When = string;
+export type Next = WorkflowOutlineNext[];
+export type Title1 = string;
+export type TitleLater = string[];
 export type Steps = WorkflowOutlineStep[];
 export type Description = string;
 export type Error = string | null;
-export type Id1 = string;
+export type Id2 = string;
 export type Default = string | null;
 export type Name1 = string;
 export type Required = boolean;
@@ -54,7 +67,7 @@ export type Name2 = string;
 export type Path = string;
 export type Project = string | null;
 export type State = 'ok' | 'broken' | 'untrusted';
-export type Title1 = string | null;
+export type Title2 = string | null;
 export type Expr = string | null;
 export type Kind1 = 'manual' | 'schedule' | 'on_file';
 export type Path1 = string | null;
@@ -108,6 +121,7 @@ export interface WorkflowOutlineStep {
   budget_line?: BudgetLine;
   condition?: Condition;
   does?: Does;
+  end?: End;
   for_each?: ForEach;
   gets?: Gets;
   group?: Group;
@@ -115,12 +129,16 @@ export interface WorkflowOutlineStep {
   id: Id;
   item?: Item;
   key?: Key;
+  key_later?: KeyLater;
   kind: Kind;
   lines: Lines;
+  loop?: WorkflowOutlineLoop | null;
   model?: Model;
   model_now?: ModelNow;
   model_ready?: ModelReady;
-  title: Title;
+  next?: Next;
+  title: Title1;
+  title_later?: TitleLater;
 }
 /**
  * One argument of a ``run.*`` call, with its exact place in the source.
@@ -144,6 +162,28 @@ export interface WorkflowStepArg {
   value?: Value;
 }
 /**
+ * The ``for`` or ``while`` of the workflow function a step is inside, in words.
+ *
+ * This interface was referenced by `WorkflowSaveResult`'s JSON-Schema
+ * via the `definition` "WorkflowOutlineLoop".
+ */
+export interface WorkflowOutlineLoop {
+  id: Id1;
+  lines: Lines1;
+  title: Title;
+}
+/**
+ * What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
+ * ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+ *
+ * This interface was referenced by `WorkflowSaveResult`'s JSON-Schema
+ * via the `definition` "WorkflowOutlineNext".
+ */
+export interface WorkflowOutlineNext {
+  to: To;
+  when: When;
+}
+/**
  * One workflow the daemon found (ADR-062).
  *
  * ``id`` is ``<path>::<name>``, or the path for a file with no workflow. ``project`` is the
@@ -156,14 +196,14 @@ export interface WorkflowStepArg {
 export interface WorkflowEntryInfo {
   description?: Description;
   error?: Error;
-  id: Id1;
+  id: Id2;
   inputs?: Inputs;
   model?: Model1;
   name: Name2;
   path: Path;
   project?: Project;
   state: State;
-  title?: Title1;
+  title?: Title2;
   trigger?: WorkflowTriggerInfo | null;
 }
 /**
