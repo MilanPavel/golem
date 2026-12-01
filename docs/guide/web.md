@@ -89,7 +89,7 @@ In an open session, the branch menu says `This session stays on main.` Each othe
 
 ## Settings › Chat
 
-Settings › Chat, in the General group, holds the defaults for every new chat. A chat that is already open keeps what it has, and the composer changes one chat. The page reads as one chat turn, top to bottom, in one column with three numbered stages. A thin line joins the numbers, and a sample message from you sits between the first and second stage. On a narrow window the notes move under what they describe.
+Settings › Chat, in the General group, holds the defaults for every new chat. A chat that is already open keeps what it has, and the composer changes one chat. The first line is **Default model**: the model every new chat starts on, with `Change…`, which opens the model dialog. Picking another model in a chat changes only that chat; the default stays. The rest of the page reads as one chat turn, top to bottom, in one column with three numbered stages. A thin line joins the numbers, and a sample message from you sits between the first and second stage. On a narrow window the notes move under what they describe.
 
 **1. Before you write.** These are the lines golem puts in the system prompt of every chat, word for word.
 
@@ -116,6 +116,8 @@ The instructions, the plan switch and the mode are kept in `config.toml` ([Setti
 ## Settings › Models
 
 Settings › Models, in the Models group, lists the providers golem supports: Ollama, oMLX, OpenAI, Anthropic, DeepSeek, Google, Moonshot and xAI. On the left, `All starred models` comes first, then the providers: on this Mac, hosted ones with a key, and hosted ones that are not set up yet. Each row says how many of its models are starred.
+
+At the top of the page, **Default model** shows the model every new chat starts on, its provider, and `on this Mac, free` or `hosted, paid`. `Change…` opens the model dialog and saves the choice to `config.toml`. If the model is gone or its key is missing, the strip turns amber and says why; sending is not blocked. With no default it says `None yet` and offers `Pick a model…`. A model's `⋯` menu has `Make default`, and the default's row has a `DEFAULT` tag.
 
 - **Stars decide the model menu.** A model with a star is in the composer's model menu, with the default model and the chat's own model. `Show all models` in the menu lists the rest. Press the star of a row to put a model in the menu or take it out. The models you have installed in Ollama start with a star, and so do a few current models of each hosted provider, and `All starred models` shows what the menu lists.
 - **A hosted provider** shows its starred models with their prices, and `Show all` lists the rest (a model you unstar stays in the table until you pick another provider). It also says where its key is: `Key in the Keychain`, or the variable it came from. Keys are set in a terminal, and this page never sees one. `Replace or remove the key` in the `⋯` menu shows both commands, each with a copy button.

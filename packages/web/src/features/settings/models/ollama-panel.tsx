@@ -25,6 +25,7 @@ export type OllamaPanelProps = {
   /** Where the last call failed, if it did. */
   error: string | null;
   onStar: (model: ListedModel) => void;
+  onMakeDefault: (model: ListedModel) => void;
   onRemove: (model: ListedModel) => void;
   onStop: (model: ListedModel) => void;
   onGetModels: () => void;
@@ -65,7 +66,7 @@ function SetupLine({ setup }: { setup: SetupActions }) {
 }
 
 /** Ollama's page: its state, its models with ★, size, speed and Remove, its downloads, and the buttons for Get models (a page) and Ollama settings (a sheet). */
-export function OllamaPanel({ state, listing, models, pulls, setup, busy, error, onStar, onRemove, onStop, onGetModels, onSettings, initialRemoving = null }: OllamaPanelProps) {
+export function OllamaPanel({ state, listing, models, pulls, setup, busy, error, onStar, onMakeDefault, onRemove, onStop, onGetModels, onSettings, initialRemoving = null }: OllamaPanelProps) {
   const [removing, setRemoving] = useState<string | null>(initialRemoving);
   const target = models.find((model) => model.ref === removing) ?? null;
   const working = setup.state.running !== null;
@@ -126,6 +127,7 @@ export function OllamaPanel({ state, listing, models, pulls, setup, busy, error,
           pulls={pulls}
           busy={busy}
           onStar={onStar}
+          onMakeDefault={onMakeDefault}
           onRemove={(model) => {
             setRemoving(model.ref);
           }}

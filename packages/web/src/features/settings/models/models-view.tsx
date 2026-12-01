@@ -1,3 +1,4 @@
+import { pickerName } from "@golem/view";
 import { useMemo, useState, type ReactNode } from "react";
 import { actionErrorText } from "../../../store/errors.ts";
 import type { AuthKeyStatus } from "../../../store/keys.ts";
@@ -16,6 +17,7 @@ import type { OllamaLibraryActions, OllamaLibraryInitial } from "./ollama-librar
 import { GetModelsPage, type GetModelsProps } from "./get-models-page.tsx";
 import { HostedModels } from "./hosted-models.tsx";
 import { groupProviders, isStarred, keyWhere, modelsOf, ollamaState, providerEntry, usableModels, type ProviderEntry } from "./derive.ts";
+import { DefaultModel } from "../default-model.tsx";
 import { ModelTable } from "./models-table.tsx";
 import { OllamaPanel } from "./ollama-panel.tsx";
 import { OllamaSettingsSheet } from "./ollama-settings-sheet.tsx";
@@ -24,6 +26,8 @@ import { KeySheet, ProviderSetup } from "./provider-setup.tsx";
 
 /** What the page does. Each call rejects with the daemon's message. */
 export type ModelsActions = {
+  /** Makes the model the one new chats start on. */
+  makeDefault(name: string): Promise<void>;
   /** Puts the model in the model menu or takes it out. */
   star(ref: string, starred: boolean): Promise<void>;
   /** Removes a model from Ollama. */
@@ -128,6 +132,10 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initi
     void run(() => actions.star(model.ref, model.starred !== true), "Could not change the star.");
   };
 
+  const onMakeDefault = (model: ListedModel): void => {
+    void run(() => actions.makeDefault(pickerName(model)), "Could not set the default model.");
+  };
+
   const errorLine =
     error === null ? null : (
       <p role="alert" className="text-sm text-deny">
@@ -145,7 +153,7 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initi
         {starred.length === 0 ? (
           <p className="rounded-lg border border-dashed border-line-strong p-4 text-sm text-muted">No model is starred. Star models on a provider to put them in the model menu.</p>
         ) : (
-          <ModelTable label="All starred models" models={starred} defaultName={defaultName} showProvider pulls={pulls} busy={busy} onStar={onStar} />
+          <ModelTable label="All starred models" models={starred} defaultName={defaultName} showProvider pulls={pulls} busy={busy} onStar={onStar} onMakeDefault={onMakeDefault} />
         )}
       </div>
     );
@@ -174,6 +182,7 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initi
           busy={busy}
           error={error}
           onStar={onStar}
+          onMakeDefault={onMakeDefault}
           onRemove={(model) => {
             void run(() => actions.remove(model.ref), "Could not remove the model.");
           }}
@@ -223,7 +232,7 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initi
           {models.length === 0 ? (
             <p className="rounded-lg border border-dashed border-line-strong p-4 text-sm text-muted">{`golem has not listed any ${provider.name} models yet. They show here once the provider answers.`}</p>
           ) : (
-            <HostedModels key={provider.id} providerName={provider.name} models={models} defaultName={defaultName} pulls={pulls} busy={busy} onStar={onStar} />
+            <HostedModels key={provider.id} providerName={provider.name} models={models} defaultName={defaultName} pulls={pulls} busy={busy} onStar={onStar} onMakeDefault={onMakeDefault} />
           )}
         </div>
       );
@@ -252,31 +261,34 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initi
     );
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row" data-setting="key">
-      {/* From md the page stays put: the provider list and the models scroll on their own. */}
-      <div data-setting="provider" className="shrink-0 rounded-lg border border-line bg-sunken md:max-h-full md:w-60 md:self-start md:overflow-y-auto">
-        <ProviderList groups={groups} selected={selected} onSelect={pick} starredCount={starred.length} models={shown?.models ?? null} />
-        <p className="border-t border-line px-3 py-2 text-meta text-faint">Keys are set in a terminal. This page never sees one.</p>
-      </div>
-      <div className="min-w-0 flex-1 pb-8 md:min-h-0 md:overflow-y-auto">{detail}</div>
-      <OllamaSettingsSheet
-        open={sheet === "settings"}
-        onOpenChange={(open) => {
-          setSheet(open ? "settings" : null);
-        }}
-        values={ollama}
-        onSave={actions.saveOllama}
-      />
-      {provider === undefined || provider.kind !== "hosted" ? null : (
-        <KeySheet
-          provider={provider}
-          where={keyWhere(provider, keys)}
-          open={sheet === "key"}
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <DefaultModel listing={shown} variant="strip" />
+      <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row" data-setting="key">
+        {/* From md the page stays put: the provider list and the models scroll on their own. */}
+        <div data-setting="provider" className="shrink-0 rounded-lg border border-line bg-sunken md:max-h-full md:w-60 md:self-start md:overflow-y-auto">
+          <ProviderList groups={groups} selected={selected} onSelect={pick} starredCount={starred.length} models={shown?.models ?? null} />
+          <p className="border-t border-line px-3 py-2 text-meta text-faint">Keys are set in a terminal. This page never sees one.</p>
+        </div>
+        <div className="min-w-0 flex-1 pb-8 md:min-h-0 md:overflow-y-auto">{detail}</div>
+        <OllamaSettingsSheet
+          open={sheet === "settings"}
           onOpenChange={(open) => {
-            setSheet(open ? "key" : null);
+            setSheet(open ? "settings" : null);
           }}
+          values={ollama}
+          onSave={actions.saveOllama}
         />
-      )}
+        {provider === undefined || provider.kind !== "hosted" ? null : (
+          <KeySheet
+            provider={provider}
+            where={keyWhere(provider, keys)}
+            open={sheet === "key"}
+            onOpenChange={(open) => {
+              setSheet(open ? "key" : null);
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

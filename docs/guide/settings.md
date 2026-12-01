@@ -58,6 +58,7 @@ Some answers in the TUI and the web UI edit `config.toml` for you. golem keeps y
 - `/mcp` turns a server on or off with `enabled`.
 - `/mcp add` and `golem mcp add` add a `[mcp.<name>]` table, and `golem mcp remove` deletes one.
 - Settings → Routing in the web UI changes the routing and budget keys, and Settings → Context changes the context keys.
+- Settings › Chat and Settings › Models in the web UI set `default_model` (`Change…` on the Default model line, or `Make default` in a model's `⋯` menu), and so does `Change…` on the Model row of Settings › Info.
 - Settings › Chat in the web UI changes `[chat]` and the default `[permissions] mode`, and Settings › Models changes `[model_menu] starred` and `[ollama]` ([the web page](./web.md#settings-›-chat)).
 
 The web page has two forms. Settings → Routing has `[routing]`, `[routing.ladder]`, `[routing.roles]` and `[budget]`. Settings → Context has `[context]` ([the web page](./web.md)). They write the same keys, and a key set back to its default is removed from the file.
