@@ -99,8 +99,6 @@ function Fix({ row, fix, actions, onButton, onCancelInstall, onNavigate, hasPage
     }
     if (actions.running === "start") return <Working>Starting Ollama…</Working>;
   }
-  // A model that works is changed in Routing: its row has the link, no button.
-  if (fix.id === "change_model" && row.mark === "ok") return null;
   if (fix.id === "check_again") return checking ? <Working>Checking…</Working> : checkButton;
   return (
     <Button

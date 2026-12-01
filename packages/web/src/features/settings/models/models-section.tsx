@@ -30,6 +30,7 @@ export function ModelsSection() {
 
   const actions = useMemo<ModelsActions>(
     () => ({
+      makeDefault: (name) => page.setDefault(name),
       star: (ref, starred) => page.starModel(ref, starred),
       remove: (ref) => page.remove(ref),
       stop: (ref) => page.cancelPull(ref),

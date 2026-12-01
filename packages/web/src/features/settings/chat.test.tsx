@@ -17,7 +17,7 @@ afterEach(reset);
 
 const shown = () => screen.getByRole("list", { name: "What you see" });
 const footerLine = () => shown().querySelector("[data-footer-line]")?.textContent ?? "";
-const mount = () => render(<ChatSection instructions={<p>instructions</p>} alone={<p>alone</p>} />);
+const mount = () => render(<ChatSection model={null} instructions={<p>instructions</p>} alone={<p>alone</p>} />);
 
 test("the page has three numbered stages in order, with the you bubble between the first two", () => {
   const { container } = mount();

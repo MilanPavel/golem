@@ -9,6 +9,7 @@ import { PageProvider } from "../../store/page-context.tsx";
 import { fakeClient, fakeFrame } from "../../store/test-support.ts";
 import { closePalette } from "../palette/index.ts";
 import { HF_FILES, HF_RESULTS, LIBRARY_RESULTS, OLLAMA_VALUES, SAMPLE_LISTING, TWO_KEYS } from "./models/models-sample.ts";
+import { closeModelDialog } from "../models/index.ts";
 import { settingsContextStore } from "./index.ts";
 
 const KEYS: AuthListResult = { providers: TWO_KEYS };
@@ -427,8 +428,53 @@ test("/settings/keys goes to Models, and the nav has no API keys", async () => {
   await providers();
   expect(location.pathname).toBe("/settings/models");
   expect(screen.getByRole("heading", { level: 2, name: "Models" })).toBeTruthy();
-  expect(screen.getByText("Where golem's models come from, and which ones show in the model menu.")).toBeTruthy();
+  expect(screen.getByText("Where golem's models come from, which one new chats start on, and which ones show in the model menu.")).toBeTruthy();
   const nav = screen.getByRole("navigation", { name: "Settings sections" });
   expect(within(nav).queryByRole("link", { name: "API keys" })).toBeNull();
   expect(within(nav).getByRole("link", { name: "Models" }).getAttribute("aria-current")).toBe("page");
+});
+
+test("the Default model strip names the default and Change… opens the dialog in default mode", async () => {
+  const { user } = mount();
+  const strip = within(await screen.findByRole("group", { name: "Default model" }));
+  expect(strip.getByText("qwen3.8:27b")).toBeTruthy();
+  expect(strip.getByText("Ollama · on this Mac, free")).toBeTruthy();
+  await user.click(strip.getByRole("button", { name: "Change…" }));
+  expect(await screen.findByRole("dialog")).toBeTruthy();
+  closeModelDialog();
+});
+
+test("a default that is not on this Mac is amber with the reason", async () => {
+  mount("/settings/models", KEYS, OLLAMA_VALUES, { ...SAMPLE_LISTING, default: "ollama/qwen3.8:72b" });
+  const gone = within(await screen.findByRole("group", { name: "Default model" }));
+  expect(gone.getByText("Not on this Mac any more. New chats can't start on it.")).toBeTruthy();
+  expect(gone.getByRole("button", { name: "Change…" })).toBeTruthy();
+});
+
+test("no default shows None yet and Pick a model…", async () => {
+  mount("/settings/models", KEYS, OLLAMA_VALUES, { ...SAMPLE_LISTING, default: null });
+  const none = within(await screen.findByRole("group", { name: "Default model" }));
+  expect(none.getByText("None yet. A new chat asks you to pick one.")).toBeTruthy();
+  expect(none.getByRole("button", { name: "Pick a model…" })).toBeTruthy();
+});
+
+test("a row's menu has Make default, and the default's row has it checked and disabled", async () => {
+  const { fake, user } = mount();
+  await user.click(await screen.findByRole("button", { name: "Anthropic, 2 of 3 starred" }));
+  const table = await screen.findByRole("table", { name: "Anthropic models" });
+  await user.click(within(table).getByRole("button", { name: "More for Claude Sonnet" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Make default" }));
+  await waitFor(() => expect(fake.raw.setDefaultModel).toHaveBeenCalledWith("anthropic/claude-sonnet"));
+  await user.click(await screen.findByRole("button", { name: "Ollama, 2 of 4 starred" }));
+  const local = await screen.findByRole("table", { name: "Models on this Mac" });
+  expect(within(local).getByText("DEFAULT")).toBeTruthy();
+  await user.click(within(local).getByRole("button", { name: "More for Qwen 3.8 · 27B" }));
+  expect((await screen.findByRole("menuitem", { name: "✓ Default model" })).getAttribute("aria-disabled")).toBe("true");
+});
+
+test("Settings › Chat has the Default model row above the stages, with the help line", async () => {
+  mount("/settings/chat");
+  const row = within(await screen.findByRole("group", { name: "Default model" }));
+  expect(row.getByText("Every new chat starts on it. Picking another model in a chat changes only that chat; the default stays.")).toBeTruthy();
+  expect(row.getByRole("button", { name: "Change…" })).toBeTruthy();
 });

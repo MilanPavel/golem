@@ -63,6 +63,15 @@ const listing = (models: ListedModel[], setup: Partial<ModelListResult["setup"]>
 
 export const SAMPLE_LISTING = listing(MODELS);
 
+/** The listing in each state of the default model, for the gallery. */
+export const DEFAULT_LISTINGS: { label: string; listing: ModelListResult }[] = [
+  { label: "set, on this Mac", listing: listing(MODELS) },
+  { label: "set, hosted", listing: { ...listing(MODELS), default: "anthropic/claude-sonnet" } },
+  { label: "broken, not on this Mac", listing: { ...listing(MODELS), default: "ollama/qwen3.8:72b" } },
+  { label: "broken, no key", listing: { ...listing(MODELS), default: "openai/gpt-5", models: MODELS.map((model) => (model.ref === "openai/gpt-5" ? { ...model, status: "needs_key" as const } : model)) } },
+  { label: "none", listing: { ...listing(MODELS), default: null } },
+];
+
 export const OLLAMA_VALUES: OllamaSettingsValues = { start: true, idle_stop_minutes: 30, parallel: 1, started_by_golem: true, running: true };
 
 export const NO_PULLS: PullsSnapshot = { active: new Map(), failed: new Map() };
@@ -92,6 +101,7 @@ export const IDLE_SETUP: SetupActions = {
 };
 
 export const NO_ACTIONS: ModelsActions = {
+  makeDefault: () => Promise.resolve(),
   star: () => Promise.resolve(),
   remove: () => Promise.resolve(),
   stop: () => Promise.resolve(),
@@ -170,6 +180,8 @@ export const MODELS_CASES: ModelsCase[] = [
   { label: "Key from the environment", listing: listing(MODELS), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "openai" } },
   { label: "Not set up", listing: listing(MODELS), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "google" } },
   { label: "First run", listing: listing(MODELS.filter((model) => model.provider === "ollama")), keys: NO_KEYS, ollama: OLLAMA_VALUES },
+  { label: "Default gone", listing: { ...listing(MODELS), default: "ollama/qwen3.8:72b" }, keys: TWO_KEYS, ollama: OLLAMA_VALUES },
+  { label: "No default", listing: { ...listing(MODELS), default: null }, keys: TWO_KEYS, ollama: OLLAMA_VALUES },
   { label: "oMLX", listing: listing(MODELS), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "omlx" } },
 ];
 

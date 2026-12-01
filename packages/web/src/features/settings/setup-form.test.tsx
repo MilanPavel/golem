@@ -160,8 +160,8 @@ test("the fine rows link to Routing and MCP servers", async () => {
   mount(OK_ROWS);
   await screen.findByRole("list", { name: "Health" });
   expect(card("Model").getByRole("link", { name: "Routing →" }).getAttribute("href")).toBe("/settings/routing");
-  // A model that works is changed in Routing: no Change… button.
-  expect(card("Model").queryByRole("button", { name: "Change…" })).toBeNull();
+  // A model that works can still be changed here: Change… is always on the row.
+  expect(card("Model").getByRole("button", { name: "Change…" })).toBeTruthy();
   expect(card("Tools").getByRole("link", { name: "MCP servers →" }).getAttribute("href")).toBe("/settings/mcp");
 });
 

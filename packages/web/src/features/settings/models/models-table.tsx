@@ -5,6 +5,8 @@ import { Badge } from "../../../ui/badge.tsx";
 import { Button } from "../../../ui/button.tsx";
 import { cn } from "../../../ui/cn.ts";
 import { Code } from "../../../ui/code.tsx";
+import { MoreIcon } from "../../../ui/icons.tsx";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "../../../ui/menu.tsx";
 import { HuggingFaceIcon } from "../../../ui/hugging-face-icon.tsx";
 import { ProviderIcon } from "../../../ui/provider-icons.tsx";
 import { hfPull, hfPullSource, pullShare, pullText, shortName } from "../../models/model-text.ts";
@@ -25,6 +27,8 @@ export type ModelTableProps = {
   /** A call is on its way: the buttons wait for it. */
   busy: boolean;
   onStar: (model: ListedModel) => void;
+  /** Makes the model the default: each row's ⋯ menu has it. */
+  onMakeDefault?: (model: ListedModel) => void;
   onRemove?: (model: ListedModel) => void;
   onStop?: (model: ListedModel) => void;
 };
@@ -67,6 +71,29 @@ function Star({ model, busy, onStar }: { model: ListedModel; busy: boolean; onSt
   );
 }
 
+/** A row's ⋯ menu. On the default's row, Make default is `✓ Default model` and cannot be pressed. */
+function RowMenu({ model, isDefault, busy, onMakeDefault }: { model: ListedModel; isDefault: boolean; busy: boolean; onMakeDefault: (model: ListedModel) => void }) {
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button size="sm" kind="ghost" aria-label={`More for ${model.label}`}>
+          <MoreIcon />
+        </Button>
+      </MenuTrigger>
+      <MenuContent align="end">
+        <MenuItem
+          disabled={isDefault || busy}
+          onSelect={() => {
+            onMakeDefault(model);
+          }}
+        >
+          {isDefault ? "✓ Default model" : "Make default"}
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+}
+
 function Pulling({ model, entry, onStop, busy }: { model: ListedModel; entry: PullEntry | undefined; onStop?: (model: ListedModel) => void; busy: boolean }) {
   const hf = hfPull(model.ref);
   return (
@@ -102,7 +129,7 @@ function Pulling({ model, entry, onStop, busy }: { model: ListedModel; entry: Pu
  * The table of models: ★ to put one in the model menu, the model, its tools check and its price per million
  * tokens in and out. Ollama's has Speed here and Remove, and a row for each download.
  */
-export function ModelTable({ label, models, defaultName, showProvider = false, local = false, pulls, busy, onStar, onRemove, onStop }: ModelTableProps) {
+export function ModelTable({ label, models, defaultName, showProvider = false, local = false, pulls, busy, onStar, onMakeDefault, onRemove, onStop }: ModelTableProps) {
   return (
     <div className="overflow-x-auto rounded-lg border border-line bg-surface">
       <table className="w-full border-collapse text-sm">
@@ -141,6 +168,11 @@ export function ModelTable({ label, models, defaultName, showProvider = false, l
                 <span className="sr-only">Remove</span>
               </th>
             ) : null}
+            {onMakeDefault === undefined ? null : (
+              <th scope="col" className={cn(TH, "w-10")}>
+                <span className="sr-only">More</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -201,6 +233,11 @@ export function ModelTable({ label, models, defaultName, showProvider = false, l
                     )}
                   </td>
                 ) : null}
+                {onMakeDefault === undefined ? null : (
+                  <td className={cn(TD, "text-right")}>
+                    <RowMenu model={model} isDefault={namesModel(model, defaultName)} busy={busy} onMakeDefault={onMakeDefault} />
+                  </td>
+                )}
               </tr>
             );
           })}

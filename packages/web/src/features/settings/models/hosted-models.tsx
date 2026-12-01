@@ -12,13 +12,14 @@ export type HostedModelsProps = {
   pulls: PullsSnapshot;
   busy: boolean;
   onStar: (model: ListedModel) => void;
+  onMakeDefault: (model: ListedModel) => void;
 };
 
 /**
  * A hosted provider's models: the starred ones, and the rest behind "Show all". A model unstarred
  * here keeps its row until another provider is picked (the parent keys this by provider).
  */
-export function HostedModels({ providerName, models, defaultName, pulls, busy, onStar }: HostedModelsProps) {
+export function HostedModels({ providerName, models, defaultName, pulls, busy, onStar, onMakeDefault }: HostedModelsProps) {
   const [showAll, setShowAll] = useState(false);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const starredCount = models.filter(isStarred).length;
@@ -45,7 +46,7 @@ export function HostedModels({ providerName, models, defaultName, pulls, busy, o
           </Button>
         )}
       </div>
-      <ModelTable label={`${providerName} models`} models={rows} defaultName={defaultName} pulls={pulls} busy={busy} onStar={star} />
+      <ModelTable label={`${providerName} models`} models={rows} defaultName={defaultName} pulls={pulls} busy={busy} onStar={star} onMakeDefault={onMakeDefault} />
     </>
   );
 }

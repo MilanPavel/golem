@@ -64,10 +64,11 @@ import { FORM_CASES } from "../features/setup/sample.ts";
 import { HeroCard, PathsGrid } from "../features/setup/info-parts.tsx";
 import { HowFarView } from "../features/settings/chat-alone.tsx";
 import { ChatSection } from "../features/settings/chat-section.tsx";
+import { DefaultModel } from "../features/settings/default-model.tsx";
 import { Stage, YouRow } from "../features/settings/chat-stage.tsx";
 import { InstructionsView } from "../features/settings/chat-instructions.tsx";
 import { ModelsView } from "../features/settings/models/models-view.tsx";
-import { GET_CASES, HF_FAILED, IDLE_SETUP, MODELS_CASES, NO_ACTIONS, NO_PULLS } from "../features/settings/models/models-sample.ts";
+import { DEFAULT_LISTINGS, GET_CASES, HF_FAILED, IDLE_SETUP, MODELS_CASES, NO_ACTIONS, NO_PULLS } from "../features/settings/models/models-sample.ts";
 import { MemoryView } from "../features/settings/memory/memory-view.tsx";
 import { SAMPLE_MEMORIES, SAMPLE_MEMORY_COUNTS, SAMPLE_MEMORY_SETTINGS } from "../features/settings/memory/sample.ts";
 import { MEMORY_OFF_TEXT } from "../store/memory.ts";
@@ -211,7 +212,7 @@ function GalleryInstructions() {
 function GalleryChatSettings() {
   const [mode, setMode] = useState<PermissionMode>("balanced");
   const [plan, setPlan] = useState(false);
-  return <ChatSection instructions={<GalleryInstructions />} alone={<HowFarView mode={mode} planFirst={plan} onMode={setMode} onPlan={setPlan} />} />;
+  return <ChatSection model={<DefaultModel listing={DEFAULT_LISTINGS[0]?.listing ?? null} variant="row" />} instructions={<GalleryInstructions />} alone={<HowFarView mode={mode} planFirst={plan} onMode={setMode} onPlan={setPlan} />} />;
 }
 
 function ctxCase(label: string, used: number, window: number | null, extra: Partial<ContextActionsInput> = {}) {
@@ -1926,6 +1927,23 @@ function ModelsDemo() {
   );
 }
 
+/** The default model strip (Settings › Models) and row (Settings › Chat) in each state: set, broken and none. */
+function DefaultModelDemo() {
+  return (
+    <div className="flex flex-col gap-4">
+      {DEFAULT_LISTINGS.map(({ label, listing }) => (
+        <section key={label} aria-label={`Default model, ${label}`} className="flex flex-col gap-3 rounded-lg border border-line bg-bg p-4">
+          <span className="font-mono text-xs text-faint">{label}</span>
+          <DefaultModel listing={listing} variant="strip" />
+          <div className="max-w-chat-page">
+            <DefaultModel listing={listing} variant="row" />
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 /** Get models, the page that takes the place of Settings › Models, in each state. A fixed height shows that only the body scrolls. */
 function GetModelsDemo() {
   return (
@@ -2875,6 +2893,8 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
       <Only id="settings-models">
       <section className="mt-6" id={anchor("Settings models")}>
         <h3 className="mb-2 font-mono text-xs text-faint">Settings › Models</h3>
+        <h3 className="mb-2 font-mono text-xs text-faint">Default model: the strip on Models and the row on Chat</h3>
+        <DefaultModelDemo />
         <ModelsDemo />
         <h3 className="mb-2 mt-4 font-mono text-xs text-faint">Settings › Models › Get models</h3>
         <GetModelsDemo />
