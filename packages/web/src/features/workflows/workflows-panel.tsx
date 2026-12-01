@@ -1,43 +1,81 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
-import { NEW_WORKFLOW_BUTTON } from "@golem/view";
+import { NEW_WORKFLOW_BUTTON, nextRunText } from "@golem/view";
 import { cn } from "../../ui/cn.ts";
-import { Button } from "../../ui/button.tsx";
+import { IconButton } from "../../ui/icon-button.tsx";
+import { ClockIcon, PlusIcon } from "../../ui/icons.tsx";
 import { Input } from "../../ui/input.tsx";
-import { useNavigate, useNewSessionFolder, usePageActions, useRoute, useWorkflowList, useWorkflowStarters } from "../../store/page-context.tsx";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "../../ui/menu.tsx";
+import { useNavigate, useNewSessionFolder, usePageActions, useRoute, useRoutineList, useRunList, useWorkflowList, useWorkflowStarters } from "../../store/page-context.tsx";
+import type { RoutineInfo } from "../../store/routines.ts";
+import type { RunInfo } from "../../store/runs.ts";
 import { workflowNewPath, workflowPath } from "../../store/router.ts";
 import type { WorkflowEntryInfo, WorkflowListResult, WorkflowStarterInfo } from "../../store/workflows.ts";
 import { Link } from "../../ui/link.tsx";
 import { folderName } from "../sessions/folder.ts";
+import { useNow } from "../sessions/use-now.ts";
 import { FolderBrowser } from "../shell/folder-browser.tsx";
 import { WorkflowDot } from "./workflow-dot.tsx";
-import { workflowGroups, workflowRowLine, type WorkflowGroup } from "./text.ts";
+import { routinesStarting, workflowGroups, workflowRowLine, workflowRuns, type WorkflowGroup } from "./text.ts";
 import { starterStillToAdd } from "./workflows-empty.tsx";
 
-function WorkflowRow({ workflow, selected, onNavigate }: { workflow: WorkflowEntryInfo; selected: boolean; onNavigate: (path: string) => void }) {
+/** What the panel knows about the runs and routines, to mark a row. */
+type RowContext = { runs: readonly RunInfo[]; routines: readonly RoutineInfo[]; now: number };
+
+/** The marks at the right of a row: a clock for a scheduled one, a red dot after a failed run, a spinner while one runs. Only what the data carries. */
+function RowMarks({ workflow, context }: { workflow: WorkflowEntryInfo; context: RowContext }) {
+  const last = workflowRuns(context.runs, workflow.name)[0];
+  const routine = routinesStarting(context.routines, workflow.name)[0];
+  const scheduled = routine !== undefined || workflow.trigger?.kind === "schedule";
+  const next = routine === undefined ? "" : nextRunText(routine.next_at, context.now).replace(/^next /, "");
+  const running = last !== undefined && (last.status === "running" || last.status === "queued");
+  const failed = last?.status === "failed";
+  if (!scheduled && !running && !failed) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-xs font-normal text-faint">
+      {scheduled ? (
+        <span className="flex items-center gap-1" title={routine === undefined ? "Starts on a schedule" : `Scheduled${next === "" ? "" : `, ${next}`}`}>
+          <ClockIcon aria-hidden="true" className="size-3.5" />
+          {next === "" ? <span className="sr-only">scheduled</span> : <span>{next}</span>}
+        </span>
+      ) : null}
+      {failed ? (
+        <span title="The last run failed" className="inline-flex">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-deny" />
+          <span className="sr-only">last run failed</span>
+        </span>
+      ) : null}
+      {running ? (
+        <span title="Running now" className="inline-flex">
+          <span aria-hidden="true" className="size-3 animate-spin rounded-full border-2 border-line-strong border-t-clay motion-reduce:animate-none" />
+          <span className="sr-only">running</span>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function WorkflowRow({ workflow, selected, onNavigate, context }: { workflow: WorkflowEntryInfo; selected: boolean; onNavigate: (path: string) => void; context: RowContext }) {
   return (
     <li>
       <Link
         href={workflowPath(workflow.id)}
         onNavigate={onNavigate}
         aria-current={selected ? "page" : undefined}
+        title={workflow.state === "ok" ? workflow.description || workflowRowLine(workflow) : workflowRowLine(workflow)}
         className={cn(
           "flex items-center gap-2 rounded-md py-1.5 pr-2.5 pl-2.5 text-muted outline-offset-2 outline-clay hover:bg-line hover:text-ink focus-visible:outline-2",
-          selected && "bg-surface text-ink ring-1 ring-line ring-inset",
+          selected && "bg-surface font-medium text-ink ring-1 ring-line ring-inset",
         )}
       >
-        <WorkflowDot state={workflow.state} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="min-w-0 truncate">{workflow.name}</span>
-          <span className={cn("truncate text-xs", workflow.state === "broken" ? "text-deny" : workflow.state === "untrusted" ? "text-wait" : "text-faint")}>
-            {workflowRowLine(workflow)}
-          </span>
-        </span>
+        {workflow.state === "ok" ? null : <WorkflowDot state={workflow.state} />}
+        <span className="min-w-0 flex-1 truncate">{workflow.title ?? workflow.name}</span>
+        <RowMarks workflow={workflow} context={context} />
       </Link>
     </li>
   );
 }
 
-function Group({ group, selected, onNavigate }: { group: WorkflowGroup<WorkflowEntryInfo>; selected: string | null; onNavigate: (path: string) => void }) {
+function Group({ group, selected, onNavigate, context }: { group: WorkflowGroup<WorkflowEntryInfo>; selected: string | null; onNavigate: (path: string) => void; context: RowContext }) {
   const headingId = useId();
   return (
     <div>
@@ -47,7 +85,7 @@ function Group({ group, selected, onNavigate }: { group: WorkflowGroup<WorkflowE
       </div>
       <ul aria-labelledby={headingId} className="flex flex-col gap-px">
         {group.workflows.map((workflow) => (
-          <WorkflowRow key={workflow.id} workflow={workflow} selected={selected === workflow.id} onNavigate={onNavigate} />
+          <WorkflowRow key={workflow.id} workflow={workflow} selected={selected === workflow.id} onNavigate={onNavigate} context={context} />
         ))}
       </ul>
     </div>
@@ -61,14 +99,14 @@ type OpenedFolder = NonNullable<WorkflowListResult["opened"]>[number];
 
 /** A folder the person opened from disk: its own group, with the way to take it off the list. */
 /** The opened folder a file is in (its own folder, or the folder whose `workflows` folder holds it), whatever its project is. */
-function openedFolderOf(workflow: WorkflowEntryInfo, opened: Set<string>): string | null {
+export function openedFolderOf(workflow: WorkflowEntryInfo, opened: Set<string>): string | null {
   const dir = workflow.path.slice(0, Math.max(workflow.path.lastIndexOf("/"), 0));
   if (opened.has(dir)) return dir;
   const parent = dir.slice(0, Math.max(dir.lastIndexOf("/"), 0));
   return dir.endsWith("/workflows") && opened.has(parent) ? parent : null;
 }
 
-function OpenedGroup({ folder, workflows, filtering, selected, onNavigate, onRemove }: { folder: OpenedFolder; workflows: WorkflowEntryInfo[]; filtering: boolean; selected: string | null; onNavigate: (path: string) => void; onRemove?: (path: string) => void }) {
+function OpenedGroup({ folder, workflows, filtering, selected, onNavigate, onRemove, context }: { folder: OpenedFolder; workflows: WorkflowEntryInfo[]; filtering: boolean; selected: string | null; onNavigate: (path: string) => void; onRemove?: (path: string) => void; context: RowContext }) {
   const headingId = useId();
   return (
     <div data-opened-folder={folder.path}>
@@ -91,7 +129,7 @@ function OpenedGroup({ folder, workflows, filtering, selected, onNavigate, onRem
       ) : (
         <ul aria-labelledby={headingId} className="flex flex-col gap-px">
           {workflows.map((workflow) => (
-            <WorkflowRow key={workflow.id} workflow={workflow} selected={selected === workflow.id} onNavigate={onNavigate} />
+            <WorkflowRow key={workflow.id} workflow={workflow} selected={selected === workflow.id} onNavigate={onNavigate} context={context} />
           ))}
         </ul>
       )}
@@ -144,6 +182,12 @@ export type WorkflowsPanelProps = {
   onOpenFolder?: (path: string) => Promise<unknown>;
   /** Takes an opened folder off the list. */
   onRemoveFolder?: (path: string) => Promise<unknown>;
+  /** The runs, newest first, to mark a row whose last run failed or is running. Without them no row is marked. */
+  runs?: readonly RunInfo[];
+  /** The routines, to mark a scheduled row with its next time. */
+  routines?: readonly RoutineInfo[];
+  /** The time the marks are told from. */
+  now?: number;
   /** The folder browser, given what to do with the pick. */
   folderBrowser?: (done: { onPick: (path: string) => void; onCancel: () => void }) => ReactNode;
 };
@@ -153,13 +197,15 @@ function reasonOf(error: unknown): string {
 }
 
 /** The workflows panel's body: a filter, then the workflows of this project and yours. A broken one shows its error. */
-export function WorkflowsPanel({ list, error = null, starters = [], selected, onNavigate, onOpenFolder, onRemoveFolder, folderBrowser }: WorkflowsPanelProps) {
+export function WorkflowsPanel({ list, error = null, starters = [], selected, onNavigate, onOpenFolder, onRemoveFolder, runs = [], routines = [], now, folderBrowser }: WorkflowsPanelProps) {
+  const clock = useNow();
+  const context: RowContext = { runs, routines, now: now ?? clock };
   const [filter, setFilter] = useState("");
   const [browsing, setBrowsing] = useState(false);
   const [folderError, setFolderError] = useState<string | null>(null);
   const needle = filter.trim().toLowerCase();
   const workflows = list?.workflows;
-  const shown = useMemo(() => (workflows ?? []).filter((workflow) => needle === "" || workflow.name.toLowerCase().includes(needle)), [workflows, needle]);
+  const shown = useMemo(() => (workflows ?? []).filter((workflow) => needle === "" || (workflow.title ?? workflow.name).toLowerCase().includes(needle) || workflow.name.toLowerCase().includes(needle)), [workflows, needle]);
   const opened = list?.opened ?? [];
   const openedPaths = opened.map((folder) => folder.path).join("\n");
   const grouped = useMemo(() => {
@@ -180,16 +226,6 @@ export function WorkflowsPanel({ list, error = null, starters = [], selected, on
   else if (shown.length === 0) note = "No workflows match.";
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        <Button kind="primary" size="sm" onClick={() => onNavigate(workflowNewPath())}>
-          {NEW_WORKFLOW_BUTTON}
-        </Button>
-        {onOpenFolder !== undefined && folderBrowser !== undefined ? (
-          <Button size="sm" aria-expanded={browsing} onClick={() => setBrowsing(!browsing)}>
-            {OPEN_FOLDER_BUTTON}
-          </Button>
-        ) : null}
-      </div>
       {onOpenFolder !== undefined && folderBrowser !== undefined && browsing ? (
         <div className="flex flex-col gap-1.5">
           <div className="rounded-lg border border-line">
@@ -209,6 +245,7 @@ export function WorkflowsPanel({ list, error = null, starters = [], selected, on
           {folderError}
         </p>
       )}
+      <div className="flex items-center gap-2">
       <Input
         type="text"
         aria-label="Filter workflows"
@@ -223,8 +260,20 @@ export function WorkflowsPanel({ list, error = null, starters = [], selected, on
             setFilter("");
           }
         }}
-        className="py-1.5"
+        className="min-w-0 flex-1 py-1.5"
       />
+        <Menu>
+          <MenuTrigger asChild>
+            <IconButton label="Add a workflow" tooltip="Add a workflow" className="shrink-0 border border-line-strong">
+              <PlusIcon />
+            </IconButton>
+          </MenuTrigger>
+          <MenuContent align="end">
+            <MenuItem onSelect={() => onNavigate(workflowNewPath())}>{NEW_WORKFLOW_BUTTON.replace(/^\+ /, "")}</MenuItem>
+            {onOpenFolder !== undefined && folderBrowser !== undefined ? <MenuItem onSelect={() => setBrowsing(true)}>{OPEN_FOLDER_BUTTON}</MenuItem> : null}
+          </MenuContent>
+        </Menu>
+      </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-0.5">
         {note === null ? null : (
           <p className="px-2.5 py-2 text-sm text-muted">
@@ -247,11 +296,12 @@ export function WorkflowsPanel({ list, error = null, starters = [], selected, on
             filtering={needle !== ""}
             selected={selected}
             onNavigate={onNavigate}
+            context={context}
             onRemove={onRemoveFolder === undefined ? undefined : (path) => void run(onRemoveFolder(path))}
           />
         ))}
         {grouped.map((group) => (
-          <Group key={group.key} group={group} selected={selected} onNavigate={onNavigate} />
+          <Group key={group.key} group={group} selected={selected} onNavigate={onNavigate} context={context} />
         ))}
         {list === null || list.workflows.length === 0 || needle !== "" || starters.length === 0 ? null : <StarterGroup starters={starters} onNavigate={onNavigate} />}
       </div>
@@ -262,6 +312,8 @@ export function WorkflowsPanel({ list, error = null, starters = [], selected, on
 /** The workflows panel on the live page. */
 export function LiveWorkflowsPanel() {
   const query = useWorkflowList();
+  const runList = useRunList();
+  const routineList = useRoutineList();
   const route = useRoute();
   const navigate = useNavigate();
   const starters = useWorkflowStarters();
@@ -274,6 +326,8 @@ export function LiveWorkflowsPanel() {
       error={query.error?.message ?? null}
       starters={left}
       selected={route.name === "workflow" ? route.id : null}
+      runs={runList.data?.runs}
+      routines={routineList.data?.routines}
       onNavigate={navigate}
       onOpenFolder={(path) => actions.openWorkflowFolder(path)}
       onRemoveFolder={(path) => actions.closeWorkflowFolder(path)}

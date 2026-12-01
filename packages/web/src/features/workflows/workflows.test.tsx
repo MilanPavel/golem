@@ -35,27 +35,42 @@ test("the panel lists This project first, then Yours, and a broken workflow show
   const headings = screen.getAllByText(/^(This project|Yours)/).map((node) => node.textContent);
   expect(headings).toEqual(["This project · site", "Yours"]);
   expect(screen.getByRole("link", { name: /pr_digest/ }).getAttribute("aria-current")).toBe("page");
-  expect(screen.getByRole("link", { name: /pr_digest/ }).textContent).toContain("One line for each open pull request");
-  expect(screen.getByRole("link", { name: /nightly/ }).textContent).toContain("Run the checks on the main branch");
+  // One line each: the description is the tooltip, not a second line.
+  expect(screen.getByRole("link", { name: /pr_digest/ }).textContent).not.toContain("One line for each open pull request");
+  expect(screen.getByRole("link", { name: /pr_digest/ }).getAttribute("title")).toContain("One line for each open pull request");
+  expect(screen.getByRole("link", { name: /nightly/ }).getAttribute("title")).toContain("Run the checks on the main branch");
   // No description: the trigger says what starts it.
-  expect(screen.getByRole("link", { name: /hello/ }).textContent).toContain("By hand");
-  expect(screen.getByRole("link", { name: /broken/ }).textContent).toContain("ImportError: cannot import name 'Runn'");
+  expect(screen.getByRole("link", { name: /hello/ }).getAttribute("title")).toContain("By hand");
+  expect(screen.getByRole("link", { name: /broken/ }).getAttribute("title")).toContain("ImportError: cannot import name 'Runn'");
   expect(screen.getByRole("link", { name: /pr_digest/ }).getAttribute("href")).toBe(`/workflows/${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`);
   await userEvent.setup().click(screen.getByRole("link", { name: /hello/ }));
   expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^\/workflows\//));
   expect((await axe.run(container, noContrast)).violations).toEqual([]);
 });
 
-test("the panel starts with + New workflow, which opens the New workflow page", async () => {
+test("the + button beside the filter opens a menu with New workflow, which opens the New workflow page", async () => {
   const user = userEvent.setup();
   const onNavigate = vi.fn();
   const { container } = render(<WorkflowsPanel list={SAMPLE_WORKFLOW_LIST} selected={null} onNavigate={onNavigate} />);
-  const button = screen.getByRole("button", { name: "+ New workflow" });
-  // It is the first thing in the panel, above the filter.
-  expect(button.compareDocumentPosition(screen.getByRole("textbox", { name: "Filter workflows" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  await user.click(button);
+  await user.click(screen.getByRole("button", { name: "Add a workflow" }));
+  expect(screen.queryByRole("menuitem", { name: "Open folder…" })).toBeNull();
+  await user.click(screen.getByRole("menuitem", { name: "New workflow" }));
   expect(onNavigate).toHaveBeenCalledWith("/workflows/new");
   expect((await axe.run(container, noContrast)).violations).toEqual([]);
+});
+
+test("a row is marked with a clock for a scheduled one, a red dot after a failed run and a spinner while one runs", () => {
+  const runs = [
+    { ...SAMPLE_WORKFLOW_RUNS[2]!, origin: `workflow:${SAMPLE_PR_DIGEST.name}` },
+    { ...SAMPLE_WORKFLOW_RUNS[0]!, status: "running" as const, origin: "workflow:nightly" },
+  ];
+  const routines = [{ ...SAMPLE_WORKFLOW_ROUTINE, config: { ...SAMPLE_WORKFLOW_ROUTINE.config, workflow: SAMPLE_HELLO.name } }];
+  render(<WorkflowsPanel list={SAMPLE_WORKFLOW_LIST} runs={runs} routines={routines} selected={null} onNavigate={vi.fn()} />);
+  expect(within(screen.getByRole("link", { name: /pr_digest/ })).getByText("last run failed")).toBeTruthy();
+  expect(within(screen.getByRole("link", { name: /nightly/ })).getByText("running")).toBeTruthy();
+  expect(within(screen.getByRole("link", { name: /hello/ })).getByText(/^(scheduled|in )/)).toBeTruthy();
+  // Without the data, nothing is marked.
+  expect(within(screen.getByRole("link", { name: /broken/ })).queryByText(/running|failed|scheduled/)).toBeNull();
 });
 
 test("under the workflows a Starters group lists the starters not added yet, each opening the New workflow page", async () => {
@@ -124,32 +139,30 @@ test("a title replaces the name in the heading", () => {
   expect(screen.getByRole("heading", { name: /Pull request digest/ })).toBeTruthy();
 });
 
-test("the Routine pill says Not scheduled with no routine and opens New routine with this workflow filled in", async () => {
+test("the routine fact says Not scheduled with no routine and opens New routine with this workflow filled in", async () => {
   const user = userEvent.setup();
   const onNavigate = vi.fn();
   const { container } = render(detail({ routines: [], onNavigate }));
-  const pill = screen.getByRole("link", { name: /Not scheduled/ });
-  expect(pill.textContent).toContain("it runs only when you press Run");
-  expect(pill.textContent).toContain("+ Add a routine");
-  expect(pill.getAttribute("href")).toBe(`/routines?new&workflow=${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`);
-  await user.click(pill);
+  const fact = screen.getByRole("link", { name: /Not scheduled/ });
+  expect(fact.textContent).toContain("+ Add a routine");
+  expect(fact.getAttribute("href")).toBe(`/routines?new&workflow=${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`);
+  await user.click(fact);
   expect(onNavigate).toHaveBeenCalledWith(`/routines?new&workflow=${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`);
   expect((await axe.run(container, noContrast)).violations).toEqual([]);
 });
 
-test("the Routine pill shows the one routine's schedule and opens it", async () => {
+test("the routine fact shows the one routine's schedule and opens it", async () => {
   const user = userEvent.setup();
   const onNavigate = vi.fn();
   const { container } = render(detail({ routines: [SAMPLE_WORKFLOW_ROUTINE], onNavigate }));
-  const pill = screen.getByRole("link", { name: /Weekdays at 09:00/ });
-  expect(pill.textContent).toMatch(/^Routine /);
-  expect(pill.getAttribute("href")).toBe("/routines/weekday-pr-digest");
-  await user.click(pill);
+  const fact = screen.getByRole("link", { name: /Weekdays at 09:00/ });
+  expect(fact.getAttribute("href")).toBe("/routines/weekday-pr-digest");
+  await user.click(fact);
   expect(onNavigate).toHaveBeenCalledWith("/routines/weekday-pr-digest");
   expect((await axe.run(container, noContrast)).violations).toEqual([]);
 });
 
-test("the Routine pill with two routines says how many and lists them, each a link", async () => {
+test("the routine fact with two routines says how many and lists them, each a link", async () => {
   const user = userEvent.setup();
   const onNavigate = vi.fn();
   render(detail({ routines: [SAMPLE_WORKFLOW_ROUTINE, SAMPLE_WORKFLOW_WATCH_ROUTINE], onNavigate }));
@@ -163,50 +176,82 @@ test("the Routine pill with two routines says how many and lists them, each a li
   expect(onNavigate).toHaveBeenCalledWith(`/routines/${SAMPLE_WORKFLOW_WATCH_ROUTINE.config.name}`);
 });
 
-test("the Last run pill gives the state and when, and opens that run", async () => {
+test("the last run is a link with its state and when, and opens that run", async () => {
   const user = userEvent.setup();
   const onNavigate = vi.fn();
   const { container } = render(detail({ runs: SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "failed"), onNavigate }));
-  const pill = screen.getByRole("link", { name: /Last run/ });
-  expect(pill.textContent).toMatch(/failed/);
-  expect(pill.getAttribute("href")).toBe("/s/w_fail");
-  await user.click(pill);
+  const fact = screen.getByRole("link", { name: /failed/ });
+  expect(fact.getAttribute("href")).toBe("/s/w_fail");
+  await user.click(fact);
   expect(onNavigate).toHaveBeenCalledWith("/s/w_fail");
   expect((await axe.run(container, noContrast)).violations).toEqual([]);
 });
 
-test("a workflow that never ran says so and has no All runs link", () => {
+test("a workflow that never ran says Never run", () => {
   render(detail({ runs: [] }));
-  expect(screen.getByText("never run")).toBeTruthy();
-  expect(screen.queryByRole("link", { name: /^(All \d+ runs|1 run)/ })).toBeNull();
+  expect(screen.getByText("Never run")).toBeTruthy();
 });
 
-test("the All runs pill counts the runs and opens the Runs page filtered by this workflow", async () => {
+test("the header says nothing about Ready or the project, and has no path line", () => {
+  render(detail({ workflow: { ...SAMPLE_PR_DIGEST, project: "/Users/me/app" } }));
+  const header = document.querySelector("header")!;
+  expect(within(header).queryByText("Ready")).toBeNull();
+  expect(within(header).queryByText("project")).toBeNull();
+  expect(within(header).queryByText(SAMPLE_PR_DIGEST.path)).toBeNull();
+});
+
+test("a broken file says so in the header", () => {
+  render(detail({ workflow: SAMPLE_BROKEN, steps: [], code: null }));
+  expect(within(screen.getByRole("group", { name: "About this workflow" })).getByText(/^Broken/)).toBeTruthy();
+});
+
+test("the model is a fact with a caret that opens what it means", async () => {
+  const user = userEvent.setup();
+  render(detail({ workflowModel: { model: "deepseek/chat", now: null, ready: true } }));
+  const facts = within(screen.getByRole("group", { name: "About this workflow" }));
+  await user.click(facts.getByRole("button", { name: "Model of this workflow" }));
+  expect(screen.getByText(/set in the file/)).toBeTruthy();
+});
+
+test("the ⋯ menu has Show in Finder, Copy the path with the path, See all runs and Remove from the list", async () => {
   const user = userEvent.setup();
   const onNavigate = vi.fn();
-  render(detail({ onNavigate }));
-  const pill = screen.getByRole("link", { name: /All 4 runs/ });
-  expect(pill.getAttribute("href")).toBe(`/runs?workflow=${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`);
-  await user.click(pill);
+  const onReveal = vi.fn(() => Promise.resolve());
+  const onRemove = vi.fn();
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  render(detail({ onNavigate, onReveal, onRemove }));
+  await user.click(screen.getByRole("button", { name: "More about this workflow" }));
+  expect(within(screen.getByRole("menuitem", { name: /Copy the path/ })).getByText(SAMPLE_PR_DIGEST.path)).toBeTruthy();
+  await user.click(screen.getByRole("menuitem", { name: /Copy the path/ }));
+  expect(writeText).toHaveBeenCalledWith(SAMPLE_PR_DIGEST.path);
+  await user.click(screen.getByRole("button", { name: "More about this workflow" }));
+  await user.click(screen.getByRole("menuitem", { name: "Show in Finder" }));
+  expect(onReveal).toHaveBeenCalledWith(SAMPLE_PR_DIGEST.path);
+  await user.click(screen.getByRole("button", { name: "More about this workflow" }));
+  await user.click(screen.getByRole("menuitem", { name: /See all runs/ }));
   expect(onNavigate).toHaveBeenCalledWith(`/runs?workflow=${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`);
+  await user.click(screen.getByRole("button", { name: "More about this workflow" }));
+  await user.click(screen.getByRole("menuitem", { name: "Remove from the list" }));
+  expect(onRemove).toHaveBeenCalled();
 });
 
-test("there is no Checks pill before a check has come back, and none for a file with no code shown", () => {
-  const { unmount } = render(detail());
-  expect(screen.queryByText(/checks pass|problem/)).toBeNull();
-  unmount();
-  render(detail({ workflow: SAMPLE_BROKEN, steps: [], code: null }));
-  expect(screen.queryByText(/checks pass|problem/)).toBeNull();
+test("Remove from the list is only there when it can be done", async () => {
+  const user = userEvent.setup();
+  render(detail());
+  await user.click(screen.getByRole("button", { name: "More about this workflow" }));
+  expect(screen.queryByRole("menuitem", { name: "Remove from the list" })).toBeNull();
 });
 
-test("the Checks pill says the checks pass after a clean check, or counts the problems", () => {
-  const { unmount } = render(detail({ initialEditor: { problems: [] } }));
-  expect(within(screen.getByRole("group", { name: "About this workflow" })).getByText(/checks pass/)).toBeTruthy();
-  unmount();
+test("a failed check shows its count in the facts, and nothing shows before one or when it passes", () => {
+  const first = render(detail());
+  expect(screen.queryByText(/checks pass|problem/)).toBeNull();
+  first.unmount();
+  const second = render(detail({ initialEditor: { problems: [] } }));
+  expect(within(screen.getByRole("group", { name: "About this workflow" })).queryByText(/checks pass/)).toBeNull();
+  second.unmount();
   render(detail({ initialEditor: { problems: SAMPLE_PR_DIGEST_PROBLEMS } }));
-  const pills = within(screen.getByRole("group", { name: "About this workflow" }));
-  expect(pills.getByText(`${SAMPLE_PR_DIGEST_PROBLEMS.length} problems`)).toBeTruthy();
-  expect(pills.queryByText(/checks pass/)).toBeNull();
+  expect(within(screen.getByRole("group", { name: "About this workflow" })).getByText(`${SAMPLE_PR_DIGEST_PROBLEMS.length} problems`)).toBeTruthy();
 });
 
 test("the Code tab shows the file read only with a dot on each step's line, and Show in Finder reveals it", async () => {
@@ -284,10 +329,10 @@ test("/workflows/:id loads the workflow, its code and its runs for the pills, an
   });
   expect(await screen.findByRole("heading", { name: /pr_digest/ })).toBeTruthy();
   expect(fake.raw.getWorkflow).toHaveBeenCalledWith(SAMPLE_PR_DIGEST.id);
-  expect(await screen.findByRole("link", { name: /1 run/ })).toBeTruthy();
+  expect(await screen.findByRole("link", { name: /finished/ })).toBeTruthy();
   fake.raw.listRuns.mockResolvedValue({ runs: SAMPLE_WORKFLOW_RUNS });
   fake.emitWorkflow({ kind: "run", method: "workflow.run.started", params: {} as never });
-  await waitFor(() => expect(screen.getByRole("link", { name: /All 4 runs/ })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("link", { name: /waiting/ })).toBeTruthy());
 });
 
 test("a workflow the daemon does not know says so", async () => {
@@ -449,7 +494,8 @@ test("Open folder… shows the folder browser and the line under it, and a pick 
     />,
   );
   expect(screen.queryByText(/golem reads the Python files/)).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Open folder…" }));
+  await user.click(screen.getByRole("button", { name: "Add a workflow" }));
+  await user.click(screen.getByRole("menuitem", { name: "Open folder…" }));
   expect(screen.getByText("golem reads the Python files in this folder that define a workflow, and runs them when you start one.")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "pick a folder" }));
   expect(onOpenFolder).toHaveBeenCalledWith("/Users/me/ext/flows");
@@ -497,7 +543,8 @@ test("a refusal from the daemon shows under the buttons", async () => {
       )}
     />,
   );
-  await user.click(screen.getByRole("button", { name: "Open folder…" }));
+  await user.click(screen.getByRole("button", { name: "Add a workflow" }));
+  await user.click(screen.getByRole("menuitem", { name: "Open folder…" }));
   await user.click(screen.getByRole("button", { name: "pick a folder" }));
   expect((await screen.findByRole("alert")).textContent).toBe("That folder is outside your home folder.");
 });

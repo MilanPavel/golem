@@ -7,6 +7,7 @@ import { workflowNewPath, workflowPath } from "../../store/router.ts";
 import { WorkflowDetail } from "./workflow-detail.tsx";
 import { WorkflowNew } from "./workflow-new.tsx";
 import { WorkflowsEmpty } from "./workflows-empty.tsx";
+import { openedFolderOf } from "./workflows-panel.tsx";
 import { routinesStarting, workflowRuns } from "./text.ts";
 
 function Frame({ children }: { children: ReactNode }) {
@@ -102,6 +103,7 @@ export function WorkflowNewScreen() {
 /** `/workflows/:id`: one workflow, from `workflow.get`, with its runs from `run.list`. */
 export function WorkflowScreen({ id, step = null }: { id: string; /** The step of the outline selected at first, by its id. */ step?: string | null }) {
   const query = useWorkflow(id);
+  const listed = useWorkflowList();
   const runs = useRunList();
   // What the steps gave in the last run: its `workflow.status`, asked once and only when the workflow has a run.
   const lastRunId = query.data === undefined ? null : (workflowRuns(runs.data?.runs ?? [], query.data.workflow.name).find((run) => run.workflow_run_id != null)?.workflow_run_id ?? null);
@@ -121,6 +123,8 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
     );
   }
   const { workflow, steps, code, code_hash: codeHash, workflow_model: workflowModel } = query.data;
+  // Only a folder you opened can be taken off the list.
+  const removable = openedFolderOf(workflow, new Set((listed.data?.opened ?? []).map((folder) => folder.path)));
   return (
     <Frame>
       <WorkflowDetail
@@ -157,6 +161,7 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
               }
             : undefined
         }
+        onRemove={removable === null ? undefined : () => void actions.closeWorkflowFolder(removable).then(() => navigate(workflowPath()))}
         onReveal={
           dialog
             ? async (path) => {

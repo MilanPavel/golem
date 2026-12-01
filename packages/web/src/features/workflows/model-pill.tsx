@@ -81,3 +81,38 @@ export function WorkflowModelPill({ info, models, onPick }: { info: WorkflowMode
     </Popover>
   );
 }
+
+/**
+ * The model of a workflow as a fact in the header: what it is now, with a caret that opens what it means. Changing it is
+ * done in the editor, which writes `model=` of `@workflow(...)` for you.
+ */
+export function WorkflowModelFact({ info }: { info: WorkflowModelInfo }) {
+  const written = info.model ?? null;
+  const missing = info.ready === false;
+  const name = written ?? info.now ?? null;
+  return (
+    <Popover>
+      <PopoverTrigger
+        aria-label="Model of this workflow"
+        className="-ml-2 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-0.5 text-sm text-muted outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2"
+      >
+        {name === null ? (
+          <span>golem&apos;s default model</span>
+        ) : (
+          <Code tone="inherit" className={cn("min-w-0 truncate", missing ? "text-deny" : "text-ink-soft")}>
+            {name}
+          </Code>
+        )}
+        {written === null && name !== null ? <span className="text-faint">default</span> : null}
+        {missing ? <span className="text-deny">not set up here</span> : null}
+        <span aria-hidden="true">▾</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label="Model of this workflow" className="flex w-80 flex-col gap-1.5 max-sm:w-72">
+        <p className="px-1 text-meta font-medium text-faint">The model of this workflow</p>
+        <p className="px-1 text-sm text-ink">{modelPillText(info)}</p>
+        <p className="px-1 text-meta text-faint">{modelPillHelp(info)}</p>
+        <p className="px-1 text-meta text-faint">To change it, use the model control in the editor below.</p>
+      </PopoverContent>
+    </Popover>
+  );
+}

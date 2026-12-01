@@ -383,7 +383,8 @@ test("+ New workflow in the rail's panel opens the page", async () => {
     raw.listWorkflows.mockResolvedValue(SAMPLE_WORKFLOW_LIST);
   });
   const panel = await screen.findByRole("complementary", { name: "Workflows" });
-  await user.click(within(panel).getByRole("button", { name: "+ New workflow" }));
+  await user.click(within(panel).getByRole("button", { name: "Add a workflow" }));
+  await user.click(await screen.findByRole("menuitem", { name: "New workflow" }));
   expect(location.pathname).toBe("/workflows/new");
   expect(await screen.findByRole("heading", { name: "New workflow" })).toBeTruthy();
 });

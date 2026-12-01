@@ -210,6 +210,12 @@ export const SAMPLE_WORKFLOW_RUNS: RunInfo[] = [
   run("w_old", { started_at: at(3, 9, 0), ended_at: at(3, 9, 1, 2), summary: "9 pull requests" }),
 ];
 
+/** What marks the rows of the list: `pr_digest`'s last run failed, and `nightly` is running now. */
+export const SAMPLE_WORKFLOW_ROW_RUNS: RunInfo[] = [
+  run("w_fail", { status: "failed", started_at: at(1, 9, 0), ended_at: at(1, 9, 0, 21), reason: "tool mcp__github__list_pull_requests: needs sign-in" }),
+  run("w_nightly", { status: "running", origin: "workflow:nightly", started_at: at(0, 18, 20) }),
+];
+
 /** A run of `pr_digest` that the routine `weekday-pr-digest` started: a routine row (it has a routine run id and a trigger) whose session is a workflow's. */
 export const SAMPLE_ROUTINE_WORKFLOW_RUN: RunInfo = run("w_routine", {
   kind: "routine",

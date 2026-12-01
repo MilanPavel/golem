@@ -1,20 +1,25 @@
 import { useCallback, useState } from "react";
-import { ADD_ROUTINE_WORDS, allRunsWords, checksWords, lastRunWords, routinePillWords } from "@golem/view";
+import { ADD_ROUTINE_WORDS, checksWords, lastRunWords, routinePillWords } from "@golem/view";
 import { routineNewPath, routinePath, runPath, runsPath, settingsPath } from "../../store/router.ts";
 import type { RoutineInfo } from "../../store/routines.ts";
 import type { RunInfo } from "../../store/runs.ts";
 import type { WorkflowCheckResult, WorkflowEntryInfo, WorkflowModelInfo, WorkflowOutlineStep, WorkflowSaveResult } from "../../store/workflows.ts";
-import { Badge } from "../../ui/badge.tsx";
 import { Button } from "../../ui/button.tsx";
 import { Code } from "../../ui/code.tsx";
 import { cn } from "../../ui/cn.ts";
+import { IconButton } from "../../ui/icon-button.tsx";
+import { MoreIcon } from "../../ui/icons.tsx";
 import { Link } from "../../ui/link.tsx";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "../../ui/menu.tsx";
+import { writeClipboard } from "../../ui/clipboard.ts";
+import { actionErrorText } from "../../store/errors.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover.tsx";
 import { runHref } from "../runs/index.ts";
 import { PendingButton } from "../routines/routine-detail.tsx";
 import { RunDialog } from "./run-dialog.tsx";
 import { WorkflowDot } from "./workflow-dot.tsx";
 import { WorkflowEditor, type WorkflowEditorProps } from "./workflow-editor.tsx";
+import { WorkflowModelFact } from "./model-pill.tsx";
 import { errorLine } from "./text.ts";
 
 export type WorkflowDetailProps = {
@@ -55,12 +60,14 @@ export type WorkflowDetailProps = {
   onStart?: (inputs: Record<string, unknown>, model?: string) => Promise<void>;
   /** Opens the folder dialog on the daemon's Mac. Without it, a folder input is typed. */
   onChooseFolder?: (start: string | null) => Promise<string | null>;
+  /** Takes the workflow's folder off the list. Without it, "Remove from the list" is not offered (only a folder you opened can be taken off). */
+  onRemove?: () => void;
   /** Opens the Run… dialog at the start. For the gallery and tests. */
   initialRunOpen?: boolean;
 };
 
-const STATE_LINE: Record<WorkflowEntryInfo["state"], string> = {
-  ok: "Ready",
+/** The state, said only when it is not the usual one. */
+const STATE_LINE: Record<Exclude<WorkflowEntryInfo["state"], "ok">, string> = {
   broken: "Broken: the file does not load",
   untrusted: "Not trusted: the project is not trusted, so the file is listed and never run",
 };
@@ -74,8 +81,8 @@ function ErrorBox({ error }: { error: string }) {
   );
 }
 
-const PILL = "inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-0.5 text-meta text-muted";
-const PILL_LINK = `${PILL} outline-offset-2 outline-clay hover:border-line-strong focus-visible:outline-2`;
+const FACT = "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 -ml-2";
+const FACT_LINK = `${FACT} outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2`;
 
 function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, onReveal, lastRun, onOpenRun, onDirtyChange, onProblemsChange, initialEditor }: Pick<WorkflowDetailProps, "workflow" | "steps" | "code" | "codeHash" | "onCheck" | "onSave" | "onPropose" | "onEditStep" | "agents" | "models" | "workflowModel" | "onReveal" | "initialEditor" | "lastRun"> & { onDirtyChange: (dirty: boolean) => void; onProblemsChange: (count: number | null) => void; onOpenAgent: (name: string) => void; onOpenRun: (runId: string) => void }) {
   if (code === null) {
@@ -112,32 +119,29 @@ function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, 
   );
 }
 
-/** The Routine pill: one routine opens it, two or more list them, none offers a new one filled in with this workflow. */
-function RoutinePill({ workflow, routines, now, onNavigate }: { workflow: WorkflowEntryInfo; routines: readonly RoutineInfo[]; now: number; onNavigate: (path: string) => void }) {
+/** The routine, as a fact: one routine opens it, two or more list them, none offers a new one filled in with this workflow. */
+function RoutineFact({ workflow, routines, now, onNavigate }: { workflow: WorkflowEntryInfo; routines: readonly RoutineInfo[]; now: number; onNavigate: (path: string) => void }) {
   const words = routinePillWords(routines, now);
   const [only, second] = routines;
   if (only === undefined) {
     return (
-      <Link href={routineNewPath(null, workflow.id)} onNavigate={onNavigate} className={cn(PILL_LINK, "border-dashed")}>
-        <span>
-          <b className="font-medium text-ink">Not scheduled</b>
-          {words.slice("Not scheduled".length)} · <span className="text-clay-ink underline underline-offset-2">{ADD_ROUTINE_WORDS}</span>
-        </span>
+      <Link href={routineNewPath(null, workflow.id)} onNavigate={onNavigate} title="It runs only when you press Run. Add a routine to run it on a schedule." className={FACT_LINK}>
+        Not scheduled
+        <span className="text-clay-ink underline underline-offset-2">{ADD_ROUTINE_WORDS}</span>
       </Link>
     );
   }
   if (second === undefined) {
     return (
-      <Link href={routinePath(only.config.name, only.folder)} onNavigate={onNavigate} className={PILL_LINK}>
-        Routine <b className="font-medium text-ink">{words}</b>
-        <span aria-hidden="true">→</span>
+      <Link href={routinePath(only.config.name, only.folder)} onNavigate={onNavigate} title={`Routine ${only.config.name}`} className={FACT_LINK}>
+        <span className="text-ink-soft">{words}</span>
       </Link>
     );
   }
   return (
     <Popover>
-      <PopoverTrigger className={cn(PILL_LINK, "cursor-pointer")}>
-        <b className="font-medium text-ink">{words}</b>
+      <PopoverTrigger className={cn(FACT_LINK, "cursor-pointer")}>
+        <span className="text-ink-soft">{words}</span>
         <span aria-hidden="true">▾</span>
       </PopoverTrigger>
       <PopoverContent className="flex w-auto min-w-56 flex-col gap-1 p-2" align="start">
@@ -156,33 +160,96 @@ function RoutinePill({ workflow, routines, now, onNavigate }: { workflow: Workfl
   );
 }
 
-/** The pills under the title: the routine, the last run, all the runs, and the checks. */
-function Pills({ workflow, routines, runs, problems, now, onNavigate }: { workflow: WorkflowEntryInfo; routines: readonly RoutineInfo[]; runs: readonly RunInfo[]; problems: number | null; now: number; onNavigate: (path: string) => void }) {
+const SEP = (
+  <span aria-hidden="true" className="text-line-strong">
+    ·
+  </span>
+);
+
+/** One quiet line under the description: the file, the routine, the last run, the model, and a state only when it is not the usual one. */
+function Facts({ workflow, routines, runs, problems, workflowModel, now, onNavigate }: { workflow: WorkflowEntryInfo; routines: readonly RoutineInfo[]; runs: readonly RunInfo[]; problems: number | null; workflowModel: WorkflowModelInfo | null | undefined; now: number; onNavigate: (path: string) => void }) {
   const last = runs[0];
+  const running = last !== undefined && (last.status === "running" || last.status === "queued");
   return (
-    <div aria-label="About this workflow" role="group" className="flex flex-wrap items-center gap-2">
-      <RoutinePill workflow={workflow} routines={routines} now={now} onNavigate={onNavigate} />
+    <div aria-label="About this workflow" role="group" className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-2 text-sm text-muted">
+      {workflow.state === "ok" ? null : (
+        <>
+          <span className={cn("-ml-2 font-medium", workflow.state === "broken" ? "text-deny" : "text-wait")}>{STATE_LINE[workflow.state]}</span>
+          {SEP}
+        </>
+      )}
+      <Code tone="muted" className={workflow.state === "ok" ? "-ml-2 px-2" : undefined}>
+        {fileName(workflow.path)}
+      </Code>
+      {SEP}
+      <RoutineFact workflow={workflow} routines={routines} now={now} onNavigate={onNavigate} />
+      {SEP}
       {last === undefined ? (
-        <span className={PILL}>
-          Last run <b className="font-medium text-ink">never run</b>
-        </span>
+        <span className={FACT}>Never run</span>
       ) : (
-        <Link href={runHref(last)} onNavigate={onNavigate} className={PILL_LINK}>
-          <span className={last.status === "failed" ? "text-deny" : undefined}>Last run</span> <b className={cn("font-medium", last.status === "failed" ? "text-deny" : "text-ink")}>{lastRunWords(last, now)}</b>
+        <Link href={runHref(last)} onNavigate={onNavigate} title="Open the last run" className={cn(FACT_LINK, last.status === "failed" && "text-deny")}>
+          {running ? <span aria-hidden="true" className="size-3 animate-spin rounded-full border-2 border-line-strong border-t-clay motion-reduce:animate-none" /> : null}
+          <span>{lastRunWords(last, now)}</span>
         </Link>
       )}
-      {runs.length === 0 ? null : (
-        <Link href={runsPath(workflow.id)} onNavigate={onNavigate} className={PILL_LINK}>
-          {allRunsWords(runs.length)}
-          <span aria-hidden="true">→</span>
-        </Link>
+      {workflowModel === null || workflowModel === undefined ? null : (
+        <>
+          {SEP}
+          <WorkflowModelFact info={workflowModel} />
+        </>
       )}
-      {problems === null ? null : (
-        <span className={cn(PILL, problems === 0 ? "text-allow" : "text-deny")}>
-          <span aria-hidden="true">{problems === 0 ? "✓" : "✕"}</span> {checksWords(problems)}
-        </span>
+      {problems === null || problems === 0 ? null : (
+        <>
+          {SEP}
+          <span className="text-deny">{checksWords(problems)}</span>
+        </>
       )}
     </div>
+  );
+}
+
+/** The ⋯ menu: the file in Finder, its path, all its runs, and taking it off the list. */
+function MoreMenu({ workflow, runs, onReveal, onRemove, onNavigate }: { workflow: WorkflowEntryInfo; runs: readonly RunInfo[]; onReveal?: (path: string) => Promise<void>; onRemove?: () => void; onNavigate: (path: string) => void }) {
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <>
+      <Menu>
+        <MenuTrigger asChild>
+          <IconButton label="More about this workflow" tooltip="More" className="border border-line-strong">
+            <MoreIcon />
+          </IconButton>
+        </MenuTrigger>
+        <MenuContent align="end" className="min-w-64">
+          {onReveal === undefined ? null : (
+            <MenuItem
+              onSelect={() => {
+                setNote(null);
+                onReveal(workflow.path).catch((err: unknown) => setNote(actionErrorText(err, "Could not open the folder.")));
+              }}
+            >
+              Show in Finder
+            </MenuItem>
+          )}
+          <MenuItem
+            className="flex-col items-start gap-0"
+            onSelect={() => {
+              setNote(null);
+              writeClipboard(workflow.path).catch((err: unknown) => setNote(actionErrorText(err, "Could not copy the path.")));
+            }}
+          >
+            <span>Copy the path</span>
+            <Code tone="muted" className="max-w-72 text-meta wrap-anywhere">{workflow.path}</Code>
+          </MenuItem>
+          <MenuItem onSelect={() => onNavigate(runsPath(workflow.id))}>{runs.length === 0 ? "See all runs" : `See all runs (${runs.length})`}</MenuItem>
+          {onRemove === undefined ? null : <MenuItem onSelect={onRemove}>Remove from the list</MenuItem>}
+        </MenuContent>
+      </Menu>
+      {note === null ? null : (
+        <p role="alert" className="basis-full text-sm text-deny">
+          {note}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -192,7 +259,7 @@ function fileName(path: string): string {
 }
 
 /** One workflow in the main area: its title, its pills, Run…, and the editor (Steps, Steps and code, Code). */
-export function WorkflowDetail({ workflow, steps, code, runs, routines = [], codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, initialEditor, lastRun, now, onNavigate: navigateTo, onReveal, onStart, onChooseFolder, initialRunOpen = false }: WorkflowDetailProps) {
+export function WorkflowDetail({ workflow, steps, code, runs, routines = [], codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, initialEditor, lastRun, now, onNavigate: navigateTo, onReveal, onRemove, onStart, onChooseFolder, initialRunOpen = false }: WorkflowDetailProps) {
   const [runOpen, setRunOpen] = useState(initialRunOpen);
   const [dirty, setDirty] = useState(false);
   const [problems, setProblems] = useState<number | null>(initialEditor?.problems?.length ?? null);
@@ -205,38 +272,36 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
   };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
-      <header className="flex shrink-0 flex-wrap-reverse items-start justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
-          <h1 className="flex items-center gap-2 font-ui text-lg font-semibold">
-            <WorkflowDot state={workflow.state} />
+      <header className="flex shrink-0 flex-col gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <h1 className="flex min-w-0 flex-1 basis-48 items-center gap-2 font-ui text-title font-semibold">
+            {workflow.state === "ok" ? null : <WorkflowDot state={workflow.state} />}
             <span className="min-w-0 truncate">{workflow.title ?? workflow.name}</span>
-            <Code tone="muted" className="shrink-0 font-normal">{fileName(workflow.path)}</Code>
-            {workflow.project === null || workflow.project === undefined ? null : <Badge>project</Badge>}
           </h1>
-          <p className="text-meta text-muted">{STATE_LINE[workflow.state]}</p>
-          {workflow.description ? (
-            <p title={workflow.description} className="truncate text-meta text-muted">
-              {workflow.description}
-            </p>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {workflow.state === "ok" && onStart !== undefined ? (
+              <Button kind="primary" size="sm" onClick={() => setRunOpen(true)}>
+                Run…
+              </Button>
+            ) : workflow.state === "ok" ? (
+              <PendingButton kind="primary" reason="Not available here">
+                Run…
+              </PendingButton>
+            ) : (
+              <PendingButton kind="primary" reason="A workflow that does not load cannot run">
+                Run…
+              </PendingButton>
+            )}
+            <MoreMenu workflow={workflow} runs={runs} onReveal={onReveal} onRemove={onRemove} onNavigate={onNavigate} />
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {workflow.state === "ok" && onStart !== undefined ? (
-            <Button kind="primary" size="sm" onClick={() => setRunOpen(true)}>
-              Run…
-            </Button>
-          ) : workflow.state === "ok" ? (
-            <PendingButton kind="primary" reason="Not available here">
-              Run…
-            </PendingButton>
-          ) : (
-            <PendingButton kind="primary" reason="A workflow that does not load cannot run">
-              Run…
-            </PendingButton>
-          )}
-        </div>
+        {workflow.description ? (
+          <p title={workflow.description} className="max-w-column text-body text-muted">
+            {workflow.description}
+          </p>
+        ) : null}
+        <Facts workflow={workflow} routines={routines} runs={runs} problems={problems} workflowModel={workflowModel} now={now} onNavigate={onNavigate} />
       </header>
-      <Pills workflow={workflow} routines={routines} runs={runs} problems={problems} now={now} onNavigate={onNavigate} />
       {onStart === undefined ? null : <RunDialog open={runOpen} workflow={workflow}
           models={models}
           onStart={async (inputs, model) => {
