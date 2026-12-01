@@ -48,7 +48,7 @@ export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenA
   const sends = step.kind === "agent" && editable ? null : brief;
   return (
     <div role="group" aria-label="Selected step" className="flex flex-col gap-2 px-2 pt-1 pb-3 pl-11 text-sm">
-      <dl aria-label="About the step" className="m-0 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 border-t border-line pt-3">
+      <dl aria-label="About the step" className="m-0 grid grid-cols-4 gap-x-3 gap-y-2.5 border-t border-line pt-3">
         {step.kind === "code" ? (
           <Fact label="Runs">
             <span>

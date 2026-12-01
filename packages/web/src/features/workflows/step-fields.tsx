@@ -50,7 +50,7 @@ export function Fact({ label, id, children }: { label: string; id?: string | nul
   return (
     <>
       <dt className="pt-1 text-faint">{id === undefined || id === null ? label : <label htmlFor={id}>{label}</label>}</dt>
-      <dd className="m-0 flex min-w-0 flex-col gap-1 text-ink-soft wrap-anywhere">{children}</dd>
+      <dd className="col-span-3 m-0 flex min-w-0 flex-col gap-1 text-ink-soft wrap-anywhere">{children}</dd>
     </>
   );
 }
