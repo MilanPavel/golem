@@ -254,10 +254,8 @@ test("a failed check shows its count in the facts, and nothing shows before one 
   expect(within(screen.getByRole("group", { name: "About this workflow" })).getByText(`${SAMPLE_PR_DIGEST_PROBLEMS.length} problems`)).toBeTruthy();
 });
 
-test("the Code tab shows the file read only with a dot on each step's line, and Show in Finder reveals it", async () => {
-  const user = userEvent.setup();
-  const onReveal = vi.fn(() => Promise.resolve());
-  const { container } = render(detail({ onReveal }));
+test("the Code tab shows the file read only with a dot on each step's line", async () => {
+  const { container } = render(detail());
   const editor = screen.getByRole("textbox", { name: "Code of pr_digest" }) as HTMLTextAreaElement;
   expect(editor.readOnly).toBe(true);
   expect(editor.value).toBe(SAMPLE_PR_DIGEST_CODE);
@@ -265,9 +263,7 @@ test("the Code tab shows the file read only with a dot on each step's line, and 
   const gutter = container.querySelector(".code-editor-layer")?.textContent ?? "";
   expect(gutter.match(/●/g)).toHaveLength(4);
   expect(gutter).toContain("●12");
-  expect(screen.getByText(SAMPLE_PR_DIGEST.path)).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "Show in Finder" }));
-  expect(onReveal).toHaveBeenCalledWith(SAMPLE_PR_DIGEST.path);
+  expect(screen.queryByRole("button", { name: "Show in Finder" })).toBeNull();
   expect((await axe.run(container, noContrast)).violations).toEqual([]);
 });
 

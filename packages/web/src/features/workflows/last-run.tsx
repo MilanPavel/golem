@@ -37,7 +37,7 @@ export function LastRunBlock({ given, when, onOpen }: { given: readonly Workflow
   return (
     <section aria-label="What it gave in the last run" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline gap-2">
-        <h4 className="text-meta font-medium text-faint">What it gave in the last run</h4>
+        <h3 className="text-meta font-medium text-faint">What it gave in the last run</h3>
         <span className="text-meta text-faint">{when}</span>
         <span className="min-w-0 flex-1" />
         {onOpen === undefined ? null : (

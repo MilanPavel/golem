@@ -2,9 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, expect, test, vi } from "vitest";
-import type { WorkflowCheckResult, WorkflowEditStepResult, WorkflowSaveResult } from "../../store/workflows.ts";
-import { SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_ANSWER, SAMPLE_PR_DIGEST_EDITED_STEPS, SAMPLE_PR_DIGEST_HASH, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_PROPOSAL, SAMPLE_PR_DIGEST_PROPOSAL_PROBLEM, SAMPLE_PR_DIGEST_STEPS, SAMPLE_UNTRUSTED, WORKFLOWS_NOW, SAMPLE_UPGRADE, SAMPLE_UPGRADE_AGENTS, SAMPLE_UPGRADE_CODE, SAMPLE_UPGRADE_STEPS } from "./sample.ts";
-import { WorkflowDetail } from "./workflow-detail.tsx";
+import type { WorkflowCheckResult, WorkflowEditStepResult, WorkflowSaveResult } from "../../../store/workflows.ts";
+import { SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_ANSWER, SAMPLE_PR_DIGEST_EDITED_STEPS, SAMPLE_PR_DIGEST_HASH, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_PROPOSAL, SAMPLE_PR_DIGEST_PROPOSAL_PROBLEM, SAMPLE_PR_DIGEST_STEPS, SAMPLE_UNTRUSTED, WORKFLOWS_NOW, SAMPLE_UPGRADE, SAMPLE_UPGRADE_AGENTS, SAMPLE_UPGRADE_CODE, SAMPLE_UPGRADE_STEPS } from "../sample.ts";
+import { WorkflowDetail } from "../workflow-detail.tsx";
 import { WorkflowEditor, type WorkflowEditorProps } from "./workflow-editor.tsx";
 
 type CheckFn = (code: string) => Promise<WorkflowCheckResult>;
@@ -20,11 +20,12 @@ function editor(props: Partial<WorkflowEditorProps> = {}) {
 
 const saved = (code_hash: string, extra: Partial<WorkflowSaveResult> = {}): WorkflowSaveResult => ({ code_hash, problems: [], steps: SAMPLE_PR_DIGEST_STEPS, workflow: SAMPLE_PR_DIGEST, ...extra });
 
-test("the outline is read from the code, numbered, with for each and if", () => {
+test("the flow is read from the code, with for each and if, and has no step numbers", () => {
   render(editor());
   const items = within(screen.getByRole("list", { name: "Outline" })).getAllByRole("listitem");
   expect(items).toHaveLength(4);
-  expect(items[1]!.textContent).toContain("2Summarise each pull request");
+  expect(items[1]!.textContent).toContain("Summarise each pull request");
+  expect(items[1]!.textContent).not.toContain("2Summarise");
   expect(items[1]!.textContent).toContain("Once for each pulls");
   expect(items[3]!.textContent).toContain('if reviewed["verdict"] != "reject"');
 });
@@ -40,23 +41,65 @@ test("a step shows its item after the title, and a group reads its title or At t
   const list = within(screen.getByRole("list", { name: "Outline" }));
   const items = list.getAllByRole("listitem");
   expect(items[0]!.textContent).toContain("Both folders");
-  expect(items[0]!.textContent).toContain("1Check foldergolem");
+  expect(items[0]!.textContent).toContain("Check foldergolem");
   expect(items[1]!.textContent).not.toContain("Both folders");
   expect(items[2]!.textContent).toContain("At the same time");
   expect(items[3]!.textContent).toContain("Once for each f in folders");
   expect(items[3]!.textContent).not.toContain("for each for each");
 });
 
-test("a step in the outline selects it, shows its fields and marks its lines", async () => {
+test("a step opens in place with its facts, and a second click closes it", async () => {
+  const user = userEvent.setup();
+  const { container } = render(editor());
+  expect(screen.queryByRole("group", { name: "Selected step" })).toBeNull();
+  expect(screen.queryByText(/Pick a step in the outline/)).toBeNull();
+  const row = screen.getByRole("button", { name: /Summarise each pull request/ });
+  expect(row.getAttribute("aria-expanded")).toBe("false");
+  await user.click(row);
+  const pane = within(screen.getByRole("group", { name: "Selected step" }));
+  expect(pane.getByText("Saved")).toBeTruthy();
+  // The step's own code is not repeated in the facts: the code pane shows it, with a band.
+  expect(pane.queryByLabelText("Lines of the step")).toBeNull();
+  expect(container.querySelectorAll(".code-editor-band[data-kind='step']")).toHaveLength(1);
+  expect(row.getAttribute("aria-current")).toBe("step");
+  expect(row.getAttribute("aria-expanded")).toBe("true");
+  // It needs the step before it, by name, as a link that opens that step.
+  expect(pane.getByText("Needs")).toBeTruthy();
+  await user.click(pane.getByRole("button", { name: "List the pull requests" }));
+  expect(screen.getByRole("button", { name: /List the pull requests/, expanded: true })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /List the pull requests/ }));
+  expect(screen.queryByRole("group", { name: "Selected step" })).toBeNull();
+  expect(container.querySelectorAll(".code-editor-band[data-kind='step']")).toHaveLength(0);
+});
+
+test("an open step leaves out a row that has nothing to say", async () => {
   const user = userEvent.setup();
   render(editor());
-  expect(screen.getByText(/Pick a step in the outline/)).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: /Summarise each pull request/ }));
+  await user.click(screen.getByRole("button", { name: /List the pull requests/ }));
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  expect(pane.getByText("Model")).toBeTruthy();
-  expect(pane.getByText("lines 15–17")).toBeTruthy();
-  expect(pane.getByLabelText("Lines of the step").textContent).toContain("run.parallel(");
-  expect(screen.getByRole("button", { name: /Summarise each pull request/ }).getAttribute("aria-current")).toBe("step");
+  expect(pane.queryByText("Needs")).toBeNull();
+  expect(pane.queryByText(/Uses nothing/)).toBeNull();
+  expect(pane.queryByText("Sends")).toBeNull();
+  expect(pane.queryByText("Gets back")).toBeNull();
+  expect(pane.queryByRole("checkbox")).toBeNull();
+});
+
+test("the line range of a row is a link that shows the lines in the code, even from the Flow view", async () => {
+  const user = userEvent.setup();
+  render(editor({ initial: { view: "outline" } }));
+  expect(screen.queryByRole("textbox", { name: "Code of pr_digest" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Show lines 15–17 in the code" }));
+  const box = screen.getByRole("textbox", { name: "Code of pr_digest" }) as HTMLTextAreaElement;
+  expect(box.scrollTop).toBeGreaterThan(0);
+  expect(screen.getByRole("button", { name: "Both" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("the margin has a dot where a step starts and no step number", () => {
+  const { container } = render(editor());
+  const gutter = container.querySelector(".code-editor-layer")?.textContent ?? "";
+  expect(gutter.match(/●/g)).toHaveLength(4);
+  expect(gutter).toContain("●12");
+  expect(gutter).not.toContain("1 ●");
 });
 
 test("picking a step scrolls the code to its first line, and the focus stays on the step", async () => {
@@ -86,12 +129,14 @@ test("the caret in a step's lines selects that step", async () => {
   box.setSelectionRange(at, at);
   fireEvent.keyUp(box);
   await waitFor(() => expect(screen.getByRole("button", { name: /Check the digest/ }).getAttribute("aria-current")).toBe("step"));
+  expect(screen.getByRole("group", { name: "Selected step" })).toBeTruthy();
 });
 
-test("the view toggle hides the code or the outline", async () => {
+test("the view switch says Flow, Both and Code, opens on Both, and hides the code or the flow", async () => {
   const user = userEvent.setup();
   render(editor());
-  await user.click(screen.getByRole("button", { name: "Steps" }));
+  expect(screen.getByRole("button", { name: "Both" }).getAttribute("aria-pressed")).toBe("true");
+  await user.click(screen.getByRole("button", { name: "Flow" }));
   expect(screen.queryByRole("textbox", { name: "Code of pr_digest" })).toBeNull();
   expect(screen.getByRole("list", { name: "Outline" })).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Code" }));
@@ -103,7 +148,8 @@ test("after a pause the code is checked, and an edit that removes a step redraws
   const user = userEvent.setup();
   const onCheck = vi.fn<CheckFn>(async () => ({ problems: [], steps: SAMPLE_PR_DIGEST_EDITED_STEPS }));
   render(editor({ onCheck, onSave: async () => saved("h2") }));
-  await waitFor(() => expect(screen.getByText("✓ checks pass")).toBeTruthy(), WAIT);
+  await waitFor(() => expect(screen.getByText("✓ Checks pass")).toBeTruthy(), WAIT);
+  expect(screen.getAllByText(/Checks pass/i)).toHaveLength(1);
   onCheck.mockClear();
   await user.type(screen.getByRole("textbox", { name: "Code of pr_digest" }), "#");
   expect(screen.getByText("1 change not saved")).toBeTruthy();
@@ -134,8 +180,10 @@ test("Save writes the code against the hash it started from, and ⌘S does the s
   render(editor({ onSave }));
   const box = screen.getByRole("textbox", { name: "Code of pr_digest" });
   await user.type(box, "#");
+  expect(screen.queryByRole("button", { name: "Save" })).not.toBeNull();
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(screen.getByText("Saved.")).toBeTruthy());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+  expect(screen.getAllByText("Saved").length).toBeGreaterThan(0);
   expect(onSave).toHaveBeenLastCalledWith(expect.stringContaining("#"), SAMPLE_PR_DIGEST_HASH);
   expect(screen.queryByText("1 change not saved")).toBeNull();
   // Nothing changed, so ⌘S writes nothing. The next save starts from the new hash.
@@ -217,7 +265,7 @@ test("asking golem shows the proposal as new steps and a diff, and writes nothin
   expect(items[2]!.textContent).toContain("changed");
   const diff = within(screen.getByRole("list", { name: "Diff" }));
   expect(diff.getByText(/Leave out drafts/).closest("li")!.textContent).toContain("+");
-  expect(screen.getByText("✓ checks pass on the proposal")).toBeTruthy();
+  expect(screen.getByText("✓ Checks pass on the proposal")).toBeTruthy();
   expect(screen.queryByRole("textbox", { name: "Code of pr_digest" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   expect(onSave).not.toHaveBeenCalled();
@@ -317,7 +365,7 @@ test("an answer is marked as changing nothing, has no Apply, and a step number s
   expect((screen.getByRole("textbox", { name: "Code of pr_digest" }) as HTMLTextAreaElement).value).toBe(SAMPLE_PR_DIGEST_CODE);
   expect(within(screen.getByRole("list", { name: "Outline" })).queryByRole("button", { current: "step" })).toBeNull();
   await user.click(answer.getAllByRole("button", { name: "step 2" })[0]!);
-  expect(screen.getByRole("group", { name: "Selected step" }).textContent).toContain("Summarise each pull request");
+  expect(screen.getByRole("button", { name: /Summarise each pull request/ }).getAttribute("aria-current")).toBe("step");
   // The step is now selected, so it can be explained, and the answer can be closed.
   expect(screen.getByRole("button", { name: "explain step 2" })).toBeTruthy();
   await user.click(answer.getByRole("button", { name: "Close" }));
@@ -390,7 +438,7 @@ test("a field writes one argument: the daemon's text becomes an unsaved edit and
   const onEditStep = vi.fn<EditFn>(async () => ({ code: edited, steps, problems: [] }));
   render(fieldsEditor(onEditStep));
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  const brief = pane.getByLabelText("brief");
+  const brief = pane.getByLabelText("Brief");
   await user.clear(brief);
   await user.type(brief, "Upgrade httpx.");
   await user.tab();
@@ -408,12 +456,12 @@ test("the agent and the model are selects, and a change is sent at once", async 
   const onOpenAgent = vi.fn();
   render(fieldsEditor(onEditStep, { onOpenAgent, models: ["qwen3.5:9b", "deepseek/chat"] }));
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  expect(within(pane.getByLabelText("agent")).getAllByRole("option").map((option) => option.textContent)).toEqual([...SAMPLE_UPGRADE_AGENTS]);
+  expect(within(pane.getByLabelText("Agent")).getAllByRole("option").map((option) => option.textContent)).toEqual([...SAMPLE_UPGRADE_AGENTS]);
   // The models you have set up are offered; the old wish word the file has stays, marked, and no other is offered.
-  expect(within(pane.getByLabelText("model")).getAllByRole("option").map((option) => option.textContent)).toEqual(["The workflow's model", "cheapest (old word)", "qwen3.5:9b", "deepseek/chat"]);
-  await user.selectOptions(pane.getByLabelText("model"), "deepseek/chat");
+  expect(within(pane.getByLabelText("Model")).getAllByRole("option").map((option) => option.textContent)).toEqual(["The workflow's model", "cheapest (old word)", "qwen3.5:9b", "deepseek/chat"]);
+  await user.selectOptions(pane.getByLabelText("Model"), "deepseek/chat");
   await waitFor(() => expect(onEditStep).toHaveBeenCalledWith(SAMPLE_UPGRADE_CODE, "agent:worker", "model", "deepseek/chat"));
-  await user.selectOptions(pane.getByLabelText("agent"), "reviewer");
+  await user.selectOptions(pane.getByLabelText("Agent"), "reviewer");
   await waitFor(() => expect(onEditStep).toHaveBeenCalledWith(SAMPLE_UPGRADE_CODE, "agent:worker", "type", "reviewer"));
   await user.click(pane.getByRole("button", { name: "agents/worker.md ↗" }));
   expect(onOpenAgent).toHaveBeenCalledWith("worker");
@@ -424,11 +472,11 @@ test("a field that was not changed writes nothing, and a missing one is added wh
   const onEditStep = vi.fn<EditFn>(async (code) => ({ code, steps: SAMPLE_UPGRADE_STEPS, problems: [] }));
   render(fieldsEditor(onEditStep));
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  await user.click(pane.getByLabelText("brief"));
+  await user.click(pane.getByLabelText("Brief"));
   await user.tab();
   expect(onEditStep).not.toHaveBeenCalled();
-  expect(pane.getByText("Not written in the code. Ticking it adds it.")).toBeTruthy();
-  await user.click(pane.getByRole("checkbox", { name: "Only once" }));
+  expect(pane.getByText("No")).toBeTruthy();
+  await user.click(pane.getByRole("button", { name: /Save this answer/ }));
   await waitFor(() => expect(onEditStep).toHaveBeenCalledWith(SAMPLE_UPGRADE_CODE, "agent:worker", "key", "worker-upgrade-httpx-fix"));
 });
 
@@ -437,26 +485,26 @@ function keyedSteps(literal: boolean) {
   return SAMPLE_UPGRADE_STEPS.map((step) => (step.id === "agent:worker" ? { ...step, key: key.source, args: [...(step.args ?? []), key] } : step));
 }
 
-test("a written key is a ticked box, and unticking it sends a null value that takes key out", async () => {
+test("a written key reads Yes with what it means, and Stop saving it sends a null value that takes key out", async () => {
   const user = userEvent.setup();
   const onEditStep = vi.fn<EditFn>(async (code) => ({ code, steps: SAMPLE_UPGRADE_STEPS, problems: [] }));
   render(fieldsEditor(onEditStep, { steps: keyedSteps(true) }));
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  const box = pane.getByRole("checkbox", { name: "Only once" }) as HTMLInputElement;
-  expect(box.checked).toBe(true);
-  expect(box.disabled).toBe(false);
-  expect(pane.getByText("Unticking it takes key out of line 7 of the code.")).toBeTruthy();
-  await user.click(box);
+  expect(pane.getByText("Yes")).toBeTruthy();
+  expect(pane.getByText("If the run stops and starts again, golem uses the saved answer and does not pay for this call a second time.")).toBeTruthy();
+  expect(pane.queryByRole("checkbox")).toBeNull();
+  await user.click(pane.getByRole("button", { name: /Stop saving it/ }));
   await waitFor(() => expect(onEditStep).toHaveBeenCalledWith(SAMPLE_UPGRADE_CODE, "agent:worker", "key", null));
 });
 
-test("a key the code computes stays ticked and says it is set in code", () => {
+test("a key the code computes reads Yes and Set in code, with a link to its line and nothing greyed", async () => {
+  const user = userEvent.setup();
   render(fieldsEditor(vi.fn<EditFn>(), { steps: keyedSteps(false) }));
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  const box = pane.getByRole("checkbox", { name: "Only once" }) as HTMLInputElement;
-  expect(box.checked).toBe(true);
-  expect(box.disabled).toBe(true);
-  expect(pane.getByText("The code computes this key, so it is set in code (line 7).")).toBeTruthy();
+  expect(pane.getByText("Yes")).toBeTruthy();
+  expect(pane.queryByRole("checkbox")).toBeNull();
+  expect(pane.queryByRole("button", { name: /Stop saving it/ })).toBeNull();
+  await user.click(pane.getByRole("button", { name: "Set in code, line 7" }));
 });
 
 test("a value the code computes is shown as source, set in code, and jumps to its line", async () => {
@@ -464,7 +512,7 @@ test("a value the code computes is shown as source, set in code, and jumps to it
   const onEditStep = vi.fn<EditFn>(async (code) => ({ code, steps: SAMPLE_UPGRADE_STEPS, problems: [] }));
   render(fieldsEditor(onEditStep, { initial: { selected: "agent:reviewer", problems: [] } }));
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  expect(pane.queryByLabelText("brief")).toBeNull();
+  expect(pane.queryByLabelText("Brief")).toBeNull();
   expect(pane.getByText(`f"Check {fix['answer']}"`)).toBeTruthy();
   await user.click(pane.getByRole("button", { name: "Set brief in code, line 8" }));
   expect(onEditStep).not.toHaveBeenCalled();
@@ -477,7 +525,7 @@ test("a refused field shows the daemon's reason and the text stays", async () =>
   });
   render(fieldsEditor(onEditStep));
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  const budget = pane.getByLabelText("budget");
+  const budget = pane.getByLabelText("Budget");
   await user.clear(budget);
   await user.type(budget, "$0{enter}");
   expect((await pane.findByRole("alert")).textContent).toContain("budget must be more than $0");
@@ -487,11 +535,14 @@ test("a refused field shows the daemon's reason and the text stays", async () =>
 
 test("a code step has no fields, and without onEditStep the fields are not offered", () => {
   const { unmount } = render(fieldsEditor(vi.fn<EditFn>(), { initial: { selected: "code-1", problems: [] } }));
-  expect(screen.getByRole("group", { name: "Selected step" }).textContent).toContain("A code step has no fields to edit here");
-  expect(screen.queryByLabelText("brief")).toBeNull();
+  const code = within(screen.getByRole("group", { name: "Selected step" }));
+  expect(code.getByText("Runs")).toBeTruthy();
+  expect(code.getByText(/plain Python, no model, free/)).toBeTruthy();
+  expect(code.queryByText("Saved")).toBeNull();
+  expect(screen.queryByLabelText("Brief")).toBeNull();
   unmount();
   render(fieldsEditor(vi.fn<EditFn>(), { onEditStep: undefined }));
-  expect(screen.queryByLabelText("brief")).toBeNull();
+  expect(screen.queryByLabelText("Brief")).toBeNull();
   expect(screen.getByRole("group", { name: "Selected step" }).textContent).toContain("Read only");
 });
 
@@ -511,21 +562,30 @@ test("a step card says its kind in words, its repeat and its condition, and a gr
   expect(items[2]!.textContent).not.toContain("kind");
 });
 
-test("the pane says what a step does, what it repeats and what it uses, and its code links to the file", async () => {
+test("a row says what a step does and what it repeats, and an open one names the steps it needs as links", async () => {
   const user = userEvent.setup();
   const steps = [
     { id: "a", kind: "step", title: "Read the list", lines: [12, 12] as [number, number], does: "Reads the list." },
     { id: "b", kind: "step", title: "Save it", lines: [13, 14] as [number, number], does: "Saves each item.", for_each: "item in items", after: ["a"] },
   ];
   render(editor({ steps, initial: { selected: "b", view: "outline" } }));
+  const row = screen.getByRole("button", { name: /Save it/ });
+  expect(row.textContent).toContain("Saves each item.");
+  expect(row.textContent).toContain("↻ Once for each item in items");
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  expect(pane.getByText("Saves each item.")).toBeTruthy();
-  expect(pane.getByText("Once for each item in items")).toBeTruthy();
-  expect(pane.getByText("Read the list · step 1")).toBeTruthy();
   expect(screen.queryByRole("textbox", { name: "Code of pr_digest" })).toBeNull();
-  await user.click(pane.getByRole("button", { name: "Show in the file" }));
+  await user.click(pane.getByRole("button", { name: "Read the list" }));
+  expect(screen.getByRole("button", { name: /Read the list/ }).getAttribute("aria-expanded")).toBe("true");
+  await user.click(screen.getByRole("button", { name: "Show line 12 in the code" }));
   expect(screen.getByRole("textbox", { name: "Code of pr_digest" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Steps and code" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Both" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("Ask golem in an open step puts the cursor in the ask box", async () => {
+  const user = userEvent.setup();
+  render(editor({ onPropose: vi.fn<ProposeFn>(), onSave: async () => saved("h2"), initial: { selected: "s2", problems: [] } }));
+  await user.click(within(screen.getByRole("group", { name: "Selected step" })).getByRole("button", { name: "Ask golem" }));
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }));
 });
 
 const MINE = { model: null, now: "qwen3.5:9b", ready: true, note: null } as const;
@@ -559,7 +619,7 @@ test("choosing the workflow's model on a step removes its model=, and choosing t
   const onEditStep = vi.fn<EditFn>(async (code) => ({ code, steps: SAMPLE_UPGRADE_STEPS, problems: [], workflow_model: written }));
   render(fieldsEditor(onEditStep, { models: ["qwen3.5:9b"], workflowModel: written }));
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  const field = pane.getByLabelText("model") as HTMLSelectElement;
+  const field = pane.getByLabelText("Model") as HTMLSelectElement;
   expect(Array.from(field.options)[0]?.textContent).toBe("The workflow's model");
   await user.selectOptions(field, "");
   await waitFor(() => expect(onEditStep).toHaveBeenCalledWith(SAMPLE_UPGRADE_CODE, "agent:worker", "model", null));

@@ -100,7 +100,7 @@ test("a described workflow opens with its steps and checks, unsaved, and nothing
   expect(screen.getByRole("heading", { name: /Weekly invoices/ })).toBeTruthy();
   expect(screen.getByText(/Nothing has run and nothing is saved/)).toBeTruthy();
   expect(screen.getByText(/Written by qwen3.5:9b/)).toBeTruthy();
-  expect(screen.getByText("✓ checks pass")).toBeTruthy();
+  expect(screen.getByText("✓ Checks pass")).toBeTruthy();
   expect(screen.getByText(/changes? not saved/)).toBeTruthy();
   expect(within(screen.getByRole("list", { name: "Outline" })).getAllByRole("listitem").length).toBeGreaterThan(1);
   expect(onCreate).not.toHaveBeenCalled();
@@ -148,7 +148,7 @@ test("Save creates the file from the draft, then asks Run it on a schedule? and 
   await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(onCreate).toHaveBeenCalledWith("weekly_invoices", null, SAMPLE_DRAFT.code));
   const ask = await screen.findByRole("group", { name: "Run it on a schedule?" });
-  expect(screen.getByText("Saved.")).toBeTruthy();
+  expect(screen.getAllByText("Saved")).toBeTruthy();
   expect((await axe.run(container, noContrast)).violations).toEqual([]);
   await user.click(within(ask).getByRole("button", { name: "Yes, add a routine" }));
   expect(onNavigate).toHaveBeenCalledWith(`/routines?new&workflow=${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`);
@@ -167,7 +167,7 @@ test("after the first Save, a later Save writes the file it made and does not cr
   await screen.findByRole("group", { name: "Run it on a schedule?" });
   await user.click(screen.getByRole("button", { name: "Not now" }));
   expect(screen.queryByRole("group", { name: "Run it on a schedule?" })).toBeNull();
-  await user.click(await screen.findByRole("button", { name: "Steps and code" }));
+  await user.click(await screen.findByRole("button", { name: "Both" }));
   await user.click(screen.getByRole("textbox", { name: /Code of/ }));
   await user.keyboard("# more");
   await user.click(screen.getByRole("button", { name: "Save" }));
@@ -432,7 +432,7 @@ test("a step's field changed in an unsaved draft is edited by the draft's name a
   await openDraft(user, { onDraft, onEditStep, onCreate });
   await user.click(within(screen.getByRole("list", { name: "Outline" })).getByRole("button", { name: /worker/ }));
   const pane = within(screen.getByRole("group", { name: "Selected step" }));
-  const brief = pane.getByLabelText("brief");
+  const brief = pane.getByLabelText("Brief");
   await user.clear(brief);
   await user.type(brief, "Upgrade httpx.");
   await user.tab();

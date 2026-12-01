@@ -107,7 +107,7 @@ test("/workflows/:id?step= selects that step, and the last run is read once, for
     raw.workflowStatus.mockResolvedValue({ run: { ...RUN, workflow_run_id: "wr_digest", workflow_id: SAMPLE_PR_DIGEST.id, name: "pr_digest", status: "done", trigger: "manual", inputs: {}, started_at: RUN.started_at } as never, steps: SAMPLE_PR_DIGEST_LAST_RUN.steps as never, reviews: [] });
   });
   const pane = await screen.findByRole("group", { name: "Selected step" });
-  expect(within(pane).getByRole("heading", { name: /Summarise each pull request/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Summarise each pull request/ }).getAttribute("aria-expanded")).toBe("true");
   expect(await within(pane).findByRole("region", { name: "What it gave in the last run" })).toBeTruthy();
   expect(fake.raw.workflowStatus).toHaveBeenCalledTimes(1);
   expect(fake.raw.workflowStatus).toHaveBeenCalledWith("wr_digest");

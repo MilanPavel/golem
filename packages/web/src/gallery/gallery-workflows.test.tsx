@@ -56,7 +56,8 @@ test("the gallery's Workflow editor stories draw each state", () => {
       "Workflow editor, problems",
       "Workflow editor, conflict",
       "Workflow editor, selected step",
-      "Workflow editor, outline only",
+      "Workflow editor, flow only",
+      "Workflow editor, code only",
       "Workflow editor, broken file",
       "Workflow editor, untrusted, read only",
       "Workflow editor, ask golem, asking",
@@ -81,17 +82,20 @@ test("the gallery's Workflow editor stories draw each state", () => {
   // No other test checks these: the outline of an edit, the selected step and the outline-only view of the sample,
   // the broken file, the text a person types to ask, and the model and agent of a step.
   expect(within(story("Workflow editor, edited, not saved").getByRole("list", { name: "Outline" })).getAllByRole("listitem")).toHaveLength(3);
-  expect(story("Workflow editor, selected step").getByRole("group", { name: "Selected step" }).textContent).toContain("Summarise each pull request");
-  expect(story("Workflow editor, outline only").queryByRole("textbox")).toBeNull();
-  const stepsView = story("Workflow editor, outline only").getByRole("group", { name: "Selected step" });
-  expect(stepsView.textContent).toContain("Asks you to look at the digest before it goes out.");
-  expect(stepsView.textContent).toContain("Summarise each pull request · step 2");
+  expect(story("Workflow editor, selected step").getByRole("button", { name: /Summarise each pull request/ }).getAttribute("aria-expanded")).toBe("true");
+  expect(story("Workflow editor, flow only").queryByRole("textbox")).toBeNull();
+  const flowView = story("Workflow editor, flow only");
+  expect(flowView.getByRole("button", { name: /Check the digest/ }).textContent).toContain("Asks you to look at the digest before it goes out.");
+  expect(within(flowView.getByRole("group", { name: "Selected step" })).getByRole("button", { name: "Summarise each pull request" })).toBeTruthy();
+  const codeView = story("Workflow editor, code only");
+  expect(codeView.getByRole("textbox", { name: "Code of pr_digest" })).toBeTruthy();
+  expect(codeView.queryByRole("list", { name: "Outline" })).toBeNull();
   expect(story("Workflow editor, broken file").getByRole("alert").textContent).toContain("ImportError");
   expect((story("Workflow editor, ask golem, asking").getByRole("textbox", { name: "Ask golem to change this workflow" }) as HTMLInputElement).value).toBe("add a step after 1");
   const fields = story("Step fields, agent step").getByRole("group", { name: "Selected step" });
-  expect((within(fields).getByLabelText("agent") as HTMLSelectElement).value).toBe("worker");
-  expect((within(fields).getByLabelText("model") as HTMLSelectElement).value).toBe("cheapest");
-  expect((within(fields).getByLabelText("budget") as HTMLInputElement).value).toBe("$0.50");
+  expect((within(fields).getByLabelText("Agent") as HTMLSelectElement).value).toBe("worker");
+  expect((within(fields).getByLabelText("Model") as HTMLSelectElement).value).toBe("cheapest");
+  expect((within(fields).getByLabelText("Budget") as HTMLInputElement).value).toBe("$0.50");
   expect(story("Step fields, a field refused").getByRole("alert").textContent).toContain("model is a wish");
 });
 

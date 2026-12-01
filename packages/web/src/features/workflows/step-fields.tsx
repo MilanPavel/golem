@@ -8,27 +8,21 @@ import { suggestedKey } from "./text.ts";
 /** The old wish words (`golem.agents.model.WISHES`). They still work in a file that has them, and are no longer offered. */
 export const WISHES = ["cheapest", "same", "stronger", "local", "budget", "frontier"] as const;
 
-type FieldKind = "text" | "area" | "agent" | "model" | "money" | "once";
+type FieldKind = "text" | "area" | "agent" | "model" | "money";
 type FieldSpec = { label: string; arg: string; kind: FieldKind };
 
-/** `key=` is shown as a tick box: "Only once". */
-const KEY: FieldSpec = { label: "Only once", arg: "key", kind: "once" };
-
-/** The fields of each kind of step: the argument each one writes. A code step has none. */
+/** The fields of each kind of step: the argument each one writes. A code step has none. `key=` is the Saved row, `SavedRow`. */
 export function fieldsOf(kind: string): readonly FieldSpec[] {
   if (kind === "agent") {
     return [
-      { label: "brief", arg: "brief", kind: "area" },
-      { label: "agent", arg: "type", kind: "agent" },
-      { label: "model", arg: "model", kind: "model" },
-      { label: "budget", arg: "budget", kind: "money" },
-      KEY,
+      { label: "Brief", arg: "brief", kind: "area" },
+      { label: "Agent", arg: "type", kind: "agent" },
+      { label: "Model", arg: "model", kind: "model" },
+      { label: "Budget", arg: "budget", kind: "money" },
     ];
   }
-  if (kind === "llm") return [{ label: "model", arg: "model", kind: "model" }, KEY];
-  if (kind === "skill") return [{ label: "model", arg: "model", kind: "model" }, KEY];
-  if (kind === "code") return [];
-  return [KEY];
+  if (kind === "llm" || kind === "skill") return [{ label: "Model", arg: "model", kind: "model" }];
+  return [];
 }
 
 export type StepFieldsProps = {
@@ -51,14 +45,13 @@ function argOf(step: WorkflowOutlineStep, name: string): WorkflowStepArg | undef
   return (step.args ?? []).find((arg) => arg.name === name);
 }
 
-function Row({ label, id, children }: { label: string; id: string | null; children: ReactNode }) {
+/** One row of an open step's facts: a quiet word, then what it says. The rows sit in a `dl` that has the two columns. */
+export function Fact({ label, id, children }: { label: string; id?: string | null; children: ReactNode }) {
   return (
-    <div className="flex gap-3 text-sm">
-      <dt className="w-16 shrink-0 pt-1 text-meta text-faint">
-        {id === null ? label : <label htmlFor={id}>{label}</label>}
-      </dt>
-      <dd className="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">{children}</dd>
-    </div>
+    <>
+      <dt className="pt-1 text-faint">{id === undefined || id === null ? label : <label htmlFor={id}>{label}</label>}</dt>
+      <dd className="col-span-3 m-0 flex min-w-0 flex-col gap-1 text-ink-soft wrap-anywhere">{children}</dd>
+    </>
   );
 }
 
@@ -74,7 +67,7 @@ export function modelNote(step: WorkflowOutlineStep, arg: WorkflowStepArg | unde
   const where = arg === undefined ? "" : ` Written on line ${arg.line}.`;
   if (now === null) return `No model is chosen, and golem has no default model yet.${where}`;
   if (step.model_ready === false) return `${now} is not set up on this machine, so this step would stop.${where}`;
-  return arg === undefined ? `Uses ${now}: the workflow's model, else golem's default. Choosing one here writes it on this step.` : `Uses ${now}.${where}`;
+  return arg === undefined ? `Now ${now}. Choosing another writes model= on this step.` : `Now ${now}.${where}`;
 }
 
 function Control({ spec, step, value, id, busy, agents, models, onCommit }: { spec: FieldSpec; step: WorkflowOutlineStep; value: string | null; id: string; busy: boolean; agents: readonly string[]; models: readonly string[]; onCommit: (value: string | null) => void }) {
@@ -144,60 +137,75 @@ function Control({ spec, step, value, id, busy, agents, models, onCommit }: { sp
 }
 
 /**
- * `key=` as a tick box. Ticking a step with no key writes one made from its title; unticking takes the key out of the
- * call (a null value). A key the code computes cannot be taken out from here (the daemon refuses a computed value), and a
- * step that repeats needs a key for each round, which only the code can say: both point to the code, with the reason shown.
+ * `key=`, as a sentence: "Yes" when the step has a key, with what that means, or "No". A key written as text can be taken out and a
+ * missing one added from here. A key the code computes, and a step that repeats (each round needs its own key), are set in the code.
  */
-function OnceBox({ step, arg, id, busy, error, onSet, onJump }: { step: WorkflowOutlineStep; arg: WorkflowStepArg | undefined; id: string; busy: boolean; error: string | null; onSet: (value: string | null) => void; onJump?: (line: number) => void }) {
-  const on = arg !== undefined;
-  const computed = on && !arg.literal;
+export function SavedRow({ step, onEdit, onJump, refused = null }: { step: WorkflowOutlineStep; onEdit?: (name: string, value: string | null) => Promise<void>; onJump?: (line: number) => void; refused?: { name: string; message: string } | null }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(refused !== null && refused.name === "key" ? refused.message : null);
+  const arg = argOf(step, "key");
+  const on = arg !== undefined || Boolean(step.key);
+  const computed = arg !== undefined && !arg.literal;
   const repeats = !on && Boolean(step.for_each);
-  const hint = on ? `key=${arg.source}` : repeats ? "key=f\"…{item}\"" : `key="${suggestedKey(step)}"`;
+
+  async function set(value: string | null): Promise<void> {
+    if (onEdit === undefined) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onEdit("key", value);
+    } catch (reason) {
+      setError(reason instanceof Error && reason.message !== "" ? reason.message : "The field was not changed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <>
-      <span className="flex items-start gap-2">
-        <input
-          id={id}
-          type="checkbox"
-          aria-describedby={`${id}-note`}
-          checked={on}
-          disabled={busy || computed || repeats}
-          onChange={() => onSet(on ? null : suggestedKey(step))}
-          className="mt-1 accent-clay"
-        />
-        <span className="min-w-0">
-          If the run stops and starts again, this step is not done a second time.
-          <span className="block text-meta text-faint">
-            In the code: <Code tone="muted">{hint}</Code>
-          </span>
-        </span>
-      </span>
-      <span id={`${id}-note`} className={cn("text-meta wrap-anywhere", error === null ? "text-faint" : "text-deny")} role={error === null ? undefined : "alert"}>
-        {error ??
-          (busy
-            ? "Writing…"
-            : repeats
-              ? "This step repeats, so each round needs its own key. Write it in the code."
-              : computed
-                ? `The code computes this key, so it is set in code (line ${arg.line}).`
-                : on
-                  ? `Unticking it takes key out of line ${arg.line} of the code.`
-                  : "Not written in the code. Ticking it adds it.")}
-        {on && onJump !== undefined ? (
-          <>
-            {" "}
-            <button type="button" onClick={() => onJump(arg.line)} aria-label={`Show key in code, line ${arg.line}`} className="text-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
-              show ↗
+    <Fact label="Saved">
+      {on ? (
+        <>
+          <p className="m-0 font-medium text-allow">Yes</p>
+          <p className="m-0 text-muted">If the run stops and starts again, golem uses the saved answer and does not pay for this call a second time.</p>
+          {computed && arg !== undefined ? (
+            <p className="m-0 text-muted">
+              {onJump === undefined ? (
+                `Set in code, line ${arg.line}`
+              ) : (
+                <button type="button" onClick={() => onJump(arg.line)} className="text-clay-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
+                  Set in code, line {arg.line}
+                </button>
+              )}
+            </p>
+          ) : onEdit !== undefined && arg !== undefined ? (
+            <button type="button" disabled={busy} onClick={() => void set(null)} className="self-start text-meta text-muted underline underline-offset-2 outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2">
+              {busy ? "Writing…" : `Stop saving it (takes key= out of line ${arg.line})`}
             </button>
-          </>
-        ) : null}
-      </span>
-    </>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <p className="m-0">No</p>
+          {repeats ? (
+            <p className="m-0 text-muted">This step repeats, so each round needs its own key. Write it in the code.</p>
+          ) : onEdit === undefined ? null : (
+            <button type="button" disabled={busy} onClick={() => void set(suggestedKey(step))} className="self-start text-meta text-clay-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
+              {busy ? "Writing…" : "Save this answer (adds key= to the call)"}
+            </button>
+          )}
+        </>
+      )}
+      {error === null ? null : (
+        <span role="alert" className="text-meta text-deny">
+          {error}
+        </span>
+      )}
+    </Fact>
   );
 }
 
 /**
- * The fields of the selected step (mock § B). Each one is one argument of the step's call: changing it writes exactly
+ * The editable rows of an open step, in the facts list of `StepDetails`. Each one is one argument of the step's call: changing it writes exactly
  * that argument in the code, and nothing else. A value the code computes is shown as its source, "set in code".
  */
 export function StepFields({ step, onEdit, agents = [], models = [], onOpenAgent, onJump, refused = null }: StepFieldsProps) {
@@ -205,7 +213,6 @@ export function StepFields({ step, onEdit, agents = [], models = [], onOpenAgent
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ name: string; message: string } | null>(refused);
   const specs = fieldsOf(step.kind);
-  if (specs.length === 0) return <p className="text-meta text-faint">A code step has no fields to edit here. Its function opens in the code pane.</p>;
 
   async function commit(name: string, value: string | null): Promise<void> {
     setBusy(name);
@@ -220,21 +227,14 @@ export function StepFields({ step, onEdit, agents = [], models = [], onOpenAgent
   }
 
   return (
-    <dl aria-label="Fields of the step" className="flex flex-col gap-2">
+    <>
       {specs.map((spec) => {
         const arg = argOf(step, spec.arg);
         const id = `${base}-${spec.arg}`;
         const mine = error !== null && error.name === spec.arg ? error.message : null;
         const computed = arg !== undefined && !arg.literal;
-        if (spec.kind === "once") {
-          return (
-            <Row key={spec.arg} label={spec.label} id={id}>
-              <OnceBox step={step} arg={arg} id={id} busy={busy === spec.arg} error={mine} onSet={(value) => void commit(spec.arg, value)} onJump={onJump} />
-            </Row>
-          );
-        }
         return (
-          <Row key={spec.arg} label={spec.label} id={computed ? null : id}>
+          <Fact key={spec.arg} label={spec.label} id={computed ? null : id}>
             {computed ? (
               <>
                 <Code tone="muted" className="block max-h-24 overflow-auto rounded-md border border-line bg-surface px-2 py-1 whitespace-pre-wrap">
@@ -243,7 +243,7 @@ export function StepFields({ step, onEdit, agents = [], models = [], onOpenAgent
                 <span id={`${id}-note`} className="flex items-baseline gap-1 text-meta text-faint">
                   <span>The code computes this, so it is set in code.</span>
                   {onJump === undefined ? null : (
-                    <button type="button" onClick={() => onJump(arg.line)} aria-label={`Set ${spec.label} in code, line ${arg.line}`} className="shrink-0 text-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
+                    <button type="button" onClick={() => onJump(arg.line)} aria-label={`Set ${spec.label.toLowerCase()} in code, line ${arg.line}`} className="shrink-0 text-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
                       set in code ↗
                     </button>
                   )}
@@ -252,7 +252,7 @@ export function StepFields({ step, onEdit, agents = [], models = [], onOpenAgent
             ) : (
               <>
                 <Control spec={spec} step={step} id={id} value={arg === undefined ? null : (arg.value ?? arg.source)} busy={busy === spec.arg} agents={agents} models={models} onCommit={(value) => void commit(spec.arg, value)} />
-                <span id={`${id}-note`} className={cn("text-meta wrap-anywhere", mine === null ? "text-faint" : "text-deny")} role={mine === null ? undefined : "alert"}>
+                <span id={`${id}-note`} className={cn("text-meta wrap-anywhere", mine === null ? "text-muted" : "text-deny")} role={mine === null ? undefined : "alert"}>
                   {mine ?? (spec.kind === "model" ? modelNote(step, arg, busy === spec.arg) : arg === undefined ? "Not written in the code. Setting it adds it." : busy === spec.arg ? "Writing…" : `Writes line ${arg.line} of the code.`)}
                 </span>
               </>
@@ -262,9 +262,9 @@ export function StepFields({ step, onEdit, agents = [], models = [], onOpenAgent
                 {`agents/${arg.value}.md ↗`}
               </button>
             ) : null}
-          </Row>
+          </Fact>
         );
       })}
-    </dl>
+    </>
   );
 }
