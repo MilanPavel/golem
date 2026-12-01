@@ -9,6 +9,7 @@ on:
     branches: ["main"]
     paths:
       - "docs/**"
+      - "CHANGELOG.md" # the home page shows the newest version, read from here when the site is built
       - "packages/web/**" # the gallery is built from the web UI, and the palette is read from tokens.css
       - "packages/view/**"
       - "packages/client/**"
