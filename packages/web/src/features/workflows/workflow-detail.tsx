@@ -296,7 +296,7 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
           </div>
         </div>
         {workflow.description ? (
-          <p title={workflow.description} className="max-w-[72ch] text-body text-muted">
+          <p title={workflow.description} className="max-w-column text-body text-muted">
             {workflow.description}
           </p>
         ) : null}
