@@ -66,6 +66,7 @@ jobs:
           path: golem
           sparse-checkout: |
             scripts/smoke_dist.py
+            examples/serve/app/workflows/count_words.py
             packages/protocol/golem_protocol/version.py
           sparse-checkout-cone-mode: false
 
