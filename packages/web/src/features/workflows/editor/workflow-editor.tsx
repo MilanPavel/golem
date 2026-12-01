@@ -7,7 +7,7 @@ import { Code } from "../../../ui/code.tsx";
 import { cn } from "../../../ui/cn.ts";
 import { WorkflowModelPill } from "../model-pill.tsx";
 import { LastRunBlock, lastRunLine, stepsOfOutline, type LastRun } from "../last-run.tsx";
-import { changedLines, compareSteps, lineDiff, problemCounts, stepAtLine, stepNumberLines, stepRange, type StepChange } from "../text.ts";
+import { changedLines, compareSteps, lineDiff, problemCounts, stepAtLine, stepNumberLines, stepRange } from "../text.ts";
 import { AskBox, AskReply, DiffView } from "./ask-box.tsx";
 import { CodePane } from "./code-pane.tsx";
 import { Outline, ProblemMark } from "./flow-pane.tsx";
