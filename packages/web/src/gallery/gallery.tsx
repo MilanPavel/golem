@@ -2476,7 +2476,8 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
             ["Workflow editor, problems", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { text: `${SAMPLE_PR_DIGEST_CODE}\n`, problems: SAMPLE_PR_DIGEST_PROBLEMS, selected: "s2" }],
             ["Workflow editor, conflict", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { text: SAMPLE_PR_DIGEST_EDITED_CODE, steps: SAMPLE_PR_DIGEST_EDITED_STEPS, problems: [], saveError: SAMPLE_SAVE_CONFLICT }],
             ["Workflow editor, selected step", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { problems: [], selected: "s2" }],
-            ["Workflow editor, outline only", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { problems: [], selected: "s3", view: "outline" }],
+            ["Workflow editor, flow only", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { problems: [], selected: "s3", view: "outline" }],
+            ["Workflow editor, code only", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { problems: [], selected: "s2", view: "code" }],
             ["Workflow editor, broken file", SAMPLE_BROKEN, [], null, undefined],
             ["Workflow editor, untrusted, read only", SAMPLE_UNTRUSTED, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { problems: [] }],
           ] as const

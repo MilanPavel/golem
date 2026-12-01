@@ -1,119 +1,97 @@
 import type { ReactNode } from "react";
 import type { WorkflowOutlineStep } from "../../../store/workflows.ts";
+import { Button } from "../../../ui/button.tsx";
 import { Code } from "../../../ui/code.tsx";
-import { StepFields } from "../step-fields.tsx";
-import { repeatWords, stepRange, stepUses } from "../text.ts";
-import { KindTag, NumberDot } from "./flow-pane.tsx";
+import { Fact, SavedRow, StepFields } from "../step-fields.tsx";
+import { stepRange, stepUses } from "../text.ts";
 
-function Field({ name, children }: { name: string; children: React.ReactNode }) {
-  return (
-    <div className="flex gap-3 text-sm">
-      <dt className="w-16 shrink-0 text-meta text-faint">{name}</dt>
-      <dd className="min-w-0 flex-1 wrap-anywhere">{children}</dd>
-    </div>
-  );
-}
-
-type StepPaneProps = {
-  step: WorkflowOutlineStep | null;
-  number: number;
-  /** The outline, to name the steps this one uses. */
+type StepDetailsProps = {
+  step: WorkflowOutlineStep;
+  /** The outline, to name the steps this one reads. */
   steps: readonly WorkflowOutlineStep[];
-  lines: readonly string[];
+  /** The text of the code, to read the lines the outline points to. */
   text: string;
-  /** Sets one argument of the step. Without it, the fields are only shown. */
+  /** Sets one argument of the step. Without it, the facts are only shown. */
   onEdit?: (name: string, value: string | null) => Promise<void>;
   agents?: readonly string[];
   models?: readonly string[];
   onOpenAgent?: (name: string) => void;
+  /** Puts the caret on a line of the code. */
   onJump?: (line: number) => void;
-  /** Switches to Steps and code and shows the step's lines. Without it, no link. */
-  onShow?: () => void;
+  /** Opens another step of the outline, from the steps this one needs. */
+  onPick?: (step: WorkflowOutlineStep) => void;
+  /** Puts the cursor in the ask box. Without it, no button. */
+  onAsk?: () => void;
   refused?: { name: string; message: string } | null;
   /** What the step gave in the last run, when there was one. */
   last?: ReactNode;
 };
 
-export function StepPane({ step, number, steps, lines, text, onEdit, agents, models, onOpenAgent, onJump, onShow, refused, last }: StepPaneProps) {
-  if (step === null) return <p className="text-sm text-muted">Pick a step in the outline, or put the cursor in its lines.</p>;
+/** The call a code step runs: its first line that is not a decorator. */
+function callOf(step: WorkflowOutlineStep, text: string): string | null {
   const range = stepRange(step);
-  const brief = step.brief_line === null || step.brief_line === undefined ? null : (text.split("\n")[step.brief_line - 1]?.trim() ?? null);
+  if (range === null) return null;
+  const lines = text.split("\n").slice(range[0] - 1, range[1]);
+  const line = lines.find((one) => one.trim() !== "" && !one.trim().startsWith("@"));
+  return line === undefined ? null : line.trim();
+}
+
+/**
+ * What an open step shows under its row: short facts, and no row that has nothing to say. The step's own code is not
+ * repeated here; the code pane shows it.
+ */
+export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenAgent, onJump, onPick, onAsk, refused, last }: StepDetailsProps) {
   const editable = onEdit !== undefined && step.kind !== "code";
-  const where = range === null ? null : range[0] === range[1] ? `${range[0]}` : `${range[0]}–${range[1]}`;
+  const brief = step.brief_line === null || step.brief_line === undefined ? null : (text.split("\n")[step.brief_line - 1]?.trim() ?? null);
   const uses = stepUses(steps, step);
+  const call = step.kind === "code" ? callOf(step, text) : null;
+  const sends = step.kind === "agent" && editable ? null : brief;
   return (
-    <div className="flex flex-col gap-4">
-      <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold">
-        <NumberDot number={number} selected />
-        <span className="min-w-0 wrap-anywhere">
-          {step.title}
-          {step.item ? (
-            <span className="ml-2 text-sm font-normal">
-              <Code tone="muted">{step.item}</Code>
+    <div role="group" aria-label="Selected step" className="flex flex-col gap-2 px-2 pt-1 pb-3 pl-11 text-sm">
+      <dl aria-label="About the step" className="m-0 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 border-t border-line pt-3">
+        {step.kind === "code" ? (
+          <Fact label="Runs">
+            <span>
+              {call === null ? null : <Code tone="muted">{call}</Code>} <span className="text-muted">{call === null ? "Plain Python, no model, free" : "· plain Python, no model, free"}</span>
             </span>
-          ) : null}
-        </span>
-        <KindTag kind={step.kind} />
-      </h3>
-      {step.does ? <p className="max-w-prose text-sm text-pretty text-ink-soft">{step.does}</p> : null}
-      <dl aria-label="About the step" className="flex flex-col gap-1.5">
-        {step.for_each ? <Field name="Repeats">{repeatWords(step.for_each)}</Field> : null}
-        {step.condition ? (
-          <Field name="Only if">
-            <Code tone="muted">{step.condition}</Code>
-          </Field>
+          </Fact>
         ) : null}
-        <Field name="Uses">
-          {uses.length === 0 ? (
-            <span className="text-faint">nothing</span>
-          ) : (
-            <span className="flex flex-wrap gap-1.5">
-              {uses.map((use) => (
-                <span key={use.number} className="rounded-md border border-line bg-bg px-1.5 py-0.5 text-meta">
-                  {use.title} · step {use.number}
-                </span>
-              ))}
+        {editable ? <StepFields step={step} onEdit={onEdit} agents={agents} models={models} onOpenAgent={onOpenAgent} onJump={onJump} refused={refused} /> : null}
+        {editable || !step.agent ? null : <Fact label="Agent">{step.agent}</Fact>}
+        {editable || !step.budget ? null : <Fact label="Budget">{step.budget}</Fact>}
+        {sends === null ? null : (
+          <Fact label="Sends">
+            <Code tone="muted">{sends}</Code>
+          </Fact>
+        )}
+        {step.gets ? <Fact label="Gets back">{step.gets}</Fact> : null}
+        {uses.length === 0 ? null : (
+          <Fact label="Needs">
+            <span className="flex flex-wrap gap-x-3 gap-y-1">
+              {uses.map((use) => {
+                const used = steps[use.number - 1];
+                return onPick === undefined || used === undefined ? (
+                  <span key={use.number}>{use.title}</span>
+                ) : (
+                  <button key={use.number} type="button" onClick={() => onPick(used)} className="text-clay-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
+                    {use.title}
+                  </button>
+                );
+              })}
             </span>
-          )}
-        </Field>
-        {editable || !step.agent ? null : <Field name="Agent">{step.agent}</Field>}
-        {editable || brief === null ? null : (
-          <Field name="Brief">
-            <Code tone="muted">{brief}</Code>
-          </Field>
+          </Fact>
         )}
-        {step.gets ? <Field name="Gets">{step.gets}</Field> : null}
-        {editable || !step.key ? null : (
-          <Field name="Only once">
-            <Code tone="muted">key={step.key}</Code>
-          </Field>
-        )}
-        {editable || !step.budget ? null : <Field name="Budget">{step.budget}</Field>}
+        {step.kind === "code" ? null : <SavedRow step={step} onEdit={editable ? onEdit : undefined} onJump={onJump} refused={refused} />}
       </dl>
-      {editable ? <StepFields step={step} onEdit={onEdit} agents={agents} models={models} onOpenAgent={onOpenAgent} onJump={onJump} refused={refused} /> : null}
       {last}
-      {lines.length === 0 ? null : (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-baseline gap-2">
-            <h4 className="text-meta font-medium text-faint">Code</h4>
-            {where === null ? null : <span className="text-meta text-faint">{range !== null && range[0] !== range[1] ? `lines ${where}` : `line ${where}`}</span>}
-            <span className="min-w-0 flex-1" />
-            {onShow === undefined ? null : (
-              <button type="button" onClick={onShow} className="text-meta text-clay-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
-                Show in the file
-              </button>
-            )}
-          </div>
-          <pre aria-label="Lines of the step" className="rounded-md border border-line bg-surface p-2 font-mono text-code whitespace-pre-wrap text-ink wrap-anywhere">{lines.join("\n")}</pre>
+      {onEdit === undefined && step.kind !== "code" ? <p className="m-0 text-meta text-faint">Read only. Each fact is read from the code. Change the code to change a step.</p> : null}
+      {onAsk === undefined ? null : (
+        <div className="flex gap-2">
+          <Button size="sm" onClick={onAsk}>
+            Ask golem
+          </Button>
         </div>
       )}
-      <p className="text-meta text-faint">
-        {step.kind === "code"
-          ? "A code step has no fields to edit here. Its function opens in the code pane."
-          : editable
-            ? `Each field writes one argument${where === null ? "" : ` on line${range !== null && range[0] !== range[1] ? "s" : ""} ${where}`}. A value the code computes is shown "set in code", never edited here.`
-            : "Read only. Each field is read from the code. Change the code to change a step."}
-      </p>
     </div>
   );
 }

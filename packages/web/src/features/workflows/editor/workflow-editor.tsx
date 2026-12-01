@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { actionErrorText } from "../../../store/errors.ts";
 import type { WorkflowCheckResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeResult, WorkflowSaveResult } from "../../../store/workflows.ts";
-import { Badge } from "../../../ui/badge.tsx";
 import { Button } from "../../../ui/button.tsx";
-import { Code } from "../../../ui/code.tsx";
 import { cn } from "../../../ui/cn.ts";
 import { WorkflowModelPill } from "../model-pill.tsx";
 import { LastRunBlock, lastRunLine, stepsOfOutline, type LastRun } from "../last-run.tsx";
 import { changedLines, compareSteps, lineDiff, problemCounts, stepAtLine, stepNumberLines, stepRange } from "../text.ts";
 import { AskBox, AskReply, DiffView } from "./ask-box.tsx";
-import { CodePane } from "./code-pane.tsx";
+import { CodeFoot, CodePane } from "./code-pane.tsx";
 import { Outline, ProblemMark } from "./flow-pane.tsx";
-import { StepPane } from "./step-details.tsx";
+import { StepDetails } from "./step-details.tsx";
 
 /** How long the code rests before it is checked. */
 export const CHECK_DELAY_MS = 600;
@@ -19,8 +17,8 @@ export const CHECK_DELAY_MS = 600;
 export type EditorView = "outline" | "both" | "code";
 
 const VIEWS: readonly { view: EditorView; label: string }[] = [
-  { view: "outline", label: "Steps" },
-  { view: "both", label: "Steps and code" },
+  { view: "outline", label: "Flow" },
+  { view: "both", label: "Both" },
   { view: "code", label: "Code" },
 ];
 
@@ -48,7 +46,7 @@ export type WorkflowEditorProps = {
   workflowModel?: WorkflowModelInfo | null;
   /** Opens the agent file of a type. Without it, the field has no link. */
   onOpenAgent?: (name: string) => void;
-  /** Opens the file's folder in Finder. Without it, the action is not offered. */
+  /** Opens the file's folder in Finder. The page's ⋯ menu offers it now; the editor accepts the prop and does not use it. */
   onReveal?: (path: string) => Promise<void>;
   /** What the steps gave in the workflow's last run. Without it nothing is said about a last run. */
   lastRun?: LastRun | null;
@@ -72,7 +70,7 @@ function whereText(problem: WorkflowProblem, steps: readonly WorkflowOutlineStep
  * and the selected step. Typing redraws the outline and the problems after a pause (`workflow.check`); Save
  * (or ⌘S) writes the file (`workflow.save`) against the hash the editor started from.
  */
-export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, onReveal, lastRun, onOpenRun, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
+export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, onOpenRun, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
   const readOnly = workflow.state !== "ok" || onSave === undefined || codeHash === null;
   const [text, setText] = useState(initial?.text ?? code);
   const [saved, setSaved] = useState(code);
@@ -85,11 +83,12 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   const [checkError, setCheckError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(initial?.saveError ?? null);
-  const [justSaved, setJustSaved] = useState(false);
   const [view, setView] = useState<EditorView>(initial?.view ?? "both");
   const [selectedId, setSelectedId] = useState<string | null>(initial?.selected ?? null);
   const [reveal, setReveal] = useState<{ line: number; nonce: number } | undefined>(undefined);
-  const [revealError, setRevealError] = useState<string | null>(null);
+  const [flowReveal, setFlowReveal] = useState<{ id: string; nonce: number } | undefined>(undefined);
+  const [line, setLine] = useState(1);
+  const problemList = useRef<HTMLUListElement>(null);
   const [ask, setAsk] = useState(initial?.ask ?? "");
   const [askedText, setAskedText] = useState<string | null>(initial?.asked ?? null);
   const [seeCode, setSeeCode] = useState(0);
@@ -171,17 +170,38 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   const gaveOf = (step: WorkflowOutlineStep) => (lastRun === null || lastRun === undefined ? [] : stepsOfOutline(steps, step, lastRun.steps));
   const lastGave = selected === null ? [] : gaveOf(selected);
   const range = selected === null ? null : stepRange(selected);
-  const lines = text.split("\n");
   const bands: { from: number; to: number; kind: "step" | "problem" }[] = [];
   if (range !== null) bands.push({ from: range[0], to: range[1], kind: "step" });
   for (const problem of problems) if (problem.severity === "error") bands.push({ from: problem.line, to: problem.line, kind: "problem" });
   const problemLines = new Set(problems.map((problem) => problem.line));
   const problemsOf = (step: WorkflowOutlineStep) => shownProblems.filter((problem) => problem.step_id === step.id);
 
+  /** Opens a step in the flow, bands its lines and shows them in the code. */
   function pick(step: WorkflowOutlineStep): void {
     setSelectedId(step.id);
     const start = stepRange(step);
-    if (start !== null) setReveal({ line: start[0], nonce: (reveal?.nonce ?? 0) + 1 });
+    if (start !== null) {
+      setLine(start[0]);
+      setReveal({ line: start[0], nonce: (reveal?.nonce ?? 0) + 1 });
+    }
+  }
+
+  /** A click on a row opens its step, and a click on an open step closes it. */
+  function toggle(step: WorkflowOutlineStep): void {
+    if (selectedId === step.id) setSelectedId(null);
+    else pick(step);
+  }
+
+  /** The line link of a row: the step is picked, and the code shows its first line, even from the Flow view. */
+  function showLines(step: WorkflowOutlineStep): void {
+    setView((now) => (now === "outline" ? "both" : now));
+    pick(step);
+  }
+
+  function jumpTo(at: number): void {
+    setView((now) => (now === "outline" ? "both" : now));
+    setLine(at);
+    setReveal({ line: at, nonce: (reveal?.nonce ?? 0) + 1 });
   }
 
   function askGolem(chip?: string): void {
@@ -235,7 +255,6 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
     setChecked(true);
     setCheckError(null);
     setSaveError(null);
-    setJustSaved(false);
     asked.current = proposal.code;
     turn.current += 1;
     setChecking(false);
@@ -282,16 +301,19 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
     }
   }
 
-  function onCursor(line: number): void {
-    const step = stepAtLine(steps, line);
-    if (step !== null) setSelectedId(step.id);
+  function onCursor(at: number): void {
+    setLine(at);
+    const step = stepAtLine(steps, at);
+    if (step === null) return;
+    // A step that is picked from the code is brought into view in the flow.
+    if (step.id !== selectedId) setFlowReveal({ id: step.id, nonce: (flowReveal?.nonce ?? 0) + 1 });
+    setSelectedId(step.id);
   }
 
   async function save(): Promise<void> {
     if (onSave === undefined || hash === null || saving || readOnly || !dirty) return;
     setSaving(true);
     setSaveError(null);
-    setJustSaved(false);
     try {
       const result = await onSave(text, hash);
       setHash(result.code_hash);
@@ -304,7 +326,6 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
       asked.current = text;
       turn.current += 1;
       setChecking(false);
-      setJustSaved(true);
     } catch (error) {
       setSaveError(actionErrorText(error, "Could not save the file."));
     } finally {
@@ -330,25 +351,76 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
 
   const counts = problemCounts(shownProblems);
   const hasErrors = shownProblems.some((problem) => problem.severity === "error");
+  const showProblems = () => {
+    problemList.current?.scrollIntoView?.({ block: "nearest" });
+    problemList.current?.focus();
+  };
   const status = checking && !proposing ? (
-    <Badge>Checking…</Badge>
+    <span>Checking…</span>
   ) : checkError !== null && !proposing ? (
-    <Badge tone="wait">Could not check</Badge>
-  ) : !checked && !proposing ? null : hasErrors ? (
-    <Badge tone="deny">✕ {counts}</Badge>
-  ) : shownProblems.length > 0 ? (
-    <Badge tone="wait">! {counts}</Badge>
+    <span className="text-wait">Could not check</span>
+  ) : !checked && !proposing ? null : shownProblems.length > 0 ? (
+    <button type="button" onClick={showProblems} className={cn("underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2", hasErrors ? "text-deny" : "text-wait")}>
+      {hasErrors ? "✕" : "!"} {counts}
+    </button>
   ) : (
-    <Badge tone="allow">{proposing ? "✓ checks pass on the proposal" : "✓ checks pass"}</Badge>
+    <span className="text-allow">{proposing ? "✓ Checks pass on the proposal" : "✓ Checks pass"}</span>
   );
   const showCode = view !== "outline";
   const showOutline = view !== "code";
-  const showStep = view !== "code" && !proposing;
+  const readOnlyNote = readOnly ? (workflow.state === "ok" ? "Read only. Edit the file in your own editor." : "Read only. The project is not trusted. Trust it in Settings to edit.") : null;
+  const changeCount = changedLines(saved, text);
+  const detailsOf = (step: WorkflowOutlineStep) =>
+    proposing || selected === null || step.id !== selected.id ? null : (
+      <StepDetails
+        step={selected}
+        steps={steps}
+        text={text}
+        onEdit={readOnly || onEditStep === undefined ? undefined : editField}
+        agents={agents}
+        models={models}
+        onOpenAgent={onOpenAgent}
+        onJump={jumpTo}
+        onPick={pick}
+        onAsk={onPropose === undefined || readOnly ? undefined : () => askBox.current?.focus()}
+        refused={initial?.refusedField ?? null}
+        last={lastRun === null || lastRun === undefined || lastGave.length === 0 ? undefined : <LastRunBlock given={lastGave} when={lastRun.when} onOpen={onOpenRun === undefined ? undefined : () => onOpenRun(lastRun.runId)} />}
+      />
+    );
 
   return (
     // The wrapper only catches ⌘S from the editor inside it.
     <div className="flex flex-col gap-3 lg:h-full" onKeyDown={onKeyDown}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {mine === null || onEditStep === undefined || readOnly ? null : <WorkflowModelPill info={mine} models={models ?? []} onPick={(name) => void pickModel(name)} />}
+        <span className="min-w-0 flex-1" />
+        {readOnly || proposing ? null : dirty ? (
+          <>
+            <span className="text-meta text-muted">{changeCount === 1 ? "1 change not saved" : `${changeCount} changes not saved`}</span>
+            <Button
+              size="sm"
+              onClick={() => {
+                setText(saved);
+                setSaveError(null);
+              }}
+            >
+              Revert
+            </Button>
+          </>
+        ) : (
+          <span className="text-meta text-faint">Saved</span>
+        )}
+        {readOnly || proposing || !(dirty || saving) ? null : (
+          <Button kind="primary" size="sm" aria-label={saving ? "Saving…" : "Save"} disabled={saving} onClick={() => void save()}>
+            {saving ? (
+              "Saving…"
+            ) : (
+              <>
+                Save <span aria-hidden="true">⌘S</span>
+              </>
+            )}
+          </Button>
+        )}
         <div role="group" aria-label="View" className="flex overflow-hidden rounded-md border border-line-strong">
           {VIEWS.map((option) => (
             <button
@@ -362,52 +434,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
             </button>
           ))}
         </div>
-        <span role="status" className="flex items-center gap-2">
-          {status}
-        </span>
-        {mine === null || onEditStep === undefined || readOnly ? null : <WorkflowModelPill info={mine} models={models ?? []} onPick={(name) => void pickModel(name)} />}
-        <span className="min-w-0 flex-1" />
-        {dirty ? <span className="text-meta text-muted">{changedLines(saved, text) === 1 ? "1 change not saved" : `${changedLines(saved, text)} changes not saved`}</span> : justSaved ? <span className="text-meta text-allow">Saved.</span> : null}
-        {readOnly || proposing ? null : (
-          <>
-            {dirty ? (
-              <Button
-                size="sm"
-                onClick={() => {
-                  setText(saved);
-                  setSaveError(null);
-                }}
-              >
-                Revert
-              </Button>
-            ) : null}
-            <Button kind="primary" size="sm" disabled={!dirty || saving} onClick={() => void save()}>
-              {saving ? "Saving…" : "Save"}
-            </Button>
-          </>
-        )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p className="min-w-0 flex-1 wrap-anywhere">
-          <Code tone="muted">{workflow.path}</Code>
-        </p>
-        {onReveal === undefined ? null : (
-          <Button
-            size="sm"
-            onClick={() => {
-              setRevealError(null);
-              onReveal(workflow.path).catch((err: unknown) => setRevealError(actionErrorText(err, "Could not open the folder.")));
-            }}
-          >
-            Show in Finder
-          </Button>
-        )}
-      </div>
-      {revealError === null ? null : (
-        <p role="alert" className="text-sm text-deny">
-          {revealError}
-        </p>
-      )}
       {saveError === null ? null : (
         <p role="alert" className="rounded-lg border border-deny bg-deny-soft px-3 py-2 text-sm text-deny wrap-anywhere">
           Not saved. {saveError}
@@ -432,7 +459,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
         </p>
       )}
       {shownProblems.length === 0 ? null : (
-        <ul aria-label="Problems" className="flex max-h-40 shrink-0 flex-col overflow-y-auto gap-1.5 rounded-lg border border-line bg-bg p-3 text-sm">
+        <ul ref={problemList} tabIndex={-1} aria-label="Problems" className="flex max-h-40 shrink-0 flex-col overflow-y-auto gap-1.5 rounded-lg border border-line bg-bg p-3 text-sm outline-offset-2 outline-clay focus-visible:outline-2">
           {shownProblems.map((problem, at) => (
             <li key={at} className="flex gap-2">
               <span className={cn("shrink-0", problem.severity === "error" ? "text-deny" : "text-wait")}>
@@ -440,11 +467,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
                 <span className="sr-only">{problem.severity === "error" ? "Problem" : "Warning"}</span>
               </span>
               <span className="min-w-0 wrap-anywhere">
-                <button
-                  type="button"
-                  onClick={() => setReveal({ line: problem.line, nonce: (reveal?.nonce ?? 0) + 1 })}
-                  className="font-medium underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2"
-                >
+                <button type="button" onClick={() => jumpTo(problem.line)} className="font-medium underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
                   {whereText(problem, shownSteps)}
                 </button>
                 {" · "}
@@ -457,43 +480,36 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
       )}
       <div className="flex flex-col gap-3 lg:min-h-48 lg:flex-1 lg:flex-row lg:items-stretch">
         {showOutline ? (
-          <div className={cn("flex min-w-0 flex-col gap-2 lg:min-h-0 lg:shrink-0 lg:overflow-y-auto", view === "outline" ? "lg:w-100" : "lg:w-72")}>
-            <h2 className="text-meta font-medium text-faint">Steps, read from the code</h2>
-            <Outline steps={shownSteps} selected={proposing ? null : selectedId} problemsOf={problemsOf} changes={changes} lastLineOf={proposing ? undefined : (step) => lastRunLine(gaveOf(step))} onSelect={proposing ? () => undefined : pick} />
+          <div className={cn("flex min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto", view === "outline" ? "lg:flex-1" : "lg:w-110 lg:shrink-0 lg:pr-3")}>
+            <div className={cn("flex w-full flex-col gap-3", view === "outline" && "mx-auto max-w-column")}>
+              <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+                How it runs
+                <span className="text-meta font-normal text-faint">read from the code</span>
+              </h2>
+              <Outline
+                steps={shownSteps}
+                selected={proposing ? null : selectedId}
+                problemsOf={problemsOf}
+                changes={changes}
+                lastLineOf={proposing ? undefined : (step) => lastRunLine(gaveOf(step))}
+                detailsOf={detailsOf}
+                onToggle={proposing ? () => undefined : toggle}
+                onLines={proposing ? () => undefined : showLines}
+                reveal={flowReveal}
+              />
+            </div>
           </div>
         ) : null}
-        {showCode && diff !== null ? (
-          <div ref={diffBox} className="flex min-w-0 flex-1 flex-col lg:min-h-0">
-            <DiffView before={text} after={proposal?.code ?? text} name={workflow.name} />
-          </div>
-        ) : showCode ? (
-          <CodePane workflow={workflow} readOnly={readOnly} value={text} onChange={setText} marked={marked} stepNumbers={numbers} problems={problemLines} bands={bands} onCursor={onCursor} reveal={reveal} />
-        ) : null}
-        {showStep ? (
-          <div role="group" aria-label="Selected step" className={cn("flex min-w-0 flex-col gap-2 lg:min-h-0 lg:overflow-y-auto", view === "outline" ? "lg:flex-1" : "lg:w-72 lg:shrink-0")}>
-            <h2 className="text-meta font-medium text-faint">Step</h2>
-            <StepPane
-              step={selected}
-              number={selectedAt}
-              steps={steps}
-              lines={range === null ? [] : lines.slice(range[0] - 1, range[1])}
-              text={text}
-              onEdit={readOnly || onEditStep === undefined ? undefined : editField}
-              agents={agents}
-              models={models}
-              onOpenAgent={onOpenAgent}
-              onJump={(line) => setReveal({ line, nonce: (reveal?.nonce ?? 0) + 1 })}
-              onShow={
-                view === "both" || range === null
-                  ? undefined
-                  : () => {
-                      setView("both");
-                      setReveal({ line: range[0], nonce: (reveal?.nonce ?? 0) + 1 });
-                    }
-              }
-              refused={initial?.refusedField ?? null}
-              last={lastRun === null || lastRun === undefined || lastGave.length === 0 ? undefined : <LastRunBlock given={lastGave} when={lastRun.when} onOpen={onOpenRun === undefined ? undefined : () => onOpenRun(lastRun.runId)} />}
-            />
+        {showCode ? (
+          <div className="flex min-h-96 min-w-0 flex-1 flex-col gap-2 lg:min-h-0">
+            {diff !== null ? (
+              <div ref={diffBox} className="flex min-w-0 flex-1 flex-col lg:min-h-0">
+                <DiffView before={text} after={proposal?.code ?? text} name={workflow.name} />
+              </div>
+            ) : (
+              <CodePane workflow={workflow} readOnly={readOnly} value={text} onChange={setText} marked={marked} problems={problemLines} bands={bands} onCursor={onCursor} reveal={reveal} />
+            )}
+            <CodeFoot status={status} line={line} readOnlyNote={readOnlyNote} />
           </div>
         ) : null}
       </div>
