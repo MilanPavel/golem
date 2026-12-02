@@ -301,6 +301,7 @@ SERVE_METHODS = frozenset(
         "workflow.get",
         "workflow.list",
         "workflow.propose",
+        "workflow.propose.cancel",
         "workflow.events",
         "workflow.read_output",
         "workflow.resume",

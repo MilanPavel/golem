@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { actionErrorText } from "../../../store/errors.ts";
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { actionErrorText, isAskCancelled } from "../../../store/errors.ts";
 import type { WorkflowCheckResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeResult, WorkflowSaveResult } from "../../../store/workflows.ts";
 import { Button } from "../../../ui/button.tsx";
 import { cn } from "../../../ui/cn.ts";
 import { WorkflowModelPill } from "../model-pill.tsx";
 import { LastRunBlock, lastRunLine, stepsOfOutline, type LastRun } from "../last-run.tsx";
-import { changedLines, compareSteps, lineDiff, problemCounts, stepAtLine, stepNumberLines, stepRange } from "../text.ts";
-import { AskBox, AskReply, DiffView } from "./ask-box.tsx";
+import { changedLines, compareSteps, problemCounts, stepAtLine, stepNumberLines, stepRange } from "../text.ts";
+import { AskBox, AskReply, AskSuggest, AskWorking, stageRows } from "./ask-box.tsx";
+import { AskLiveContext, STAGES, useLiveAsk, type AskStage } from "./ask-live.tsx";
+import { ChangeView } from "./change-view.tsx";
 import { CodeFoot, CodePane } from "./code-pane.tsx";
 import { loopRange, Outline, ProblemMark } from "./flow-pane.tsx";
 import { StepDetails } from "./step-details.tsx";
@@ -34,8 +36,8 @@ export type WorkflowEditorProps = {
   onCheck?: (code: string) => Promise<WorkflowCheckResult>;
   /** Writes the text. Rejects with the daemon's reason. Without it, the code is read only. */
   onSave?: (code: string, baseHash: string) => Promise<WorkflowSaveResult>;
-  /** Asks golem for a change to `code` (workflow.propose), with the last proposal and its note for a refine. Rejects with the daemon's reason. Without it, the ask box is not offered. */
-  onPropose?: (code: string, ask: string, previous?: { code: string; note: string }) => Promise<WorkflowProposeResult>;
+  /** Asks golem for a change to `code` (workflow.propose), with the last proposal and its note for a refine. `askId` names the ask, so the page can follow it and stop it (see `AskLiveContext`). Rejects with the daemon's reason; a stopped ask rejects with an `RpcError` of code `ASK_CANCELLED`, which is not shown as an error. Without it, the ask box is not offered. */
+  onPropose?: (code: string, ask: string, previous?: { code: string; note: string }, askId?: string) => Promise<WorkflowProposeResult>;
   /** Sets one argument of one step in a text, without writing it (`workflow.edit_step`). Without it, the fields of a step are shown but not edited. */
   onEditStep?: (code: string, stepId: string, name: string, value: string | null) => Promise<WorkflowEditStepResult>;
   /** The agent types a step may name, for its agent field. */
@@ -57,8 +59,17 @@ export type WorkflowEditorProps = {
   /** Told how many problems the last check found, or null before any check has come back, for the page header's Checks pill. */
   onProblemsChange?: (count: number | null) => void;
   /** A state to start in, for the gallery and tests. */
-  initial?: { text?: string; steps?: readonly WorkflowOutlineStep[]; problems?: readonly WorkflowProblem[]; selected?: string; view?: EditorView; saveError?: string; ask?: string; asked?: string; proposal?: WorkflowProposeResult; writing?: boolean; proposeError?: string; refusedField?: { name: string; message: string } };
+  initial?: { text?: string; steps?: readonly WorkflowOutlineStep[]; problems?: readonly WorkflowProblem[]; selected?: string; view?: EditorView; saveError?: string; ask?: string; asked?: string; proposal?: WorkflowProposeResult; writing?: boolean; live?: { stage: AskStage; text: string; elapsed: number }; focus?: boolean; proposeError?: string; refusedField?: { name: string; message: string } };
 };
+
+/** When each stage before `stage` began, for a state drawn in the gallery: a second and a bit apart. */
+function seedMarks(stage: AskStage, start: number): Partial<Record<AskStage, number>> {
+  const marks: Partial<Record<AskStage, number>> = {};
+  STAGES.slice(1, STAGES.indexOf(stage) + 1).forEach((one, at) => {
+    marks[one] = start + (at + 1) * 1200;
+  });
+  return marks;
+}
 
 function whereText(problem: WorkflowProblem, steps: readonly WorkflowOutlineStep[]): string {
   const at = problem.step_id === null || problem.step_id === undefined ? -1 : steps.findIndex((step) => step.id === problem.step_id);
@@ -93,16 +104,29 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   const problemList = useRef<HTMLUListElement>(null);
   const [ask, setAsk] = useState(initial?.ask ?? "");
   const [askedText, setAskedText] = useState<string | null>(initial?.asked ?? null);
-  const [seeCode, setSeeCode] = useState(0);
-  const diffBox = useRef<HTMLDivElement>(null);
   const [proposal, setProposal] = useState<WorkflowProposeResult | null>(initial?.proposal ?? null);
-  const [writing, setWriting] = useState(initial?.writing ?? false);
+  const [writing, setWriting] = useState(initial?.writing ?? initial?.live !== undefined);
+  const [askId, setAskId] = useState<string | null>(initial?.live === undefined && initial?.writing !== true ? null : "seed");
+  const [askLabel, setAskLabel] = useState<string | null>(initial?.asked ?? initial?.ask ?? null);
+  const [askStart, setAskStart] = useState(() => Date.now() - (initial?.live?.elapsed ?? 0));
+  const [tookMs, setTookMs] = useState<number | null>(null);
+  const [askFocus, setAskFocus] = useState(initial?.focus ?? false);
+  const [aboutOff, setAboutOff] = useState<string | null>(null);
+  const [clock, setClock] = useState(() => Date.now());
+  const askLive = useContext(AskLiveContext);
+  const live = useLiveAsk(askId, initial?.live === undefined ? undefined : { askId: "seed", stage: initial.live.stage, marks: seedMarks(initial.live.stage, askStart), text: initial.live.text });
   const [proposeError, setProposeError] = useState<string | null>(initial?.proposeError ?? null);
   const asking = useRef(0);
   const askBox = useRef<HTMLInputElement>(null);
   const asked = useRef<string | null>(initial?.problems !== undefined ? text : null);
   const turn = useRef(0);
   const check = useRef(onCheck);
+  // The time of a working ask is read off a clock that ticks while it works.
+  useEffect(() => {
+    if (!writing) return;
+    const timer = setInterval(() => setClock(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [writing]);
   useEffect(() => {
     check.current = onCheck;
   });
@@ -158,9 +182,6 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   const shownSteps = proposing ? (proposal.steps ?? []) : steps;
   const shownProblems = proposing ? (proposal.problems ?? []) : problems;
   const changes = proposing ? compareSteps(steps, proposal.steps ?? []) : undefined;
-  const diff = proposing ? lineDiff(text, proposal.code) : null;
-  const added = [...(changes?.values() ?? [])].filter((change) => change === "new").length;
-  const changedSteps = (changes?.size ?? 0) - added;
   const changeList = (proposal?.steps ?? []).flatMap((step) => {
     const change = changes?.get(step.id);
     return change === undefined ? [] : [{ change, title: step.title }];
@@ -171,6 +192,8 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   const selectedAt = selected === null ? 0 : steps.indexOf(selected) + 1;
   const gaveOf = (step: WorkflowOutlineStep) => (lastRun === null || lastRun === undefined ? [] : stepsOfOutline(steps, step, lastRun.steps));
   const lastGave = selected === null ? [] : gaveOf(selected);
+  // The step the question is about, as a tag in the ask box, until it is dismissed. A refine is about the change, not a step.
+  const about = selected === null || proposing || aboutOff === selected.id ? null : selected;
   const range = selected === null ? null : stepRange(selected);
   const bands: { from: number; to: number; kind: "step" | "problem" }[] = [];
   if (range !== null) bands.push({ from: range[0], to: range[1], kind: "step" });
@@ -232,34 +255,54 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
     setReveal({ line: at, nonce: (reveal?.nonce ?? 0) + 1 });
   }
 
-  function askGolem(chip?: string): void {
-    const sentence = (chip ?? ask).trim();
-    if (onPropose === undefined || sentence === "" || writing) return;
+  function askGolem(chip?: { sentence: string; label: string }): void {
+    const typed = ask.trim();
+    if (onPropose === undefined || (chip === undefined && typed === "") || writing) return;
+    // A step that is picked goes with the question, unless it is a refine of a change.
+    const sentence = chip?.sentence ?? (about === null || selected === null ? typed : `About step ${selectedAt}, "${selected.title}": ${typed}`);
+    const id = `ask_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+    const began = Date.now();
     asking.current += 1;
     const mine = asking.current;
+    setAskId(id);
+    setAskLabel(chip?.label ?? typed);
+    setAskStart(began);
+    setClock(began);
+    setTookMs(null);
     setWriting(true);
     setProposeError(null);
-    onPropose(text, sentence, proposal === null || answerOnly ? undefined : { code: proposal.code, note: proposal.note }).then(
+    onPropose(text, sentence, proposal === null || answerOnly ? undefined : { code: proposal.code, note: proposal.note }, id).then(
       (result) => {
         if (mine !== asking.current) return;
         setProposal(result);
-        setAskedText(sentence);
+        setAskedText(chip?.label ?? typed);
         setAsk("");
+        setTookMs(Date.now() - began);
+        setAskId(null);
         setWriting(false);
+        // A change is drawn in the code, so the code is shown.
+        if (result.kind !== "answer") setView((now) => (now === "outline" ? "both" : now));
       },
       (error: unknown) => {
         if (mine !== asking.current) return;
-        setProposeError(actionErrorText(error, "golem could not write a proposal."));
+        setAskId(null);
         setWriting(false);
+        // A stopped ask is not an error.
+        if (isAskCancelled(error)) return;
+        setProposeError(actionErrorText(error, "golem could not write a proposal."));
       },
     );
   }
 
-  function cancelAsk(): void {
+  /** Stops the model call, and drops the reply if one is already on its way. */
+  function stopAsk(): void {
     asking.current += 1;
+    if (askId !== null) askLive?.cancel(askId);
+    setAskId(null);
     setWriting(false);
   }
 
+  /** Undo: the proposal is dropped and the code is as it was. */
   function discard(): void {
     asking.current += 1;
     setProposal(null);
@@ -267,13 +310,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
     setWriting(false);
   }
 
-  /** Shows the diff of the proposal, even from the outline view. */
-  function showDiff(): void {
-    setView((now) => (now === "outline" ? "both" : now));
-    setSeeCode((now) => now + 1);
-  }
-
-  /** The proposed text becomes an edit that is not saved yet: the Save above writes it. */
+  /** Keep: the proposed text becomes an edit that is not saved yet, and the Save above writes it. */
   function accept(): void {
     if (proposal === null) return;
     setText(proposal.code);
@@ -373,10 +410,32 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
     }
   }
 
-  useEffect(() => {
-    if (seeCode > 0) diffBox.current?.scrollIntoView?.({ block: "nearest" });
-  }, [seeCode]);
-
+  const chips = [
+    { label: about === null ? "Explain this workflow" : "Explain this step", sentence: about === null ? "explain this workflow" : `explain step ${selectedAt}` },
+    { label: "Make it cheaper", sentence: "make it cheaper" },
+    { label: "What can go wrong?", sentence: about === null ? "what can go wrong with this workflow?" : `what can go wrong in step ${selectedAt}?` },
+  ];
+  // One sheet at a time above the box: what golem is doing, then what it said, then what can be asked once the box has focus.
+  const sheet = writing ? (
+    <AskWorking question={askLabel} elapsed={clock - askStart} rows={stageRows(live, askStart)} text={live.text} onStop={stopAsk} />
+  ) : proposal !== null ? (
+    <AskReply
+      asked={askedText}
+      proposal={proposal}
+      answerOnly={answerOnly}
+      steps={steps}
+      changes={changeList}
+      lines={changedLines(text, proposal.code)}
+      problems={(proposal.problems ?? []).length}
+      took={tookMs}
+      onPick={pick}
+      onKeep={accept}
+      onChange={() => askBox.current?.focus()}
+      onClose={discard}
+    />
+  ) : askFocus ? (
+    <AskSuggest chips={chips} onAsk={(sentence, label) => askGolem({ sentence, label })} />
+  ) : null;
   const counts = problemCounts(shownProblems);
   const hasErrors = shownProblems.some((problem) => problem.severity === "error");
   const showProblems = () => {
@@ -473,14 +532,6 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
           {proposeError}
         </p>
       )}
-      {writing ? (
-        <p role="status" className="flex items-center gap-3 text-sm text-muted">
-          golem is writing…
-          <Button size="sm" onClick={cancelAsk}>
-            Cancel
-          </Button>
-        </p>
-      ) : null}
       {checkError === null ? null : (
         <p role="alert" className="text-sm text-deny wrap-anywhere">
           {checkError}
@@ -531,10 +582,8 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
         ) : null}
         {showCode ? (
           <div className="flex min-h-96 min-w-0 flex-1 flex-col gap-2 lg:min-h-0">
-            {diff !== null ? (
-              <div ref={diffBox} className="flex min-w-0 flex-1 flex-col lg:min-h-0">
-                <DiffView before={text} after={proposal?.code ?? text} name={workflow.name} />
-              </div>
+            {proposing ? (
+              <ChangeView before={text} after={proposal.code} />
             ) : (
               <CodePane workflow={workflow} readOnly={readOnly} steps={steps} names={view === "code"} onPickStep={openStep} value={text} onChange={setText} marked={marked} problems={problemLines} bands={bands} onCursor={onCursor} reveal={reveal} />
             )}
@@ -542,23 +591,20 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
           </div>
         ) : null}
       </div>
-      {proposal === null ? null : (
-        <AskReply
-          asked={askedText}
-          proposal={proposal}
-          answerOnly={answerOnly}
-          steps={steps}
-          changes={changeList}
-          summary={`${added === 1 ? "1 step added" : `${added} steps added`}, ${changedSteps} changed · +${diff?.added ?? 0} −${diff?.removed ?? 0}`}
-          onPick={pick}
-          onApply={accept}
-          onSeeCode={showDiff}
-          onChange={() => askBox.current?.focus()}
-          onClose={discard}
-        />
-      )}
       {onPropose === undefined || readOnly ? null : (
-        <AskBox value={ask} onChange={setAsk} onAsk={askGolem} chips={["explain this workflow", ...(selectedAt > 0 ? [`explain step ${selectedAt}`] : []), "make it cheaper"]} refining={proposing} working={writing} inputRef={askBox} />
+        <AskBox
+          value={ask}
+          onChange={setAsk}
+          onAsk={() => askGolem()}
+          onStop={stopAsk}
+          refining={proposing}
+          working={writing}
+          about={about === null ? null : about.title}
+          onClearAbout={() => setAboutOff(about === null ? null : about.id)}
+          inputRef={askBox}
+          onFocusChange={setAskFocus}
+          sheet={sheet}
+        />
       )}
     </div>
   );

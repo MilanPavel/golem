@@ -22,6 +22,7 @@ from typing import Any, cast
 from golem.folders import FolderError, checked_folder
 from golem.serve_limits import LimitRefused, Slot
 from golem.server.dispatcher import (
+    ASK_CANCELLED,
     INTERNAL_ERROR,
     INVALID_PARAMS,
     RequestContext,
@@ -43,7 +44,7 @@ from golem.workflows.lines import result_line
 from golem.workflows.model_view import step_model, workflow_model
 from golem.workflows.outline import OutlineError, WorkflowOutline, outline
 from golem.workflows.outputs import OutputError, read_marked_file
-from golem.workflows.propose import ProposeError
+from golem.workflows.propose import AskCancelled, ProposeError
 from golem.workflows.registry import PROJECT_DIR, WorkflowEntry
 from golem.workflows.run_events import ENDING
 from golem.workflows.service import (
@@ -85,6 +86,8 @@ from golem_protocol.commands import (
     WorkflowOpenFolderParams,
     WorkflowOutlineStep,
     WorkflowProblem,
+    WorkflowProposeCancelParams,
+    WorkflowProposeCancelResult,
     WorkflowProposeParams,
     WorkflowProposeResult,
     WorkflowReadOutputParams,
@@ -519,7 +522,15 @@ async def workflow_propose(
         None if params.previous_code is None else (params.previous_code, params.previous_note or "")
     )
     try:
-        made = await service.propose_code(entry, params.code, params.ask, previous)
+        if params.ask_id is None:
+            made = await service.propose_code(entry, params.code, params.ask, previous)
+        else:
+            made = await service.propose_with_progress(
+                params.ask_id,
+                lambda say: service.propose_code(entry, params.code, params.ask, previous, say),
+            )
+    except AskCancelled as exc:
+        raise RpcCallError(ASK_CANCELLED, "cancelled") from exc
     except ProposeError as exc:
         raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
     steps, _, mine = _outline_all(made.code, entry.name, service.check_env)
@@ -534,6 +545,13 @@ async def workflow_propose(
         kind=made.kind,
         answer=made.answer if made.kind == "answer" else None,
     )
+
+
+async def workflow_propose_cancel(
+    ctx: RequestContext, params: WorkflowProposeCancelParams
+) -> WorkflowProposeCancelResult:
+    """Stop the model call of a ``workflow.propose`` that has this ``ask_id``."""
+    return WorkflowProposeCancelResult(cancelled=_service(ctx).cancel_ask(params.ask_id))
 
 
 def _coerce(entry: WorkflowEntry, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -1004,6 +1022,7 @@ __all__ = [
     "workflow_get",
     "workflow_list",
     "workflow_propose",
+    "workflow_propose_cancel",
     "workflow_read_output",
     "workflow_resume",
     "workflow_review_answer",

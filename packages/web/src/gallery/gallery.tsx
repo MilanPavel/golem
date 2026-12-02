@@ -2503,7 +2503,11 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
         {(
           [
             ["Workflow editor, ask golem, asking", { problems: [], ask: "add a step after 1" }],
-            ["Workflow editor, ask golem, writing", { problems: [], ask: "", writing: true }],
+            ["Workflow editor, ask golem, suggestions", { problems: [], focus: true }],
+            ["Workflow editor, ask golem, suggestions for a step", { problems: [], selected: "s2", focus: true }],
+            ["Workflow editor, ask golem, thinking", { problems: [], selected: "s2", asked: "Explain this step", live: { stage: "thinking", text: "", elapsed: 1800 } }],
+            ["Workflow editor, ask golem, writing", { problems: [], asked: "Explain this workflow", live: { stage: "writing", text: "This workflow lists the open pull requests, asks a model to summarise each one, and sends you a digest.", elapsed: 4200 } }],
+            ["Workflow editor, ask golem, checking a change", { problems: [], asked: "Make it cheaper", live: { stage: "checking", text: "", elapsed: 3100 } }],
             ["Workflow editor, ask golem, answer", { problems: [], selected: "s2", asked: "explain this workflow", proposal: SAMPLE_PR_DIGEST_ANSWER }],
             ["Workflow editor, ask golem, proposal with checks passing", { problems: [], asked: "make it cheaper", proposal: SAMPLE_PR_DIGEST_PROPOSAL }],
             ["Workflow editor, ask golem, proposal with a problem", { problems: [], proposal: SAMPLE_PR_DIGEST_PROPOSAL_PROBLEM }],

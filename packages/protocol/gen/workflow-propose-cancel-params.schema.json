@@ -1,0 +1,17 @@
+{
+  "additionalProperties": false,
+  "description": "``workflow.propose.cancel``. Stop the model call of the ``workflow.propose`` that has\n``ask_id``. That request then fails with the code ``-32028`` (cancelled).",
+  "properties": {
+    "ask_id": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Ask Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ask_id"
+  ],
+  "title": "WorkflowProposeCancelParams",
+  "type": "object"
+}

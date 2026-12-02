@@ -1,4 +1,4 @@
-import { OLLAMA_FAILED, RpcError, SESSION_BUSY, type ChatEvent, type ConnectionState, type OllamaInstallUpdate, type RuntimeInstallUpdate, type McpServerLog, type McpLoginDone, type ModelServerStatus, type MemoryChanged, type DevicePairChanged, type PullUpdate, type EvalUpdate, type SessionSummary, type WorkflowNotice, type DataChanged } from "@golem/client";
+import { ASK_CANCELLED, OLLAMA_FAILED, RpcError, SESSION_BUSY, type ChatEvent, type ConnectionState, type OllamaInstallUpdate, type RuntimeInstallUpdate, type McpServerLog, type McpLoginDone, type ModelServerStatus, type MemoryChanged, type DevicePairChanged, type PullUpdate, type EvalUpdate, type SessionSummary, type WorkflowNotice, type WorkflowProposeProgressEvent, type DataChanged } from "@golem/client";
 import { vi } from "vitest";
 import type { ModelListResult } from "./models.ts";
 import type { PageClient } from "./page.ts";
@@ -14,6 +14,7 @@ export function rpcError(code: number, message: string, data?: Record<string, un
 export const OLLAMA_FAILED_CODE = OLLAMA_FAILED;
 
 export const SESSION_BUSY_CODE = SESSION_BUSY;
+export const ASK_CANCELLED_CODE = ASK_CANCELLED;
 export const INVALID_PARAMS_CODE = -32602;
 
 /** A chat event with the envelope filled in. */
@@ -86,6 +87,7 @@ export function fakeClient() {
   const pairs = listeners<DevicePairChanged>();
   const routines = listeners<"changed" | "fired" | "finished">();
   const workflows = listeners<WorkflowNotice>();
+  const asks = listeners<WorkflowProposeProgressEvent>();
   const data = listeners<DataChanged>();
   const mcp = listeners<unknown>();
   const mcpLog = listeners<McpServerLog>();
@@ -129,6 +131,8 @@ export function fakeClient() {
     deviceRevoke: vi.fn<PageClient["deviceRevoke"]>(async (device) => ({ device: { id: device, name: "iPhone 16", paired_at: "2026-11-21T10:00:00+01:00", last_seen: null, revoked_at: "2026-11-21T13:00:00+01:00", rules: 0 }, revoked: true, rules: [] })),
     onRoutinesChanged: routines.on,
     onWorkflowEvent: workflows.on,
+    onWorkflowAskProgress: asks.on,
+    cancelWorkflowAsk: vi.fn<PageClient["cancelWorkflowAsk"]>(async () => ({ cancelled: true })),
     onDataChanged: data.on,
     listData: vi.fn<PageClient["listData"]>(async () => ({ sources: [] })),
     describeData: vi.fn<PageClient["describeData"]>(async (source) => ({
@@ -372,6 +376,7 @@ export function fakeClient() {
       state.emit(next);
     },
     emitEvent: event.emit,
+    emitAskProgress: asks.emit,
     emitSummary: summaries.emit,
     emitMemory: memory.emit,
     emitDevices: () => {

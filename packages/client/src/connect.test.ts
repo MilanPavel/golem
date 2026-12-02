@@ -3040,6 +3040,41 @@ test("startWorkflowAgain sends from_run and from_key and nothing else", async ()
   }
 });
 
+test("an ask with an id sends ask_id, hears its progress, and is stopped by cancelWorkflowAsk", async () => {
+  const seen: [string, Record<string, unknown>][] = [];
+  const reply = { code: "x\n", note: "n", steps: [], problems: [], model: "m", kind: "answer", answer: "a" };
+  const daemon = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: { "workflow.propose": reply, "workflow.propose.cancel": { cancelled: true } },
+      onRequest: (_socket, method, params) => {
+        if (method === "workflow.propose" || method === "workflow.propose.cancel") seen.push([method, params]);
+        if (method === "workflow.propose") {
+          write(_socket, { jsonrpc: "2.0", method: "workflow.propose.progress", params: { ask_id: "ask_1", stage: "writing", text: "so far", done: false } });
+          write(_socket, { jsonrpc: "2.0", method: "workflow.propose.progress", params: { nope: true } });
+        }
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  const heard: unknown[] = [];
+  const stop = client.onWorkflowAskProgress((event) => heard.push(event));
+  try {
+    await client.proposeWorkflow("w1", "x\n", "explain", undefined, "ask_1");
+    await client.proposeWorkflow("w1", "x\n", "explain");
+    assert.deepEqual(await client.cancelWorkflowAsk("ask_1"), { cancelled: true });
+    assert.equal(seen[0]![1]["ask_id"], "ask_1");
+    assert.equal("ask_id" in seen[1]![1], false);
+    assert.deepEqual(seen[2], ["workflow.propose.cancel", { ask_id: "ask_1" }]);
+    await waitFor(() => heard.length >= 1);
+    assert.deepEqual(heard[0], { ask_id: "ask_1", stage: "writing", text: "so far", done: false });
+    stop();
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
 test("the repo info and the folder dialog send their arguments, localUi follows hello, and a malformed result is rejected", async () => {
   const seen: [string, Record<string, unknown>][] = [];
   const info = { repository: true, branch: "main", root: "/r", detached: false, changed: 0, worktrees: [{ path: "/r", branch: "main", main: true, agent: false }] };

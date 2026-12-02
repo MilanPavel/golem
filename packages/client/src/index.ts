@@ -7,6 +7,7 @@ export {
   KEY_REJECTED,
   KEY_UNCHECKED,
   OLLAMA_FAILED,
+  ASK_CANCELLED,
   BUDGET_SPENT,
   LOCAL_ONLY,
   MESSAGE_NOT_FOUND,
@@ -157,6 +158,8 @@ export type { WorkflowStepArg } from "../../protocol/gen/workflow-step-arg.ts";
 export type { WorkflowEntryInfo } from "../../protocol/gen/workflow-entry-info.ts";
 export type { WorkflowCheckResult } from "../../protocol/gen/workflow-check-result.ts";
 export type { WorkflowProposeResult } from "../../protocol/gen/workflow-propose-result.ts";
+export type { WorkflowProposeProgressEvent } from "../../protocol/gen/workflow-propose-progress-event.ts";
+export type { WorkflowProposeCancelResult } from "../../protocol/gen/workflow-propose-cancel-result.ts";
 export type { WorkflowGetResult } from "../../protocol/gen/workflow-get-result.ts";
 export type { WorkflowProblem } from "../../protocol/gen/workflow-problem.ts";
 export type { WorkflowSaveResult } from "../../protocol/gen/workflow-save-result.ts";

@@ -214,6 +214,7 @@ public enum MethodAccess {
         "workflow.list",
         "workflow.open_folder",
         "workflow.propose",
+        "workflow.propose.cancel",
         "workflow.read_output",
         "workflow.resume",
         "workflow.review.answer",

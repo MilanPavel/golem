@@ -1,0 +1,65 @@
+{
+  "$defs": {
+    "WorkflowProposeProgressEvent": {
+      "additionalProperties": false,
+      "description": "The params of ``workflow.propose.progress``: what golem is doing for a ``workflow.propose``\nthat has an ``ask_id``.\n\n``stage`` is ``reading`` (the file and the steps are put in the prompt), ``thinking`` (the\nmodel has the prompt), ``writing`` (the model's text comes) or ``checking`` (the proposed\nfile is checked). ``text`` is the model's text so far for ``writing``, not a delta: the reply\nor the note as far as it is written, never the file. It is sent at most four times a second\nand is empty for a model that cannot stream. ``done`` is true once more when the request ends,\nhowever it ends.",
+      "properties": {
+        "ask_id": {
+          "minLength": 1,
+          "title": "Ask Id",
+          "type": "string"
+        },
+        "done": {
+          "default": false,
+          "title": "Done",
+          "type": "boolean"
+        },
+        "stage": {
+          "enum": [
+            "reading",
+            "thinking",
+            "writing",
+            "checking"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ask_id",
+        "stage"
+      ],
+      "title": "WorkflowProposeProgressEvent",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Server → every connection: ``workflow.propose.progress``. Not stored.\n\nWhat golem is doing for a ``workflow.propose`` that has an ``ask_id``; the page that asked\nshows it.",
+  "properties": {
+    "jsonrpc": {
+      "const": "2.0",
+      "default": "2.0",
+      "title": "Jsonrpc",
+      "type": "string"
+    },
+    "method": {
+      "const": "workflow.propose.progress",
+      "default": "workflow.propose.progress",
+      "title": "Method",
+      "type": "string"
+    },
+    "params": {
+      "$ref": "#/$defs/WorkflowProposeProgressEvent"
+    }
+  },
+  "required": [
+    "params"
+  ],
+  "title": "WorkflowProposeProgressNotification",
+  "type": "object"
+}

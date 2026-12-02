@@ -116,6 +116,8 @@ import type { WorkflowResumeResult } from "../../protocol/gen/workflow-resume-re
 import type { WorkflowReviewAnswerResult } from "../../protocol/gen/workflow-review-answer-result.ts";
 import type { WorkflowCheckResult } from "../../protocol/gen/workflow-check-result.ts";
 import type { WorkflowProposeResult } from "../../protocol/gen/workflow-propose-result.ts";
+import type { WorkflowProposeProgressEvent } from "../../protocol/gen/workflow-propose-progress-event.ts";
+import type { WorkflowProposeCancelResult } from "../../protocol/gen/workflow-propose-cancel-result.ts";
 import type { WorkflowGetResult } from "../../protocol/gen/workflow-get-result.ts";
 import type { WorkflowEditStepResult } from "../../protocol/gen/workflow-edit-step-result.ts";
 import type { WorkflowSaveResult } from "../../protocol/gen/workflow-save-result.ts";
@@ -415,6 +417,14 @@ export function isWorkflowCheckResult(value: unknown): value is WorkflowCheckRes
 
 export function isWorkflowProposeResult(value: unknown): value is WorkflowProposeResult {
   return isRecord(value) && typeof value["code"] === "string" && typeof value["note"] === "string" && Array.isArray(value["steps"]) && Array.isArray(value["problems"]);
+}
+
+export function isWorkflowProposeProgressEvent(value: unknown): value is WorkflowProposeProgressEvent {
+  return isRecord(value) && typeof value["ask_id"] === "string" && typeof value["stage"] === "string";
+}
+
+export function isWorkflowProposeCancelResult(value: unknown): value is WorkflowProposeCancelResult {
+  return isRecord(value) && typeof value["cancelled"] === "boolean";
 }
 
 export function isWorkflowEditStepResult(value: unknown): value is WorkflowEditStepResult {
