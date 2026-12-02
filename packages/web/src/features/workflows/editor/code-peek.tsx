@@ -1,11 +1,15 @@
 import { TokenLines, useTokens } from "../../settings/config/code-editor.tsx";
 
+/** The lines without the whitespace they all start with; blank lines do not count, and the relative indentation stays. */
+export function dedent(lines: readonly string[]): string[] {
+  const indents = lines.filter((line) => line.trim() !== "").map((line) => line.length - line.trimStart().length);
+  const cut = indents.length === 0 ? 0 : Math.min(...indents);
+  return lines.map((line) => line.slice(Math.min(cut, line.length - line.trimStart().length)));
+}
+
 /** The lines of a step's code, read only and coloured as the editor colours them, under a head that names the lines and goes to them. */
 export function CodePeek({ text, first, last, onEdit }: { text: string; first: number; last: number; onEdit?: () => void }) {
-  const code = text
-    .split("\n")
-    .slice(first - 1, last)
-    .join("\n");
+  const code = dedent(text.split("\n").slice(first - 1, last)).join("\n");
   const tokens = useTokens(code, "python");
   const range = first === last ? `${first}` : `${first}–${last}`;
   const words = first === last ? `Line ${range}` : `Lines ${range}`;

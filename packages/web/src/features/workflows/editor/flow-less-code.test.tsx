@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { SAMPLE_NIGHTLY_SCOUT, SAMPLE_NIGHTLY_SCOUT_CODE, SAMPLE_NIGHTLY_SCOUT_HASH, SAMPLE_NIGHTLY_SCOUT_STEPS, SAMPLE_PREP_PACK, SAMPLE_PREP_PACK_CODE, SAMPLE_PREP_PACK_HASH, SAMPLE_PREP_PACK_STEPS } from "../sample-flow.ts";
+import { dedent } from "./code-peek.tsx";
 import { smallRuns, stops } from "./fold.ts";
 import { WorkflowEditor, type WorkflowEditorProps } from "./workflow-editor.tsx";
 
@@ -145,9 +146,46 @@ test("an open step ends with its lines of code, read only, under a head with the
   expect(screen.queryByRole("group", { name: /of the code$/ })).toBeNull();
 });
 
-test("a step of one line has a peek that says Line", () => {
-  render(scout({ initial: { selected: "code-2" } }));
-  expect(screen.getByRole("group", { name: /^Line 2\d of the code$/ })).toBeTruthy();
+test("a small step whose line is its code says the code once: no peek, no code in Runs, a Line and Edit action", async () => {
+  const user = userEvent.setup();
+  render(prep({ initial: { selected: "code-2" } }));
+  const open = screen.getByRole("group", { name: "Selected step" });
+  expect(screen.queryByRole("group", { name: /of the code$/ })).toBeNull();
+  expect(within(open).getByText("Plain Python, no model, free")).toBeTruthy();
+  // The code shows once: in the line of the fold.
+  expect(screen.getAllByText("research = given.research")).toHaveLength(1);
+  expect(open.textContent).toContain("Line 20 ·");
+  await user.click(within(open).getByRole("button", { name: "Edit line 20 in the code" }));
+  expect(screen.getByRole("textbox", { name: "Code of prep_pack" })).toBeTruthy();
+  expect(screen.getByText("line 20")).toBeTruthy();
+});
+
+test("a small step with a sentence keeps the peek, and its Runs row does not repeat the code", () => {
+  const steps = SAMPLE_PREP_PACK_STEPS.map((step) => (step.id === "code-2" ? { ...step, does: "Starts from the research you gave." } : step));
+  render(prep({ steps, initial: { selected: "code-2" } }));
+  const open = screen.getByRole("group", { name: "Selected step" });
+  expect(within(open).getByRole("group", { name: "Line 20 of the code" })).toBeTruthy();
+  expect(within(open).getByText("Plain Python, no model, free")).toBeTruthy();
+  expect(open.querySelectorAll("code")).toHaveLength(0);
+});
+
+test("the peek drops the whitespace all its lines share and keeps the rest", () => {
+  expect(dedent(["        got = f(", "            a,", "", "        )"])).toEqual(["got = f(", "    a,", "", ")"]);
+  render(scout({ initial: { selected: "brief" } }));
+  const pre = screen.getByLabelText("Lines 29–34, read only");
+  expect(pre.textContent!.startsWith("got = await run.llm(")).toBe(true);
+  expect(pre.textContent).toContain("\n    brief_prompt(given, best),");
+});
+
+test("the fold's caret is a pair that flips, in the size of the words", async () => {
+  const user = userEvent.setup();
+  render(prep());
+  const fold = screen.getByRole("button", { name: /2 small steps of Python/ });
+  const caret = () => fold.querySelector("[data-caret]")!;
+  expect(caret().textContent).toBe("▸");
+  expect(caret().className).toContain("text-meta");
+  await user.click(fold);
+  expect(caret().textContent).toBe("▾");
 });
 
 test("keys: arrows move between the rows, Enter opens, R opens the Run dialog", async () => {

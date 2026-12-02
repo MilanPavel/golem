@@ -51,7 +51,9 @@ export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenA
   const editable = onEdit !== undefined && step.kind !== "code";
   const brief = step.brief_line === null || step.brief_line === undefined ? null : (text.split("\n")[step.brief_line - 1]?.trim() ?? null);
   const uses = stepUses(steps, step);
-  const call = step.kind === "code" ? callOf(step, text) : null;
+  const call = step.kind === "code" && step.small !== true ? callOf(step, text) : null;
+  // A small step whose line is its own name: the line says the code once, so no peek repeats it.
+  const ownCode = step.small === true && !step.does;
   const later = (step.title_later ?? []).filter((title) => title !== "");
   const sends = step.kind === "agent" && editable ? null : brief;
   return (
@@ -100,7 +102,16 @@ export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenA
         {step.kind === "code" ? null : <SavedRow step={step} onEdit={editable ? onEdit : undefined} onJump={onJump} refused={refused} />}
       </dl>
       {last}
-      {peek === undefined || range === null ? null : <CodePeek text={text} first={range[0]} last={range[1]} onEdit={peek.onEdit} />}
+      {peek === undefined || range === null ? null : ownCode ? (
+        <p className="m-0 flex items-center gap-1 text-xs text-faint tabular-nums">
+          <span>{range[0] === range[1] ? `Line ${range[0]}` : `Lines ${range[0]}–${range[1]}`} ·</span>
+          <button type="button" aria-label={`Edit ${range[0] === range[1] ? "line" : "lines"} ${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`} in the code`} onClick={peek.onEdit} className="rounded-sm px-1.5 py-px text-xs text-muted outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2">
+            Edit ↗
+          </button>
+        </p>
+      ) : (
+        <CodePeek text={text} first={range[0]} last={range[1]} onEdit={peek.onEdit} />
+      )}
       {onEdit === undefined && step.kind !== "code" ? <p className="m-0 text-xs text-faint">Read only. Each fact is read from the code. Change the code to change a step.</p> : null}
       {onAsk === undefined && (tryRun === undefined || !TRYABLE.includes(step.kind)) ? null : (
         <div className="flex flex-wrap items-start gap-2">

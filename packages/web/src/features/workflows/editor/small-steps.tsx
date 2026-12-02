@@ -14,7 +14,10 @@ export function SmallFold({ count, open, last, onToggle, children }: { count: nu
           <i className="size-2 rounded-full bg-line-strong" />
         </span>
         <span className="min-w-0 flex-1">
-          {smallWords(count)} <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+          {smallWords(count)}{" "}
+          <span aria-hidden="true" data-caret="" className="inline-block w-3 text-meta">
+            {open ? "▾" : "▸"}
+          </span>
         </span>
       </button>
       {open ? (
