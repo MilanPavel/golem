@@ -11,6 +11,7 @@ import { AskBox, AskReply, AskSuggest, AskWorking, stageRows } from "./ask-box.t
 import { AskLiveContext, STAGES, useLiveAsk, type AskStage } from "./ask-live.tsx";
 import { ChangeView } from "./change-view.tsx";
 import { CodeFoot, CodePane } from "./code-pane.tsx";
+import { GolemCard, type GolemCardProps } from "./golem-card.tsx";
 import { loopRange, Outline, ProblemMark } from "./flow-pane.tsx";
 import { StepDetails } from "./step-details.tsx";
 import type { TryRun } from "./try-step.tsx";
@@ -65,6 +66,8 @@ export type WorkflowEditorProps = {
   onRun?: () => void;
   /** Opens a run's page. Without it the last run has no link. */
   onOpenRun?: (runId: string) => void;
+  /** What the golem's card (Flow view) needs beyond what the editor knows: the stats, and what its buttons do. Without it, no card. */
+  card?: Pick<GolemCardProps, "stats" | "onRun" | "onStop" | "stopping" | "onRunFrom">;
   /** The page header's places for the model and for Save and the view switch. With them the editor draws no row of its own; without them (a page that has no header) it draws that row above the flow. */
   headerSlots?: HeaderSlots;
   /** Told whenever the text differs from the saved one, or stops doing so. */
@@ -94,7 +97,7 @@ function whereText(problem: WorkflowProblem, steps: readonly WorkflowOutlineStep
  * and the selected step. Typing redraws the outline and the problems after a pause (`workflow.check`); Save
  * (or ⌘S) writes the file (`workflow.save`) against the hash the editor started from.
  */
-export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, tryRun, flowRun, onRun, onOpenRun, headerSlots, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
+export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, tryRun, flowRun, onRun, onOpenRun, card, headerSlots, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
   const readOnly = workflow.state !== "ok" || onSave === undefined || codeHash === null;
   const [text, setText] = useState(initial?.text ?? code);
   const [saved, setSaved] = useState(code);
@@ -446,7 +449,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
       onChange={() => askBox.current?.focus()}
       onClose={discard}
     />
-  ) : askFocus ? (
+  ) : askFocus && view !== "outline" ? (
     <AskSuggest chips={chips} onAsk={(sentence, label) => askGolem({ sentence, label })} />
   ) : null;
   const counts = problemCounts(shownProblems);
@@ -614,6 +617,20 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
               />
               </div>
             </div>
+          </div>
+        ) : null}
+        {view === "outline" && card !== undefined && workflow.state === "ok" ? (
+          <div className="min-w-0 lg:w-80 lg:shrink-0 lg:self-start">
+            <GolemCard
+              {...card}
+              description={workflow.description ?? null}
+              outline={steps}
+              followed={flowRun}
+              lastRun={lastRun}
+              asking={writing}
+              onAsk={onPropose === undefined || readOnly ? undefined : (sentence, label) => askGolem({ sentence, label })}
+              onOpenRun={onOpenRun}
+            />
           </div>
         ) : null}
         {showCode ? (

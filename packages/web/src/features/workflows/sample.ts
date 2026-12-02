@@ -1,5 +1,5 @@
 import type { RunInfo } from "../../store/runs.ts";
-import type { WorkflowCreateResult, WorkflowDraftResult, WorkflowEntryInfo, WorkflowGetResult, WorkflowListResult, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeResult, WorkflowStarterInfo, WorkflowStepArg, WorkflowStepInfo } from "../../store/workflows.ts";
+import type { WorkflowCreateResult, WorkflowDraftResult, WorkflowEntryInfo, WorkflowGetResult, WorkflowListResult, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeResult, WorkflowStarterInfo, WorkflowStatsResult, WorkflowStepArg, WorkflowStepInfo } from "../../store/workflows.ts";
 import type { LastRun } from "./last-run.tsx";
 
 /** "Now" for the samples: a Tuesday evening. Run times are placed relative to it, so Today and Earlier hold in any time zone. */
@@ -77,6 +77,33 @@ export const SAMPLE_PR_DIGEST_LAST_RUN: LastRun = {
     given("review:Check the digest", "review", "Check the digest", { verdict: "edit", text: "Hi team, twelve pull requests are open." }, { started_at: "2026-11-27T09:07:40Z", finished_at: "2026-11-27T09:09:40Z" }),
   ],
 };
+
+/** A last run of `pr_digest` that failed in the summary step: the first step went through. */
+export const SAMPLE_PR_DIGEST_FAILED_RUN: LastRun = {
+  runId: "wr_digest_bad",
+  when: "ran today 9:05",
+  steps: [
+    given("s1", "tool", "List the pull requests", { summary: "12 pull requests" }, { started_at: "2026-11-27T09:05:00Z", finished_at: "2026-11-27T09:05:10Z" }),
+    given("summarise:1912", "llm", "Summarise each pull request", null, { status: "failed", error: "The model did not answer in time.\nIt was asked twice.", item: "pr 1912", started_at: "2026-11-27T09:05:10Z", finished_at: "2026-11-27T09:07:40Z" }),
+  ],
+};
+
+/** `workflow.stats` for `pr_digest`: five finished runs, which took about 7 min and $0.31 each. */
+export const SAMPLE_PR_DIGEST_STATS: WorkflowStatsResult = {
+  runs: [{ workflow_run_id: "wr_digest", status: "done", started_at: "2026-11-27T09:05:00Z", duration_ms: 420000, cost_usd: 0.31 }],
+  usual: { duration_ms: 420000, cost_usd: 0.31, of: 5 },
+  steps: [],
+};
+
+/** `workflow.stats` of a workflow whose newest run failed. */
+export const SAMPLE_PR_DIGEST_STATS_FAILED: WorkflowStatsResult = {
+  runs: [...(SAMPLE_PR_DIGEST_STATS.runs ?? []), { workflow_run_id: "wr_digest_bad", status: "failed", started_at: "2026-11-27T09:05:00Z", duration_ms: 160000, cost_usd: 0.05 }],
+  usual: SAMPLE_PR_DIGEST_STATS.usual ?? null,
+  steps: [],
+};
+
+/** `workflow.stats` of a workflow that has never run. */
+export const SAMPLE_NO_STATS: WorkflowStatsResult = { runs: [], usual: null, steps: [] };
 
 export const SAMPLE_PR_DIGEST_HASH ="9f2c1ab04e7d";
 

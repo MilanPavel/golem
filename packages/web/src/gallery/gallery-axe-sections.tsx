@@ -109,8 +109,8 @@ export function sectionAxeTests(theme: "slip" | "kiln", ids: readonly (typeof GA
       const section = container.querySelector(`[data-theme="${theme}"] section[id="${id}"]`);
       expect(section, id).toBeTruthy();
       // The trace demos repeat the same "Context window" landmark, and the welcome cases the same "Keep golem
-      // one click away" one, and the two import demos the same app names, and the three Finished helpers demos the same block, so unique landmark names are not checked in those.
-      const rules = id === "trace" || id === "dock" || id === "routing" || id === "settings-context" || id === "workbench" || id === "helper-panel" || id === "helper-banner-receipt" || id === "welcome-page" || id === "mcp-servers" || id === "agents" || id === "measure" || id === "measure-data" || id === "agent-limits" || id === "use-helpers" ? { ...DIALOG_RULES, "landmark-unique": { enabled: false } } : DIALOG_RULES;
+      // one click away" one, and the two import demos the same app names, and the three Finished helpers demos the same block, and the workflow states that follow a finished run the same "Result of the run", so unique landmark names are not checked in those.
+      const rules = id === "trace" || id === "dock" || id === "routing" || id === "settings-context" || id === "workbench" || id === "helper-panel" || id === "helper-banner-receipt" || id === "welcome-page" || id === "mcp-servers" || id === "agents" || id === "measure" || id === "measure-data" || id === "agent-limits" || id === "use-helpers" || id === "workflows" ? { ...DIALOG_RULES, "landmark-unique": { enabled: false } } : DIALOG_RULES;
       await expectAxeClean(section as Element, rules);
     });
   }

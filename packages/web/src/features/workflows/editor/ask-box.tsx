@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import type { ComponentProps, KeyboardEvent, ReactNode, RefObject } from "react";
 import { Badge } from "../../../ui/badge.tsx";
 import { Button } from "../../../ui/button.tsx";
 import { cn } from "../../../ui/cn.ts";
@@ -81,6 +81,17 @@ function Sheet({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** One chip: a small round button. The main one for a state is filled. The ask box's sheet and the golem's card share it. */
+export function AskChip({ primary = false, className, type = "button", ...props }: ComponentProps<"button"> & { primary?: boolean }) {
+  return (
+    <button
+      type={type}
+      className={cn("rounded-full border px-2.5 py-1 text-meta outline-offset-2 outline-clay focus-visible:outline-2", primary ? "border-clay bg-clay text-on-clay hover:brightness-105" : "border-line-strong bg-bg hover:border-clay hover:text-clay-ink", className)}
+      {...props}
+    />
+  );
+}
+
 /** What can be asked, one of them a click away. They come up when the box has focus. */
 export function AskSuggest({ chips, onAsk }: { chips: readonly { label: string; sentence: string }[]; onAsk: (sentence: string, label: string) => void }) {
   return (
@@ -89,9 +100,9 @@ export function AskSuggest({ chips, onAsk }: { chips: readonly { label: string; 
         <span className="w-full text-meta text-faint">Try one, or write your own</span>
         {chips.map((chip) => (
           // A press must not take the focus off the box, or the chips would go before the click lands.
-          <button key={chip.label} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => onAsk(chip.sentence, chip.label)} className="rounded-full border border-line-strong bg-bg px-2.5 py-1 text-meta outline-offset-2 outline-clay hover:border-clay hover:text-clay-ink focus-visible:outline-2">
+          <AskChip key={chip.label} onMouseDown={(event) => event.preventDefault()} onClick={() => onAsk(chip.sentence, chip.label)}>
             {chip.label}
-          </button>
+          </AskChip>
         ))}
       </div>
     </Sheet>
