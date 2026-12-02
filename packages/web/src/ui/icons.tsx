@@ -313,3 +313,29 @@ export const BranchIcon = (props: IconProps) => (
     <path d="M4.5 5v6M11.5 7c0 2.5-2.5 2.5-5.5 3.5" />
   </Icon>
 );
+
+/** An arrow into a bracket: where a workflow starts, with its inputs. */
+export const StartIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M2 8h7M6.5 5.5L9 8l-2.5 2.5M10 3h3.5v10H10" />
+  </Icon>
+);
+/** A four-point spark: a call to a model. */
+export const SparkIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M8 2l1.5 4.5L14 8l-4.5 1.5L8 14l-1.5-4.5L2 8l4.5-1.5z" />
+  </Icon>
+);
+/** Angle brackets: plain code. */
+export const CodeIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M6 4.5L2.5 8 6 11.5M10 4.5L13.5 8 10 11.5" />
+  </Icon>
+);
+/** An eye: a step where you look at something. */
+export const EyeIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />
+    <circle cx="8" cy="8" r="2" />
+  </Icon>
+);

@@ -7,6 +7,9 @@ type Language = "toml" | "markdown" | "python";
 
 type Token = { content: string; color?: string | undefined; fontStyle?: number | undefined };
 
+/** The colour of a margin mark that has its own tone. */
+const TONE_CLASS = { clay: "font-semibold text-clay", allow: "font-semibold text-allow", deny: "font-semibold text-deny", plain: "font-semibold text-muted" } as const;
+
 const ITALIC = 1;
 const BOLD = 2;
 
@@ -33,8 +36,9 @@ function useTokens(text: string, language: Language): readonly (readonly Token[]
 
 
 /** Moves the highlighted text, the gutter and the bands to the textarea's scroll. The bands are placed by line, so they move with the text. */
-function followScroll(box: HTMLTextAreaElement, under: HTMLElement | null, gutter: HTMLElement | null, bands: HTMLElement | null): void {
+function followScroll(box: HTMLTextAreaElement, under: HTMLElement | null, gutter: HTMLElement | null, bands: HTMLElement | null, notes: HTMLElement | null = null): void {
   const { scrollTop, scrollLeft } = box;
+  if (notes !== null) notes.style.transform = `translateY(${-scrollTop}px)`;
   if (under !== null) {
     under.scrollTop = scrollTop;
     under.scrollLeft = scrollLeft;
@@ -59,6 +63,8 @@ export function CodeEditor({
   problems,
   stepNumbers,
   bands,
+  markTones,
+  notes,
   onCursor,
   reveal,
   className,
@@ -78,6 +84,13 @@ export function CodeEditor({
   stepNumbers?: ReadonlyMap<number, number>;
   /** Lines (from 1) tinted behind the text: the selected step, or a problem. */
   bands?: readonly { from: number; to: number; kind: "step" | "problem" }[];
+  /** The colour of a marked line's dot: a line not listed keeps the colour of its `markKind`. */
+  markTones?: ReadonlyMap<number, "clay" | "allow" | "deny" | "plain">;
+  /**
+   * Short names in a narrow column at the right of the code, each level with a line (from 1) and following the scroll.
+   * They sit beside the text, not between its lines, so the line numbers and the textarea's text stay where they are.
+   */
+  notes?: readonly { line: number; text: string; label: string; onPick: () => void }[];
   /** The caret moved: its line (from 1). */
   onCursor?: (line: number) => void;
   /** Scrolls this line into view whenever `nonce` changes. */
@@ -89,6 +102,7 @@ export function CodeEditor({
   const under = useRef<HTMLPreElement>(null);
   const gutter = useRef<HTMLDivElement>(null);
   const bandLayer = useRef<HTMLDivElement>(null);
+  const noteLayer = useRef<HTMLDivElement>(null);
   const count = value.split("\n").length;
   const area = useRef<HTMLTextAreaElement>(null);
   const nonce = reveal?.nonce;
@@ -102,7 +116,7 @@ export function CodeEditor({
     // The line goes to the middle of the box. Only the scroll moves: the caret and the focus stay where they are.
     box.scrollTop = Math.max(0, pad + (revealLine - 1) * height - (box.clientHeight - height) / 2);
     // A scroll set here may not fire a scroll event (jsdom never does), so the layers follow now.
-    followScroll(box, under.current, gutter.current, bandLayer.current);
+    followScroll(box, under.current, gutter.current, bandLayer.current, noteLayer.current);
   }, [nonce, revealLine]);
 
   function cursor(event: { currentTarget: HTMLTextAreaElement }): void {
@@ -112,7 +126,7 @@ export function CodeEditor({
   }
 
   function follow(event: React.UIEvent<HTMLTextAreaElement>): void {
-    followScroll(event.currentTarget, under.current, gutter.current, bandLayer.current);
+    followScroll(event.currentTarget, under.current, gutter.current, bandLayer.current, noteLayer.current);
   }
 
   return (
@@ -123,7 +137,7 @@ export function CodeEditor({
         className="code-editor-layer overflow-hidden border-r border-line text-right text-faint select-none"
       >
         {Array.from({ length: count }, (_, at) => (
-          <div key={at} className={cn((problems?.has(at + 1) ?? false) ? "font-semibold text-deny" : marked.has(at + 1) && (markKind === "step" ? "font-semibold text-clay-ink" : "font-semibold text-deny"))}>
+          <div key={at} className={cn((problems?.has(at + 1) ?? false) ? "font-semibold text-deny" : marked.has(at + 1) && (markTones?.has(at + 1) ? TONE_CLASS[markTones.get(at + 1)!] : markKind === "step" ? "font-semibold text-clay-ink" : "font-semibold text-deny"))}>
             {problems?.has(at + 1) ? "✘" : stepNumbers?.has(at + 1) ? `${stepNumbers.get(at + 1)} ●` : marked.has(at + 1) ? (markKind === "step" ? "●" : "✘") : ""}
             {at + 1}
           </div>
@@ -175,6 +189,24 @@ export function CodeEditor({
           className="code-editor-layer absolute inset-0 h-full w-full outline-none"
         />
       </div>
+      {notes === undefined || notes.length === 0 ? null : (
+        <div className="relative w-44 shrink-0 overflow-hidden border-l border-line bg-sunken">
+          <div ref={noteLayer} className="relative h-full">
+            {notes.map((note) => (
+              <button
+                key={note.line}
+                type="button"
+                aria-label={note.label}
+                onClick={note.onPick}
+                className="absolute inset-x-0 block truncate px-2 text-left text-micro text-faint -outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2"
+                style={{ top: `${0.5 + (note.line - 1) * 1.25}rem`, height: "1.25rem" }}
+              >
+                {note.text}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

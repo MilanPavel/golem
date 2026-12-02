@@ -45,7 +45,8 @@ export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenA
   const brief = step.brief_line === null || step.brief_line === undefined ? null : (text.split("\n")[step.brief_line - 1]?.trim() ?? null);
   const uses = stepUses(steps, step);
   const call = step.kind === "code" ? callOf(step, text) : null;
-  const sends = step.kind === "agent" && editable ? null : brief;
+  const later = (step.title_later ?? []).filter((title) => title !== "");
+  const sends =step.kind === "agent" && editable ? null : brief;
   return (
     <div role="group" aria-label="Selected step" className="flex flex-col gap-2 px-2 pt-1 pb-3 pl-11 text-sm">
       <dl aria-label="About the step" className="m-0 grid grid-cols-4 gap-x-3 gap-y-2.5 border-t border-line pt-3">
@@ -56,6 +57,11 @@ export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenA
             </span>
           </Fact>
         ) : null}
+        {later.length === 0 ? null : (
+          <Fact label="On a later try">
+            <span>The step is then called {later.map((title, at) => `${at === 0 ? "" : ", then "}“${title}”`).join("")}.</span>
+          </Fact>
+        )}
         {editable ? <StepFields step={step} onEdit={onEdit} agents={agents} models={models} onOpenAgent={onOpenAgent} onJump={onJump} refused={refused} /> : null}
         {editable || !step.agent ? null : <Fact label="Agent">{step.agent}</Fact>}
         {editable || !step.budget ? null : <Fact label="Budget">{step.budget}</Fact>}
