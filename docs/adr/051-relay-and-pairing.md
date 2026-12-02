@@ -131,7 +131,7 @@ sequenceDiagram
 **What the QR holds.** A `golem://pair` link, shown as a QR code in the terminal and in Settings › Devices, and never written to a log:
 
 ```
-golem://pair?v=1&relay=wss://relay.golem.dev&mac=<base64url>&code=<base64url>&exp=<unix seconds>&name=<Mac name>
+golem://pair?v=1&relay=wss://relay.heygolem.dev&mac=<base64url>&code=<base64url>&exp=<unix seconds>&name=<Mac name>
 ```
 
 - `v` the pairing version. The phone refuses one it does not know.
@@ -349,7 +349,7 @@ The relay holds the APNs key (token auth, a `.p8` file) and calls APNs. The Mac 
 | **Cost** | A few dollars a month | A few dollars a month |
 | **If it dies** | The phone and the Mac wait and reconnect | Same |
 
-**The default instance runs on Fly.io: one small VM, one container, the same image anyone can self-host,** with TLS ended by Fly at `relay.golem.dev`. Reasons:
+**The default instance runs on Fly.io: one small VM, one container, the same image anyone can self-host,** with TLS ended by Fly at `relay.heygolem.dev`. Reasons:
 
 - What we test is what runs, and what a self-hoster runs. A Workers relay would mean two implementations of every rule in this record, and the self-hoster would run the one that gets the least testing.
 - It is a security path. Vendor features that decide where a room's state lives (Durable Objects, hibernation) are part of its behaviour, and the container's behaviour is plain.
