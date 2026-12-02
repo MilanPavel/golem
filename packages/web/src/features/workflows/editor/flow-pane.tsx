@@ -344,14 +344,16 @@ export function Outline({
   const runAt = useMemo(() => new Map(runs.map((one) => [one[0], one])), [runs]);
   /** The folds that are open, by the id of their first step. */
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  // A step that is picked (from the code, say) opens the fold it is in, so it can be seen.
-  useEffect(() => {
-    if (selected === null) return;
-    const at = steps.findIndex((step) => step.id === selected);
+  // A step that is picked (from the code, say) opens the fold it is in, so it can be seen. State is adjusted while
+  // rendering, when the picked step changes, not in an effect.
+  const [seen, setSeen] = useState<string | null>(null);
+  if (seen !== selected) {
+    setSeen(selected);
+    const at = selected === null ? -1 : steps.findIndex((step) => step.id === selected);
     const fold = runs.find(([from, to]) => at >= from && at <= to);
     const first = fold === undefined ? undefined : steps[fold[0]]?.id;
-    if (first !== undefined) setUnfolded((now) => (now.has(first) ? now : new Set(now).add(first)));
-  }, [selected, steps, runs]);
+    if (first !== undefined && !unfolded.has(first)) setUnfolded(new Set(unfolded).add(first));
+  }
   if (steps.length === 0) return <p className="text-meta text-muted">No steps found in the code.</p>;
 
   /** One step's list item. `closing` is true for the last step of the outline or of its loop frame. */
