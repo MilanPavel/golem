@@ -116,7 +116,7 @@ import { DataTableViewGallery } from "./gallery-data-table-view.tsx";
 import { SAMPLE_FLOW_RUN_DONE, SAMPLE_FLOW_RUN_FAILED, SAMPLE_FLOW_RUN_RETRY, SAMPLE_FLOW_RUN_RUNNING } from "../features/workflows/run-sample.ts";
 import { SAMPLE_NIGHTLY_SCOUT, SAMPLE_NIGHTLY_SCOUT_CODE, SAMPLE_NIGHTLY_SCOUT_HASH, SAMPLE_NIGHTLY_SCOUT_STEPS, SAMPLE_PREP_PACK, SAMPLE_PREP_PACK_CODE, SAMPLE_PREP_PACK_HASH, SAMPLE_PREP_PACK_STEPS } from "../features/workflows/sample-flow.ts";
 import { RunForm, WorkflowDetail, WorkflowNew, WorkflowsEmpty, WorkflowsPanel } from "../features/workflows/index.ts";
-import { SAMPLE_BROKEN, SAMPLE_CREATED, SAMPLE_DRAFT, SAMPLE_DRAFT_STORIES, SAMPLE_DRAFT_STORIES_CODE, SAMPLE_DRAFT_STORIES_HASH, SAMPLE_DRAFT_STORIES_STEPS, SAMPLE_FIELD_REFUSED, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_EDITED_CODE, SAMPLE_PR_DIGEST_EDITED_STEPS, SAMPLE_PR_DIGEST_HASH, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_PROPOSAL, SAMPLE_PR_DIGEST_PROPOSAL_PROBLEM, SAMPLE_PR_DIGEST_ANSWER, SAMPLE_PR_DIGEST_STEPS, SAMPLE_ROUTINE_WORKFLOW_RUN, SAMPLE_SAVE_CONFLICT, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_STARTER_FOLDER, SAMPLE_UNTRUSTED, SAMPLE_UPGRADE, SAMPLE_UPGRADE_AGENTS, SAMPLE_UPGRADE_CODE, SAMPLE_UPGRADE_STEPS, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, SAMPLE_WORKFLOW_ROW_RUNS, WORKFLOWS_NOW, SAMPLE_PR_DIGEST_LAST_RUN } from "../features/workflows/sample.ts";
+import { SAMPLE_BROKEN, SAMPLE_CREATED, SAMPLE_DRAFT, SAMPLE_DRAFT_STORIES, SAMPLE_DRAFT_STORIES_CODE, SAMPLE_DRAFT_STORIES_HASH, SAMPLE_DRAFT_STORIES_STEPS, SAMPLE_FIELD_REFUSED, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_EDITED_CODE, SAMPLE_PR_DIGEST_EDITED_STEPS, SAMPLE_PR_DIGEST_HASH, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_PROPOSAL, SAMPLE_PR_DIGEST_PROPOSAL_PROBLEM, SAMPLE_PR_DIGEST_ANSWER, SAMPLE_PR_DIGEST_STEPS, SAMPLE_ROUTINE_WORKFLOW_RUN, SAMPLE_SAVE_CONFLICT, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_STARTER_FOLDER, SAMPLE_UNTRUSTED, SAMPLE_UPGRADE, SAMPLE_UPGRADE_AGENTS, SAMPLE_UPGRADE_CODE, SAMPLE_UPGRADE_STEPS, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, SAMPLE_WORKFLOW_ROW_RUNS, WORKFLOWS_NOW, SAMPLE_PR_DIGEST_LAST_RUN, SAMPLE_PR_DIGEST_FAILED_RUN, SAMPLE_PR_DIGEST_STATS, SAMPLE_PR_DIGEST_STATS_FAILED, SAMPLE_NO_STATS } from "../features/workflows/sample.ts";
 import { RUNS_NOW, SAMPLE_RUN_LIST, SAMPLE_WAITING_RUN } from "../features/runs/sample.ts";
 import { HelperRowCardBody, Rail, SessionsPanel, SidebarPanel, WaitingChip } from "../features/sidebar/index.ts";
 import { ConnectionStrip } from "../features/connection/index.ts";
@@ -2559,6 +2559,59 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               onNavigate={() => {}}
               lastRun={lastRun}
               initialEditor={initialEditor}
+            />
+          </div>
+        ))}
+        {(
+          [
+            ["Golem card, resting", { lastRun: SAMPLE_PR_DIGEST_LAST_RUN, stats: SAMPLE_PR_DIGEST_STATS, runs: SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "succeeded") }],
+            ["Golem card, working on an ask", { lastRun: SAMPLE_PR_DIGEST_LAST_RUN, stats: SAMPLE_PR_DIGEST_STATS, runs: SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "succeeded"), ask: true }],
+            ["Golem card, puzzled", { lastRun: SAMPLE_PR_DIGEST_FAILED_RUN, stats: SAMPLE_PR_DIGEST_STATS_FAILED, runs: SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "failed") }],
+            ["Golem card, never run", { lastRun: null, stats: SAMPLE_NO_STATS, runs: [] }],
+          ] as const
+        ).map(([title, card]) => (
+          <div key={title} className="mt-4 rounded-lg border border-line bg-bg p-5" role="region" aria-label={`${title}, ${theme}`}>
+            <WorkflowDetail
+              workflow={SAMPLE_PR_DIGEST}
+              steps={SAMPLE_PR_DIGEST_STEPS}
+              code={SAMPLE_PR_DIGEST_CODE}
+              codeHash={SAMPLE_PR_DIGEST_HASH}
+              runs={card.runs}
+              workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
+              now={WORKFLOWS_NOW}
+              onNavigate={() => {}}
+              onStart={() => Promise.resolve()}
+              onSave={() => Promise.reject(new Error(SAMPLE_SAVE_CONFLICT))}
+              onPropose={() => new Promise(() => {})}
+              onRunFrom={() => Promise.resolve()}
+              lastRun={card.lastRun}
+              stats={card.stats}
+              initialEditor={"ask" in card ? { problems: [], view: "outline", asked: "Explain it", live: { stage: "thinking", text: "", elapsed: 1800 } } : { problems: [], view: "outline" }}
+            />
+          </div>
+        ))}
+        {(
+          [
+            ["Golem card, away", SAMPLE_FLOW_RUN_RUNNING],
+            ["Golem card, cheer", SAMPLE_FLOW_RUN_DONE],
+          ] as const
+        ).map(([title, followed]) => (
+          <div key={title} className="mt-4 rounded-lg border border-line bg-bg p-5" role="region" aria-label={`${title}, ${theme}`}>
+            <WorkflowDetail
+              workflow={SAMPLE_DRAFT_STORIES}
+              steps={SAMPLE_DRAFT_STORIES_STEPS}
+              code={SAMPLE_DRAFT_STORIES_CODE}
+              codeHash={SAMPLE_DRAFT_STORIES_HASH}
+              runs={followed === SAMPLE_FLOW_RUN_RUNNING ? SAMPLE_WORKFLOW_ROW_RUNS.filter((run) => run.status === "running") : SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "succeeded")}
+              workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
+              now={WORKFLOWS_NOW}
+              onNavigate={() => {}}
+              onStart={() => Promise.resolve()}
+              onStop={() => Promise.resolve()}
+              onClear={() => {}}
+              followed={followed}
+              stats={SAMPLE_PR_DIGEST_STATS}
+              initialEditor={{ problems: [], view: "outline" }}
             />
           </div>
         ))}

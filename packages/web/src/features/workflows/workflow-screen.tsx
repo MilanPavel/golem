@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { NEW_WORKFLOW_BUTTON, modelNames } from "@golem/view";
 import { actionErrorText, folderDialogErrorText, revealErrorText } from "../../store/errors.ts";
-import { useAgentList, useFolderDialog, useModelList, useNavigate, useNewSessionFolder, usePageActions, useRoutineList, useRunList, useWorkflow, useWorkflowList, useWorkflowStarters, useWorkflowStatus } from "../../store/page-context.tsx";
+import { useAgentList, useFolderDialog, useModelList, useNavigate, useNewSessionFolder, usePageActions, useRoutineList, useRunList, useWorkflow, useWorkflowList, useWorkflowStarters, useWorkflowStats, useWorkflowStatus } from "../../store/page-context.tsx";
 import { useNow } from "../sessions/use-now.ts";
 import { workflowNewPath, workflowPath } from "../../store/router.ts";
 import { AskLiveContext, type AskLive } from "./editor/ask-live.tsx";
@@ -128,6 +128,8 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
   // A try of one step takes its earlier steps from the latest run that is over.
   const finished = query.data === undefined ? null : (workflowRuns(runs.data?.runs ?? [], query.data.workflow.name).find((run) => run.workflow_run_id != null && FINISHED.includes(run.status))?.workflow_run_id ?? null);
   const tryFrom = useWorkflowStatus(finished);
+  // What the past runs say, for the golem's card.
+  const stats = useWorkflowStats(query.data === undefined ? null : id);
   // The run started from this page: the page stays and follows it, until Clear lets it go (or another workflow is opened).
   const [started, setStarted] = useState<{ workflow: string; runId: string } | null>(null);
   const followedId = started !== null && started.workflow === id ? started.runId : null;
@@ -157,6 +159,14 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
         followed={followedId === null || following.data === undefined ? null : { run: following.data.run, steps: following.data.steps ?? [] }}
         onStop={followedId === null ? undefined : () => actions.cancelWorkflow(followedId)}
         onClear={() => setStarted(null)}
+        stats={stats.data ?? null}
+        onRunFrom={
+          lastRunId === null
+            ? undefined
+            : async (key) => {
+                setStarted({ workflow: id, runId: await actions.startWorkflowAgain(lastRunId, key) });
+              }
+        }
         onReadOutput={followedId === null ? undefined : (index) => actions.readWorkflowOutput(followedId, index)}
         tryRun={{
           steps: finished === null ? null : (tryFrom.data?.steps ?? []),
