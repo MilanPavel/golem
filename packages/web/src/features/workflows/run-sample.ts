@@ -1,4 +1,4 @@
-import type { WorkflowRunInfo, WorkflowStepInfo } from "../../store/workflows.ts";
+import type { WorkflowRunInfo, WorkflowStatsResult, WorkflowStepInfo } from "../../store/workflows.ts";
 import type { FollowedRun } from "./editor/run-follow.ts";
 import { SAMPLE_DRAFT_STORIES, WORKFLOWS_NOW } from "./sample.ts";
 
@@ -89,3 +89,41 @@ export const SAMPLE_FLOW_RUN_FAILED: SampleFollowedRun = {
     one("stories_again", { kind: "llm", title: "Draft the stories again", status: "failed", model: MODEL, started_at: ago(22.9), finished_at: ago(0), error: "the model did not answer in time\nAsk again, or pick another model." }),
   ],
 };
+
+/** A run that was stopped after the first step: the model had not started. */
+export const SAMPLE_FLOW_RUN_STOPPED: SampleFollowedRun = {
+  run: base({ status: "cancelled", started_at: ago(150), finished_at: ago(0) }),
+  steps: [{ ...INPUTS, started_at: ago(150), finished_at: ago(149.9) }, one("stories", { kind: "llm", title: "Draft the stories", status: "pending", model: MODEL, started_at: null, finished_at: null })],
+};
+
+/** An older run that finished, two days before the samples' "now": what a bar of the header can pick. */
+export const SAMPLE_FLOW_RUN_OLDER: SampleFollowedRun = {
+  run: { ...SAMPLE_FLOW_RUN_DONE.run, workflow_run_id: "wr_stories_older", started_at: ago(2 * 86400), finished_at: ago(2 * 86400 - 410) },
+  steps: SAMPLE_FLOW_RUN_DONE.steps,
+};
+
+const stat = (id: string, status: "done" | "failed" | "cancelled", daysAgo: number, took: number) => ({ workflow_run_id: id, status, started_at: ago(daysAgo * 86400), duration_ms: took * 1000, cost_usd: 0.004 });
+
+/** `workflow.stats` of the stories workflow: nine runs, the newest as the runs of the samples above, and how long a step usually takes. */
+export const SAMPLE_STORIES_STATS: WorkflowStatsResult = {
+  runs: [
+    stat("wr_s1", "done", 9, 400),
+    stat("wr_s2", "done", 8, 380),
+    stat("wr_s3", "failed", 7, 90),
+    stat("wr_s4", "done", 6, 430),
+    stat("wr_s5", "done", 5, 410),
+    stat("wr_s6", "cancelled", 4, 40),
+    stat("wr_s7", "done", 3, 395),
+    stat("wr_stories_older", "done", 2, 410),
+    stat("wr_stories", "done", 0.1, 390),
+  ],
+  usual: { duration_ms: 400_000, cost_usd: 0.004, of: 6 },
+  steps: [
+    { key: "stories", kind: "llm", title: "Draft the stories", usual_ms: 180_000 },
+    { key: "code-2", kind: "step", title: "Check the answer", usual_ms: 2_000 },
+  ],
+};
+
+/** The same, when the newest run failed or was stopped. */
+export const SAMPLE_STORIES_STATS_FAILED: WorkflowStatsResult = { ...SAMPLE_STORIES_STATS, runs: [...(SAMPLE_STORIES_STATS.runs ?? []).slice(0, -1), stat("wr_stories", "failed", 0.1, 30)] };
+export const SAMPLE_STORIES_STATS_STOPPED: WorkflowStatsResult = { ...SAMPLE_STORIES_STATS, runs: [...(SAMPLE_STORIES_STATS.runs ?? []).slice(0, -1), stat("wr_stories", "cancelled", 0.1, 150)] };

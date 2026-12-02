@@ -113,7 +113,7 @@ import { DataIconsGallery } from "./gallery-data-icons.tsx";
 import { DataQueriesGallery } from "./gallery-data-queries.tsx";
 import { DataResultGallery } from "./gallery-data-result.tsx";
 import { DataTableViewGallery } from "./gallery-data-table-view.tsx";
-import { SAMPLE_FLOW_RUN_DONE, SAMPLE_FLOW_RUN_FAILED, SAMPLE_FLOW_RUN_RETRY, SAMPLE_FLOW_RUN_RUNNING } from "../features/workflows/run-sample.ts";
+import { SAMPLE_FLOW_RUN_DONE, SAMPLE_FLOW_RUN_FAILED, SAMPLE_FLOW_RUN_OLDER, SAMPLE_FLOW_RUN_RETRY, SAMPLE_FLOW_RUN_RUNNING, SAMPLE_FLOW_RUN_STOPPED, SAMPLE_STORIES_STATS, SAMPLE_STORIES_STATS_FAILED, SAMPLE_STORIES_STATS_STOPPED } from "../features/workflows/run-sample.ts";
 import { SAMPLE_NIGHTLY_SCOUT, SAMPLE_NIGHTLY_SCOUT_CODE, SAMPLE_NIGHTLY_SCOUT_HASH, SAMPLE_NIGHTLY_SCOUT_STEPS, SAMPLE_PREP_PACK, SAMPLE_PREP_PACK_CODE, SAMPLE_PREP_PACK_HASH, SAMPLE_PREP_PACK_STEPS } from "../features/workflows/sample-flow.ts";
 import { RunForm, WorkflowDetail, WorkflowNew, WorkflowsEmpty, WorkflowsPanel } from "../features/workflows/index.ts";
 import { SAMPLE_BROKEN, SAMPLE_CREATED, SAMPLE_DRAFT, SAMPLE_DRAFT_STORIES, SAMPLE_DRAFT_STORIES_CODE, SAMPLE_DRAFT_STORIES_HASH, SAMPLE_DRAFT_STORIES_STEPS, SAMPLE_FIELD_REFUSED, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_EDITED_CODE, SAMPLE_PR_DIGEST_EDITED_STEPS, SAMPLE_PR_DIGEST_HASH, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_PROPOSAL, SAMPLE_PR_DIGEST_PROPOSAL_PROBLEM, SAMPLE_PR_DIGEST_ANSWER, SAMPLE_PR_DIGEST_STEPS, SAMPLE_ROUTINE_WORKFLOW_RUN, SAMPLE_SAVE_CONFLICT, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_STARTER_FOLDER, SAMPLE_UNTRUSTED, SAMPLE_UPGRADE, SAMPLE_UPGRADE_AGENTS, SAMPLE_UPGRADE_CODE, SAMPLE_UPGRADE_STEPS, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, SAMPLE_WORKFLOW_ROW_RUNS, WORKFLOWS_NOW, SAMPLE_PR_DIGEST_LAST_RUN, SAMPLE_PR_DIGEST_FAILED_RUN, SAMPLE_PR_DIGEST_STATS, SAMPLE_PR_DIGEST_STATS_FAILED, SAMPLE_NO_STATS } from "../features/workflows/sample.ts";
@@ -2637,6 +2637,35 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               onStop={() => Promise.resolve()}
               onClear={() => {}}
               followed={followed}
+              stats={SAMPLE_STORIES_STATS}
+              initialEditor={{ problems: [], view: "outline" }}
+            />
+          </div>
+        ))}
+        {(
+          [
+            ["Last run on the path, finished", { past: SAMPLE_FLOW_RUN_DONE, stats: SAMPLE_STORIES_STATS }],
+            ["Last run on the path, failed", { past: SAMPLE_FLOW_RUN_FAILED, stats: SAMPLE_STORIES_STATS_FAILED }],
+            ["Last run on the path, stopped", { past: SAMPLE_FLOW_RUN_STOPPED, stats: SAMPLE_STORIES_STATS_STOPPED }],
+            ["Last run on the path, an older run picked", { past: SAMPLE_FLOW_RUN_OLDER, stats: SAMPLE_STORIES_STATS, pastPicked: true }],
+            ["Last run on the path, never run", { past: null, stats: SAMPLE_NO_STATS }],
+          ] as const
+        ).map(([title, path]) => (
+          <div key={title} className="mt-4 rounded-lg border border-line bg-bg p-5" role="region" aria-label={`${title}, ${theme}`}>
+            <WorkflowDetail
+              workflow={SAMPLE_DRAFT_STORIES}
+              steps={SAMPLE_DRAFT_STORIES_STEPS}
+              code={SAMPLE_DRAFT_STORIES_CODE}
+              codeHash={SAMPLE_DRAFT_STORIES_HASH}
+              runs={[]}
+              workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
+              now={WORKFLOWS_NOW}
+              onNavigate={() => {}}
+              onStart={() => Promise.resolve()}
+              onPickRun={() => {}}
+              past={path.past}
+              pastPicked={"pastPicked" in path}
+              stats={path.stats}
               initialEditor={{ problems: [], view: "outline" }}
             />
           </div>

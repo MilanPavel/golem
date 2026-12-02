@@ -57,3 +57,20 @@
     opacity: 1;
   }
 }
+
+/* The golem walks on the step that works: a small step up and down. Still with reduced motion. */
+.pixel-golem-walk {
+  animation: golem-walk 0.5s steps(2) infinite;
+}
+
+@keyframes golem-walk {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pixel-golem-walk {
+    animation: none;
+  }
+}

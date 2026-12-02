@@ -38,24 +38,30 @@ test("the steps of a run are matched to the outline, a step the code renames on 
   expect(nowWords(SAMPLE_DRAFT_STORIES_STEPS, SAMPLE_FLOW_RUN_RETRY.steps)).toBe("Draft the stories again · try 2 of 2");
 });
 
-test("at rest the page shows no strip, no result, and Run…", () => {
+test("at rest the page shows no run line, no result, and Run…", () => {
   render(page(null));
+  expect(screen.queryByRole("group", { name: "The run on the path" })).toBeNull();
   expect(screen.queryByRole("group", { name: "The run" })).toBeNull();
   expect(screen.getByRole("button", { name: "Run…" })).toBeTruthy();
 });
 
-test("a run that goes: the strip says what happens now, the bar is there, Run reads Stop, the step is lit and the rest says it is not reached", () => {
-  render(page(SAMPLE_FLOW_RUN_RUNNING, { onStop: () => Promise.resolve() }));
-  const strip = screen.getByRole("group", { name: "The run" });
-  expect(within(strip).getByRole("status").textContent).toBe("RunningDraft the stories · try 1 of 2");
-  expect(within(strip).getByRole("progressbar", { name: "Steps done" })).toBeTruthy();
+test("a run that goes: one line says what it does, Run reads Stop, the rail fills, the working step is lit and holds the golem, nothing is dimmed", () => {
+  const { container } = render(page(SAMPLE_FLOW_RUN_RUNNING, { onStop: () => Promise.resolve(), stats: { runs: [], steps: [], usual: { duration_ms: 420000, cost_usd: 0.3, of: 4 } } }));
+  const line = screen.getByRole("group", { name: "The run on the path" });
+  expect(line.textContent).toContain("A run is on.");
+  expect(line.textContent).toContain("about 7 min as a rule");
+  expect(screen.queryByRole("progressbar", { name: "Steps done" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Run…" })).toBeNull();
   expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
-  expect(within(strip).queryByRole("button", { name: "Clear" })).toBeNull();
-  expect(row(/^Draft the stories/).querySelector('[data-lit="true"]') ?? row(/^Draft the stories/).closest("[data-lit]")).not.toBeNull();
-  expect(row(/^Check the answer/).textContent).toContain("Not reached yet");
-  expect(row(/^Finish/).textContent).toContain("Not reached yet");
-  expect(row(/^Take the inputs/).textContent).not.toContain("Not reached");
+  expect(within(line).queryByRole("button", { name: "Clear" })).toBeNull();
+  expect(row(/^Draft the stories/).querySelector("[data-lit]")).not.toBeNull();
+  // The working step holds the small golem in place of its icon; the one before it has a tick; the rail below it is clay.
+  const working = row(/^Draft the stories/).querySelector('[data-path="working"]')!;
+  expect(working.querySelector('svg[data-state="thinking"]')).not.toBeNull();
+  expect(row(/^Take the inputs/).querySelector('[data-path="done"]')).not.toBeNull();
+  expect(row(/^Take the inputs/).querySelector('[data-rail="live"]')).not.toBeNull();
+  expect(container.querySelector(".opacity-60")).toBeNull();
+  expect(row(/^Check the answer/).textContent).not.toContain("Not reached");
   // The model's box says which try, which model, and the end of the text so far, in a polite live region.
   const box = screen.getByRole("group", { name: "Try 1 · claude-haiku-5-5 is writing" });
   expect(within(box).getByLabelText("The text so far").getAttribute("aria-live")).toBe("polite");
@@ -64,7 +70,7 @@ test("a run that goes: the strip says what happens now, the bar is there, Run re
 
 test("a second try keeps one line for the first and a box for the second, and the loop's head shows the try", () => {
   render(page(SAMPLE_FLOW_RUN_RETRY));
-  expect(screen.getByRole("status").textContent).toContain("Draft the stories again · try 2 of 2");
+  expect(screen.getByRole("group", { name: "The run on the path" }).textContent).toContain("A run is on.");
   expect(screen.getByRole("img", { name: "Try 2 of 2" })).toBeTruthy();
   const draft = screen.getByRole("list", { name: "What the run did in Draft the stories" });
   expect(within(draft).getAllByRole("listitem")).toHaveLength(1);
@@ -76,38 +82,42 @@ test("a second try keeps one line for the first and a box for the second, and th
   expect(check.textContent).toContain("Try 1 · 1 problem");
 });
 
-test("a run that is done says Finished with its result in one line, shows the result under the flow, and has Open the run, Run again and Clear", async () => {
+test("a run that is done says what it took and cost, shows the result under the flow, and has Open the run, Run again and Clear", async () => {
   const user = userEvent.setup();
   const onNavigate = vi.fn();
   const onClear = vi.fn();
   render(page(SAMPLE_FLOW_RUN_DONE, { onNavigate, onClear }));
-  const strip = screen.getByRole("group", { name: "The run" });
-  expect(within(strip).getByRole("status").textContent).toBe("Finished4 new stories, 6 asks");
-  expect(strip.textContent).toContain("$0.004");
-  expect(within(strip).queryByRole("progressbar")).toBeNull();
+  const line = screen.getByRole("status", { name: "The run on the path" });
+  expect(line.textContent).toContain("This run");
+  expect(line.textContent).toContain("finished");
+  expect(line.textContent).toContain("4 new stories, 6 asks");
+  expect(line.textContent).toContain("$0.004");
   // One line for each try of a step that ran twice, not one row each.
   expect(within(screen.getByRole("list", { name: "What the run did in Draft the stories" })).getAllByRole("listitem")).toHaveLength(2);
   expect(screen.getAllByRole("button", { name: /^Draft the stories/ })).toHaveLength(1);
   expect(row(/^Finish/).textContent).not.toContain("Not reached");
   expect(row(/^Give up/).textContent).toContain("Not reached");
+  expect(row(/^Draft the stories/).querySelector('[data-path="done"]')).not.toBeNull();
   const result = screen.getByRole("region", { name: "Result of the run" });
   await user.click(within(result).getByRole("button", { name: "Open the run ↗" }));
   expect(onNavigate).toHaveBeenCalledWith("/runs/wr_stories");
   await user.click(within(result).getByRole("button", { name: "Run again" }));
   expect(screen.getByRole("dialog")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Cancel" }));
-  await user.click(within(strip).getByRole("button", { name: "Clear" }));
+  await user.click(within(line).getByRole("button", { name: "Clear" }));
   expect(onClear).toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Run…" })).toBeTruthy();
 });
 
-test("a run that failed says Failed with the first line of the error, and the step says why in one line", () => {
+test("a run that failed says it failed with the first line of the error, and the step says why in one line", () => {
   render(page(SAMPLE_FLOW_RUN_FAILED));
-  const strip = screen.getByRole("group", { name: "The run" });
-  expect(within(strip).getByRole("status").textContent).toBe("Failedthe model did not answer in time");
+  const line = screen.getByRole("status", { name: "The run on the path" });
+  expect(line.textContent).toContain("failed");
+  expect(line.textContent).toContain("the model did not answer in time");
   const draft = screen.getByRole("list", { name: "What the run did in Draft the stories" });
   expect(draft.textContent).toContain("Try 2 · the model did not answer in time");
   expect(draft.textContent).not.toContain("Ask again");
+  expect(row(/^Draft the stories/).querySelector('[data-tone="fail"]')).not.toBeNull();
   expect(screen.queryByRole("region", { name: "Result of the run" })).toBeNull();
 });
 

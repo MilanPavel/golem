@@ -9,7 +9,7 @@ import { createPage } from "../../store/page.ts";
 import { PageProvider } from "../../store/page-context.tsx";
 import { fakeClient, fakeFrame } from "../../store/test-support.ts";
 import { sidebarItemStore } from "../sidebar/sidebar-item.ts";
-import { SAMPLE_BROKEN, SAMPLE_HELLO, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_GET, SAMPLE_PR_DIGEST_LAST_RUN, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_STEPS, SAMPLE_BRIEFING, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_UNTRUSTED, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, WORKFLOWS_NOW } from "./sample.ts";
+import { SAMPLE_BROKEN, SAMPLE_HELLO, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_FAILED_RUN, SAMPLE_PR_DIGEST_GET, SAMPLE_PR_DIGEST_LAST_RUN, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_STEPS, SAMPLE_BRIEFING, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_UNTRUSTED, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, WORKFLOWS_NOW } from "./sample.ts";
 import { SAMPLE_FLOW_RUN_RUNNING } from "./run-sample.ts";
 import { SAMPLE_MORNING_BRIEF, SAMPLE_WORKFLOW_ROUTINE, SAMPLE_WORKFLOW_WATCH_ROUTINE } from "../routines/sample.ts";
 import { routinesStarting, stepLines, workflowGroups, workflowRuns } from "./text.ts";
@@ -401,8 +401,8 @@ test("/workflows/:id: Run starts the workflow, the page stays and follows the ru
   await user.type(screen.getByLabelText(/^repo/), "MilanPavel/golem");
   await user.click(screen.getByRole("button", { name: "Run" }));
   expect(fake.raw.startWorkflow).toHaveBeenCalledWith(SAMPLE_PR_DIGEST.id, { tool: "gh", repo: "MilanPavel/golem", since: "1d" });
-  const strip = await screen.findByRole("group", { name: "The run" });
-  expect(strip.textContent).toContain("Running");
+  const line = await screen.findByRole("group", { name: "The run on the path" });
+  expect(line.textContent).toContain("A run is on.");
   expect(location.pathname).toBe(path);
   expect(fake.raw.workflowStatus).toHaveBeenCalledWith("wr_1");
   await user.click(screen.getByRole("button", { name: "Stop" }));
@@ -567,7 +567,7 @@ test("/workflows/:id: Try this step starts a try from the latest finished run an
   await user.click(screen.getByRole("button", { name: "Try this step" }));
   const finished = "wr_w_ok";
   await waitFor(() => expect(fake.raw.startWorkflowAgain).toHaveBeenCalledWith(finished, "summarise:1912", true));
-  expect(await screen.findByRole("group", { name: "The run" })).toBeTruthy();
+  expect(await screen.findByRole("group", { name: "The run on the path" })).toBeTruthy();
   expect(fake.raw.workflowStatus).toHaveBeenCalledWith("wr_2");
 });
 
@@ -646,4 +646,43 @@ test("the ask box is a centred column", () => {
   render(detail({ ...WITH_CODE, onSave: vi.fn(), onPropose: vi.fn() }));
   const form = screen.getByRole("textbox", { name: "Ask golem to change this workflow" }).closest("form")!;
   expect(form.parentElement!.className).toContain("max-w-column");
+});
+
+// Step 3.15.13: the last run on the path.
+
+test("/workflows/:id: the last run is drawn on the path at rest, a bar draws an older run, and Show the plain flow takes it off", async () => {
+  const user = userEvent.setup();
+  const path = `/workflows/${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`;
+  const fake = mount(path, ({ raw }) => {
+    raw.getWorkflow.mockResolvedValue(SAMPLE_PR_DIGEST_GET);
+    raw.listRuns.mockResolvedValue({ runs: [{ ...SAMPLE_WORKFLOW_RUNS[2]!, workflow_run_id: "wr_fail" }, { ...SAMPLE_WORKFLOW_RUNS[1]!, workflow_run_id: "wr_ok" }] });
+    raw.workflowStats.mockResolvedValue({
+      runs: [
+        { workflow_run_id: "wr_ok", status: "done", started_at: "2026-11-27T09:05:00Z", duration_ms: 420000, cost_usd: 0.31 },
+        { workflow_run_id: "wr_fail", status: "failed", started_at: "2026-11-28T09:05:00Z", duration_ms: 160000, cost_usd: 0.05 },
+      ],
+      usual: { duration_ms: 420000, cost_usd: 0.31, of: 1 },
+      steps: [{ key: "s1", kind: "tool", title: "List the pull requests", usual_ms: 10000 }],
+    });
+    raw.workflowStatus.mockImplementation(async (id: string) => ({
+      run: { ...SAMPLE_FLOW_RUN_RUNNING.run, workflow_run_id: id, status: id === "wr_fail" ? ("failed" as const) : ("done" as const), started_at: "2026-11-27T09:05:00Z", finished_at: "2026-11-27T09:12:00Z" },
+      reviews: [],
+      steps: [...(id === "wr_fail" ? SAMPLE_PR_DIGEST_FAILED_RUN.steps : SAMPLE_PR_DIGEST_LAST_RUN.steps)],
+    }));
+  });
+  // Where and why, without a click.
+  const line = await screen.findByRole("status", { name: "The run on the path" });
+  expect(line.textContent).toContain("the last run");
+  expect(line.textContent).toContain("failed after 7 min");
+  expect(await screen.findByText(/the model did not answer in time/i)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^List the pull requests/ }).textContent).toContain("usually 10 s");
+  // A bar draws its run: that run's status is asked for, and the line names a run, not the last.
+  const bars = within(await screen.findByRole("group", { name: "The last runs" })).getAllByRole("button");
+  expect(bars).toHaveLength(2);
+  await user.click(bars[0]!);
+  await waitFor(() => expect(fake.raw.workflowStatus).toHaveBeenCalledWith("wr_ok"));
+  await waitFor(() => expect(screen.getByRole("status", { name: "The run on the path" }).textContent).toContain("On the path: the run"));
+  expect(screen.queryByText(/the model did not answer in time/i)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Show the plain flow" }));
+  expect(screen.getByRole("status", { name: "The plain flow" })).toBeTruthy();
 });

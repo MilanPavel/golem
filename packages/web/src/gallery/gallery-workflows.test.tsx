@@ -186,6 +186,25 @@ test("the gallery draws a run in the flow in four states", () => {
   expect(story("finished").getByRole("region", { name: "Result of the run" })).toBeTruthy();
 });
 
+test("the gallery draws the last run on the path in five states, with the bars of the last runs in the header", () => {
+  showTheme("slip");
+  const { container } = render(<Gallery only="workflows" />);
+  const names = ["finished", "failed", "stopped", "an older run picked", "never run"];
+  expectDrawn(container, names.map((name) => `Last run on the path, ${name}, slip`));
+  const story = (name: string) => within(screen.getByRole("region", { name: `Last run on the path, ${name}, slip` }));
+  expect(story("failed").getByRole("status", { name: "The run on the path" }).textContent).toContain("failed after");
+  expect(story("failed").getByRole("list", { name: "What the run did in Draft the stories" }).textContent).toContain("the model did not answer in time");
+  expect(story("stopped").getByRole("status", { name: "The run on the path" }).textContent).toContain("stopped after");
+  expect(story("finished").getByRole("status", { name: "The run on the path" }).textContent).toContain("finished in");
+  expect(story("an older run picked").getByRole("status", { name: "The run on the path" }).textContent).toContain("On the path: the run");
+  expect(story("finished").getByRole("button", { name: /^Draft the stories/ }).textContent).toContain("usually 3 min");
+  for (const name of names.slice(0, 4)) expect(within(story(name).getByRole("group", { name: "The last runs" })).getAllByRole("button").length).toBeGreaterThan(5);
+  expect(story("never run").queryByRole("group", { name: "The last runs" })).toBeNull();
+  expect(story("never run").getByRole("status", { name: "Nothing has run" })).toBeTruthy();
+  // A run that goes and one that is over are drawn with the bars and the usual time too.
+  expect(within(screen.getByRole("region", { name: "Workflow run in the flow, running, slip" })).getByRole("img", { name: /^This run: Running/ })).toBeTruthy();
+});
+
 test("the gallery's workflow states say the model once and draw no mono outside code", () => {
   showTheme("slip");
   render(<Gallery only="workflows" />);

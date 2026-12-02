@@ -134,6 +134,11 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
   const [started, setStarted] = useState<{ workflow: string; runId: string } | null>(null);
   const followedId = started !== null && started.workflow === id ? started.runId : null;
   const following = useWorkflowStatus(followedId);
+  // The run a bar of the header picked, to draw on the path in place of the last one. It is let go with Clear or another workflow.
+  const [picked, setPicked] = useState<{ workflow: string; runId: string } | null>(null);
+  const pickedId = picked !== null && picked.workflow === id ? picked.runId : null;
+  const pickedStatus = useWorkflowStatus(pickedId);
+  const drawn = pickedId !== null && pickedStatus.data !== undefined ? pickedStatus.data : last.data;
   const routines = useRoutineList();
   const actions = usePageActions();
   const dialog = useFolderDialog();
@@ -158,7 +163,13 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
         initialEditor={step === null ? undefined : { selected: step }}
         followed={followedId === null || following.data === undefined ? null : { run: following.data.run, steps: following.data.steps ?? [] }}
         onStop={followedId === null ? undefined : () => actions.cancelWorkflow(followedId)}
-        onClear={() => setStarted(null)}
+        onClear={() => {
+          setStarted(null);
+          setPicked(null);
+        }}
+        past={drawn === undefined ? null : { run: drawn.run, steps: drawn.steps ?? [] }}
+        pastPicked={pickedId !== null && pickedStatus.data !== undefined}
+        onPickRun={(runId) => setPicked({ workflow: id, runId })}
         stats={stats.data ?? null}
         onRunFrom={
           lastRunId === null

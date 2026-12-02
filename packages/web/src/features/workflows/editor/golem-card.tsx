@@ -8,7 +8,7 @@ import { money } from "../../runs/workflow-run-view.tsx";
 import { outlineStepOf, spanWords, type LastRun } from "../last-run.tsx";
 import { AskChip } from "./ask-box.tsx";
 import { firstLine, isLive, nowWords, type FollowedRun } from "./run-follow.ts";
-import { stripLine } from "./run-strip.tsx";
+import { stripLine } from "./run-path.ts";
 
 /** What the card says about the workflow now. */
 export type CardState =

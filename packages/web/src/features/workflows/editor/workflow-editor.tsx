@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import { useContext, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { actionErrorText, isAskCancelled } from "../../../store/errors.ts";
 import type { WorkflowCheckResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeResult, WorkflowSaveResult } from "../../../store/workflows.ts";
@@ -13,6 +13,7 @@ import { ChangeView } from "./change-view.tsx";
 import { CodeFoot, CodePane } from "./code-pane.tsx";
 import { GolemCard, type GolemCardProps } from "./golem-card.tsx";
 import { loopRange, Outline, ProblemMark } from "./flow-pane.tsx";
+import { usualByStep } from "./run-path.ts";
 import { StepDetails } from "./step-details.tsx";
 import type { TryRun } from "./try-step.tsx";
 
@@ -62,6 +63,8 @@ export type WorkflowEditorProps = {
   tryRun?: TryRun;
   /** The run the page follows, shown in the flow. */
   flowRun?: ComponentProps<typeof Outline>["run"];
+  /** The line above the flow that says which run is drawn on the path. It is told whether the golem's card is beside the flow. */
+  pathLine?: (withCard: boolean) => ReactNode;
   /** Opens the Run dialog: R in the flow. Without it, R does nothing and the hint is left out. */
   onRun?: () => void;
   /** Opens a run's page. Without it the last run has no link. */
@@ -97,7 +100,7 @@ function whereText(problem: WorkflowProblem, steps: readonly WorkflowOutlineStep
  * and the selected step. Typing redraws the outline and the problems after a pause (`workflow.check`); Save
  * (or ⌘S) writes the file (`workflow.save`) against the hash the editor started from.
  */
-export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, tryRun, flowRun, onRun, onOpenRun, card, headerSlots, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
+export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, tryRun, flowRun, pathLine, onRun, onOpenRun, card, headerSlots, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
   const readOnly = workflow.state !== "ok" || onSave === undefined || codeHash === null;
   const [text, setText] = useState(initial?.text ?? code);
   const [saved, setSaved] = useState(code);
@@ -469,6 +472,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   ) : (
     <span className="text-allow">{proposing ? "✓ Checks pass on the proposal" : "✓ Checks pass"}</span>
   );
+  const usual = usualByStep(steps, card?.stats);
   const withCard = view === "outline" && card !== undefined && workflow.state === "ok";
   const showCode = view !== "outline";
   const showOutline = view !== "code";
@@ -593,19 +597,21 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
       )}
       <div className={cn("flex flex-col gap-3 lg:min-h-48 lg:flex-1 lg:flex-row lg:items-stretch", withCard && "lg:justify-center lg:gap-8")}>
         {showOutline ? (
-          <div className={cn("flex min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto", view === "outline" ? cn("lg:flex-1", withCard && "lg:max-w-flow-stage") : "lg:w-110 lg:shrink-0 lg:pr-3")}>
-            <div className={cn("flex w-full flex-col gap-3", view === "outline" && "mx-auto max-w-flow-stage")}>
+          <div className={cn("flex min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto", view === "outline" ? cn("lg:flex-1", withCard && "lg:max-w-flow") : "lg:w-110 lg:shrink-0 lg:pr-3")}>
+            <div className={cn("flex w-full flex-col gap-3", view === "outline" && (withCard ? "max-w-flow" : "mx-auto max-w-flow-stage"))}>
               <h2 className={cn("flex items-baseline gap-2 text-label font-semibold", view === "outline" && "max-w-flow")}>
                 How it runs
                 <span className="text-xs font-normal text-faint">read from the code</span>
               </h2>
-              <div className={cn(view === "outline" && "max-w-flow")}>
+              <div className={cn("flex flex-col gap-3", view === "outline" && "max-w-flow")}>
+              {pathLine === undefined ? null : pathLine(withCard)}
               <Outline
                 steps={shownSteps}
                 selected={proposing ? null : selectedId}
                 problemsOf={problemsOf}
                 changes={changes}
-                lastRunOf={proposing ? undefined : (step) => lastRunWords(gaveOf(step))}
+                lastRunOf={proposing || (flowRun !== undefined && flowRun !== null) ? undefined : (step) => lastRunWords(gaveOf(step))}
+                usual={usual}
                 detailsOf={detailsOf}
                 onToggle={proposing ? () => undefined : toggle}
                 onLines={proposing ? () => undefined : showLines}
@@ -626,7 +632,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
               {...card}
               description={workflow.description ?? null}
               outline={steps}
-              followed={flowRun}
+              followed={flowRun === undefined || flowRun === null || flowRun.quiet === true ? null : flowRun}
               lastRun={lastRun}
               asking={writing}
               onAsk={onPropose === undefined || readOnly ? undefined : (sentence, label) => askGolem({ sentence, label })}
