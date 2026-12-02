@@ -8,7 +8,7 @@ import { LastRunBlock, lastRunLine, stepsOfOutline, type LastRun } from "../last
 import { changedLines, compareSteps, lineDiff, problemCounts, stepAtLine, stepNumberLines, stepRange } from "../text.ts";
 import { AskBox, AskReply, DiffView } from "./ask-box.tsx";
 import { CodeFoot, CodePane } from "./code-pane.tsx";
-import { Outline, ProblemMark } from "./flow-pane.tsx";
+import { loopRange, Outline, ProblemMark } from "./flow-pane.tsx";
 import { StepDetails } from "./step-details.tsx";
 
 /** How long the code rests before it is checked. */
@@ -85,6 +85,8 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   const [saveError, setSaveError] = useState<string | null>(initial?.saveError ?? null);
   const [view, setView] = useState<EditorView>(initial?.view ?? "both");
   const [selectedId, setSelectedId] = useState<string | null>(initial?.selected ?? null);
+  /** The loop whose lines are banded, when its head was clicked. */
+  const [loopId, setLoopId] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ line: number; nonce: number } | undefined>(undefined);
   const [flowReveal, setFlowReveal] = useState<{ id: string; nonce: number } | undefined>(undefined);
   const [line, setLine] = useState(1);
@@ -172,6 +174,9 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   const range = selected === null ? null : stepRange(selected);
   const bands: { from: number; to: number; kind: "step" | "problem" }[] = [];
   if (range !== null) bands.push({ from: range[0], to: range[1], kind: "step" });
+  const pickedLoop = loopId === null ? null : (steps.find((step) => step.loop?.id === loopId)?.loop ?? null);
+  const loopLines = pickedLoop === null || selected !== null ? null : loopRange(pickedLoop);
+  if (loopLines !== null) bands.push({ from: loopLines[0], to: loopLines[1], kind: "step" });
   for (const problem of problems) if (problem.severity === "error") bands.push({ from: problem.line, to: problem.line, kind: "problem" });
   const problemLines = new Set(problems.map((problem) => problem.line));
   const problemsOf = (step: WorkflowOutlineStep) => shownProblems.filter((problem) => problem.step_id === step.id);
@@ -179,6 +184,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   /** Opens a step in the flow, bands its lines and shows them in the code. */
   function pick(step: WorkflowOutlineStep): void {
     setSelectedId(step.id);
+    setLoopId(null);
     const start = stepRange(step);
     if (start !== null) {
       setLine(start[0]);
@@ -190,6 +196,28 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   function toggle(step: WorkflowOutlineStep): void {
     if (selectedId === step.id) setSelectedId(null);
     else pick(step);
+  }
+
+  /** A click on a loop's head bands the loop's lines in the code and shows them, even from the Flow view; a second click lets go. */
+  function pickLoop(loop: NonNullable<WorkflowOutlineStep["loop"]>): void {
+    if (loopId === loop.id && selectedId === null) {
+      setLoopId(null);
+      return;
+    }
+    setSelectedId(null);
+    setLoopId(loop.id);
+    setView((now) => (now === "outline" ? "both" : now));
+    const lines = loopRange(loop);
+    if (lines !== null) {
+      setLine(lines[0]);
+      setReveal({ line: lines[0], nonce: (reveal?.nonce ?? 0) + 1 });
+    }
+  }
+
+  /** A click on a step's name beside the code, in the Code view: the step is picked and the flow comes back beside the code. */
+  function openStep(step: WorkflowOutlineStep): void {
+    setView("both");
+    pick(step);
   }
 
   /** The line link of a row: the step is picked, and the code shows its first line, even from the Flow view. */
@@ -495,6 +523,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
                 detailsOf={detailsOf}
                 onToggle={proposing ? () => undefined : toggle}
                 onLines={proposing ? () => undefined : showLines}
+                loop={proposing ? undefined : { selected: pickedLoop === null || selected !== null ? null : pickedLoop.id, onPick: pickLoop }}
                 reveal={flowReveal}
               />
             </div>
@@ -507,7 +536,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
                 <DiffView before={text} after={proposal?.code ?? text} name={workflow.name} />
               </div>
             ) : (
-              <CodePane workflow={workflow} readOnly={readOnly} value={text} onChange={setText} marked={marked} problems={problemLines} bands={bands} onCursor={onCursor} reveal={reveal} />
+              <CodePane workflow={workflow} readOnly={readOnly} steps={steps} names={view === "code"} onPickStep={openStep} value={text} onChange={setText} marked={marked} problems={problemLines} bands={bands} onCursor={onCursor} reveal={reveal} />
             )}
             <CodeFoot status={status} line={line} readOnlyNote={readOnlyNote} />
           </div>

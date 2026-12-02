@@ -308,6 +308,80 @@ export const SAMPLE_DRAFT: WorkflowDraftResult = {
   model: "qwen3.5:9b",
 };
 
+export const SAMPLE_DRAFT_STORIES: WorkflowEntryInfo = {
+  id: "/Users/you/.golem/workflows/draft_stories.py::draft_stories",
+  name: "draft_stories",
+  path: "/Users/you/.golem/workflows/draft_stories.py",
+  project: null,
+  state: "ok",
+  trigger: { kind: "manual" },
+  inputs: [
+    { name: "profile", type: "dict" },
+    { name: "cv", type: "str" },
+    { name: "stories", type: "list" },
+    { name: "posting", type: "dict" },
+    { name: "draft", type: "bool" },
+  ],
+  description: "Stories from your CV, and which story answers what a posting asks for.",
+};
+
+/** A workflow with a loop, two ends and a step that is renamed on the second try: the reference case for the flow. */
+export const SAMPLE_DRAFT_STORIES_CODE = `from typing import Any
+
+from golem.workflow import Run, workflow
+
+
+@workflow(
+    inputs={"profile": dict, "cv": str, "stories": list, "posting": dict, "draft": bool},
+    title="Draft stories",
+    description="Stories from your CV, and which story answers what a posting asks for.",
+)
+async def draft_stories(run: Run) -> dict[str, Any]:
+    given = Input.model_validate(run.inputs)
+    last = ""
+    for attempt in (1, 2):
+        try:
+            out = Written.model_validate(
+                await run.llm(
+                    prompt(given, last),
+                    schema=Written,
+                    key="stories" if attempt == 1 else "stories_again",
+                    title="Draft the stories" if attempt == 1 else "Draft the stories again",
+                )
+            )
+        except ValidationError as error:
+            last = str(error)[:600]
+            continue
+        # step: Check the answer
+        # Looks for problems in what the model wrote.
+        wrong = problems(out, given)
+        if not wrong:
+            return Output(**out.model_dump()).model_dump(mode="json")
+        last = "; ".join(wrong)
+    raise ValueError(f"the stories do not fit the schema: {last}")
+`;
+
+const DRAFT_LOOP = { id: "loop-1", title: "Up to 2 tries", lines: [14, 32] as [number, number] };
+
+/** What the outline gives for the code above: the steps in the tries frame, then Finish and Give up. */
+export const SAMPLE_DRAFT_STORIES_STEPS: WorkflowOutlineStep[] = [
+  step("code-1", "code", "Take the inputs", 12, 12),
+  step("stories", "llm", "Draft the stories", 14, 22, { for_each: "for each attempt in (1, 2)", key: "stories", title_later: ["Draft the stories again"], key_later: ["stories_again"], loop: DRAFT_LOOP, next: [{ when: "error", to: "next_try" }] }),
+  step("code-2", "code", "Check the answer", 29, 29, {
+    for_each: "for each attempt in (1, 2)",
+    does: "Looks for problems in what the model wrote.",
+    loop: DRAFT_LOOP,
+    next: [
+      { when: "not wrong", to: "finish" },
+      { when: "else", to: "next_try" },
+    ],
+  }),
+  step("end:finish", "end", "Finish", 31, 31, { for_each: "for each attempt in (1, 2)", condition: "not wrong", after: ["stories"], end: "finish" }),
+  step("end:give-up", "end", "Give up", 33, 33, { does: "the stories do not fit the schema: {last}", end: "fail" }),
+];
+
+export const SAMPLE_DRAFT_STORIES_HASH = "3b7e0c52d1a9";
+
 /** What `workflow.create` gives for a new file: loaded, with its steps and the hash of the text on disk. */
 export const SAMPLE_CREATED: WorkflowCreateResult = {
   code: SAMPLE_PR_DIGEST_CODE,

@@ -114,7 +114,7 @@ import { DataQueriesGallery } from "./gallery-data-queries.tsx";
 import { DataResultGallery } from "./gallery-data-result.tsx";
 import { DataTableViewGallery } from "./gallery-data-table-view.tsx";
 import { RunForm, WorkflowDetail, WorkflowNew, WorkflowsEmpty, WorkflowsPanel } from "../features/workflows/index.ts";
-import { SAMPLE_BROKEN, SAMPLE_CREATED, SAMPLE_DRAFT, SAMPLE_FIELD_REFUSED, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_EDITED_CODE, SAMPLE_PR_DIGEST_EDITED_STEPS, SAMPLE_PR_DIGEST_HASH, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_PROPOSAL, SAMPLE_PR_DIGEST_PROPOSAL_PROBLEM, SAMPLE_PR_DIGEST_ANSWER, SAMPLE_PR_DIGEST_STEPS, SAMPLE_ROUTINE_WORKFLOW_RUN, SAMPLE_SAVE_CONFLICT, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_STARTER_FOLDER, SAMPLE_UNTRUSTED, SAMPLE_UPGRADE, SAMPLE_UPGRADE_AGENTS, SAMPLE_UPGRADE_CODE, SAMPLE_UPGRADE_STEPS, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, SAMPLE_WORKFLOW_ROW_RUNS, WORKFLOWS_NOW, SAMPLE_PR_DIGEST_LAST_RUN } from "../features/workflows/sample.ts";
+import { SAMPLE_BROKEN, SAMPLE_CREATED, SAMPLE_DRAFT, SAMPLE_DRAFT_STORIES, SAMPLE_DRAFT_STORIES_CODE, SAMPLE_DRAFT_STORIES_HASH, SAMPLE_DRAFT_STORIES_STEPS, SAMPLE_FIELD_REFUSED, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_EDITED_CODE, SAMPLE_PR_DIGEST_EDITED_STEPS, SAMPLE_PR_DIGEST_HASH, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_PROPOSAL, SAMPLE_PR_DIGEST_PROPOSAL_PROBLEM, SAMPLE_PR_DIGEST_ANSWER, SAMPLE_PR_DIGEST_STEPS, SAMPLE_ROUTINE_WORKFLOW_RUN, SAMPLE_SAVE_CONFLICT, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_STARTER_FOLDER, SAMPLE_UNTRUSTED, SAMPLE_UPGRADE, SAMPLE_UPGRADE_AGENTS, SAMPLE_UPGRADE_CODE, SAMPLE_UPGRADE_STEPS, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, SAMPLE_WORKFLOW_ROW_RUNS, WORKFLOWS_NOW, SAMPLE_PR_DIGEST_LAST_RUN } from "../features/workflows/sample.ts";
 import { RUNS_NOW, SAMPLE_RUN_LIST, SAMPLE_WAITING_RUN } from "../features/runs/sample.ts";
 import { HelperRowCardBody, Rail, SessionsPanel, SidebarPanel, WaitingChip } from "../features/sidebar/index.ts";
 import { ConnectionStrip } from "../features/connection/index.ts";
@@ -2476,6 +2476,9 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
             ["Workflow editor, problems", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { text: `${SAMPLE_PR_DIGEST_CODE}\n`, problems: SAMPLE_PR_DIGEST_PROBLEMS, selected: "s2" }],
             ["Workflow editor, conflict", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { text: SAMPLE_PR_DIGEST_EDITED_CODE, steps: SAMPLE_PR_DIGEST_EDITED_STEPS, problems: [], saveError: SAMPLE_SAVE_CONFLICT }],
             ["Workflow editor, selected step", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { problems: [], selected: "s2" }],
+            ["Workflow editor, loop and ends", SAMPLE_DRAFT_STORIES, SAMPLE_DRAFT_STORIES_STEPS, SAMPLE_DRAFT_STORIES_CODE, { problems: [], view: "outline" }],
+            ["Workflow editor, loop step open", SAMPLE_DRAFT_STORIES, SAMPLE_DRAFT_STORIES_STEPS, SAMPLE_DRAFT_STORIES_CODE, { problems: [], selected: "stories" }],
+            ["Workflow editor, loop, code only", SAMPLE_DRAFT_STORIES, SAMPLE_DRAFT_STORIES_STEPS, SAMPLE_DRAFT_STORIES_CODE, { problems: [], view: "code" }],
             ["Workflow editor, flow only", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { problems: [], selected: "s3", view: "outline" }],
             ["Workflow editor, code only", SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_STEPS, SAMPLE_PR_DIGEST_CODE, { problems: [], selected: "s2", view: "code" }],
             ["Workflow editor, broken file", SAMPLE_BROKEN, [], null, undefined],
@@ -2487,7 +2490,7 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               workflow={workflow}
               steps={steps}
               code={code}
-              codeHash={SAMPLE_PR_DIGEST_HASH}
+              codeHash={workflow === SAMPLE_DRAFT_STORIES ? SAMPLE_DRAFT_STORIES_HASH : SAMPLE_PR_DIGEST_HASH}
               runs={[]}
               now={WORKFLOWS_NOW}
               onNavigate={() => {}}
