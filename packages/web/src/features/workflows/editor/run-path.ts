@@ -1,4 +1,4 @@
-import { stepOutputLine } from "@golem/view";
+import { stepOutputLine, whenRanWords } from "@golem/view";
 import type { WorkflowOutlineStep, WorkflowRunInfo, WorkflowStatsResult, WorkflowStepInfo } from "../../../store/workflows.ts";
 import { runOutputs } from "../../runs/run-result.tsx";
 import { outlineStepOf, spanWords } from "../last-run.tsx";
@@ -71,20 +71,9 @@ export function usuallyWords(ms: number): string {
   return `usually ${spanWords(ms)}`;
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 /** When a run began, in the reader's time: "today 05:46", "yesterday 18:02", or "3 Dec 18:02". Empty when the time is not known. */
 export function whenRan(iso: string | null | undefined, now: number): string {
-  const at = iso === null || iso === undefined ? Number.NaN : Date.parse(iso);
-  if (Number.isNaN(at)) return "";
-  const date = new Date(at);
-  const today = new Date(now);
-  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-  const days = Math.round((day(today) - day(date)) / 86_400_000);
-  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  if (days === 0) return `today ${clock}`;
-  if (days === 1) return `yesterday ${clock}`;
-  return `${date.getDate()} ${date.toLocaleString("en-GB", { month: "short" })} ${clock}`;
+  return whenRanWords(iso, now);
 }
 
 const END_WORD: Record<WorkflowRunInfo["status"], string> = { pending: "starting", running: "running", waiting: "waiting for you", done: "finished", failed: "failed", cancelled: "stopped" };

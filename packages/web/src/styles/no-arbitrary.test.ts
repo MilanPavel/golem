@@ -52,3 +52,19 @@ test("the check catches arbitrary values and passes tokens", () => {
   expect(findings('<div className="data-[state=open]:p-[13px]" />', false)).toEqual([1]);
   expect(findings('const color = "#123456";', true)).toEqual([1]);
 });
+
+// The theme clears Tailwind's radii (`--radius-*: initial`) and defines its own, so a name it lacks draws square corners.
+test("every rounded-* class in the app names a radius the theme defines", () => {
+  const tokens = readFileSync(join(src, "styles", "tokens.css"), "utf8");
+  const defined = new Set([...tokens.matchAll(/--radius-([a-z0-9]+):/g)].map((m) => m[1]));
+  const allowed = new Set([...defined, "full", "none"]);
+  const bad: string[] = [];
+  for (const file of files(src)) {
+    if (!file.endsWith(".tsx")) continue;
+    const text = readFileSync(file, "utf8");
+    for (const m of text.matchAll(/(?<![\w-])rounded(?:-(?:tl|tr|bl|br|ss|se|es|ee|t|r|b|l|s|e))?(?:-([a-z0-9]+))?(?![\w-])/g)) {
+      if (m[1] === undefined || !allowed.has(m[1])) bad.push(`${file}: ${m[0]}`);
+    }
+  }
+  expect(bad).toEqual([]);
+});

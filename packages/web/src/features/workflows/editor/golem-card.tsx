@@ -260,7 +260,7 @@ export function GolemCard({ description, outline, followed, lastRun, stats, onAs
     );
   }
   return (
-    <div role="group" aria-label="golem" className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface">
+    <div role="group" aria-label="golem" className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface">
       <div className="bg-linear-to-b from-surface to-clay-soft/50">
         <GolemScene kind={SCENE[state.kind]} />
       </div>

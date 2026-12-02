@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { askAboutResult, resultCopyText, resultKind, reviewDraftText, reviewTitle, stepLabel, stepMetaLine, stepOutputLine, toolAsk, reuseNote, reusedWords, runAgainFromWords, workerLine, workerResult, workflowRunTook, workflowStepsList } from "./workflow-run.ts";
+import { askAboutResult, resultCopyText, resultKind, reviewDraftText, reviewTitle, stepLabel, stepMetaLine, stepOutputLine, toolAsk, whenRanWords, reuseNote, reusedWords, runAgainFromWords, workerLine, workerResult, workflowRunTook, workflowStepsList } from "./workflow-run.ts";
 
 const T = (s: number) => new Date(Date.UTC(2026, 10, 26, 8, 0, s)).toISOString();
 const step = (key: string, extra: Record<string, unknown> = {}) => ({ key, kind: "step", title: key, status: "done", started_at: T(0), finished_at: T(10), ...extra });
@@ -38,6 +38,18 @@ test("a worker's result is a diff line", () => {
   assert.equal(workerLine(workerResult(result)!), "2 files · +12 −4 · checks passed");
   assert.equal(stepOutputLine({ kind: "agent", result }), "2 files · +12 −4 · checks passed");
   assert.equal(workerResult({ files: [] }), null);
+});
+
+test("a date-time in an output reads as a time in words, a plain date stays", () => {
+  const now = new Date(2026, 11, 2, 12, 0).getTime();
+  const since = new Date(2026, 11, 1, 15, 5, 40, 975).toISOString().replace("Z", "653+00:00");
+  const day = new Date(2026, 11, 2, 9, 5).toISOString();
+  assert.equal(stepOutputLine({ kind: "step", result: { since, day: "2026-12-02", version: "1.2.3-04" } }, now), "since yesterday 15:05 · day 2026-12-02 · version 1.2.3-04");
+  assert.equal(stepOutputLine({ kind: "step", result: day }, now), "today 09:05");
+  assert.equal(stepOutputLine({ kind: "step", result: "2026-12-02" }, now), "2026-12-02");
+  assert.equal(stepOutputLine({ kind: "step", result: { id: "2026-12-02T15:05 build" } }, now), "id 2026-12-02T15:05 build");
+  assert.equal(whenRanWords(day, now), "today 09:05");
+  assert.equal(whenRanWords("nope", now), "");
 });
 
 test("the one line of an output", () => {

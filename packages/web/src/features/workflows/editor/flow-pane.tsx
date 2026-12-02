@@ -200,10 +200,10 @@ function StepRow({ step, open, last, problems, change, lastRun = null, details, 
   // A step in a loop frame, or an end, does not say "Once for each attempt in (1, 2)": the frame says it.
   const showRepeat = Boolean(step.for_each) && !step.loop && step.kind !== "end";
   return (
-    <div data-lit={lit ? "true" : undefined} className={cn("group relative flex flex-col rounded-2xl", open && "bg-surface shadow-soft ring-1 ring-line", change === "new" && !open && "border border-dashed border-allow bg-allow-soft", change === "changed" && !open && "border border-clay")}>
+    <div data-lit={lit ? "true" : undefined} className={cn("group relative flex flex-col rounded-lg", open && "bg-surface shadow-soft ring-1 ring-line", change === "new" && !open && "border border-dashed border-allow bg-allow-soft", change === "changed" && !open && "border border-clay")}>
       {last || open ? null : <span aria-hidden="true" data-rail={ran} className={cn("absolute top-10.5 -bottom-2.5 left-5.25 w-0.5 rounded-xs transition-colors motion-reduce:transition-none", ran === "live" ? "bg-clay" : ran === "quiet" ? "bg-clay/50" : "bg-line")} />}
       <div className="relative flex items-start">
-        <button type="button" data-flow-row="" aria-expanded={open} aria-current={open ? "step" : undefined} onClick={onToggle} className="flex min-w-0 flex-1 gap-3.5 rounded-2xl py-2 pr-3 pl-1.5 text-left outline-offset-2 outline-clay hover:bg-surface/75 focus-visible:outline-2">
+        <button type="button" data-flow-row="" aria-expanded={open} aria-current={open ? "step" : undefined} onClick={onToggle} className="flex min-w-0 flex-1 gap-3.5 rounded-lg py-2 pr-3 pl-1.5 text-left outline-offset-2 outline-clay hover:bg-surface/75 focus-visible:outline-2">
           <Node step={step} problems={problems} lit={lit} maybe={step.maybe === true && step.kind !== "end"} state={state} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className={"flex min-h-8 items-baseline gap-2.5 pt-1"}>

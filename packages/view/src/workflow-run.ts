@@ -120,6 +120,30 @@ export function workerLine(worker: WorkerResult): string {
   return `${files} · +${worker.added} −${worker.removed} · ${checks}`;
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** When a moment was, in the reader's time zone: "today 05:46", "yesterday 18:02", or "3 Dec 18:02". Empty when the time is not known. */
+export function whenRanWords(iso: string | null | undefined, now: number): string {
+  const at = iso === null || iso === undefined ? Number.NaN : Date.parse(iso);
+  if (Number.isNaN(at)) return "";
+  const date = new Date(at);
+  const today = new Date(now);
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((day(today) - day(date)) / 86_400_000);
+  const clock = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  if (days === 0) return `today ${clock}`;
+  if (days === 1) return `yesterday ${clock}`;
+  return `${date.getDate()} ${date.toLocaleString("en-GB", { month: "short" })} ${clock}`;
+}
+
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+
+/** A value as text. A full date-time reads as a time in words; anything else, a plain date included, stays as it is. */
+function valueWords(value: string | number | boolean, now: number): string {
+  const text = String(value);
+  return DATE_TIME.test(text) ? whenRanWords(text, now) || text : text;
+}
+
 function oneLine(text: string, size: number): string {
   const line = text
     .split(/\s+/)
@@ -161,21 +185,21 @@ function isScalar(value: unknown): value is string | number | boolean {
 }
 
 /** `branch main · files 3`: up to three scalar fields of a record, key then value. Empty when it has none. */
-function recordPairs(record: Record<string, unknown>): string {
+function recordPairs(record: Record<string, unknown>, now: number): string {
   return Object.entries(record)
     .filter((entry): entry is [string, string | number | boolean] => isScalar(entry[1]))
     .slice(0, 3)
-    .map(([key, value]) => `${key} ${oneLine(String(value), 30)}`)
+    .map(([key, value]) => `${key} ${oneLine(valueWords(value, now), 30)}`)
     .join(" · ");
 }
 
 /** The one line a step's saved result is, in words by its kind. Empty when there is no result at all. */
-export function stepOutputLine(step: Pick<StepLike, "kind" | "result" | "line">): string {
+export function stepOutputLine(step: Pick<StepLike, "kind" | "result" | "line">, now: number = Date.now()): string {
   const { result } = step;
   if (result === null || result === undefined) return step.line ?? "";
   const kind = resultKind(result);
   if (kind === "empty") return EMPTY_RESULT_WORDS;
-  if (typeof result === "string") return oneLine(result, 120);
+  if (typeof result === "string") return oneLine(valueWords(result.trim(), now), 120);
   if (Array.isArray(result) && kind === "table") return `${result.length} ${result.length === 1 ? "row" : "rows"}`;
   const worker = workerResult(result);
   if (worker !== null) return workerLine(worker);
@@ -187,7 +211,7 @@ export function stepOutputLine(step: Pick<StepLike, "kind" | "result" | "line">)
     }
     const summary = result["summary"];
     if (typeof summary === "string") return oneLine(summary, 120);
-    const pairs = recordPairs(result);
+    const pairs = recordPairs(result, now);
     if (pairs !== "") return pairs;
     const count = Object.keys(result).length;
     return `${count} ${count === 1 ? "field" : "fields"}`;

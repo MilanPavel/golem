@@ -10,6 +10,7 @@ import { WorkflowNew } from "./workflow-new.tsx";
 import { WorkflowsEmpty } from "./workflows-empty.tsx";
 import { openedFolderOf } from "./workflows-panel.tsx";
 import { routinesStarting, workflowRuns } from "./text.ts";
+import { whenRan } from "./editor/run-path.ts";
 
 /** The statuses of a run that is over, so that a step can be tried from it. */
 const FINISHED: readonly string[] = ["succeeded", "failed", "cancelled"];
@@ -186,7 +187,7 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
             setStarted({ workflow: id, runId: await actions.tryWorkflowStep(finished, key) });
           },
         }}
-        lastRun={lastRunId === null || last.data === undefined ? null : { runId: lastRunId, when: last.data.run.started_at == null ? "" : `ran ${new Date(last.data.run.started_at).toLocaleString()}`, steps: last.data.steps ?? [] }}
+        lastRun={lastRunId === null || last.data === undefined ? null : { runId: lastRunId, when: last.data.run.started_at == null ? "" : `ran ${whenRan(last.data.run.started_at, now)}`, steps: last.data.steps ?? [] }}
         workflow={workflow}
         steps={steps ?? []}
         code={code ?? null}

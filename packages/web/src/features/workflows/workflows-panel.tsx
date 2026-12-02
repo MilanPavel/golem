@@ -115,7 +115,7 @@ function OpenedGroup({ folder, workflows, filtering, selected, onNavigate, onRem
           {folderName(folder.path)}
         </span>
         {onRemove === undefined ? null : (
-          <button type="button" aria-label={`Remove ${folderName(folder.path)} from list`} onClick={() => onRemove(folder.path)} className="shrink-0 rounded font-normal text-muted underline underline-offset-2 outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2">
+          <button type="button" aria-label={`Remove ${folderName(folder.path)} from list`} onClick={() => onRemove(folder.path)} className="shrink-0 rounded-sm font-normal text-muted underline underline-offset-2 outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2">
             Remove from list
           </button>
         )}

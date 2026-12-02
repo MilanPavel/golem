@@ -186,7 +186,7 @@ export function SourceSheet({ target, sources, onClose }: { target: CardTarget; 
         aria-modal="true"
         aria-label="Sources"
         data-source-sheet
-        className="relative max-h-4/5 animate-fade-in overflow-y-auto rounded-t-2xl border-t border-line-strong bg-surface px-1 pt-2 pb-4 shadow-soft"
+        className="relative max-h-4/5 animate-fade-in overflow-y-auto rounded-t-lg border-t border-line-strong bg-surface px-1 pt-2 pb-4 shadow-soft"
       >
         <div aria-hidden="true" className="mx-auto mb-2 h-1 w-9 rounded-full bg-line-strong" />
         <div className="flex flex-col gap-2 px-3">

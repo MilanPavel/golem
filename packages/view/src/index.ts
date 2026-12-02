@@ -454,6 +454,7 @@ export {
   shortTime,
   stepMetaLine,
   stepOutputLine,
+  whenRanWords,
   stepLabel,
   stepOutputText,
   askAboutResult,
