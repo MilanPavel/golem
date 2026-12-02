@@ -4,6 +4,7 @@ export type Approvals = number;
 export type EndedAt = string | null;
 export type Folder = string | null;
 export type Kind = 'routine' | 'ask' | 'workflow';
+export type OnlyStep = boolean;
 export type Origin = string;
 export type Reason = string | null;
 export type Routine = string | null;
@@ -44,6 +45,7 @@ export interface RunInfo {
   ended_at?: EndedAt;
   folder?: Folder;
   kind: Kind;
+  only_step?: OnlyStep;
   origin: Origin;
   reason?: Reason;
   routine?: Routine;

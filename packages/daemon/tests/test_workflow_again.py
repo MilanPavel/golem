@@ -287,3 +287,91 @@ def test_a_step_with_two_titles_is_found_by_key_or_by_either_title() -> None:
     assert "cannot be found" in (
         code_changed_before(old, other, "flow", "llm", "Nothing", "none") or ""
     )
+
+
+async def test_a_try_does_one_step_and_no_later_one(short_home: Path, tmp_path: Path) -> None:
+    log = tmp_path / "log.txt"
+    path = _write(short_home, FLOW, log)
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        old_id = await _first_run(client, path)
+        log.unlink()
+        params = {"from_run": old_id, "from_key": "two", "only": True}
+        new_id = str(rpc_result(await client.call("workflow.start", params))["workflow_run_id"])
+        got = await _until(client, new_id, "done")
+
+        # Only the step ran: the one before is taken over, the ones after do not run.
+        assert _ran(log) == ["two"]
+        steps = {str(s["key"]): s for s in cast(Rows, got["steps"])}
+        assert set(steps) == {"one", "two"}
+        assert steps["one"]["reused_from"] == old_id
+        assert steps["two"]["reused_from"] is None and steps["two"]["status"] == "done"
+        run = cast(dict[str, object], got["run"])
+        assert run["only_step"] is True
+        assert run["result"] == 2  # the step's result, not the workflow's
+        assert cast(dict[str, object], run["from_run"])["step_key"] == "two"
+
+        # The old run is not a try, and a plain run again still runs the rest.
+        old = rpc_result(await client.call("workflow.status", {"workflow_run_id": old_id}))
+        assert cast(dict[str, object], old["run"])["only_step"] is False
+        log.unlink()
+        again = await _again(client, old_id, "two")
+        assert _ran(log) == ["two", "each-x", "each-y", "last"]
+        assert cast(dict[str, object], again["run"])["only_step"] is False
+
+        # The Runs list says which row is a try.
+        listed = rpc_result(await client.call("run.list", {}))
+        rows = {str(r["workflow_run_id"]): r for r in cast(Rows, listed["runs"])}
+        assert rows[new_id]["only_step"] is True and rows[old_id]["only_step"] is False
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_try_inside_a_loop_stops_after_its_item(short_home: Path, tmp_path: Path) -> None:
+    log = tmp_path / "log.txt"
+    path = _write(short_home, FLOW, log)
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        old_id = await _first_run(client, path)
+        log.unlink()
+        params = {"from_run": old_id, "from_key": "each: x", "only": True}
+        new_id = str(rpc_result(await client.call("workflow.start", params))["workflow_run_id"])
+        await _until(client, new_id, "done")
+        assert _ran(log) == ["each-x"]
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_try_is_refused_when_the_code_above_the_step_changed(
+    short_home: Path, tmp_path: Path
+) -> None:
+    log = tmp_path / "log.txt"
+    path = _write(short_home, FLOW, log)
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        old_id = await _first_run(client, path)
+        log.unlink()
+        original = path.read_text(encoding="utf-8")
+        path.write_text(original.replace('note, "one", 1', 'note, "one", 5'), encoding="utf-8")
+        params = {"from_run": old_id, "from_key": "two", "only": True}
+        refused = await client.call("workflow.start", params)
+        assert error_code(refused) == INVALID_PARAMS
+        assert "the code before two changed since that run" in _message(refused)
+        assert not log.exists()
+        # A change below the step is fine.
+        path.write_text(
+            original.replace('"last", note, "last"', '"last", note, "end"'), encoding="utf-8"
+        )
+        fine = rpc_result(await client.call("workflow.start", params))
+        assert fine["workflow_run_id"]
+        # `only` without from_run means nothing.
+        alone = await client.call("workflow.start", {"id": f"{path}::flow", "only": True})
+        assert error_code(alone) == INVALID_PARAMS
+    finally:
+        await client.close()
+        await stop_daemon(app, task)

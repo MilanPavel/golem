@@ -17,6 +17,7 @@ export type StepNumber = number;
 export type StepTitle = string;
 export type WorkflowRunId = string;
 export type Name = string;
+export type OnlyStep = boolean;
 export type Summary = string | null;
 export type Title = string | null;
 export type Outputs = WorkflowOutput[];
@@ -102,6 +103,7 @@ export interface WorkflowRunInfo {
   inputs?: Inputs;
   metadata?: Metadata;
   name: Name;
+  only_step?: OnlyStep;
   outputs?: Outputs;
   result?: Result;
   session_id?: SessionId;

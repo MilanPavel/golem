@@ -79,6 +79,8 @@ class WorkflowRunRecord:
     """The text of the workflow file as the run started."""
     principal: str = ""
     """Whose run it is, as an app named them. Empty is "you" (ADR-064). Never changes."""
+    only_step: int | None = None
+    """1 for a try of one step: the run did ``from_key`` again and stopped after it."""
     file_changed: int | None = None
     """1 when the file had changed above the step a run started again from, 0 when not."""
     metadata_json: str | None = None
@@ -180,6 +182,7 @@ class WorkflowRuns:
         from_key: str | None = None,
         source_text: str | None = None,
         file_changed: bool | None = None,
+        only_step: bool = False,
         principal: str = "",
         metadata_json: str | None = None,
         traceparent: str | None = None,
@@ -219,8 +222,8 @@ class WorkflowRuns:
                 "INSERT INTO workflow_runs (workflow_run_id, workflow_id, name, path, project,"
                 " status, inputs_json, trigger, created_at, source_hash, model, from_run_id,"
                 " from_key, source_text, file_changed, principal, metadata_json,"
-                " traceparent, app_key_id) VALUES"
-                " (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " traceparent, app_key_id, only_step) VALUES"
+                " (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run_id,
                     workflow_id,
@@ -240,6 +243,7 @@ class WorkflowRuns:
                     metadata_json,
                     traceparent,
                     app_key_id,
+                    1 if only_step else None,
                 ),
             )
         return run_id

@@ -6,6 +6,7 @@ export type Id = string | null;
 export type IdempotencyKey = string | null;
 export type Model = string | null;
 export type Name = string | null;
+export type Only = boolean;
 export type Principal = string | null;
 export type RequestDigest = string | null;
 export type Traceparent = string | null;
@@ -21,6 +22,11 @@ export type Trigger = 'manual' | 'try' | 'chat';
  * ``from_run`` and runs that step and what follows. ``id``, ``inputs`` and ``trigger`` are then
  * not given. It is refused, with the reason, when ``from_run`` is not over or the step is inside
  * a ``run.parallel`` group. A file that changed above the step does not refuse: the run says so.
+ *
+ * ``only`` (with ``from_run``) makes it a try of one step: the run does the step ``from_key``
+ * again and stops after it. The steps before it are taken from ``from_run``, the steps after it
+ * do not run, and the run's result is that step's result. A try is refused, with the reason,
+ * when the code above the step changed since ``from_run``. The run is marked ``only_step``.
  */
 export interface WorkflowStartParams {
   from_key?: FromKey;
@@ -31,6 +37,7 @@ export interface WorkflowStartParams {
   metadata?: Metadata;
   model?: Model;
   name?: Name;
+  only?: Only;
   principal?: Principal;
   request_digest?: RequestDigest;
   traceparent?: Traceparent;
