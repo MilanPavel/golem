@@ -30,7 +30,10 @@ test("the flow is read from the code, with for each and if, and has no step numb
   expect(items[1]!.textContent).toContain("Summarise each pull request");
   expect(items[1]!.textContent).not.toContain("2Summarise");
   expect(items[1]!.textContent).toContain("Once for each pulls");
-  expect(items[3]!.textContent).toContain('if reviewed["verdict"] != "reject"');
+  // A condition is not said under the name: the mark is dashed and says "Runs only sometimes".
+  expect(items[3]!.textContent).not.toContain("reject");
+  expect(items[3]!.querySelector("[data-maybe]")?.getAttribute("title")).toBe("Runs only sometimes");
+  expect(items[0]!.querySelector("[data-maybe]")).toBeNull();
 });
 
 test("a step shows its item after the title, and a group reads its title or At the same time", () => {
@@ -690,8 +693,11 @@ test("a step card says its kind in words, its repeat and its condition, and a gr
   const items = within(screen.getByRole("list", { name: "Outline" })).getAllByRole("listitem");
   expect(items[0]!.textContent).toContain("these 2 run at the same time");
   expect(items[1]!.textContent).not.toContain("run at the same time");
-  expect(items[0]!.textContent).toContain("Python");
+  // Plain Python says no kind; the others say theirs, at the right.
+  expect(items[0]!.textContent).not.toContain("Python");
   expect(items[2]!.textContent).toContain("Inbox");
+  expect(items[2]!.textContent).not.toContain("found");
+  expect(items[2]!.querySelector("[data-maybe]")).not.toBeNull();
   expect(items[2]!.textContent).toContain("↻ Once for each f in folders");
   expect(items[2]!.textContent).not.toContain("kind");
 });
@@ -730,13 +736,19 @@ test("the header says the workflow's model, and picking one writes it into @work
   const onEditStep = vi.fn<EditFn>(async () => ({ code: edited, steps: SAMPLE_UPGRADE_STEPS, problems: [], workflow_model: { model: "deepseek/chat", now: "deepseek/chat", ready: true, note: null } }));
   render(fieldsEditor(onEditStep, { models: ["qwen3.5:9b", "deepseek/chat"], workflowModel: MINE }));
   const pill = screen.getByRole("button", { name: "Model of this workflow" });
-  expect(pill.textContent).toContain("golem's default model · now qwen3.5:9b");
+  // The model is said once, by its short name, and "default" because the file writes none.
+  expect(pill.textContent).toContain("Qwen3.5 9b");
+  expect(pill.textContent).toContain("default");
+  expect(pill.getAttribute("title")).toBe("qwen3.5:9b");
   await user.click(pill);
   expect(screen.getByText(/No model is written in the file/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "deepseek/chat" }));
   await waitFor(() => expect(onEditStep).toHaveBeenCalledWith(SAMPLE_UPGRADE_CODE, "@workflow", "model", "deepseek/chat"));
   await waitFor(() => expect((screen.getByRole("textbox", { name: "Code of upgrade" }) as HTMLTextAreaElement).value).toBe(edited));
-  expect(screen.getByRole("button", { name: "Model of this workflow" }).textContent).toContain("deepseek/chat · set in the file");
+  const after = screen.getByRole("button", { name: "Model of this workflow" });
+  expect(after.textContent).toContain("Chat");
+  expect(after.textContent).not.toContain("default");
+  expect(after.getAttribute("title")).toBe("deepseek/chat");
   expect(screen.getByText("1 change not saved")).toBeTruthy();
 });
 

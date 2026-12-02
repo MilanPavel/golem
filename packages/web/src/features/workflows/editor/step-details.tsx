@@ -49,15 +49,20 @@ export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenA
   const uses = stepUses(steps, step);
   const call = step.kind === "code" ? callOf(step, text) : null;
   const later = (step.title_later ?? []).filter((title) => title !== "");
-  const sends =step.kind === "agent" && editable ? null : brief;
+  const sends = step.kind === "agent" && editable ? null : brief;
   return (
-    <div role="group" aria-label="Selected step" className="flex flex-col gap-2 px-2 pt-1 pb-3 pl-11 text-sm">
+    <div role="group" aria-label="Selected step" className="flex flex-col gap-2 pt-1 pr-3 pb-3 pl-13 text-meta">
       <dl aria-label="About the step" className="m-0 grid grid-cols-4 gap-x-3 gap-y-2.5 border-t border-line pt-3">
         {step.kind === "code" ? (
           <Fact label="Runs">
             <span>
               {call === null ? null : <Code tone="muted">{call}</Code>} <span className="text-muted">{call === null ? "Plain Python, no model, free" : "· plain Python, no model, free"}</span>
             </span>
+          </Fact>
+        ) : null}
+        {step.condition ? (
+          <Fact label="Runs only when">
+            <Code tone="muted">{step.condition}</Code>
           </Fact>
         ) : null}
         {later.length === 0 ? null : (
@@ -93,7 +98,7 @@ export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenA
         {step.kind === "code" ? null : <SavedRow step={step} onEdit={editable ? onEdit : undefined} onJump={onJump} refused={refused} />}
       </dl>
       {last}
-      {onEdit === undefined && step.kind !== "code" ? <p className="m-0 text-meta text-faint">Read only. Each fact is read from the code. Change the code to change a step.</p> : null}
+      {onEdit === undefined && step.kind !== "code" ? <p className="m-0 text-xs text-faint">Read only. Each fact is read from the code. Change the code to change a step.</p> : null}
       {onAsk === undefined && (tryRun === undefined || !TRYABLE.includes(step.kind)) ? null : (
         <div className="flex flex-wrap items-start gap-2">
           {tryRun === undefined || !TRYABLE.includes(step.kind) ? null : <TryStep key={step.id} step={step} outline={steps} run={tryRun} />}

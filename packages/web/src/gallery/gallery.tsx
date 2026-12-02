@@ -2493,6 +2493,7 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               code={code}
               codeHash={workflow === SAMPLE_DRAFT_STORIES ? SAMPLE_DRAFT_STORIES_HASH : SAMPLE_PR_DIGEST_HASH}
               runs={[]}
+              workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
               now={WORKFLOWS_NOW}
               onNavigate={() => {}}
               onReveal={() => Promise.resolve()}
@@ -2523,6 +2524,7 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               code={SAMPLE_PR_DIGEST_CODE}
               codeHash={SAMPLE_PR_DIGEST_HASH}
               runs={[]}
+              workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
               now={WORKFLOWS_NOW}
               onNavigate={() => {}}
               onReveal={() => Promise.resolve()}
@@ -2546,6 +2548,7 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               code={SAMPLE_PR_DIGEST_CODE}
               codeHash={SAMPLE_PR_DIGEST_HASH}
               runs={[]}
+              workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
               now={WORKFLOWS_NOW}
               onNavigate={() => {}}
               lastRun={lastRun}
@@ -2568,6 +2571,7 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               code={SAMPLE_DRAFT_STORIES_CODE}
               codeHash={SAMPLE_DRAFT_STORIES_HASH}
               runs={[]}
+              workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
               now={WORKFLOWS_NOW}
               onNavigate={() => {}}
               onStart={() => Promise.resolve()}
@@ -2593,6 +2597,7 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               code={SAMPLE_UPGRADE_CODE}
               codeHash={SAMPLE_PR_DIGEST_HASH}
               runs={[]}
+              workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
               now={WORKFLOWS_NOW}
               onNavigate={() => {}}
               onSave={() => Promise.reject(new Error(SAMPLE_SAVE_CONFLICT))}

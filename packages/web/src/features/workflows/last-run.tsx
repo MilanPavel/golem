@@ -1,7 +1,4 @@
-import { stepOutputLine } from "@golem/view";
 import type { WorkflowOutlineStep, WorkflowStepInfo } from "../../store/workflows.ts";
-import { Code } from "../../ui/code.tsx";
-import { ResultView } from "../runs/result-view.tsx";
 
 /** The last run of a workflow as the editor needs it: when it ran, and its steps as `workflow.status` sent them. */
 export type LastRun = { runId: string; when: string; steps: readonly WorkflowStepInfo[] };
@@ -33,35 +30,49 @@ export function outlineStepOf(outline: readonly WorkflowOutlineStep[], given: Pi
   return renamed.length === 1 ? renamed[0]! : null;
 }
 
-/** The one line a step gave in the last run, for its card. Several items read "3 items: <the first>". Empty with nothing to say. */
-export function lastRunLine(given: readonly WorkflowStepInfo[]): string {
-  const lines = given.map((one) => stepOutputLine(one)).filter((line) => line !== "");
-  if (lines.length === 0) return "";
-  return given.length > 1 ? `${given.length} items: ${lines[0]}` : lines[0]!;
+/** How long, in words: "4 s" under a minute, then "4 min". */
+export function spanWords(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
 }
 
-/** "What it gave in the last run", in the pane of a step: each item's result in its own shape, with a link to that run. */
+function firstLine(text: string): string {
+  return text.trim().split("\n", 1)[0]?.trim() ?? "";
+}
+
+/**
+ * What the last run did with a step, in words only: "done in 4 min", or the first line of why it failed. Several items (a loop) read as
+ * one: failed if any failed, else the time from the first start to the last finish. Null with nothing to say.
+ */
+export function lastRunWords(given: readonly Pick<WorkflowStepInfo, "status" | "error" | "started_at" | "finished_at">[]): { text: string; failed: boolean } | null {
+  if (given.length === 0) return null;
+  const bad = given.find((one) => one.status === "failed" || one.status === "in_doubt");
+  if (bad !== undefined) {
+    const why = bad.error === null || bad.error === undefined ? "" : firstLine(bad.error);
+    return { text: why === "" ? "it did not finish" : why, failed: true };
+  }
+  if (given.some((one) => one.status === "running" || one.status === "waiting")) return { text: "still working", failed: false };
+  if (given.every((one) => one.status === "skipped")) return { text: "skipped", failed: false };
+  const starts = given.map((one) => Date.parse(one.started_at ?? "")).filter((at) => !Number.isNaN(at));
+  const ends = given.map((one) => Date.parse(one.finished_at ?? "")).filter((at) => !Number.isNaN(at));
+  if (starts.length === 0 || ends.length === 0) return { text: "done", failed: false };
+  const took = Math.max(...ends) - Math.min(...starts);
+  return { text: took < 0 ? "done" : `done in ${spanWords(took)}`, failed: false };
+}
+
+/** "Last run", in the pane of a step: the same words as under its name, when it ran, and a link to that run. No result is dumped here; the run's page has it. */
 export function LastRunBlock({ given, when, onOpen }: { given: readonly WorkflowStepInfo[]; when: string; onOpen?: () => void }) {
+  const words = lastRunWords(given);
+  if (words === null) return null;
   return (
-    <section aria-label="What it gave in the last run" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline gap-2">
-        <h3 className="text-meta font-medium text-faint">What it gave in the last run</h3>
-        <span className="text-meta text-faint">{when}</span>
-        <span className="min-w-0 flex-1" />
-        {onOpen === undefined ? null : (
-          <button type="button" onClick={onOpen} className="text-meta text-clay-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
-            Open that run
-          </button>
-        )}
-      </div>
-      <div className="flex flex-col gap-3 rounded-md border border-line bg-bg p-3">
-        {given.map((one) => (
-          <div key={one.key} className="flex flex-col gap-2">
-            {given.length > 1 && one.item ? <Code tone="muted">{one.item}</Code> : null}
-            {one.result === null || one.result === undefined ? <p className="m-0 text-meta text-muted">{one.status === "failed" || one.status === "in_doubt" ? (one.error ?? "It failed.") : one.status === "running" ? "Still working." : one.status === "pending" ? "Not started." : "It gave nothing."}</p> : <ResultView result={one.result} label={`Last run of ${one.title}${one.item ? `, ${one.item}` : ""}`} />}
-          </div>
-        ))}
-      </div>
+    <section aria-label="Last run" className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-meta">
+      <span className={words.failed ? "text-deny" : "text-muted"}>{words.failed ? `Last run failed: ${words.text}` : `Last run: ${words.text}`}</span>
+      <span className="text-xs text-faint">{when}</span>
+      {onOpen === undefined ? null : (
+        <button type="button" onClick={onOpen} className="text-clay-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
+          Open that run
+        </button>
+      )}
     </section>
   );
 }

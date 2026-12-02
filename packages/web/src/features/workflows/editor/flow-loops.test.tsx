@@ -32,10 +32,11 @@ test("steps that share a loop sit in one frame with its title, and no step says 
 test("Finish says Result, Give up says Error and what it says, and each mark has its tint", () => {
   render(editor({ initial: { view: "outline" } }));
   const finish = screen.getByRole("button", { name: /^Finish/ });
-  expect(finish.textContent).toContain("Result");
+  // An end says nothing at the right of its row: the mark and the name are enough.
+  expect(finish.textContent).not.toContain("Result");
   expect(finish.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("finish");
   const giveUp = screen.getByRole("button", { name: /^Give up/ });
-  expect(giveUp.textContent).toContain("Error");
+  expect(giveUp.textContent).not.toContain("Error");
   expect(giveUp.textContent).toContain("the stories do not fit the schema");
   expect(giveUp.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("fail");
   expect(screen.getByRole("button", { name: /Draft the stories/ }).querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("model");

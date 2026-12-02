@@ -71,10 +71,10 @@ export const SAMPLE_PR_DIGEST_LAST_RUN: LastRun = {
   runId: "wr_digest",
   when: "ran today 9:05",
   steps: [
-    given("s1", "tool", "List the pull requests", { summary: "12 pull requests", artifact_id: "a_prs", size: 48211 }),
-    given("summarise:1912", "llm", "Summarise each pull request", "Bumps httpx to 0.28. Checks fail on one test.", { item: "pr 1912" }),
-    given("summarise:1915", "llm", "Summarise each pull request", "Fixes the typer help text.", { item: "pr 1915" }),
-    given("review:Check the digest", "review", "Check the digest", { verdict: "edit", text: "Hi team, twelve pull requests are open." }),
+    given("s1", "tool", "List the pull requests", { summary: "12 pull requests", artifact_id: "a_prs", size: 48211 }, { started_at: "2026-11-27T09:05:00Z", finished_at: "2026-11-27T09:05:10Z" }),
+    given("summarise:1912", "llm", "Summarise each pull request", "Bumps httpx to 0.28. Checks fail on one test.", { item: "pr 1912", started_at: "2026-11-27T09:05:10Z", finished_at: "2026-11-27T09:07:40Z" }),
+    given("summarise:1915", "llm", "Summarise each pull request", "Fixes the typer help text.", { item: "pr 1915", started_at: "2026-11-27T09:05:10Z", finished_at: "2026-11-27T09:07:20Z" }),
+    given("review:Check the digest", "review", "Check the digest", { verdict: "edit", text: "Hi team, twelve pull requests are open." }, { started_at: "2026-11-27T09:07:40Z", finished_at: "2026-11-27T09:09:40Z" }),
   ],
 };
 

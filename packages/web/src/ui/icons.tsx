@@ -339,3 +339,17 @@ export const EyeIcon = (props: IconProps) => (
     <circle cx="8" cy="8" r="2" />
   </Icon>
 );
+/** A page with a folded corner: a file. */
+export const FileIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M4 1.8h5l3 3V13.5c0 .4-.3.7-.7.7H4.7c-.4 0-.7-.3-.7-.7V2.5c0-.4.3-.7.7-.7z" />
+    <path d="M9 1.8v3h3" />
+  </Icon>
+);
+/** A circle with a bar and a dot: something went wrong. */
+export const AlertIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M8 5v3.5M8 10.9v.1" />
+  </Icon>
+);

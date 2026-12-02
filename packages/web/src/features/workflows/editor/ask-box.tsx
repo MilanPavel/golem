@@ -255,7 +255,7 @@ export function AskBox({ value, onChange, onAsk, onStop, refining, working, abou
   };
   return (
     <div
-      className="relative shrink-0"
+      className="relative mx-auto w-full max-w-column shrink-0"
       onKeyDown={onKeyDown}
       onFocus={() => onFocusChange(true)}
       onBlur={(event) => {

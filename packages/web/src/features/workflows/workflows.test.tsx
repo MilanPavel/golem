@@ -211,7 +211,7 @@ test("the model is a fact with a caret that opens what it means", async () => {
   render(detail({ workflowModel: { model: "deepseek/chat", now: null, ready: true } }));
   const facts = within(screen.getByRole("group", { name: "About this workflow" }));
   await user.click(facts.getByRole("button", { name: "Model of this workflow" }));
-  expect(screen.getByText(/set in the file/)).toBeTruthy();
+  expect(screen.getByText(/Written in the file/)).toBeTruthy();
 });
 
 test("the ⋯ menu has Show in Finder, Copy the path with the path, See all runs and Remove from the list", async () => {
@@ -569,4 +569,81 @@ test("/workflows/:id: Try this step starts a try from the latest finished run an
   await waitFor(() => expect(fake.raw.startWorkflowAgain).toHaveBeenCalledWith(finished, "summarise:1912", true));
   expect(await screen.findByRole("group", { name: "The run" })).toBeTruthy();
   expect(fake.raw.workflowStatus).toHaveBeenCalledWith("wr_2");
+});
+
+// Step 3.15.11: one voice on the workflow page.
+
+test("Never run has an icon like its neighbours", () => {
+  render(detail({ runs: [] }));
+  expect(within(screen.getByRole("group", { name: "About this workflow" })).getByText("Never run").querySelector("svg")).not.toBeNull();
+});
+
+const WITH_CODE = { codeHash: "h1", initialEditor: { problems: [], view: "outline" as const } };
+
+test("the facts line has the model once, by its short name, and Save and the view switch at its right end", async () => {
+  const user = userEvent.setup();
+  const onEditStep = vi.fn(async () => ({ code: `${SAMPLE_PR_DIGEST_CODE}\n`, steps: SAMPLE_PR_DIGEST_STEPS, problems: [], workflow_model: { model: "anthropic/claude-haiku-5-5", now: "anthropic/claude-haiku-5-5", ready: true } }));
+  render(detail({ ...WITH_CODE, onSave: async () => ({ code_hash: "h2", problems: [], steps: SAMPLE_PR_DIGEST_STEPS, workflow: SAMPLE_PR_DIGEST }), onEditStep, models: ["anthropic/claude-haiku-5-5"], workflowModel: { model: null, now: "anthropic/claude-sonnet-4-5", ready: true } }));
+  const facts = within(screen.getByRole("group", { name: "About this workflow" }));
+  const model = facts.getByRole("button", { name: "Model of this workflow" });
+  expect(model.textContent).toBe("Sonnet 4.5· default");
+  expect(model.getAttribute("title")).toBe("anthropic/claude-sonnet-4-5");
+  // The editor has no row of its own: the view switch is inside the facts line.
+  expect(facts.getByRole("group", { name: "View" })).toBeTruthy();
+  expect(facts.getByText("Saved")).toBeTruthy();
+  expect(screen.queryByText(/golem's default model · now/)).toBeNull();
+  // Picking a model writes model= through the editor, and the Save button appears in the same line.
+  await user.click(model);
+  await user.click(screen.getByRole("button", { name: "anthropic/claude-haiku-5-5" }));
+  await waitFor(() => expect(onEditStep).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_CODE, "@workflow", "model", "anthropic/claude-haiku-5-5"));
+  expect((await facts.findByRole("button", { name: "Save" })).textContent).toContain("Save");
+  expect(facts.getByRole("button", { name: "Model of this workflow" }).textContent).toBe("Haiku 5.5");
+});
+
+test("each fact starts with an icon, and a last run that failed says so in the deny colour", () => {
+  render(detail({ runs: SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "failed"), routines: [SAMPLE_WORKFLOW_ROUTINE], workflowModel: { model: null, now: "claude-sonnet-4-5", ready: true } }));
+  const facts = screen.getByRole("group", { name: "About this workflow" });
+  const file = within(facts).getByText("pr_digest.py");
+  expect(file.querySelector("svg")).not.toBeNull();
+  expect(file.querySelector("code")).toBeNull();
+  const last = within(facts).getByRole("link", { name: /failed/ });
+  expect(last.className).toContain("text-deny");
+  expect(last.querySelector("svg")).not.toBeNull();
+  expect(within(facts).getByTitle(/^Routine /).querySelector("svg")).not.toBeNull();
+  expect(within(facts).getByRole("button", { name: "Model of this workflow" }).querySelector("svg")).not.toBeNull();
+});
+
+test("the page has no mono text outside the code, and an open step shows its condition as a literal", async () => {
+  const user = userEvent.setup();
+  render(detail({ ...WITH_CODE }));
+  const mono = (root: ParentNode) => [...root.querySelectorAll("code, .font-mono")];
+  expect(mono(screen.getByRole("group", { name: "About this workflow" }))).toEqual([]);
+  const outline = screen.getByRole("list", { name: "Outline" });
+  expect(mono(outline)).toEqual([]);
+  // The condition is not under the name: it is a row inside the open step.
+  await user.click(within(outline).getByRole("button", { name: /Tell you/ }));
+  const open = within(screen.getByRole("group", { name: "Selected step" }));
+  expect(open.getByText("Runs only when")).toBeTruthy();
+  expect(open.getByText('reviewed["verdict"] != "reject"').tagName).toBe("CODE");
+});
+
+test("a step's line shows on hover and focus, and the clay ring is for the keyboard only", () => {
+  render(detail({ ...WITH_CODE }));
+  const row = within(screen.getByRole("list", { name: "Outline" })).getByRole("button", { name: /Summarise each pull request/ });
+  expect(row.className).toContain("focus-visible:outline-2");
+  expect(row.className).not.toMatch(/(^| )(outline-2|ring-clay|ring-2)( |$)/);
+  const line = screen.getAllByRole("button", { name: /^Show lines? 15/ })[0]!;
+  expect(line.textContent).toBe("lines 15–17");
+  expect(line.className).toContain("opacity-0");
+  // The kind and the line sit side by side in one flex row: the line is a sibling of the row button, not drawn over it.
+  expect(line.className).not.toContain("absolute");
+  expect(line.parentElement!.className).toContain("flex");
+  expect(line.parentElement).toBe(row.parentElement);
+  expect(line.className).toContain("group-focus-within:opacity-100");
+});
+
+test("the ask box is a centred column", () => {
+  render(detail({ ...WITH_CODE, onSave: vi.fn(), onPropose: vi.fn() }));
+  const form = screen.getByRole("textbox", { name: "Ask golem to change this workflow" }).closest("form")!;
+  expect(form.parentElement!.className).toContain("max-w-column");
 });

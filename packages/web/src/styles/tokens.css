@@ -76,6 +76,9 @@
   /* The icon rail beside the panel: w-rail is 52 px. */
   --spacing-rail: 3.25rem;
   --container-column: 46rem;
+  /* A workflow's flow: the column of steps is 600 px, and the stage it sits in is 1010 px, so the flow rests left of centre. */
+  --container-flow: 37.5rem;
+  --container-flow-stage: 63.125rem;
   /* The tallest the model dialog grows: 44 rem. It keeps one size whatever it shows. */
   --spacing-dialog: 44rem;
   /* The list pane of the MCP servers, beside the details: 300 px. */

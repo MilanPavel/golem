@@ -163,3 +163,15 @@ test("the gallery draws a run in the flow in four states", () => {
   expect(story("running").getByRole("button", { name: "Stop" })).toBeTruthy();
   expect(story("finished").getByRole("region", { name: "Result of the run" })).toBeTruthy();
 });
+
+test("the gallery's workflow states say the model once and draw no mono outside code", () => {
+  showTheme("slip");
+  render(<Gallery only="workflows" />);
+  const story = screen.getByRole("region", { name: "Workflow editor, selected step, slip" });
+  const facts = within(within(story).getByRole("group", { name: "About this workflow" }));
+  expect(facts.getByRole("button", { name: "Model of this workflow" }).textContent).toBe("Haiku 5.5· default");
+  expect(facts.getByRole("group", { name: "View" })).toBeTruthy();
+  // The header and the flow, with a step open, have no mono text: only the open step's literals and the code pane do.
+  expect(within(story).getByRole("group", { name: "Selected step" })).toBeTruthy();
+  expect(story.querySelector('[aria-label="About this workflow"] code, [aria-label="Outline"] > li > div > .font-mono')).toBeNull();
+});
