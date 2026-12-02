@@ -37,7 +37,11 @@ REPLY = "smoke-ok"
 # start that doubles from about 1.1s. If the fastest of five misses it, five
 # more starts are timed and the fastest of all ten decides, for borderline
 # runners.
-START_LIMIT_S = 2.0
+#
+# The Linux CI runners are another kind of machine: normal ones start in about
+# 1.5-1.6s and slow ones in 2.2-2.5s, again with every start slow. 2.8s covers
+# both and still catches a start that doubles from about 1.5s.
+START_LIMIT_S = 2.8 if sys.platform == "linux" and os.environ.get("CI") else 2.0
 TIMED_STARTS = 5
 FIRST_START_LIMIT_S = 30.0
 CHAT_TIMEOUT_S = 60.0
