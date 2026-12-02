@@ -6819,12 +6819,17 @@ class WorkflowOutlineLoop(BaseModel):
 
 class WorkflowOutlineNext(BaseModel):
     """What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
-    ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns)."""
+    ``to`` is ``next_try`` (the loop goes round again), ``finish`` (the workflow returns) or
+    ``fail`` (it raises)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     when: str
     to: str
+    text: str | None = None
+    """For ``fail``: the message of the ``raise`` in words, with the ``{...}`` parts left out."""
+    scope: str | None = None
+    """``loop`` when it happens after the loop the step is in has run out; else null."""
 
 
 class WorkflowOutlineStep(BaseModel):
@@ -6866,12 +6871,20 @@ class WorkflowOutlineStep(BaseModel):
     key_later: list[str] = Field(default_factory=list[str])
     """The other keys of ``key="a" if ... else "b"``; ``key`` is the first."""
     end: str | None = None
-    """For a step of kind ``end``: ``finish`` for a ``return``, ``fail`` for a ``raise`` (then
-    ``does`` is the message). Null for any other step."""
+    """For a step of kind ``end``: ``finish`` for the last ``return`` (the only one), ``fail`` for a
+    ``raise`` before any step (then ``does`` is the message). Null for any other step."""
     loop: WorkflowOutlineLoop | None = None
     """The loop of the workflow function the step is inside, or null."""
     next: list[WorkflowOutlineNext] = Field(default_factory=list[WorkflowOutlineNext])
     """What happens after the step, when the code shows it plainly; empty otherwise."""
+    small: bool = False
+    """For a code step: true when it has no words of its own (its title is its source text).
+    Clients fold such steps into a line."""
+    maybe: bool = False
+    """True when the step is under an ``if`` of the workflow function and may be skipped."""
+    gives: list[str] = Field(default_factory=list[str])
+    """For the ``Finish`` step: the keys of the returned dict literal or the fields of the returned
+    model built in the file; empty when they cannot be read."""
     model: str | None = None
     """For a model step (``llm``, ``agent``, ``skill``): the ``model=`` as written, or null."""
     model_now: str | None = None

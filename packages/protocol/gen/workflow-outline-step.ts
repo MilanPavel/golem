@@ -19,6 +19,7 @@ export type Does = string | null;
 export type End = string | null;
 export type ForEach = string | null;
 export type Gets = string | null;
+export type Gives = string[];
 export type Group = string | null;
 export type GroupTitle = string | null;
 export type Id = string;
@@ -38,12 +39,16 @@ export type Id1 = string;
  */
 export type Lines1 = [unknown, unknown];
 export type Title = string;
+export type Maybe = boolean;
 export type Model = string | null;
 export type ModelNow = string | null;
 export type ModelReady = boolean | null;
+export type Scope = string | null;
+export type Text = string | null;
 export type To = string;
 export type When = string;
 export type Next = WorkflowOutlineNext[];
+export type Small = boolean;
 export type Title1 = string;
 export type TitleLater = string[];
 
@@ -67,6 +72,7 @@ export interface WorkflowOutlineStep {
   end?: End;
   for_each?: ForEach;
   gets?: Gets;
+  gives?: Gives;
   group?: Group;
   group_title?: GroupTitle;
   id: Id;
@@ -76,10 +82,12 @@ export interface WorkflowOutlineStep {
   kind: Kind;
   lines: Lines;
   loop?: WorkflowOutlineLoop | null;
+  maybe?: Maybe;
   model?: Model;
   model_now?: ModelNow;
   model_ready?: ModelReady;
   next?: Next;
+  small?: Small;
   title: Title1;
   title_later?: TitleLater;
 }
@@ -117,12 +125,15 @@ export interface WorkflowOutlineLoop {
 }
 /**
  * What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and
- * ``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).
+ * ``to`` is ``next_try`` (the loop goes round again), ``finish`` (the workflow returns) or
+ * ``fail`` (it raises).
  *
  * This interface was referenced by `WorkflowOutlineStep`'s JSON-Schema
  * via the `definition` "WorkflowOutlineNext".
  */
 export interface WorkflowOutlineNext {
+  scope?: Scope;
+  text?: Text;
   to: To;
   when: When;
 }

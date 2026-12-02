@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { endWords, groupWords, lastRunLine, loopWords, nextWords, outlineLine, outlineNotes, outlineRows, repeatWords, stepKindWords, stepRanTimes } from "./outline-rows.ts";
+import { endWords, groupWords, lastRunLine, loopWords, nextWords, outlineLine, outlineNotes, outlineRows, repeatWords, smallWords, stepKindWords, stepRanTimes } from "./outline-rows.ts";
 
 test("a kind reads in words, and an unknown kind reads as it is", () => {
   assert.deepEqual(["step", "llm", "agent", "review", "notify", "tool", "skill", "code"].map(stepKindWords), ["Python", "Model", "Agent", "Review", "Inbox", "Tool", "Skill", "Code"]);
@@ -87,8 +87,22 @@ test("what happens next reads one line each", () => {
     ]),
     ["If not wrong, finish", "If it goes wrong, try again", "Otherwise, try again"],
   );
+  assert.deepEqual(
+    nextWords([
+      { when: "given.postings and not scores", to: "fail", text: "No posting could be scored", scope: null },
+      { when: "else", to: "fail", text: "the stories do not fit the schema", scope: "loop" },
+      { when: "error", to: "fail" },
+    ]),
+    ["If given.postings and not scores, stop: No posting could be scored", "Otherwise, stop: the stories do not fit the schema", "If it goes wrong, stop"],
+  );
   assert.deepEqual(nextWords([]), []);
   assert.deepEqual(nextWords(null), []);
+});
+
+test("a group of small steps reads as a count of steps of Python", () => {
+  assert.equal(smallWords(1), "1 small step of Python");
+  assert.equal(smallWords(3), "3 small steps of Python");
+  assert.equal(smallWords(0), "");
 });
 
 test("the rows and notes carry the loop, the end and what happens next", () => {
