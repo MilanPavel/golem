@@ -49,13 +49,13 @@ function argOf(step: WorkflowOutlineStep, name: string): WorkflowStepArg | undef
 export function Fact({ label, id, children }: { label: string; id?: string | null; children: ReactNode }) {
   return (
     <>
-      <dt className="pt-1 text-faint">{id === undefined || id === null ? label : <label htmlFor={id}>{label}</label>}</dt>
-      <dd className="col-span-3 m-0 flex min-w-0 flex-col gap-1 text-ink-soft wrap-anywhere">{children}</dd>
+      <dt className="pt-1 text-meta text-faint">{id === undefined || id === null ? label : <label htmlFor={id}>{label}</label>}</dt>
+      <dd className="col-span-3 m-0 flex min-w-0 flex-col gap-1 text-meta text-ink-soft wrap-anywhere">{children}</dd>
     </>
   );
 }
 
-const small = "px-2 py-1 text-xs";
+const small = "px-2 py-1 text-meta";
 
 /**
  * What a model field says under it: which model the step would use, and when that model is not set up here, so.
@@ -178,7 +178,7 @@ export function SavedRow({ step, onEdit, onJump, refused = null }: { step: Workf
               )}
             </p>
           ) : onEdit !== undefined && arg !== undefined ? (
-            <button type="button" disabled={busy} onClick={() => void set(null)} className="self-start text-meta text-muted underline underline-offset-2 outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2">
+            <button type="button" disabled={busy} onClick={() => void set(null)} className="self-start text-xs text-muted underline underline-offset-2 outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2">
               {busy ? "Writing…" : `Stop saving it (takes key= out of line ${arg.line})`}
             </button>
           ) : null}
@@ -189,14 +189,14 @@ export function SavedRow({ step, onEdit, onJump, refused = null }: { step: Workf
           {repeats ? (
             <p className="m-0 text-muted">This step repeats, so each round needs its own key. Write it in the code.</p>
           ) : onEdit === undefined ? null : (
-            <button type="button" disabled={busy} onClick={() => void set(suggestedKey(step))} className="self-start text-meta text-clay-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
+            <button type="button" disabled={busy} onClick={() => void set(suggestedKey(step))} className="self-start text-xs text-clay-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
               {busy ? "Writing…" : "Save this answer (adds key= to the call)"}
             </button>
           )}
         </>
       )}
       {error === null ? null : (
-        <span role="alert" className="text-meta text-deny">
+        <span role="alert" className="text-xs text-deny">
           {error}
         </span>
       )}
@@ -240,7 +240,7 @@ export function StepFields({ step, onEdit, agents = [], models = [], onOpenAgent
                 <Code tone="muted" className="block max-h-24 overflow-auto rounded-md border border-line bg-surface px-2 py-1 whitespace-pre-wrap">
                   {arg.source}
                 </Code>
-                <span id={`${id}-note`} className="flex items-baseline gap-1 text-meta text-faint">
+                <span id={`${id}-note`} className="flex items-baseline gap-1 text-xs text-faint">
                   <span>The code computes this, so it is set in code.</span>
                   {onJump === undefined ? null : (
                     <button type="button" onClick={() => onJump(arg.line)} aria-label={`Set ${spec.label.toLowerCase()} in code, line ${arg.line}`} className="shrink-0 text-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2">
@@ -252,13 +252,13 @@ export function StepFields({ step, onEdit, agents = [], models = [], onOpenAgent
             ) : (
               <>
                 <Control spec={spec} step={step} id={id} value={arg === undefined ? null : (arg.value ?? arg.source)} busy={busy === spec.arg} agents={agents} models={models} onCommit={(value) => void commit(spec.arg, value)} />
-                <span id={`${id}-note`} className={cn("text-meta wrap-anywhere", mine === null ? "text-muted" : "text-deny")} role={mine === null ? undefined : "alert"}>
+                <span id={`${id}-note`} className={cn("text-xs wrap-anywhere", mine === null ? "text-muted" : "text-deny")} role={mine === null ? undefined : "alert"}>
                   {mine ?? (spec.kind === "model" ? modelNote(step, arg, busy === spec.arg) : arg === undefined ? "Not written in the code. Setting it adds it." : busy === spec.arg ? "Writing…" : `Writes line ${arg.line} of the code.`)}
                 </span>
               </>
             )}
             {spec.kind === "agent" && onOpenAgent !== undefined && arg !== undefined && arg.literal && arg.value ? (
-              <button type="button" onClick={() => onOpenAgent(arg.value ?? "")} className="self-start text-meta text-muted underline underline-offset-2 outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2">
+              <button type="button" onClick={() => onOpenAgent(arg.value ?? "")} className="self-start text-xs text-muted underline underline-offset-2 outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2">
                 {`agents/${arg.value}.md ↗`}
               </button>
             ) : null}

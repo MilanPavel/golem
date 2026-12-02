@@ -1,10 +1,11 @@
 import { useContext, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { actionErrorText, isAskCancelled } from "../../../store/errors.ts";
 import type { WorkflowCheckResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeResult, WorkflowSaveResult } from "../../../store/workflows.ts";
 import { Button } from "../../../ui/button.tsx";
 import { cn } from "../../../ui/cn.ts";
-import { WorkflowModelPill } from "../model-pill.tsx";
-import { LastRunBlock, lastRunLine, stepsOfOutline, type LastRun } from "../last-run.tsx";
+import { WorkflowModelFact } from "../model-pill.tsx";
+import { LastRunBlock, lastRunWords, stepsOfOutline, type LastRun } from "../last-run.tsx";
 import { changedLines, compareSteps, problemCounts, stepAtLine, stepNumberLines, stepRange } from "../text.ts";
 import { AskBox, AskReply, AskSuggest, AskWorking, stageRows } from "./ask-box.tsx";
 import { AskLiveContext, STAGES, useLiveAsk, type AskStage } from "./ask-live.tsx";
@@ -24,6 +25,9 @@ const VIEWS: readonly { view: EditorView; label: string }[] = [
   { view: "both", label: "Both" },
   { view: "code", label: "Code" },
 ];
+
+/** Where the page header's facts line takes the model, and Save with the view switch. Null until the header has drawn them. */
+export type HeaderSlots = { model: HTMLElement | null; controls: HTMLElement | null };
 
 export type WorkflowEditorProps = {
   workflow: WorkflowEntryInfo;
@@ -59,6 +63,8 @@ export type WorkflowEditorProps = {
   flowRun?: ComponentProps<typeof Outline>["run"];
   /** Opens a run's page. Without it the last run has no link. */
   onOpenRun?: (runId: string) => void;
+  /** The page header's places for the model and for Save and the view switch. With them the editor draws no row of its own; without them (a page that has no header) it draws that row above the flow. */
+  headerSlots?: HeaderSlots;
   /** Told whenever the text differs from the saved one, or stops doing so. */
   onDirtyChange?: (dirty: boolean) => void;
   /** Told how many problems the last check found, or null before any check has come back, for the page header's Checks pill. */
@@ -86,7 +92,7 @@ function whereText(problem: WorkflowProblem, steps: readonly WorkflowOutlineStep
  * and the selected step. Typing redraws the outline and the problems after a pause (`workflow.check`); Save
  * (or ⌘S) writes the file (`workflow.save`) against the hash the editor started from.
  */
-export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, tryRun, flowRun, onOpenRun, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
+export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, tryRun, flowRun, onOpenRun, headerSlots, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
   const readOnly = workflow.state !== "ok" || onSave === undefined || codeHash === null;
   const [text, setText] = useState(initial?.text ?? code);
   const [saved, setSaved] = useState(code);
@@ -481,53 +487,68 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
       />
     );
 
+  const modelFact = mine === null ? null : <WorkflowModelFact info={mine} models={models ?? []} onPick={onEditStep === undefined || readOnly ? undefined : (name) => void pickModel(name)} />;
+  // Save, and the three views: at the right end of the header's facts line.
+  const controls = (
+    <>
+      {readOnly || proposing ? null : dirty ? (
+        <>
+          <span className="text-xs text-faint tabular-nums">{changeCount === 1 ? "1 change not saved" : `${changeCount} changes not saved`}</span>
+          <Button
+            size="sm"
+            onClick={() => {
+              setText(saved);
+              setSaveError(null);
+            }}
+          >
+            Revert
+          </Button>
+        </>
+      ) : (
+        <span className="text-xs text-faint">Saved</span>
+      )}
+      {readOnly || proposing || !(dirty || saving) ? null : (
+        <Button kind="primary" size="sm" aria-label={saving ? "Saving…" : "Save"} disabled={saving} onClick={() => void save()}>
+          {saving ? (
+            "Saving…"
+          ) : (
+            <>
+              Save <span aria-hidden="true">⌘S</span>
+            </>
+          )}
+        </Button>
+      )}
+      <div role="group" aria-label="View" className="flex overflow-hidden rounded-lg border border-line-strong">
+        {VIEWS.map((option) => (
+          <button
+            key={option.view}
+            type="button"
+            aria-pressed={view === option.view}
+            onClick={() => setView(option.view)}
+            className={cn("px-2.5 py-1 text-meta outline-offset-2 outline-clay focus-visible:outline-2 not-first:border-l not-first:border-line-strong", view === option.view ? "bg-ink text-bg" : "bg-surface text-muted hover:text-ink")}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+
   return (
     // The wrapper only catches ⌘S from the editor inside it.
     <div className="flex flex-col gap-3 lg:h-full" onKeyDown={onKeyDown}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {mine === null || onEditStep === undefined || readOnly ? null : <WorkflowModelPill info={mine} models={models ?? []} onPick={(name) => void pickModel(name)} />}
-        <span className="min-w-0 flex-1" />
-        {readOnly || proposing ? null : dirty ? (
-          <>
-            <span className="text-meta text-muted">{changeCount === 1 ? "1 change not saved" : `${changeCount} changes not saved`}</span>
-            <Button
-              size="sm"
-              onClick={() => {
-                setText(saved);
-                setSaveError(null);
-              }}
-            >
-              Revert
-            </Button>
-          </>
-        ) : (
-          <span className="text-meta text-faint">Saved</span>
-        )}
-        {readOnly || proposing || !(dirty || saving) ? null : (
-          <Button kind="primary" size="sm" aria-label={saving ? "Saving…" : "Save"} disabled={saving} onClick={() => void save()}>
-            {saving ? (
-              "Saving…"
-            ) : (
-              <>
-                Save <span aria-hidden="true">⌘S</span>
-              </>
-            )}
-          </Button>
-        )}
-        <div role="group" aria-label="View" className="flex overflow-hidden rounded-md border border-line-strong">
-          {VIEWS.map((option) => (
-            <button
-              key={option.view}
-              type="button"
-              aria-pressed={view === option.view}
-              onClick={() => setView(option.view)}
-              className={cn("px-2.5 py-1 text-xs outline-offset-2 outline-clay focus-visible:outline-2", view === option.view ? "bg-ink text-bg" : "bg-surface text-muted hover:text-ink")}
-            >
-              {option.label}
-            </button>
-          ))}
+      {headerSlots === undefined ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-muted">
+          {modelFact}
+          <span className="min-w-0 flex-1" />
+          {controls}
         </div>
-      </div>
+      ) : (
+        <>
+          {headerSlots.model === null || modelFact === null ? null : createPortal(modelFact, headerSlots.model)}
+          {headerSlots.controls === null ? null : createPortal(controls, headerSlots.controls)}
+        </>
+      )}
       {saveError === null ? null : (
         <p role="alert" className="rounded-lg border border-deny bg-deny-soft px-3 py-2 text-sm text-deny wrap-anywhere">
           Not saved. {saveError}
@@ -566,17 +587,18 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
       <div className="flex flex-col gap-3 lg:min-h-48 lg:flex-1 lg:flex-row lg:items-stretch">
         {showOutline ? (
           <div className={cn("flex min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto", view === "outline" ? "lg:flex-1" : "lg:w-110 lg:shrink-0 lg:pr-3")}>
-            <div className={cn("flex w-full flex-col gap-3", view === "outline" && "mx-auto max-w-column")}>
-              <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+            <div className={cn("flex w-full flex-col gap-3", view === "outline" && "mx-auto max-w-flow-stage")}>
+              <h2 className={cn("flex items-baseline gap-2 text-label font-semibold", view === "outline" && "max-w-flow")}>
                 How it runs
-                <span className="text-meta font-normal text-faint">read from the code</span>
+                <span className="text-xs font-normal text-faint">read from the code</span>
               </h2>
+              <div className={cn(view === "outline" && "max-w-flow")}>
               <Outline
                 steps={shownSteps}
                 selected={proposing ? null : selectedId}
                 problemsOf={problemsOf}
                 changes={changes}
-                lastLineOf={proposing ? undefined : (step) => lastRunLine(gaveOf(step))}
+                lastRunOf={proposing ? undefined : (step) => lastRunWords(gaveOf(step))}
                 detailsOf={detailsOf}
                 onToggle={proposing ? () => undefined : toggle}
                 onLines={proposing ? () => undefined : showLines}
@@ -584,6 +606,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
                 reveal={flowReveal}
                 run={flowRun}
               />
+              </div>
             </div>
           </div>
         ) : null}

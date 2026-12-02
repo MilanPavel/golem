@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { loopWords } from "@golem/view";
 import type { WorkflowOutlineStep, WorkflowProblem, WorkflowReadOutputResult } from "../../../store/workflows.ts";
-import { Code } from "../../../ui/code.tsx";
 import { cn } from "../../../ui/cn.ts";
 import { CheckIcon, CloseIcon, CodeIcon, EyeIcon, InboxIcon, PlugIcon, RefreshIcon, SettingsAgentsIcon, SettingsSkillsIcon, SparkIcon, StartIcon } from "../../../ui/icons.tsx";
 import { groupWords, repeatWords, stepKindWords, stepRange, type StepChange } from "../text.ts";
@@ -46,7 +45,7 @@ export function stepTone(step: WorkflowOutlineStep): StepTone {
   return step.kind === "llm" || step.kind === "agent" || step.kind === "skill" ? "model" : "plain";
 }
 
-const ICON = "size-3.5";
+const ICON = "size-4";
 
 /** The small icon of a step's kind. The step that reads the inputs is the start. */
 function KindIcon({ step }: { step: WorkflowOutlineStep }) {
@@ -70,18 +69,20 @@ function KindIcon({ step }: { step: WorkflowOutlineStep }) {
   }
 }
 
-/** The round mark on the line: an icon for the kind; clay for a call to a model, green for Finish, red for Give up or a step with a problem. */
-function Node({ step, problems, selected, lit = false }: { step: WorkflowOutlineStep; problems: readonly WorkflowProblem[]; selected: boolean; lit?: boolean }) {
+/** The round mark on the rail: an icon for the kind; clay for a call to a model, green for Finish, red for Give up or a step with a problem. A dashed ring says the step runs only sometimes. */
+function Node({ step, problems, lit = false, maybe = false }: { step: WorkflowOutlineStep; problems: readonly WorkflowProblem[]; lit?: boolean; maybe?: boolean }) {
   const failing = problems.some((problem) => problem.severity === "error");
   const tone = failing ? "fail" : stepTone(step);
   return (
     <span
       aria-hidden="true"
       data-tone={tone}
+      data-maybe={maybe ? "true" : undefined}
+      title={maybe ? "Runs only sometimes" : undefined}
       className={cn(
-        "relative z-10 mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border",
+        "relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border-2",
+        maybe && "border-dashed",
         tone === "fail" ? "border-deny bg-deny-soft text-deny" : tone === "finish" ? "border-allow bg-allow-soft text-allow" : tone === "model" ? "border-clay bg-clay-soft text-clay-ink" : "border-line-strong bg-surface text-muted",
-        selected && tone === "plain" && "border-clay",
         lit && "border-clay ring-4 ring-clay-soft",
       )}
     >
@@ -102,8 +103,8 @@ function NextLines({ step }: { step: WorkflowOutlineStep }) {
             {one.to === "finish" ? "✓" : "↻"}
           </span>
           <span className="min-w-0 wrap-anywhere">
-            {one.when === "error" ? "An error" : one.when === "else" ? "Otherwise" : <Code tone="muted">{one.when}</Code>} →{" "}
-            <span className="font-medium text-ink-soft">{one.to === "next_try" ? "next try" : one.to === "finish" ? "Finish" : one.to}</span>
+            {one.when === "error" ? "An error" : one.when === "else" ? "Otherwise" : one.when} →{" "}
+            <span className="text-ink-soft">{one.to === "next_try" ? "next try" : one.to === "finish" ? "Finish" : one.to}</span>
           </span>
         </span>
       ))}
@@ -117,7 +118,8 @@ type RowProps = {
   last: boolean;
   problems: readonly WorkflowProblem[];
   change?: StepChange;
-  lastLine?: string;
+  /** What the last run did with the step, in words, and whether it failed. */
+  lastRun?: { text: string; failed: boolean } | null;
   /** What an open step shows. */
   details?: ReactNode;
   /** What the followed run says under the step, when there is one. */
@@ -131,45 +133,38 @@ type RowProps = {
   onLines: () => void;
 };
 
-/** One step on the line: the mark, the name, its kind and lines, then what it does and what happens next. Click the row to open it. */
-function StepRow({ step, open, last, problems, change, lastLine = "", details, runLines, lit = false, notReached, onToggle, onLines }: RowProps) {
+/** The kinds that are plain Python or an end: they say nothing at the right of the row. */
+const PLAIN_KINDS = new Set(["code", "step", "end"]);
+
+/** One step on the rail: the mark, the name, a small note at the right (its kind when it is not plain Python, its line on hover), then what it does and what happens next. Click the row to open it. */
+function StepRow({ step, open, last, problems, change, lastRun = null, details, runLines, lit = false, notReached, onToggle, onLines }: RowProps) {
   const lines = linesText(step);
   const model = stepTone(step) === "model";
+  const kind = PLAIN_KINDS.has(step.kind) ? null : kindWords(step.kind, step.end);
   // A step in a loop frame, or an end, does not say "Once for each attempt in (1, 2)": the frame says it.
   const showRepeat = Boolean(step.for_each) && !step.loop && step.kind !== "end";
   return (
-    <div data-lit={lit ? "true" : undefined} className={cn("relative flex flex-col rounded-xl", notReached !== undefined && "opacity-60", open && "bg-surface ring-1 ring-line", change === "new" && !open && "border border-dashed border-allow bg-allow-soft", change === "changed" && !open && "border border-clay")}>
-      {last || open ? null : <span aria-hidden="true" className="absolute top-8 -bottom-2 left-4.5 w-px bg-line-strong" />}
+    <div data-lit={lit ? "true" : undefined} className={cn("group relative flex flex-col rounded-2xl", notReached !== undefined && "opacity-60", open && "bg-surface shadow-soft ring-1 ring-line", change === "new" && !open && "border border-dashed border-allow bg-allow-soft", change === "changed" && !open && "border border-clay")}>
+      {last || open ? null : <span aria-hidden="true" className="absolute top-10.5 -bottom-2.5 left-5.25 w-0.5 rounded-xs bg-line" />}
       <div className="relative">
-        <button type="button" aria-expanded={open} aria-current={open ? "step" : undefined} onClick={onToggle} className="flex w-full gap-2.5 rounded-xl px-1.5 py-1.5 text-left outline-offset-2 outline-clay hover:bg-surface focus-visible:outline-2">
-          <Node step={step} problems={problems} selected={open} lit={lit} />
+        <button type="button" aria-expanded={open} aria-current={open ? "step" : undefined} onClick={onToggle} className="flex w-full gap-3.5 rounded-2xl py-2 pr-3 pl-1.5 text-left outline-offset-2 outline-clay hover:bg-surface/75 focus-visible:outline-2">
+          <Node step={step} problems={problems} lit={lit} maybe={Boolean(step.condition) && step.kind !== "end"} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className={cn("flex items-baseline gap-2", lines === null ? undefined : "pr-18")}>
-              <span className="min-w-0 flex-1 text-sm font-semibold wrap-anywhere">
+            <span className={cn("flex min-h-8 items-baseline gap-2.5 pt-1", lines === null ? undefined : "pr-16")}>
+              <span className="min-w-0 flex-1 text-label font-semibold wrap-anywhere">
                 {step.title}
-                {step.item ? (
-                  <span className="ml-2 font-normal">
-                    <Code tone="muted">{step.item}</Code>
-                  </span>
-                ) : null}
+                {step.item ? <span className="ml-2 text-xs font-normal text-faint tabular-nums">{step.item}</span> : null}
               </span>
-              {change === undefined ? null : <span className={cn("shrink-0 text-meta", change === "new" ? "text-allow" : "text-clay-ink")}>{change}</span>}
-              <span className={cn("shrink-0 text-meta", model ? "text-clay-ink" : "text-faint")}>{kindWords(step.kind, step.end)}</span>
+              {change === undefined ? null : <span className={cn("shrink-0 text-xs", change === "new" ? "text-allow" : "text-clay-ink")}>{change}</span>}
+              {kind === null ? null : <span className={cn("shrink-0 text-xs", model ? "text-clay-ink" : "text-faint")}>{kind}</span>}
             </span>
-            {step.does ? <span className="text-sm text-muted wrap-anywhere">{step.does}</span> : null}
+            {step.does ? <span className="-mt-0.5 text-meta text-muted wrap-anywhere">{step.does}</span> : null}
             {showRepeat && step.for_each ? <span className="text-meta text-muted wrap-anywhere">↻ {repeatWords(step.for_each)}</span> : null}
-            {step.condition && step.kind !== "end" ? (
-              <span className="text-meta text-muted wrap-anywhere">
-                if <Code tone="muted">{step.condition}</Code>
-              </span>
-            ) : null}
             <NextLines step={step} />
-            {lastLine === "" ? null : (
-              <span className="text-meta text-muted wrap-anywhere">
-                <span className="text-faint">Last run:</span> {lastLine}
-              </span>
+            {lastRun === null || open ? null : (
+              <span className={cn("text-xs wrap-anywhere tabular-nums", lastRun.failed ? "text-deny" : "text-faint")}>{lastRun.failed ? `Last run failed: ${lastRun.text}` : `Last run: ${lastRun.text}`}</span>
             )}
-            {notReached === undefined ? null : <span className="text-meta text-faint">{notReached}</span>}
+            {notReached === undefined ? null : <span className="text-xs text-faint">{notReached}</span>}
             {problems.map((problem, at) => (
               <span key={at} className={cn("text-meta wrap-anywhere", problem.severity === "error" ? "text-deny" : "text-wait")}>
                 <ProblemMark problem={problem} /> {problem.message}
@@ -182,9 +177,9 @@ function StepRow({ step, open, last, problems, change, lastLine = "", details, r
             type="button"
             aria-label={`Show ${lines.includes("–") ? "lines" : "line"} ${lines} in the code`}
             onClick={onLines}
-            className="absolute top-1.5 right-1.5 rounded-sm px-1.5 py-px text-faint outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2"
+            className={cn("absolute top-3 right-3 rounded-sm px-1.5 py-px text-xs text-faint tabular-nums outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:opacity-100 focus-visible:outline-2", open ? "opacity-100" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100")}
           >
-            <Code tone="inherit">{lines}</Code>
+            {lines.includes("–") ? "lines" : "line"} {lines}
           </button>
         )}
       </div>
@@ -214,13 +209,13 @@ function LoopHead({ loop, picked, onPick, pips }: { loop: Loop; picked: boolean;
     <div className="relative flex items-center gap-2 px-3 pt-1.5 pb-1 text-meta text-muted">
       <button type="button" aria-pressed={picked} onClick={onPick} className="flex min-w-0 items-center gap-2 rounded-sm text-left outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2">
         <RefreshIcon className="size-3.5 shrink-0" />
-        <span className="font-semibold text-ink wrap-anywhere">{loopWords(loop) ?? "A loop"}</span>
+        <span className="text-label font-semibold text-ink wrap-anywhere">{loopWords(loop) ?? "A loop"}</span>
       </button>
       <span className="min-w-0 flex-1" />
       {pips}
       {lines === null ? null : (
-        <button type="button" aria-label={`Show ${lines.includes("–") ? "lines" : "line"} ${lines} of ${loopWords(loop) ?? "the loop"} in the code`} onClick={onPick} className="rounded-sm px-1.5 py-px text-faint outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2">
-          <Code tone="inherit">{lines}</Code>
+        <button type="button" aria-label={`Show ${lines.includes("–") ? "lines" : "line"} ${lines} of ${loopWords(loop) ?? "the loop"} in the code`} onClick={onPick} className="rounded-sm px-1.5 py-px text-xs text-faint tabular-nums outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2">
+          {lines.includes("–") ? "lines" : "line"} {lines}
         </button>
       )}
     </div>
@@ -255,7 +250,7 @@ export function Outline({
   selected,
   problemsOf,
   changes,
-  lastLineOf,
+  lastRunOf,
   detailsOf,
   onToggle,
   onLines,
@@ -267,7 +262,8 @@ export function Outline({
   selected: string | null;
   problemsOf: (step: WorkflowOutlineStep) => WorkflowProblem[];
   changes?: ReadonlyMap<string, StepChange>;
-  lastLineOf?: (step: WorkflowOutlineStep) => string;
+  /** What the last run did with a step, in words. */
+  lastRunOf?: (step: WorkflowOutlineStep) => { text: string; failed: boolean } | null;
   /** What an open step shows under its row. */
   detailsOf?: (step: WorkflowOutlineStep) => ReactNode;
   onToggle: (step: WorkflowOutlineStep) => void;
@@ -289,7 +285,7 @@ export function Outline({
     const row = [...(list.current?.querySelectorAll("li[data-step]") ?? [])].find((item) => item.getAttribute("data-step") === revealId);
     row?.scrollIntoView?.({ block: "nearest" });
   }, [nonce, revealId]);
-  if (steps.length === 0) return <p className="text-sm text-muted">No steps found in the code.</p>;
+  if (steps.length === 0) return <p className="text-meta text-muted">No steps found in the code.</p>;
 
   /** One step's list item. `closing` is true for the last step of the outline or of its loop frame. */
   function item(step: WorkflowOutlineStep, at: number, closing: boolean) {
@@ -307,8 +303,8 @@ export function Outline({
         <div className={cn(group !== null && "flex flex-col gap-1.5 border-x border-dashed border-line-strong px-2 pb-1.5", first && "rounded-t-lg border-t pt-2", last && "rounded-b-lg border-b")}>
           {first ? (
             <span className="flex flex-wrap items-center gap-x-2 px-1 text-meta text-muted">
-              <span className="font-medium text-ink">{groupWords(step)}</span>
-              <span className="text-faint">· these {count} run at the same time</span>
+              <span className="text-label font-semibold text-ink">{groupWords(step)}</span>
+              <span className="text-xs text-faint">· these {count} run at the same time</span>
             </span>
           ) : null}
           <StepRow
@@ -317,7 +313,7 @@ export function Outline({
             last={closing}
             problems={problemsOf(step)}
             change={changes?.get(step.id)}
-            lastLine={lastLineOf?.(step)}
+            lastRun={lastRunOf?.(step)}
             details={detailsOf?.(step)}
             runLines={run === undefined || run === null ? undefined : <StepRunLines step={step} given={given} now={run.now} />}
             lit={lit}
@@ -358,7 +354,7 @@ export function Outline({
   }
   return (
     <>
-      <ol ref={list} aria-label="Outline" className="flex flex-col gap-2">
+      <ol ref={list} aria-label="Outline" className="flex flex-col gap-0.5">
         {items}
       </ol>
       {run === undefined || run === null ? null : <RunResultBox run={run.run} steps={run.steps} onOpenRun={run.onOpenRun} onRunAgain={run.onRunAgain} onReadOutput={run.onReadOutput} />}

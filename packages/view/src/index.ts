@@ -1107,6 +1107,7 @@ export {
   type PullState,
   tierLabel,
 } from "./model-list.ts";
+export { shortModelName } from "./model-name.ts";
 export {
   copyAnswer,
   copyCode,

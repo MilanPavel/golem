@@ -8,7 +8,7 @@ import { Button } from "../../ui/button.tsx";
 import { Code } from "../../ui/code.tsx";
 import { cn } from "../../ui/cn.ts";
 import { IconButton } from "../../ui/icon-button.tsx";
-import { MoreIcon } from "../../ui/icons.tsx";
+import { AlertIcon, CheckIcon, ChevronDownIcon, ClockIcon, FileIcon, MoreIcon, RunsIcon } from "../../ui/icons.tsx";
 import { Link } from "../../ui/link.tsx";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "../../ui/menu.tsx";
 import { writeClipboard } from "../../ui/clipboard.ts";
@@ -18,7 +18,7 @@ import { runHref } from "../runs/index.ts";
 import { PendingButton } from "../routines/routine-detail.tsx";
 import { RunDialog } from "./run-dialog.tsx";
 import { WorkflowDot } from "./workflow-dot.tsx";
-import { WorkflowEditor, type WorkflowEditorProps } from "./workflow-editor.tsx";
+import { WorkflowEditor, type HeaderSlots, type WorkflowEditorProps } from "./workflow-editor.tsx";
 import { isLive, type FollowedRun } from "./editor/run-follow.ts";
 import { RunStrip } from "./editor/run-strip.tsx";
 import { CHANGED_WORDS, type TryRun } from "./editor/try-step.tsx";
@@ -94,10 +94,11 @@ function ErrorBox({ error }: { error: string }) {
   );
 }
 
-const FACT = "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 -ml-2";
+const FACT = "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 -mx-1.5 -my-0.5";
 const FACT_LINK = `${FACT} outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2`;
+const FACT_ICON = "size-3.5 shrink-0 text-faint";
 
-function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, onReveal, lastRun, tryRun, flowRun, onOpenRun, onDirtyChange, onProblemsChange, initialEditor }: Pick<WorkflowDetailProps, "workflow" | "steps" | "code" | "codeHash" | "onCheck" | "onSave" | "onPropose" | "onEditStep" | "agents" | "models" | "workflowModel" | "onReveal" | "initialEditor" | "lastRun"> & { flowRun?: WorkflowEditorProps["flowRun"]; tryRun?: WorkflowEditorProps["tryRun"] } & { onDirtyChange: (dirty: boolean) => void; onProblemsChange: (count: number | null) => void; onOpenAgent: (name: string) => void; onOpenRun: (runId: string) => void }) {
+function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, onReveal, lastRun, tryRun, flowRun, onOpenRun, onDirtyChange, onProblemsChange, initialEditor, slots }: Pick<WorkflowDetailProps, "workflow" | "steps" | "code" | "codeHash" | "onCheck" | "onSave" | "onPropose" | "onEditStep" | "agents" | "models" | "workflowModel" | "onReveal" | "initialEditor" | "lastRun"> & { flowRun?: WorkflowEditorProps["flowRun"]; tryRun?: WorkflowEditorProps["tryRun"]; slots: HeaderSlots } & { onDirtyChange: (dirty: boolean) => void; onProblemsChange: (count: number | null) => void; onOpenAgent: (name: string) => void; onOpenRun: (runId: string) => void }) {
   if (code === null) {
     return (
       <div className="flex flex-col gap-2">
@@ -127,6 +128,7 @@ function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, 
       tryRun={tryRun}
       flowRun={flowRun}
       onOpenRun={onOpenRun}
+      headerSlots={slots}
       onDirtyChange={onDirtyChange}
       onProblemsChange={onProblemsChange}
       initial={initialEditor}
@@ -141,6 +143,7 @@ function RoutineFact({ workflow, routines, now, onNavigate }: { workflow: Workfl
   if (only === undefined) {
     return (
       <Link href={routineNewPath(null, workflow.id)} onNavigate={onNavigate} title="It runs only when you press Run. Add a routine to run it on a schedule." className={FACT_LINK}>
+        <ClockIcon className={FACT_ICON} />
         Not scheduled
         <span className="text-clay-ink underline underline-offset-2">{ADD_ROUTINE_WORDS}</span>
       </Link>
@@ -149,22 +152,24 @@ function RoutineFact({ workflow, routines, now, onNavigate }: { workflow: Workfl
   if (second === undefined) {
     return (
       <Link href={routinePath(only.config.name, only.folder)} onNavigate={onNavigate} title={`Routine ${only.config.name}`} className={FACT_LINK}>
-        <span className="text-ink-soft">{words}</span>
+        <ClockIcon className={FACT_ICON} />
+        <span>{words}</span>
       </Link>
     );
   }
   return (
     <Popover>
       <PopoverTrigger className={cn(FACT_LINK, "cursor-pointer")}>
-        <span className="text-ink-soft">{words}</span>
-        <span aria-hidden="true">▾</span>
+        <ClockIcon className={FACT_ICON} />
+        <span>{words}</span>
+        <ChevronDownIcon className="size-3 shrink-0 text-faint" />
       </PopoverTrigger>
       <PopoverContent className="flex w-auto min-w-56 flex-col gap-1 p-2" align="start">
         <ul aria-label="Routines that start it" className="flex flex-col gap-0.5">
           {routines.map((routine) => (
             <li key={`${routine.config.name}/${routine.folder ?? ""}`}>
               <Link href={routinePath(routine.config.name, routine.folder)} onNavigate={onNavigate} className="flex flex-col rounded-md px-2 py-1.5 outline-offset-2 outline-clay hover:bg-line focus-visible:outline-2">
-                <span className="text-sm font-medium">{routine.config.name}</span>
+                <span className="text-label font-semibold">{routine.config.name}</span>
                 <span className="text-meta text-muted">{routinePillWords([routine], now)}</span>
               </Link>
             </li>
@@ -175,50 +180,31 @@ function RoutineFact({ workflow, routines, now, onNavigate }: { workflow: Workfl
   );
 }
 
-const SEP = (
-  <span aria-hidden="true" className="text-line-strong">
-    ·
-  </span>
-);
-
-/** One quiet line under the description: the file, the routine, the last run, the model, and a state only when it is not the usual one. */
-function Facts({ workflow, routines, runs, problems, workflowModel, now, onNavigate }: { workflow: WorkflowEntryInfo; routines: readonly RoutineInfo[]; runs: readonly RunInfo[]; problems: number | null; workflowModel: WorkflowModelInfo | null | undefined; now: number; onNavigate: (path: string) => void }) {
+/** One quiet line under the description: the file, the routine, the last run, the model, and a state only when it is not the usual one. Save and the view switch sit at its right end. */
+function Facts({ workflow, routines, runs, problems, fallbackModel, now, onNavigate, setModelSlot, setControlsSlot }: { workflow: WorkflowEntryInfo; routines: readonly RoutineInfo[]; runs: readonly RunInfo[]; problems: number | null; fallbackModel: WorkflowModelInfo | null | undefined; now: number; onNavigate: (path: string) => void; setModelSlot: (node: HTMLElement | null) => void; setControlsSlot: (node: HTMLElement | null) => void }) {
   const last = runs[0];
   const running = last !== undefined && (last.status === "running" || last.status === "queued");
+  const failed = last !== undefined && last.status === "failed";
   return (
-    <div aria-label="About this workflow" role="group" className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-2 text-sm text-muted">
-      {workflow.state === "ok" ? null : (
-        <>
-          <span className={cn("-ml-2 font-medium", workflow.state === "broken" ? "text-deny" : "text-wait")}>{STATE_LINE[workflow.state]}</span>
-          {SEP}
-        </>
-      )}
-      <Code tone="muted" className={workflow.state === "ok" ? "-ml-2 px-2" : undefined}>
+    <div aria-label="About this workflow" role="group" className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pl-1.5 text-meta text-muted">
+      {workflow.state === "ok" ? null : <span className={cn("-ml-1.5 font-medium", workflow.state === "broken" ? "text-deny" : "text-wait")}>{STATE_LINE[workflow.state]}</span>}
+      <span className={cn(FACT, "min-w-0 wrap-anywhere")} title={workflow.path}>
+        <FileIcon className={FACT_ICON} />
         {fileName(workflow.path)}
-      </Code>
-      {SEP}
+      </span>
       <RoutineFact workflow={workflow} routines={routines} now={now} onNavigate={onNavigate} />
-      {SEP}
       {last === undefined ? (
         <span className={FACT}>Never run</span>
       ) : (
-        <Link href={runHref(last)} onNavigate={onNavigate} title="Open the last run" className={cn(FACT_LINK, last.status === "failed" && "text-deny")}>
-          {running ? <span aria-hidden="true" className="size-3 animate-spin rounded-full border-2 border-line-strong border-t-clay motion-reduce:animate-none" /> : null}
+        <Link href={runHref(last)} onNavigate={onNavigate} title="Open the last run" className={cn(FACT_LINK, failed && "text-deny")}>
+          {running ? <span aria-hidden="true" className="size-3 animate-spin rounded-full border-2 border-line-strong border-t-clay motion-reduce:animate-none" /> : failed ? <AlertIcon className="size-3.5 shrink-0" /> : last.status === "succeeded" ? <CheckIcon className={FACT_ICON} /> : <RunsIcon className={FACT_ICON} />}
           <span>{lastRunWords(last, now)}</span>
         </Link>
       )}
-      {workflowModel === null || workflowModel === undefined ? null : (
-        <>
-          {SEP}
-          <WorkflowModelFact info={workflowModel} />
-        </>
-      )}
-      {problems === null || problems === 0 ? null : (
-        <>
-          {SEP}
-          <span className="text-deny">{checksWords(problems)}</span>
-        </>
-      )}
+      <span ref={setModelSlot} className="contents" />
+      {fallbackModel === null || fallbackModel === undefined ? null : <WorkflowModelFact info={fallbackModel} />}
+      {problems === null || problems === 0 ? null : <span className="text-deny">{checksWords(problems)}</span>}
+      <span ref={setControlsSlot} className="ml-auto flex items-center gap-2" />
     </div>
   );
 }
@@ -279,6 +265,8 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [modelSlot, setModelSlot] = useState<HTMLElement | null>(null);
+  const [controlsSlot, setControlsSlot] = useState<HTMLElement | null>(null);
   const [problems, setProblems] = useState<number | null>(initialEditor?.problems?.length ?? null);
   const onDirtyChange = useCallback((next: boolean) => setDirty(next), []);
   const onProblemsChange = useCallback((next: number | null) => setProblems(next), []);
@@ -335,7 +323,7 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
             {workflow.description}
           </p>
         ) : null}
-        <Facts workflow={workflow} routines={routines} runs={runs} problems={problems} workflowModel={workflowModel} now={now} onNavigate={onNavigate} />
+        <Facts workflow={workflow} routines={routines} runs={runs} problems={problems} fallbackModel={code === null ? workflowModel : null} now={now} onNavigate={onNavigate} setModelSlot={setModelSlot} setControlsSlot={setControlsSlot} />
       </header>
       {followed === null ? null : <RunStrip followed={{ ...followed, now }} outline={steps} onOpenRun={() => onNavigate(runPath(followed.run.workflow_run_id))} onClear={() => onClear?.()} />}
       {followed !== null && followed.run.only_step === true && followed.run.from_run?.file_changed === true ? (
@@ -357,7 +345,7 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
           onCancel={() => setRunOpen(false)} onChooseFolder={onChooseFolder} />}
       {workflow.state === "broken" && workflow.error ? <ErrorBox error={workflow.error} /> : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <CodeTab workflow={workflow} steps={steps} code={code} codeHash={codeHash} onCheck={onCheck} onSave={onSave} onPropose={onPropose} onEditStep={onEditStep} agents={agents} models={models} workflowModel={workflowModel} onOpenAgent={() => onNavigate(settingsPath("agents"))} onReveal={onReveal} onDirtyChange={onDirtyChange} onProblemsChange={onProblemsChange} initialEditor={initialEditor} lastRun={lastRun} tryRun={tryRun === undefined ? undefined : { ...tryRun, onRun: onStart === undefined ? undefined : () => setRunOpen(true) }} flowRun={flowRun} onOpenRun={(runId) => onNavigate(runPath(runId))} />
+        <CodeTab workflow={workflow} steps={steps} code={code} codeHash={codeHash} onCheck={onCheck} onSave={onSave} onPropose={onPropose} onEditStep={onEditStep} agents={agents} models={models} workflowModel={workflowModel} onOpenAgent={() => onNavigate(settingsPath("agents"))} onReveal={onReveal} onDirtyChange={onDirtyChange} onProblemsChange={onProblemsChange} initialEditor={initialEditor} lastRun={lastRun} tryRun={tryRun === undefined ? undefined : { ...tryRun, onRun: onStart === undefined ? undefined : () => setRunOpen(true) }} flowRun={flowRun} slots={{ model: modelSlot, controls: controlsSlot }} onOpenRun={(runId) => onNavigate(runPath(runId))} />
       </div>
     </div>
   );
