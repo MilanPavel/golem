@@ -469,6 +469,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
   ) : (
     <span className="text-allow">{proposing ? "✓ Checks pass on the proposal" : "✓ Checks pass"}</span>
   );
+  const withCard = view === "outline" && card !== undefined && workflow.state === "ok";
   const showCode = view !== "outline";
   const showOutline = view !== "code";
   const readOnlyNote = readOnly ? (workflow.state === "ok" ? "Read only. Edit the file in your own editor." : "Read only. The project is not trusted. Trust it in Settings to edit.") : null;
@@ -590,9 +591,9 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
           ))}
         </ul>
       )}
-      <div className="flex flex-col gap-3 lg:min-h-48 lg:flex-1 lg:flex-row lg:items-stretch">
+      <div className={cn("flex flex-col gap-3 lg:min-h-48 lg:flex-1 lg:flex-row lg:items-stretch", withCard && "lg:justify-center lg:gap-8")}>
         {showOutline ? (
-          <div className={cn("flex min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto", view === "outline" ? "lg:flex-1" : "lg:w-110 lg:shrink-0 lg:pr-3")}>
+          <div className={cn("flex min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto", view === "outline" ? cn("lg:flex-1", withCard && "lg:max-w-flow-stage") : "lg:w-110 lg:shrink-0 lg:pr-3")}>
             <div className={cn("flex w-full flex-col gap-3", view === "outline" && "mx-auto max-w-flow-stage")}>
               <h2 className={cn("flex items-baseline gap-2 text-label font-semibold", view === "outline" && "max-w-flow")}>
                 How it runs
@@ -619,8 +620,8 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
             </div>
           </div>
         ) : null}
-        {view === "outline" && card !== undefined && workflow.state === "ok" ? (
-          <div className="min-w-0 lg:w-80 lg:shrink-0 lg:self-start">
+        {withCard ? (
+          <div className="min-w-0 lg:sticky lg:top-0 lg:w-80 lg:shrink-0 lg:self-start">
             <GolemCard
               {...card}
               description={workflow.description ?? null}

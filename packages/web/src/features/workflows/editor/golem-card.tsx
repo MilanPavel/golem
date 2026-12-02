@@ -170,11 +170,15 @@ export function GolemCard({ description, outline, followed, lastRun, stats, onAs
     chips = (
       <>
         {onStop === undefined ? null : (
-          <AskChip primary onClick={onStop} disabled={stopping}>
+          <AskChip onClick={onStop} disabled={stopping}>
             {stopping ? "Stopping…" : "Stop the run"}
           </AskChip>
         )}
-        {onOpenRun === undefined || runId === null ? null : <AskChip onClick={() => onOpenRun(runId)}>Open the run ↗</AskChip>}
+        {onOpenRun === undefined || runId === null ? null : (
+          <AskChip primary onClick={() => onOpenRun(runId)}>
+            Open the run ↗
+          </AskChip>
+        )}
       </>
     );
   } else if (state.kind === "done") {

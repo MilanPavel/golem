@@ -115,6 +115,13 @@ test("the gallery's golem card stories draw each state with its scene", () => {
   expectDrawn(container, titles.map((name) => `${name}, ${theme}`));
   const scenes = titles.map((title) => container.querySelector(`[role="region"][aria-label="${title}, ${theme}"] svg[data-scene]`)?.getAttribute("data-scene"));
   expect(scenes).toEqual(["read", "read", "puzzled", "sleep", "away", "cheer"]);
+  const region = (title: string) => within(container.querySelector<HTMLElement>(`[role="region"][aria-label="${title}, ${theme}"]`)!);
+  const chips = (title: string) => within(region(title).getByRole("group", { name: "golem" })).getAllByRole("button").map((button) => button.textContent);
+  expect(chips("Golem card, resting")).toEqual(["Explain it", "Make it cheaper", "What can go wrong?"]);
+  expect(chips("Golem card, puzzled")[0]).toBe("Why did it fail?");
+  expect(chips("Golem card, away")).toEqual(["Stop the run", "Open the run ↗"]);
+  // The header agrees with the card.
+  for (const title of ["Golem card, resting", "Golem card, puzzled", "Golem card, away", "Golem card, cheer"]) expect(region(title).queryByText(/Never run/)).toBeNull();
 });
 
 test("the gallery's Run dialog stories draw each state", () => {

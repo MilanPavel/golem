@@ -2564,10 +2564,10 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
         ))}
         {(
           [
-            ["Golem card, resting", { lastRun: SAMPLE_PR_DIGEST_LAST_RUN, stats: SAMPLE_PR_DIGEST_STATS }],
-            ["Golem card, working on an ask", { lastRun: SAMPLE_PR_DIGEST_LAST_RUN, stats: SAMPLE_PR_DIGEST_STATS, ask: true }],
-            ["Golem card, puzzled", { lastRun: SAMPLE_PR_DIGEST_FAILED_RUN, stats: SAMPLE_PR_DIGEST_STATS_FAILED }],
-            ["Golem card, never run", { lastRun: null, stats: SAMPLE_NO_STATS }],
+            ["Golem card, resting", { lastRun: SAMPLE_PR_DIGEST_LAST_RUN, stats: SAMPLE_PR_DIGEST_STATS, runs: SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "succeeded") }],
+            ["Golem card, working on an ask", { lastRun: SAMPLE_PR_DIGEST_LAST_RUN, stats: SAMPLE_PR_DIGEST_STATS, runs: SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "succeeded"), ask: true }],
+            ["Golem card, puzzled", { lastRun: SAMPLE_PR_DIGEST_FAILED_RUN, stats: SAMPLE_PR_DIGEST_STATS_FAILED, runs: SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "failed") }],
+            ["Golem card, never run", { lastRun: null, stats: SAMPLE_NO_STATS, runs: [] }],
           ] as const
         ).map(([title, card]) => (
           <div key={title} className="mt-4 rounded-lg border border-line bg-bg p-5" role="region" aria-label={`${title}, ${theme}`}>
@@ -2576,11 +2576,12 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               steps={SAMPLE_PR_DIGEST_STEPS}
               code={SAMPLE_PR_DIGEST_CODE}
               codeHash={SAMPLE_PR_DIGEST_HASH}
-              runs={[]}
+              runs={card.runs}
               workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
               now={WORKFLOWS_NOW}
               onNavigate={() => {}}
               onStart={() => Promise.resolve()}
+              onSave={() => Promise.reject(new Error(SAMPLE_SAVE_CONFLICT))}
               onPropose={() => new Promise(() => {})}
               onRunFrom={() => Promise.resolve()}
               lastRun={card.lastRun}
@@ -2601,7 +2602,7 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               steps={SAMPLE_DRAFT_STORIES_STEPS}
               code={SAMPLE_DRAFT_STORIES_CODE}
               codeHash={SAMPLE_DRAFT_STORIES_HASH}
-              runs={[]}
+              runs={followed === SAMPLE_FLOW_RUN_RUNNING ? SAMPLE_WORKFLOW_ROW_RUNS.filter((run) => run.status === "running") : SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "succeeded")}
               workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
               now={WORKFLOWS_NOW}
               onNavigate={() => {}}
