@@ -7590,6 +7590,74 @@ class WorkflowStatusResult(BaseModel):
     reviews: list[WorkflowReviewInfo] = Field(default_factory=list[WorkflowReviewInfo])
 
 
+class WorkflowStatsParams(BaseModel):
+    """``workflow.stats``. How the past runs of the workflow ``id`` went."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1)
+
+
+class WorkflowStatsRun(BaseModel):
+    """One past run of a workflow, as ``WorkflowStatsResult.runs`` lists it.
+
+    ``duration_ms`` is null while the run has not both a start and an end. ``session_id`` is the
+    run's headless session (``RunInfo.session_id``), null when it never had one. ``cost_usd`` is
+    the sum of the steps' ``cost_usd``, as ``WorkflowRunInfo.cost_usd`` is.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    workflow_run_id: str = Field(min_length=1)
+    session_id: str | None = Field(default=None, min_length=1)
+    status: WorkflowRunStatus
+    started_at: str | None = None
+    duration_ms: int | None = Field(default=None, ge=0)
+    cost_usd: float = Field(default=0, ge=0)
+
+
+class WorkflowStatsUsual(BaseModel):
+    """What a finished (``done``) run of the workflow usually takes and costs: the medians over
+    ``of`` runs. ``duration_ms`` is null when none of them has a start and an end."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    duration_ms: int | None = Field(default=None, ge=0)
+    cost_usd: float = Field(default=0, ge=0)
+    of: int = Field(ge=1)
+
+
+class WorkflowStatsStep(BaseModel):
+    """One step of the workflow and how long it usually takes.
+
+    ``key`` is the step key; the steps of a loop (``name: item``) are one entry, keyed by their
+    ``title``, and their times add up within a run. ``usual_ms`` is the median over the finished
+    runs the step ran in, and counts only runs where it has both a start and an end.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: str = Field(min_length=1)
+    title: str
+    kind: WorkflowStepKind
+    usual_ms: int | None = Field(default=None, ge=0)
+
+
+class WorkflowStatsResult(BaseModel):
+    """How the last runs of a workflow went, from the stored runs and steps only.
+
+    ``runs`` are at most the last 12, oldest first, whatever their status. ``usual`` and ``steps``
+    use only the ``done`` ones among them; ``usual`` is null when none is done. An unknown
+    workflow has empty lists.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    runs: list[WorkflowStatsRun] = Field(default_factory=list[WorkflowStatsRun])
+    usual: WorkflowStatsUsual | None = None
+    steps: list[WorkflowStatsStep] = Field(default_factory=list[WorkflowStatsStep])
+
+
 class WorkflowReadOutputParams(BaseModel):
     """``workflow.read_output``. The text of output ``index`` of a run, when it is a file path
     the run marked. Any other path is refused."""
@@ -9259,6 +9327,11 @@ __all__ = [
     "WorkflowStartersParams",
     "WorkflowStartersResult",
     "WorkflowState",
+    "WorkflowStatsParams",
+    "WorkflowStatsResult",
+    "WorkflowStatsRun",
+    "WorkflowStatsStep",
+    "WorkflowStatsUsual",
     "WorkflowStatusParams",
     "WorkflowStatusResult",
     "WorkflowStepArg",

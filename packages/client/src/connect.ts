@@ -139,6 +139,7 @@ import type { WorkflowStartersResult } from "../../protocol/gen/workflow-starter
 import type { WorkflowAddStarterResult } from "../../protocol/gen/workflow-add-starter-result.ts";
 import type { WorkflowRunEvent } from "../../protocol/gen/workflow-run-event.ts";
 import type { WorkflowStartResult } from "../../protocol/gen/workflow-start-result.ts";
+import type { WorkflowStatsResult } from "../../protocol/gen/workflow-stats-result.ts";
 import type { WorkflowStatusResult } from "../../protocol/gen/workflow-status-result.ts";
 import type { WorkflowStepEvent } from "../../protocol/gen/workflow-step-event.ts";
 import type { WorkflowOutputEvent } from "../../protocol/gen/workflow-output-event.ts";
@@ -405,6 +406,7 @@ import {
   isWorkflowAddStarterResult,
   isWorkflowRunEvent,
   isWorkflowStartResult,
+  isWorkflowStatsResult,
   isWorkflowStatusResult,
   isWorkflowOutputEvent,
   isWorkflowStepProgressEvent,
@@ -1023,6 +1025,8 @@ export interface GolemClient {
   startWorkflowAgain(fromRun: string, fromKey: string, only?: boolean): Promise<WorkflowStartResult>;
   /** `workflow.status`: a run and its steps. */
   workflowStatus(workflowRunId: string): Promise<WorkflowStatusResult>;
+  /** `workflow.stats`: how the last runs of the workflow `id` went (up to 12, oldest first), what a finished run usually takes and costs, and how long each step usually takes. Empty lists for a workflow with no runs. */
+  workflowStats(id: string): Promise<WorkflowStatsResult>;
   /** `workflow.cancel`: stop a run. `cancelled` is false when it had already ended. */
   cancelWorkflow(workflowRunId: string): Promise<WorkflowCancelResult>;
   /** `workflow.read_output`: the text of output `index` of a run, when it is a file path the run marked. Cut at a limit; `truncated` says so. Rejects with the daemon's reason (a secret folder, a file that is gone). */
@@ -3440,6 +3444,14 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       const result = await call("workflow.status", { workflow_run_id: workflowRunId });
       if (!isWorkflowStatusResult(result)) {
         throw new Error("invalid workflow.status result");
+      }
+      return result;
+    },
+    async workflowStats(id: string): Promise<WorkflowStatsResult> {
+      await ready;
+      const result = await call("workflow.stats", { id });
+      if (!isWorkflowStatsResult(result)) {
+        throw new Error("invalid workflow.stats result");
       }
       return result;
     },

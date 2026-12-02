@@ -178,6 +178,10 @@ export type { WorkflowResumeResult } from "../../protocol/gen/workflow-resume-re
 export type { WorkflowReviewAnswerResult } from "../../protocol/gen/workflow-review-answer-result.ts";
 export type { WorkflowRunEvent } from "../../protocol/gen/workflow-run-event.ts";
 export type { WorkflowStartResult } from "../../protocol/gen/workflow-start-result.ts";
+export type { WorkflowStatsResult } from "../../protocol/gen/workflow-stats-result.ts";
+export type { WorkflowStatsRun } from "../../protocol/gen/workflow-stats-run.ts";
+export type { WorkflowStatsStep } from "../../protocol/gen/workflow-stats-step.ts";
+export type { WorkflowStatsUsual } from "../../protocol/gen/workflow-stats-usual.ts";
 export type { WorkflowStatusResult } from "../../protocol/gen/workflow-status-result.ts";
 export type { WorkflowStepEvent } from "../../protocol/gen/workflow-step-event.ts";
 export type { WorkflowOutputEvent } from "../../protocol/gen/workflow-output-event.ts";

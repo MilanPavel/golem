@@ -199,6 +199,7 @@ export const BROWSER_METHODS: ReadonlySet<string> = new Set([
   "workflow.save",
   "workflow.start",
   "workflow.starters",
+  "workflow.stats",
   "workflow.status",
 ]);
 

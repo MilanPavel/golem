@@ -1,0 +1,191 @@
+{
+  "$defs": {
+    "WorkflowStatsRun": {
+      "additionalProperties": false,
+      "description": "One past run of a workflow, as ``WorkflowStatsResult.runs`` lists it.\n\n``duration_ms`` is null while the run has not both a start and an end. ``session_id`` is the\nrun's headless session (``RunInfo.session_id``), null when it never had one. ``cost_usd`` is\nthe sum of the steps' ``cost_usd``, as ``WorkflowRunInfo.cost_usd`` is.",
+      "properties": {
+        "cost_usd": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "session_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Id"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "running",
+            "waiting",
+            "done",
+            "failed",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "workflow_run_id": {
+          "minLength": 1,
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id",
+        "status"
+      ],
+      "title": "WorkflowStatsRun",
+      "type": "object"
+    },
+    "WorkflowStatsStep": {
+      "additionalProperties": false,
+      "description": "One step of the workflow and how long it usually takes.\n\n``key`` is the step key; the steps of a loop (``name: item``) are one entry, keyed by their\n``title``, and their times add up within a run. ``usual_ms`` is the median over the finished\nruns the step ran in, and counts only runs where it has both a start and an end.",
+      "properties": {
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "step",
+            "agent",
+            "review",
+            "notify",
+            "llm",
+            "tool",
+            "skill"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "usual_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Usual Ms"
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "kind"
+      ],
+      "title": "WorkflowStatsStep",
+      "type": "object"
+    },
+    "WorkflowStatsUsual": {
+      "additionalProperties": false,
+      "description": "What a finished (``done``) run of the workflow usually takes and costs: the medians over\n``of`` runs. ``duration_ms`` is null when none of them has a start and an end.",
+      "properties": {
+        "cost_usd": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "of": {
+          "minimum": 1,
+          "title": "Of",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "of"
+      ],
+      "title": "WorkflowStatsUsual",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "How the last runs of a workflow went, from the stored runs and steps only.\n\n``runs`` are at most the last 12, oldest first, whatever their status. ``usual`` and ``steps``\nuse only the ``done`` ones among them; ``usual`` is null when none is done. An unknown\nworkflow has empty lists.",
+  "properties": {
+    "runs": {
+      "items": {
+        "$ref": "#/$defs/WorkflowStatsRun"
+      },
+      "title": "Runs",
+      "type": "array"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/WorkflowStatsStep"
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "usual": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkflowStatsUsual"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "title": "WorkflowStatsResult",
+  "type": "object"
+}

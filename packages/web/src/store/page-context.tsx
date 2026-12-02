@@ -23,7 +23,7 @@ import type { AuthListResult, FileListResult, CostGetResult, NotificationsValues
 import { isAgentsMissing } from "./agents.ts";
 import { ARTIFACT_PAGE, artifactKey, traceKey, traceSpanKey, type ArtifactReadResult, type TraceGetResult, type TraceSpanResult } from "./trace.ts";
 import { INBOX_POSTS_KEY, ROUTINE_LIST_KEY, routineGetKey, type InboxListResult, type RoutineGetResult, type RoutineListResult } from "./routines.ts";
-import { WORKFLOW_LIST_KEY, WORKFLOW_STARTERS_KEY, workflowGetKey, workflowStatusKey, type WorkflowGetResult, type WorkflowListResult, type WorkflowStartersResult, type WorkflowStatusResult } from "./workflows.ts";
+import { WORKFLOW_LIST_KEY, WORKFLOW_STARTERS_KEY, workflowGetKey, workflowStatsKey, workflowStatusKey, type WorkflowGetResult, type WorkflowListResult, type WorkflowStartersResult, type WorkflowStatsResult, type WorkflowStatusResult } from "./workflows.ts";
 import { RpcError } from "@golem/client";
 import { DATA_LIST_KEY, dataDescribeKey, dataNotesKey, type DataAnswer, type DataProfileResult, type DataDescribeResult, type DataListResult, type DataNotesGetResult } from "./data.ts";
 import { RUN_LIST_KEY, sessionRunKey, type RunInfo, type RunListResult } from "./runs.ts";
@@ -670,6 +670,12 @@ export function useWorkflowStatus(workflowRunId: string | null): UseQueryResult<
   const { queries } = usePage();
   // Null waits: the workflow page asks for its last run only when it has one.
   return useQuery({ queryKey: workflowStatusKey(workflowRunId ?? ""), queryFn: () => queries.workflowStatus(workflowRunId ?? ""), enabled: workflowRunId !== null, retry: false });
+}
+
+/** What the last runs of a workflow say about it: how long and how much a run usually takes, and each step's usual time (`workflow.stats`). Marked stale when a run starts or ends. Null waits. */
+export function useWorkflowStats(id: string | null): UseQueryResult<WorkflowStatsResult> {
+  const { queries } = usePage();
+  return useQuery({ queryKey: workflowStatsKey(id ?? ""), queryFn: () => queries.workflowStats(id ?? ""), enabled: id !== null, retry: false });
 }
 
 /**

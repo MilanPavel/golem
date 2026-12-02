@@ -246,6 +246,7 @@ from golem.server.workflows import (
     workflow_save,
     workflow_start,
     workflow_starters,
+    workflow_stats,
     workflow_status,
 )
 from golem.sessions.manager import (
@@ -608,6 +609,7 @@ from golem_protocol.commands import (
     WorkflowSaveParams,
     WorkflowStartersParams,
     WorkflowStartParams,
+    WorkflowStatsParams,
     WorkflowStatusParams,
 )
 from golem_protocol.events import FileChangedData, Ping
@@ -2644,6 +2646,7 @@ def standard_methods() -> dict[str, Method]:
         ),
         "workflow.start": Method("workflow.start", WorkflowStartParams, True, workflow_start),
         "workflow.status": Method("workflow.status", WorkflowStatusParams, True, workflow_status),
+        "workflow.stats": Method("workflow.stats", WorkflowStatsParams, True, workflow_stats),
         "workflow.read_output": Method(
             "workflow.read_output", WorkflowReadOutputParams, True, workflow_read_output
         ),

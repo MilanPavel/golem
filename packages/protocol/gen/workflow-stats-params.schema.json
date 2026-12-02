@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "``workflow.stats``. How the past runs of the workflow ``id`` went.",
+  "properties": {
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "WorkflowStatsParams",
+  "type": "object"
+}

@@ -201,6 +201,7 @@ export function fakeClient() {
     startWorkflow: vi.fn<PageClient["startWorkflow"]>(async () => ({ workflow_run_id: "wr_1" })),
     startWorkflowAgain: vi.fn<PageClient["startWorkflowAgain"]>(async () => ({ workflow_run_id: "wr_2" })),
     workflowStatus: vi.fn<PageClient["workflowStatus"]>(async (id) => ({ run: { ...WORKFLOW_RUN, workflow_run_id: id }, steps: [], reviews: [] })),
+    workflowStats: vi.fn<PageClient["workflowStats"]>(async () => ({ runs: [], usual: null, steps: [] })),
     cancelWorkflow: vi.fn<PageClient["cancelWorkflow"]>(async () => ({ cancelled: true })),
     readWorkflowOutput: vi.fn<PageClient["readWorkflowOutput"]>(async () => ({ path: "/tmp/x.md", text: "", truncated: false, size: 0 })),
     resumeWorkflow: vi.fn<PageClient["resumeWorkflow"]>(async (id) => ({ run: { ...WORKFLOW_RUN, workflow_run_id: id } })),

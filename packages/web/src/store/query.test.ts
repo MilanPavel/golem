@@ -78,6 +78,16 @@ test("a run notification marks run.list and is folded into the cached workflow.s
   expect((queryClient.getQueryData(["workflow.status", "wr_1"]) as typeof CACHED & { run: { steps_expected: number } }).run.steps_expected).toBe(4);
 });
 
+test("a run notification marks workflow.stats; a step does not", () => {
+  const { fake, queryClient } = setup();
+  queryClient.setQueryData(["workflow.stats", "w1"], 1);
+  queryClient.setQueryData(["workflow.status", "wr_1"], CACHED);
+  fake.emitWorkflow({ kind: "step", method: "workflow.step.done", params: { workflow_run_id: "wr_1", key: "a", kind: "step", title: "A", status: "done", attempts: 1, line: "ok", result: "ok", result_size: 4 } as never });
+  expect(queryClient.getQueryState(["workflow.stats", "w1"])?.isInvalidated).toBe(false);
+  fake.emitWorkflow({ kind: "run", method: "workflow.run.updated", params: { workflow_run_id: "wr_1", status: "done" } as never });
+  expect(queryClient.getQueryState(["workflow.stats", "w1"])?.isInvalidated).toBe(true);
+});
+
 test("a step or an output is folded in with no read, and leaves run.list alone", () => {
   const { fake, queryClient } = setup();
   queryClient.setQueryData(["run.list"], 1);

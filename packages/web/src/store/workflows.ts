@@ -1,6 +1,6 @@
-import type { WorkflowAddStarterResult, WorkflowCancelResult, WorkflowCheckResult, WorkflowCreateResult, WorkflowDraftResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowGetResult, WorkflowInputInfo, WorkflowListResult, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeCancelResult, WorkflowProposeProgressEvent, WorkflowProposeResult, WorkflowReadOutputResult, WorkflowResumeResult, WorkflowSaveResult, WorkflowStarterInfo, WorkflowStartersResult, WorkflowStatusResult, WorkflowStepArg, WorkflowTarget, WorkflowTriggerInfo } from "@golem/client";
+import type { WorkflowAddStarterResult, WorkflowCancelResult, WorkflowCheckResult, WorkflowCreateResult, WorkflowDraftResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowGetResult, WorkflowInputInfo, WorkflowListResult, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeCancelResult, WorkflowProposeProgressEvent, WorkflowProposeResult, WorkflowReadOutputResult, WorkflowResumeResult, WorkflowSaveResult, WorkflowStarterInfo, WorkflowStartersResult, WorkflowStatsResult, WorkflowStatusResult, WorkflowStepArg, WorkflowTarget, WorkflowTriggerInfo } from "@golem/client";
 
-export type { WorkflowAddStarterResult, WorkflowCancelResult, WorkflowCheckResult, WorkflowCreateResult, WorkflowDraftResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowGetResult, WorkflowInputInfo, WorkflowListResult, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeCancelResult, WorkflowProposeProgressEvent, WorkflowProposeResult, WorkflowReadOutputResult, WorkflowResumeResult, WorkflowSaveResult, WorkflowStarterInfo, WorkflowStartersResult, WorkflowStatusResult, WorkflowStepArg, WorkflowTarget, WorkflowTriggerInfo };
+export type { WorkflowAddStarterResult, WorkflowCancelResult, WorkflowCheckResult, WorkflowCreateResult, WorkflowDraftResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowGetResult, WorkflowInputInfo, WorkflowListResult, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeCancelResult, WorkflowProposeProgressEvent, WorkflowProposeResult, WorkflowReadOutputResult, WorkflowResumeResult, WorkflowSaveResult, WorkflowStarterInfo, WorkflowStartersResult, WorkflowStatsResult, WorkflowStatusResult, WorkflowStepArg, WorkflowTarget, WorkflowTriggerInfo };
 
 /** One run of a workflow, from `workflow.status`. */
 export type WorkflowRunInfo = WorkflowStatusResult["run"];
@@ -22,6 +22,13 @@ export const WORKFLOW_GET_KEY = ["workflow.get"] as const;
 
 export function workflowGetKey(id: string): readonly unknown[] {
   return [...WORKFLOW_GET_KEY, id];
+}
+
+/** The query key of `workflow.stats`, what the past runs of one workflow say about it. A `workflow.run.*` notification marks it stale. */
+export const WORKFLOW_STATS_KEY = ["workflow.stats"] as const;
+
+export function workflowStatsKey(id: string): readonly unknown[] {
+  return [...WORKFLOW_STATS_KEY, id];
 }
 
 /** The query key of `workflow.status`, one run with its steps and open reviews. Every `workflow.run.*` and `workflow.step.*` notification marks it stale. */

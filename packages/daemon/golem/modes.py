@@ -310,6 +310,7 @@ SERVE_METHODS = frozenset(
         "workflow.runs",
         "workflow.start",
         "workflow.starters",
+        "workflow.stats",
         "workflow.status",
     }
 )

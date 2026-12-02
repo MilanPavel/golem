@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "description": "What a finished (``done``) run of the workflow usually takes and costs: the medians over\n``of`` runs. ``duration_ms`` is null when none of them has a start and an end.",
+  "properties": {
+    "cost_usd": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Cost Usd",
+      "type": "number"
+    },
+    "duration_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duration Ms"
+    },
+    "of": {
+      "minimum": 1,
+      "title": "Of",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "of"
+  ],
+  "title": "WorkflowStatsUsual",
+  "type": "object"
+}

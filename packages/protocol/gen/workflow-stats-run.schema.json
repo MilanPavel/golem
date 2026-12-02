@@ -1,0 +1,73 @@
+{
+  "additionalProperties": false,
+  "description": "One past run of a workflow, as ``WorkflowStatsResult.runs`` lists it.\n\n``duration_ms`` is null while the run has not both a start and an end. ``session_id`` is the\nrun's headless session (``RunInfo.session_id``), null when it never had one. ``cost_usd`` is\nthe sum of the steps' ``cost_usd``, as ``WorkflowRunInfo.cost_usd`` is.",
+  "properties": {
+    "cost_usd": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Cost Usd",
+      "type": "number"
+    },
+    "duration_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duration Ms"
+    },
+    "session_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Session Id"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Started At"
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "running",
+        "waiting",
+        "done",
+        "failed",
+        "cancelled"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "workflow_run_id": {
+      "minLength": 1,
+      "title": "Workflow Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "workflow_run_id",
+    "status"
+  ],
+  "title": "WorkflowStatsRun",
+  "type": "object"
+}
