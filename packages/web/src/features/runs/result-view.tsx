@@ -147,7 +147,7 @@ export function ResultView({ result, label }: { result: unknown; label: string }
 
 /** The Readable / Raw switch above a result. */
 export function ReadableRawSwitch({ raw, onChange }: { raw: boolean; onChange: (raw: boolean) => void }) {
-  const choice = (on: boolean) => cn("rounded px-2 py-0.5 text-meta outline-offset-2 outline-clay focus-visible:outline-2", raw === on ? "bg-surface text-ink" : "text-muted hover:text-ink");
+  const choice = (on: boolean) => cn("rounded-sm px-2 py-0.5 text-meta outline-offset-2 outline-clay focus-visible:outline-2", raw === on ? "bg-surface text-ink" : "text-muted hover:text-ink");
   return (
     <div role="group" aria-label="Show the result as" className="flex w-fit gap-1 rounded-md border border-line p-0.5">
       <button type="button" aria-pressed={!raw} className={choice(false)} onClick={() => onChange(false)}>
