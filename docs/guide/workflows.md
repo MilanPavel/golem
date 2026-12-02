@@ -489,10 +489,12 @@ In the editor, the **ask golem** box (⌘K) under the code takes one sentence: "
 - The call goes through the same routing as the chat, for the workflow's folder. A local-only folder uses a local model only. It takes a background slot like a title or a summary does, and its cost is counted against your budget caps.
 - The model sees the `run.*` methods, the agents known in that folder, the current code and your sentence. It answers with the whole new file and one or two sentences on what changed and why.
 - The answer goes through [Check](#check) before you see it. The outline marks new steps as **new** and changed ones as **changed**, the code pane shows a line diff, and the check result is for the proposal.
-- **Accept** puts the proposed code in the editor as an unsaved edit; **Save** then writes it, as for any edit. **Discard** drops it. **Refine…** takes one more sentence on top of the proposal.
+- **Keep** puts the proposed code in the editor as an unsaved edit; **Save** then writes it, as for any edit. **Undo** drops it. **Change it…** takes one more sentence on top of the proposal. The change is drawn in the code area: a removed line is red and struck, the new line is green under it.
 - A question ("explain this workflow") comes back as a note with the file unchanged.
+- The suggestions ("Explain this workflow", one change, "What can go wrong?") come up above the box when it has focus. With a step picked, its name sits in the box as a tag and the question is about that step.
+- While golem works, a sheet above the box shows the question, the time and **Stop**, the stages (reading, thinking, writing, checking) with the time each took, and the reply as it is written. Stop ends the model call.
 
-The call is `workflow.propose` with the text, the ask and, for a refine, the last proposal and its note. It fails with a clear message when no model is available for the folder.
+The call is `workflow.propose` with the text, the ask and, for a refine, the last proposal and its note. It fails with a clear message when no model is available for the folder. With an `ask_id` (made by the client) the daemon also sends `workflow.propose.progress {ask_id, stage, text, done}` to every connection: `stage` is `reading`, `thinking`, `writing` or `checking`, `text` is the reply or note so far for `writing` (at most four a second, and empty for a model that cannot stream), and `done` closes the ask. `workflow.propose.cancel {ask_id}` stops the model call; the request then fails with code `-32028` (cancelled), which a page does not show as an error. A client with no `ask_id` gets the reply as before.
 
 ## Coming next
 

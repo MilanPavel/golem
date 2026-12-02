@@ -451,9 +451,9 @@ test("Tell golem in an unsaved draft proposes by the draft's name, Apply changes
   await user.type(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }), "make it cheaper");
   await user.click(screen.getByRole("button", { name: "Ask" }));
   await screen.findByRole("group", { name: "Proposal" });
-  expect(onPropose).toHaveBeenCalledWith(DRAFT_TARGET, SAMPLE_DRAFT.code, "make it cheaper", undefined);
+  expect(onPropose).toHaveBeenCalledWith(DRAFT_TARGET, SAMPLE_DRAFT.code, "make it cheaper", undefined, expect.stringMatching(/^ask_/));
   expect(onCreate).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "Apply" }));
+  await user.click(screen.getByRole("button", { name: "Keep" }));
   await user.click(await screen.findByRole("button", { name: "Save" }));
   await waitFor(() => expect(onCreate).toHaveBeenCalledWith("weekly_invoices", null, SAMPLE_PR_DIGEST_PROPOSAL.code));
 });
@@ -466,5 +466,5 @@ test("after the first Save the same calls name the file by its id", async () => 
   await screen.findByRole("group", { name: "Run it on a schedule?" });
   await user.type(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }), "make it cheaper");
   await user.click(screen.getByRole("button", { name: "Ask" }));
-  await waitFor(() => expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST.id, expect.any(String), "make it cheaper", undefined));
+  await waitFor(() => expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST.id, expect.any(String), "make it cheaper", undefined, expect.stringMatching(/^ask_/)));
 });

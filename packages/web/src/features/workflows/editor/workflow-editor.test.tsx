@@ -1,11 +1,14 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, expect, test, vi } from "vitest";
+import { ASK_CANCELLED_CODE, rpcError } from "../../../store/test-support.ts";
 import type { WorkflowCheckResult, WorkflowEditStepResult, WorkflowSaveResult } from "../../../store/workflows.ts";
 import { SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_ANSWER, SAMPLE_PR_DIGEST_EDITED_STEPS, SAMPLE_PR_DIGEST_HASH, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_PROPOSAL, SAMPLE_PR_DIGEST_PROPOSAL_PROBLEM, SAMPLE_PR_DIGEST_STEPS, SAMPLE_UNTRUSTED, WORKFLOWS_NOW, SAMPLE_UPGRADE, SAMPLE_UPGRADE_AGENTS, SAMPLE_UPGRADE_CODE, SAMPLE_UPGRADE_STEPS } from "../sample.ts";
 import { WorkflowDetail } from "../workflow-detail.tsx";
+import { AskLiveContext, type AskLive } from "./ask-live.tsx";
 import { WorkflowEditor, type WorkflowEditorProps } from "./workflow-editor.tsx";
+import type { WorkflowProposeProgressEvent } from "../../../store/workflows.ts";
 
 type CheckFn = (code: string) => Promise<WorkflowCheckResult>;
 type SaveFn = (code: string, base: string) => Promise<WorkflowSaveResult>;
@@ -254,9 +257,9 @@ test("asking golem shows the proposal as new steps and a diff, and writes nothin
   await user.type(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }), "make it cheaper");
   await user.click(screen.getByRole("button", { name: "Ask" }));
   await screen.findByRole("group", { name: "Proposal" });
-  expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_CODE, "make it cheaper", undefined);
+  expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_CODE, "make it cheaper", undefined, expect.stringMatching(/^ask_/));
   const proposal = within(screen.getByRole("group", { name: "Proposal" }));
-  expect(proposal.getByText(/1 step added, 1 changed/)).toBeTruthy();
+  expect(proposal.getByText(/lines? changed, shown in the editor · the checks pass/)).toBeTruthy();
   expect(proposal.getByText(/capped each summary/)).toBeTruthy();
   const items = within(screen.getByRole("list", { name: "Outline" })).getAllByRole("listitem");
   expect(items).toHaveLength(5);
@@ -265,6 +268,7 @@ test("asking golem shows the proposal as new steps and a diff, and writes nothin
   expect(items[2]!.textContent).toContain("changed");
   const diff = within(screen.getByRole("list", { name: "Diff" }));
   expect(diff.getByText(/Leave out drafts/).closest("li")!.textContent).toContain("+");
+  expect(screen.getByText(/Nothing is written to the file until you keep it and save/)).toBeTruthy();
   expect(screen.getByText("✓ Checks pass on the proposal")).toBeTruthy();
   expect(screen.queryByRole("textbox", { name: "Code of pr_digest" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
@@ -274,16 +278,30 @@ test("asking golem shows the proposal as new steps and a diff, and writes nothin
 test("a suggested question asks at once", async () => {
   const onPropose = vi.fn<ProposeFn>(async () => SAMPLE_PR_DIGEST_PROPOSAL);
   render(editor({ onPropose, onSave: async () => saved("h2") }));
-  await userEvent.setup().click(screen.getByRole("button", { name: "explain this workflow" }));
-  expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_CODE, "explain this workflow", undefined);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }));
+  await user.click(screen.getByRole("button", { name: "Explain this workflow" }));
+  expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_CODE, "explain this workflow", undefined, expect.stringMatching(/^ask_/));
 });
 
-test("Apply puts the proposal into the editor as an unsaved edit, and Save writes it", async () => {
+test("there are no suggestions on the page until the ask box has focus", async () => {
+  const user = userEvent.setup();
+  render(editor({ onPropose: async () => SAMPLE_PR_DIGEST_PROPOSAL, onSave: async () => saved("h2") }));
+  expect(screen.queryByRole("button", { name: "Explain this workflow" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "Suggestions" })).toBeNull();
+  await user.click(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }));
+  const chips = within(screen.getByRole("group", { name: "Suggestions" }));
+  for (const name of ["Explain this workflow", "Make it cheaper", "What can go wrong?"]) expect(chips.getByRole("button", { name })).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("group", { name: "Suggestions" })).toBeNull();
+});
+
+test("Keep puts the proposal into the editor as an unsaved edit, and Save writes it", async () => {
   const user = userEvent.setup();
   const onSave = vi.fn<SaveFn>(async () => saved("h2"));
   render(editor({ onPropose: async () => SAMPLE_PR_DIGEST_PROPOSAL, onSave, initial: { problems: [], ask: "drop drafts" } }));
   await user.click(screen.getByRole("button", { name: "Ask" }));
-  await user.click(await screen.findByRole("button", { name: "Apply" }));
+  await user.click(await screen.findByRole("button", { name: "Keep" }));
   const box = screen.getByRole("textbox", { name: "Code of pr_digest" }) as HTMLTextAreaElement;
   expect(box.value).toBe(SAMPLE_PR_DIGEST_PROPOSAL.code);
   expect(screen.getByText(/changes? not saved/)).toBeTruthy();
@@ -293,10 +311,10 @@ test("Apply puts the proposal into the editor as an unsaved edit, and Save write
   await waitFor(() => expect(onSave).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_PROPOSAL.code, SAMPLE_PR_DIGEST_HASH));
 });
 
-test("Discard leaves the code as it was", async () => {
+test("Undo leaves the code as it was", async () => {
   const user = userEvent.setup();
   render(editor({ onSave: async () => saved("h2"), onPropose: async () => SAMPLE_PR_DIGEST_PROPOSAL, initial: { problems: [], proposal: SAMPLE_PR_DIGEST_PROPOSAL } }));
-  await user.click(screen.getByRole("button", { name: "Discard" }));
+  await user.click(screen.getByRole("button", { name: "Undo" }));
   expect((screen.getByRole("textbox", { name: "Code of pr_digest" }) as HTMLTextAreaElement).value).toBe(SAMPLE_PR_DIGEST_CODE);
   expect(screen.queryByText(/changes? not saved/)).toBeNull();
   expect(within(screen.getByRole("list", { name: "Outline" })).getAllByRole("listitem")).toHaveLength(4);
@@ -311,21 +329,133 @@ test("Refine sends one more sentence with the proposal and its note", async () =
   await user.type(screen.getByRole("textbox", { name: "One more sentence on the proposal" }), "skip bots");
   await user.click(screen.getByRole("button", { name: "Refine" }));
   await screen.findByText(/Also skipped bots/);
-  expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_CODE, "skip bots", { code: SAMPLE_PR_DIGEST_PROPOSAL.code, note: SAMPLE_PR_DIGEST_PROPOSAL.note });
+  expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_CODE, "skip bots", { code: SAMPLE_PR_DIGEST_PROPOSAL.code, note: SAMPLE_PR_DIGEST_PROPOSAL.note }, expect.stringMatching(/^ask_/));
 });
 
-test("while golem writes there is a Cancel, and a cancelled answer is dropped", async () => {
+test("while golem works there is a Stop, and a stopped answer is dropped", async () => {
   const user = userEvent.setup();
   let answer: (result: typeof SAMPLE_PR_DIGEST_PROPOSAL) => void = () => undefined;
   const onPropose = vi.fn<ProposeFn>(() => new Promise((resolve) => (answer = resolve)));
   render(editor({ onSave: async () => saved("h2"), onPropose, initial: { problems: [], ask: "x" } }));
   await user.click(screen.getByRole("button", { name: "Ask" }));
-  expect(screen.getByText(/golem is writing/)).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("group", { name: "golem is working" })).toBeTruthy();
+  expect(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }).getAttribute("placeholder")).toBe("golem is working…");
+  await user.click(screen.getByRole("button", { name: "Stop" }));
   answer(SAMPLE_PR_DIGEST_PROPOSAL);
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(screen.queryByRole("group", { name: "Proposal" })).toBeNull();
-  expect(screen.queryByText(/golem is writing/)).toBeNull();
+  expect(screen.queryByRole("group", { name: "golem is working" })).toBeNull();
+});
+
+/** A page that tells the ask box what golem is doing, and notes the stop. */
+function liveAsk() {
+  let listener: ((event: WorkflowProposeProgressEvent) => void) | undefined;
+  const cancel = vi.fn<(askId: string) => void>();
+  const live: AskLive = {
+    subscribe: (next) => {
+      listener = next;
+      return () => {
+        listener = undefined;
+      };
+    },
+    cancel,
+  };
+  const send = (event: WorkflowProposeProgressEvent) => act(() => listener?.(event));
+  const wrap = (children: React.ReactNode) => <AskLiveContext.Provider value={live}>{children}</AskLiveContext.Provider>;
+  return { cancel, send, wrap };
+}
+
+test("while golem works the sheet shows the stages with their times and the text as it comes", async () => {
+  const user = userEvent.setup();
+  const onPropose = vi.fn<ProposeFn>(() => new Promise(() => undefined));
+  const { send, wrap } = liveAsk();
+  render(wrap(editor({ onPropose, onSave: async () => saved("h2"), initial: { problems: [], ask: "explain this workflow" } })));
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  const askId = onPropose.mock.calls[0]![3]!;
+  const stages = () => within(screen.getByRole("list", { name: "Stages" })).getAllByRole("listitem");
+  // Nothing has come back yet: golem is reading.
+  expect(stages().map((item) => item.textContent)).toEqual(["Reading the workflow…", "Thinking it through", "Writing the reply"]);
+  await send({ ask_id: askId, stage: "thinking", text: "", done: false });
+  await send({ ask_id: askId, stage: "writing", text: "This workflow lists", done: false });
+  expect(stages()[0]!.textContent).toMatch(/Reading the workflow\d/);
+  expect(stages()[1]!.textContent).toMatch(/Thinking it through\d/);
+  expect(stages()[2]!.getAttribute("aria-current")).toBe("step");
+  const said = screen.getByRole("status", { name: "The reply so far" });
+  expect(said.textContent).toContain("This workflow lists");
+  await send({ ask_id: askId, stage: "writing", text: "This workflow lists pull requests.", done: false });
+  expect(said.textContent).toContain("This workflow lists pull requests.");
+  // The checks show up only once golem gets there. Another ask's notice is ignored.
+  expect(stages()).toHaveLength(3);
+  await send({ ask_id: "ask_other", stage: "checking", text: "", done: false });
+  expect(stages()).toHaveLength(3);
+  await send({ ask_id: askId, stage: "checking", text: "", done: false });
+  expect(stages().map((item) => item.textContent?.replace(/\d.*$/, ""))).toEqual(["Reading the workflow", "Thinking it through", "Writing the reply", "Running the checks…"]);
+});
+
+test("Stop stops the model call and shows no error, and the stopped request is not an error", async () => {
+  const user = userEvent.setup();
+  let reject: (reason: unknown) => void = () => undefined;
+  const onPropose = vi.fn<ProposeFn>(() => new Promise((_, no) => (reject = no)));
+  const { cancel, wrap } = liveAsk();
+  render(wrap(editor({ onPropose, onSave: async () => saved("h2"), initial: { problems: [], ask: "explain this workflow" } })));
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  const askId = onPropose.mock.calls[0]![3]!;
+  await user.click(screen.getByRole("button", { name: "Stop asking" }));
+  expect(cancel).toHaveBeenCalledWith(askId);
+  expect(screen.queryByRole("group", { name: "golem is working" })).toBeNull();
+  reject(rpcError(ASK_CANCELLED_CODE, "cancelled"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.queryByRole("alert")).toBeNull();
+  // The box is ready again.
+  expect(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }).hasAttribute("disabled")).toBe(false);
+});
+
+test("a request the daemon cancelled by itself shows no error either", async () => {
+  const user = userEvent.setup();
+  const onPropose = vi.fn<ProposeFn>(() => Promise.reject(rpcError(ASK_CANCELLED_CODE, "cancelled")));
+  render(editor({ onPropose, onSave: async () => saved("h2"), initial: { problems: [], ask: "x" } }));
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  await waitFor(() => expect(screen.queryByRole("group", { name: "golem is working" })).toBeNull());
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("the sheet's three states: working, an answer and a change", async () => {
+  const user = userEvent.setup();
+  const onPropose = vi.fn<ProposeFn>().mockResolvedValueOnce(SAMPLE_PR_DIGEST_ANSWER).mockResolvedValueOnce(SAMPLE_PR_DIGEST_PROPOSAL);
+  render(editor({ onPropose, onSave: async () => saved("h2"), initial: { problems: [] } }));
+  const box = screen.getByRole("textbox", { name: "Ask golem to change this workflow" });
+  await user.type(box, "what does it do?");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  // An answer: the text, the model and the time, and Done.
+  const answer = within(await screen.findByRole("group", { name: "Answer" }));
+  expect(answer.getByText(/asks a model to summarise each one/)).toBeTruthy();
+  expect(answer.getByText(new RegExp(SAMPLE_PR_DIGEST_ANSWER.model))).toBeTruthy();
+  expect(answer.queryByRole("button", { name: "Keep" })).toBeNull();
+  await user.click(answer.getByRole("button", { name: "Done" }));
+  expect(screen.queryByRole("group", { name: "Answer" })).toBeNull();
+  // A change: in words, with Keep, Undo and Change it….
+  await user.type(box, "make it cheaper");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  const change = within(await screen.findByRole("group", { name: "Proposal" }));
+  for (const name of ["Keep", "Undo", "Change it…"]) expect(change.getByRole("button", { name })).toBeTruthy();
+  expect(screen.getByRole("list", { name: "Diff" })).toBeTruthy();
+});
+
+test("a step that is picked is a tag in the ask box, and the cross asks about the whole workflow", async () => {
+  const user = userEvent.setup();
+  const onPropose = vi.fn<ProposeFn>(async () => SAMPLE_PR_DIGEST_ANSWER);
+  render(editor({ onPropose, onSave: async () => saved("h2"), initial: { problems: [], selected: "s3" } }));
+  const title = SAMPLE_PR_DIGEST_STEPS[2]!.title;
+  expect(screen.getByRole("button", { name: "Ask about the whole workflow" }).closest("span")!.textContent).toContain(title);
+  await user.type(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }), "why?");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  expect(onPropose.mock.calls[0]![1]).toBe(`About step 3, "${title}": why?`);
+  await user.click(await screen.findByRole("button", { name: "Done" }));
+  await user.click(screen.getByRole("button", { name: "Ask about the whole workflow" }));
+  expect(screen.queryByRole("button", { name: "Ask about the whole workflow" })).toBeNull();
+  await user.type(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }), "and now?");
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  expect(onPropose.mock.calls[1]![1]).toBe("and now?");
 });
 
 test("a proposal with a problem shows the problem", async () => {
@@ -355,9 +485,10 @@ test("an answer is marked as changing nothing, has no Apply, and a step number s
   const onSave = vi.fn<SaveFn>(async () => saved("h2"));
   const onPropose = vi.fn<ProposeFn>(async () => SAMPLE_PR_DIGEST_ANSWER);
   render(editor({ onSave, onPropose, initial: { problems: [] } }));
-  await user.click(screen.getByRole("button", { name: "explain this workflow" }));
+  await user.click(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }));
+  await user.click(screen.getByRole("button", { name: "Explain this workflow" }));
   const answer = within(await screen.findByRole("group", { name: "Answer" }));
-  expect(answer.getByText("explain this workflow")).toBeTruthy();
+  expect(answer.getByText("Explain this workflow")).toBeTruthy();
   expect(answer.getByText("Answer · nothing is changed")).toBeTruthy();
   expect(answer.getByText(/asks a model to summarise each one/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
@@ -367,13 +498,14 @@ test("an answer is marked as changing nothing, has no Apply, and a step number s
   await user.click(answer.getAllByRole("button", { name: "step 2" })[0]!);
   expect(screen.getByRole("button", { name: /Summarise each pull request/ }).getAttribute("aria-current")).toBe("step");
   // The step is now selected, so it can be explained, and the answer can be closed.
-  expect(screen.getByRole("button", { name: "explain step 2" })).toBeTruthy();
+  await user.click(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }));
+  expect(screen.getByRole("button", { name: "Ask about the whole workflow" })).toBeTruthy();
   await user.click(answer.getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("group", { name: "Answer" })).toBeNull();
   expect(onSave).not.toHaveBeenCalled();
 });
 
-test("a change names the new and changed steps, and Discard drops it", async () => {
+test("a change names the new and changed steps, and Undo drops it", async () => {
   const user = userEvent.setup();
   render(editor({ onSave: async () => saved("h2"), onPropose: async () => SAMPLE_PR_DIGEST_PROPOSAL, initial: { problems: [], ask: "make it cheaper" } }));
   await user.click(screen.getByRole("button", { name: "Ask" }));
@@ -382,27 +514,29 @@ test("a change names the new and changed steps, and Discard drops it", async () 
   expect(change.getByText("make it cheaper")).toBeTruthy();
   const listed = within(change.getByRole("list", { name: "What changes" })).getAllByRole("listitem");
   expect(listed.map((item) => item.textContent)).toEqual(["New · Leave out drafts", "Changed · Summarise each pull request"]);
-  for (const name of ["Apply", "See the code change", "Change it…", "Discard"]) expect(change.getByRole("button", { name })).toBeTruthy();
-  await user.click(change.getByRole("button", { name: "Discard" }));
+  for (const name of ["Keep", "Undo", "Change it…"]) expect(change.getByRole("button", { name })).toBeTruthy();
+  await user.click(change.getByRole("button", { name: "Undo" }));
   expect(screen.queryByRole("group", { name: "Proposal" })).toBeNull();
   expect((screen.getByRole("textbox", { name: "Code of pr_digest" }) as HTMLTextAreaElement).value).toBe(SAMPLE_PR_DIGEST_CODE);
 });
 
-test("See the code change shows the diff from the outline view", async () => {
+test("a change is shown in the code area, even when the flow was all that showed", async () => {
   const user = userEvent.setup();
-  render(editor({ onSave: async () => saved("h2"), onPropose: async () => SAMPLE_PR_DIGEST_PROPOSAL, initial: { problems: [], proposal: SAMPLE_PR_DIGEST_PROPOSAL, view: "outline" } }));
+  render(editor({ onSave: async () => saved("h2"), onPropose: async () => SAMPLE_PR_DIGEST_PROPOSAL, initial: { problems: [], ask: "make it cheaper", view: "outline" } }));
   expect(screen.queryByRole("list", { name: "Diff" })).toBeNull();
-  await user.click(screen.getByRole("button", { name: "See the code change" }));
-  expect(screen.getByRole("list", { name: "Diff" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  expect(await screen.findByRole("list", { name: "Diff" })).toBeTruthy();
 });
 
 test("the suggestions follow the selected step, and there is one change to ask for", async () => {
+  const user = userEvent.setup();
   const onPropose = vi.fn<ProposeFn>(async () => SAMPLE_PR_DIGEST_ANSWER);
   render(editor({ onSave: async () => saved("h2"), onPropose, initial: { problems: [], selected: "s3" } }));
-  for (const name of ["explain this workflow", "explain step 3", "make it cheaper"]) expect(screen.getByRole("button", { name })).toBeTruthy();
-  expect(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }).getAttribute("placeholder")).toBe("Ask a question, or say what to change");
-  await userEvent.setup().click(screen.getByRole("button", { name: "explain step 3" }));
-  expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_CODE, "explain step 3", undefined);
+  await user.click(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }));
+  for (const name of ["Explain this step", "Make it cheaper", "What can go wrong?"]) expect(screen.getByRole("button", { name })).toBeTruthy();
+  expect(screen.getByRole("textbox", { name: "Ask golem to change this workflow" }).getAttribute("placeholder")).toBe("Ask about this step, or say what to change");
+  await user.click(screen.getByRole("button", { name: "Explain this step" }));
+  expect(onPropose).toHaveBeenCalledWith(SAMPLE_PR_DIGEST_CODE, "explain step 3", undefined, expect.stringMatching(/^ask_/));
 });
 
 test("a refused ask shows the daemon's words", async () => {

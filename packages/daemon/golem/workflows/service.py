@@ -38,7 +38,15 @@ from golem.workflows.check import CheckEnv, Problem, check
 from golem.workflows.create import CreateError, Named, create_file, file_name, skeleton
 from golem.workflows.engine import AgentStarted, WorkflowEngine, restart_policy
 from golem.workflows.llm import Llm
-from golem.workflows.propose import Proposal, ProposeError, draft, numbered_outline, propose
+from golem.workflows.propose import (
+    AskCancelled,
+    AskProgress,
+    Proposal,
+    ProposeError,
+    draft,
+    numbered_outline,
+    propose,
+)
 from golem.workflows.registry import WorkflowEntry, WorkflowRegistry
 from golem.workflows.rerun import code_changed_before
 from golem.workflows.run_events import RunEvents
@@ -48,6 +56,7 @@ from golem_protocol import rpc
 from golem_protocol.commands import (
     PendingItem,
     WorkflowOutputEvent,
+    WorkflowProposeProgressEvent,
     WorkflowRunEvent,
     WorkflowStepEvent,
     WorkflowStepProgressEvent,
@@ -204,6 +213,7 @@ class WorkflowService:
         self._folders: set[Path] = set()
         self._opened_lock = threading.Lock()
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._asks: dict[str, asyncio.Task[Proposal]] = {}
         self.limits: ServeLimits | None = None
         """In a serve deployment, the counts of runs at once. A run counts while its task lives."""
         self._recovery: asyncio.Task[None] | None = None
@@ -642,6 +652,7 @@ class WorkflowService:
         code: str,
         ask: str,
         previous: tuple[str, str] | None = None,
+        say: AskProgress | None = None,
     ) -> Proposal:
         """One model call that proposes a change to ``code``, checked, never saved. Raises
         :class:`~golem.workflows.propose.ProposeError`."""
@@ -658,7 +669,52 @@ class WorkflowService:
             agents=agents,
             previous=previous,
             steps=numbered_outline(code, entry.name),
+            say=say,
         )
+
+    async def propose_with_progress(
+        self, ask_id: str, make: Callable[[AskProgress], Awaitable[Proposal]]
+    ) -> Proposal:
+        """Run ``make`` as the ask ``ask_id``: its stages and text go out as
+        ``workflow.propose.progress`` and :meth:`cancel_ask` stops it. Raises
+        :class:`~golem.workflows.propose.AskCancelled` when it was stopped."""
+        if ask_id in self._asks:
+            raise ProposeError("an ask with this id is already working")
+
+        def send(stage: str, text: str, done: bool) -> None:
+            self._broadcast(
+                rpc.WorkflowProposeProgressNotification(
+                    params=WorkflowProposeProgressEvent(
+                        ask_id=ask_id,
+                        stage=stage,  # pyright: ignore[reportArgumentType]
+                        text=text,
+                        done=done,
+                    )
+                )
+            )
+
+        say = AskProgress(send)
+        task = asyncio.ensure_future(make(say))
+        self._asks[ask_id] = task
+        try:
+            await asyncio.wait({task})
+        except asyncio.CancelledError:
+            task.cancel()  # The request itself was dropped: the model call stops too.
+            raise
+        finally:
+            self._asks.pop(ask_id, None)
+            say.finish()
+        if task.cancelled():
+            raise AskCancelled
+        return task.result()
+
+    def cancel_ask(self, ask_id: str) -> bool:
+        """Stop the model call of ask ``ask_id``. False when none is running."""
+        task = self._asks.get(ask_id)
+        if task is None or task.done():
+            return False
+        task.cancel()
+        return True
 
     def save_code(self, entry: WorkflowEntry, code: str, base_hash: str) -> list[Problem]:
         """Write ``code`` as the file of ``entry`` and reload the registry.

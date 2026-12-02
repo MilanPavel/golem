@@ -10,6 +10,8 @@ is written: the editor shows the proposal and the person accepts it.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import inspect
 import re
 from collections.abc import Callable, Mapping
@@ -23,6 +25,8 @@ from golem.workflows.llm import Llm, parse_object
 from golem.workflows.outline import OutlineError, outline
 
 __all__ = [
+    "AskCancelled",
+    "AskProgress",
     "Proposal",
     "ProposeError",
     "api_reference",
@@ -61,6 +65,108 @@ SCHEMA: dict[str, Any] = {
 
 class ProposeError(Exception):
     """No proposal could be made; the text says why."""
+
+
+class AskCancelled(Exception):
+    """The person stopped the ask; the model call was cancelled."""
+
+
+Stage = Literal["reading", "thinking", "writing", "checking"]
+SAY_INTERVAL = 0.25
+"""The model's text goes out at most this often (four times a second)."""
+
+_ANSWER_KEY = re.compile(r'"(answer|note)"\s*:\s*"')
+_ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\", "/": "/", "b": "", "f": "", "r": ""}
+
+
+def readable(partial: str) -> str:
+    """The reply or the note of the model's JSON so far, as far as it is written ("" when it has
+    not begun, or when the model writes only a file). Never the file itself."""
+    found = _ANSWER_KEY.search(partial)
+    if found is None:
+        return ""
+    out: list[str] = []
+    rest = partial[found.end() :]
+    i = 0
+    while i < len(rest):
+        ch = rest[i]
+        if ch == '"':
+            break
+        if ch == "\\":
+            if i + 1 >= len(rest):
+                break
+            nxt = rest[i + 1]
+            if nxt == "u":
+                digits = rest[i + 2 : i + 6]
+                if len(digits) < 4:
+                    break
+                with contextlib.suppress(ValueError):
+                    out.append(chr(int(digits, 16)))
+                i += 6
+                continue
+            out.append(_ESCAPES.get(nxt, nxt))
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+class AskProgress:
+    """What golem says while it works on an ask: the stage, and the model's text so far.
+
+    ``send(stage, text, done)`` is the transport. A stage goes out at once; the text goes out at
+    most four times a second, the latest one last. ``finish`` sends the closing ``done``."""
+
+    def __init__(self, send: Callable[[str, str, bool], None]) -> None:
+        self._send = send
+        self.stage: Stage | None = None
+        self._text = ""
+        self._last = -SAY_INTERVAL
+        self._later: asyncio.TimerHandle | None = None
+        self._finished = False
+
+    def at(self, stage: Stage) -> None:
+        """Move to ``stage``. The same stage again says nothing."""
+        if self._finished or stage == self.stage:
+            return
+        self.stage = stage
+        self._flush()
+
+    def text(self, whole: str) -> None:
+        """The model's text so far (the JSON it writes); only the reply or note goes out."""
+        if self._finished:
+            return
+        shown = readable(whole)
+        if self.stage != "writing":
+            self.at("writing")
+        if shown == self._text:
+            return
+        self._text = shown
+        wait = SAY_INTERVAL - (asyncio.get_running_loop().time() - self._last)
+        if wait <= 0:
+            self._flush()
+        elif self._later is None:
+            self._later = asyncio.get_running_loop().call_later(wait, self._flush)
+
+    def _flush(self) -> None:
+        if self._later is not None:
+            self._later.cancel()
+            self._later = None
+        if self.stage is None:
+            return
+        self._last = asyncio.get_running_loop().time()
+        self._send(self.stage, self._text if self.stage == "writing" else "", False)
+
+    def finish(self) -> None:
+        if self._finished or self.stage is None:
+            self._finished = True
+            return
+        if self._later is not None:
+            self._later.cancel()
+            self._later = None
+        self._finished = True
+        self._send(self.stage, self._text if self.stage == "writing" else "", True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,8 +302,12 @@ async def propose(
     agents: Mapping[str, str] | None = None,
     previous: tuple[str, str] | None = None,
     steps: str = "",
+    say: AskProgress | None = None,
 ) -> Proposal:
-    """One model call, then a check of the answer. Raises :class:`ProposeError`."""
+    """One model call, then a check of the answer. Raises :class:`ProposeError`.
+
+    ``say`` is told the stage (reading, thinking, writing, checking) and, from a model that
+    streams, the text as it is written."""
     if llm is None:
         raise ProposeError("no model is available to write a proposal")
     wish = ask.strip()
@@ -205,13 +315,25 @@ async def propose(
         raise ProposeError("say what to change")
     if len(wish) > MAX_ASK:
         raise ProposeError(f"the ask is too long (at most {MAX_ASK} characters)")
+    if say is not None:
+        say.at("reading")
     prompt = build_prompt(code, wish, agents or {}, previous, steps)
+    if say is not None:
+        say.at("thinking")
     try:
-        answer = await llm(prompt, SCHEMA, "same", folder)
+        if say is not None and getattr(llm, "streams", False):
+            answer = await llm(prompt, SCHEMA, "same", folder, progress=say.text)
+        else:
+            answer = await llm(prompt, SCHEMA, "same", folder)
     except WorkflowError as exc:
         raise ProposeError(str(exc)) from exc
     except Exception as exc:
         raise ProposeError(f"no model could write a proposal: {exc}") from exc
+    if say is not None:
+        if say.stage == "writing":
+            say.text(answer.text)  # The last piece of a model that streams.
+        else:
+            say.at("writing")  # A model that does not stream is done writing when it answers.
     try:
         found = parse_object(answer.text)
     except WorkflowError as exc:
@@ -234,6 +356,8 @@ async def propose(
     if not text.endswith("\n"):
         text += "\n"
     said = note.strip() if isinstance(note, str) else ""
+    if say is not None:
+        say.at("checking")
     first = Proposal(text, said[:MAX_NOTE], check(text), answer.model)
     # Only problems the change brought: those the old file already had are not the model's.
     before = {(p.severity, p.message) for p in check(code)}

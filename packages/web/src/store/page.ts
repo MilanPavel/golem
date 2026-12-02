@@ -18,7 +18,7 @@ import { SKILL_LIST_KEY } from "./skills.ts";
 import { MEMORY_LIST_KEY, MEMORY_PAGE, type MemoryExportParams, type MemoryExportResult, type MemoryListRequest, type MemoryListResult, type MemoryPrivacy, type MemoryScope } from "./memory.ts";
 import { INBOX_POSTS_KEY, ROUTINE_GET_KEY, ROUTINE_LIST_KEY, type InboxListResult, type RoutineGetResult, type RoutineInfo, type RoutineListResult, type RoutineRunResult } from "./routines.ts";
 import { RUN_LIST_KEY, type RunListResult } from "./runs.ts";
-import { WORKFLOW_LIST_KEY, WORKFLOW_STATUS_KEY, workflowGetKey, type ReviewVerdict, type WorkflowAddStarterResult, type WorkflowCancelResult, type WorkflowCheckResult, type WorkflowProposeResult, type WorkflowCreateResult, type WorkflowDraftResult, type WorkflowSaveResult, type WorkflowGetResult, type WorkflowListResult, type WorkflowStartersResult, type WorkflowReadOutputResult, type WorkflowResumeResult, type WorkflowStatusResult, type WorkflowEditStepResult, type WorkflowTarget } from "./workflows.ts";
+import { WORKFLOW_LIST_KEY, WORKFLOW_STATUS_KEY, workflowGetKey, type ReviewVerdict, type WorkflowAddStarterResult, type WorkflowCancelResult, type WorkflowCheckResult, type WorkflowProposeResult, type WorkflowProposeCancelResult, type WorkflowProposeProgressEvent, type WorkflowCreateResult, type WorkflowDraftResult, type WorkflowSaveResult, type WorkflowGetResult, type WorkflowListResult, type WorkflowStartersResult, type WorkflowReadOutputResult, type WorkflowResumeResult, type WorkflowStatusResult, type WorkflowEditStepResult, type WorkflowTarget } from "./workflows.ts";
 import { DATA_DESCRIBE_KEY, DATA_LIST_KEY, DATA_NOTES_KEY, dataAnswer, type DataBrowseKeepResult, type DataBrowseKeepView, type DataBrowseResult, type DataBrowseView, type DataProfileResult, type DataAddParams, type DataAnswer, type DataExportParams, type DataExportResult, type DataExtensionName, type DataResult, type DataResultPageParams, type DataDescribeResult, type DataInspectParams, type DataInspectResult, type DataListResult, type DataNotesGetResult, type DataSource, type DataUpdateParams, type DataUrlCheckResult, type DataSnapshotPlanResult, type DataRunParams, type DataSaveQueryParams, type DataSavedQuery } from "./data.ts";
 import { createPulls, type Pulls } from "./pulls.ts";
 import { createQueryClient, keepQueriesHonest } from "./query.ts";
@@ -106,6 +106,8 @@ export type PageClient = Pick<
   | "checkWorkflow"
   | "saveWorkflow"
   | "proposeWorkflow"
+  | "cancelWorkflowAsk"
+  | "onWorkflowAskProgress"
   | "createWorkflow"
   | "draftWorkflow"
   | "editWorkflowStep"
@@ -502,7 +504,11 @@ export type PageActions = {
   /** Checks `code` as the file of the workflow `id`, without writing it: the problems with their lines and steps, and the outline of that text. */
   checkWorkflow(id: WorkflowTarget, code: string): Promise<WorkflowCheckResult>;
   /** Asks golem for a change to `code`, the file of the workflow `id`: one model call, the answer checked, nothing written. `previous` is the last proposal and its note, for a refine. Rejects with the daemon's reason, such as no model for that folder. */
-  proposeWorkflow(id: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }): Promise<WorkflowProposeResult>;
+  proposeWorkflow(id: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }, askId?: string): Promise<WorkflowProposeResult>;
+  /** Stops the model call of the ask `askId` (the id given to `proposeWorkflow`). That ask then rejects with an `RpcError` of code `ASK_CANCELLED`. */
+  cancelWorkflowAsk(askId: string): Promise<WorkflowProposeCancelResult>;
+  /** What golem is doing for the asks that have an id: the stage and the model's text so far. Returns the function that stops listening. */
+  onWorkflowAskProgress(listener: (event: WorkflowProposeProgressEvent) => void): () => void;
   /** Writes a new workflow file called `name` (what the person typed): in `folder` (a trusted project), or in the user's folder when `folder` is null. `code` is the whole file, or null for a two-step skeleton. The workflow list is read again. Rejects with the daemon's reason: the name is taken (the text gives the path and a free name), the folder is not trusted, the check refused the code. */
   createWorkflow(name: string, folder: string | null, code: string | null): Promise<WorkflowCreateResult>;
   /** Asks golem to write a new workflow from `ask`, before any file exists: one model call, checked, never saved. `model` is the model the person picked, or null for golem's default. Rejects with the daemon's reason, such as no model set up. */
@@ -1204,7 +1210,9 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       },
       draftWorkflow: (name, ask, folder, model) => client.draftWorkflow(name, ask, folder ?? undefined, model ?? undefined),
       checkWorkflow: (id, code) => client.checkWorkflow(id, code),
-      proposeWorkflow: (id, code, ask, previous) => client.proposeWorkflow(id, code, ask, previous),
+      proposeWorkflow: (id, code, ask, previous, askId) => client.proposeWorkflow(id, code, ask, previous, askId),
+      cancelWorkflowAsk: (askId) => client.cancelWorkflowAsk(askId),
+      onWorkflowAskProgress: (listener) => client.onWorkflowAskProgress(listener),
       editWorkflowStep: (id, code, stepId, name, value) => client.editWorkflowStep(id, code, stepId, name, value),
       async saveWorkflow(id, code, baseHash) {
         const saved = await client.saveWorkflow(id, code, baseHash);

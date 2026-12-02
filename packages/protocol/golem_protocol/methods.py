@@ -123,6 +123,7 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "workflow.open_folder": "browser",
     "workflow.close_folder": "browser",
     "workflow.propose": "browser",
+    "workflow.propose.cancel": "browser",
     "workflow.edit_step": "browser",
     "workflow.start": "browser",
     "workflow.status": "browser",

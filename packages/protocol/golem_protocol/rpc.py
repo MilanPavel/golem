@@ -36,6 +36,7 @@ from golem_protocol.commands import (
     SessionSummary,
     SkillRegistryChanged,
     WorkflowOutputEvent,
+    WorkflowProposeProgressEvent,
     WorkflowRunEvent,
     WorkflowRunEventParams,
     WorkflowStepEvent,
@@ -517,6 +518,19 @@ class WorkflowStepProgressNotification(BaseModel):
     params: WorkflowStepProgressEvent
 
 
+class WorkflowProposeProgressNotification(BaseModel):
+    """Server → every connection: ``workflow.propose.progress``. Not stored.
+
+    What golem is doing for a ``workflow.propose`` that has an ``ask_id``; the page that asked
+    shows it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    jsonrpc: Literal["2.0"] = "2.0"
+    method: Literal["workflow.propose.progress"] = "workflow.propose.progress"
+    params: WorkflowProposeProgressEvent
+
+
 class WorkflowOutputAddedNotification(BaseModel):
     """Server → every connection: ``workflow.output.added``. Not stored.
 
@@ -580,6 +594,7 @@ __all__ = [
     "SessionSummaryNotification",
     "SkillRegistryChangedNotification",
     "WorkflowOutputAddedNotification",
+    "WorkflowProposeProgressNotification",
     "WorkflowRunCancelledNotification",
     "WorkflowRunDoneNotification",
     "WorkflowRunEventNotification",

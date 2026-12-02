@@ -237,6 +237,7 @@ from golem.server.workflows import (
     workflow_list,
     workflow_open_folder,
     workflow_propose,
+    workflow_propose_cancel,
     workflow_read_output,
     workflow_resume,
     workflow_review_answer,
@@ -597,6 +598,7 @@ from golem_protocol.commands import (
     WorkflowGetParams,
     WorkflowListParams,
     WorkflowOpenFolderParams,
+    WorkflowProposeCancelParams,
     WorkflowProposeParams,
     WorkflowReadOutputParams,
     WorkflowResumeParams,
@@ -2618,6 +2620,9 @@ def standard_methods() -> dict[str, Method]:
         "workflow.check": Method("workflow.check", WorkflowCheckParams, True, workflow_check),
         "workflow.propose": Method(
             "workflow.propose", WorkflowProposeParams, True, workflow_propose
+        ),
+        "workflow.propose.cancel": Method(
+            "workflow.propose.cancel", WorkflowProposeCancelParams, True, workflow_propose_cancel
         ),
         "workflow.edit_step": Method(
             "workflow.edit_step", WorkflowEditStepParams, True, workflow_edit_step

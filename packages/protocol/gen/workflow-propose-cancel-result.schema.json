@@ -1,0 +1,15 @@
+{
+  "additionalProperties": false,
+  "description": "``cancelled`` is false when no such ask was running (it had ended).",
+  "properties": {
+    "cancelled": {
+      "title": "Cancelled",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "cancelled"
+  ],
+  "title": "WorkflowProposeCancelResult",
+  "type": "object"
+}

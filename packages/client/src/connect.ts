@@ -127,6 +127,8 @@ import type { WorkflowResumeResult } from "../../protocol/gen/workflow-resume-re
 import type { WorkflowReviewAnswerResult } from "../../protocol/gen/workflow-review-answer-result.ts";
 import type { WorkflowCheckResult } from "../../protocol/gen/workflow-check-result.ts";
 import type { WorkflowProposeResult } from "../../protocol/gen/workflow-propose-result.ts";
+import type { WorkflowProposeProgressEvent } from "../../protocol/gen/workflow-propose-progress-event.ts";
+import type { WorkflowProposeCancelResult } from "../../protocol/gen/workflow-propose-cancel-result.ts";
 import type { WorkflowGetResult } from "../../protocol/gen/workflow-get-result.ts";
 import type { WorkflowEditStepResult } from "../../protocol/gen/workflow-edit-step-result.ts";
 import type { WorkflowSaveResult } from "../../protocol/gen/workflow-save-result.ts";
@@ -391,6 +393,8 @@ import {
   isWorkflowReviewAnswerResult,
   isWorkflowCheckResult,
   isWorkflowProposeResult,
+  isWorkflowProposeProgressEvent,
+  isWorkflowProposeCancelResult,
   isWorkflowGetResult,
   isWorkflowEditStepResult,
   isWorkflowSaveResult,
@@ -498,6 +502,8 @@ export const OLLAMA_FAILED = -32016;
 export const BUDGET_SPENT = -32017;
 /** A chat in a local-only folder was refused a hosted model. The message says what to do. */
 export const LOCAL_ONLY = -32018;
+/** A `workflow.propose` was stopped by `workflow.propose.cancel`. Not a failure: the page shows no error. */
+export const ASK_CANCELLED = -32028;
 
 export type { ChatEvent, SessionSummary };
 /** The web gateway closes a link with this code when its token is missing or wrong. Retrying cannot help. */
@@ -1005,8 +1011,12 @@ export interface GolemClient {
   createWorkflow(name: string, folder?: string, code?: string): Promise<WorkflowCreateResult>;
   /** Asks golem to write a new workflow from a few sentences (workflow.draft): one model call, checked, never saved. `model` is the model the person picked; without one golem's default model writes it. */
   draftWorkflow(name: string, ask: string, folder?: string, model?: string): Promise<WorkflowDraftResult>;
-  /** Asks golem for a change to `code` (workflow.propose): one model call, checked, never saved. `previous` is the last proposal and its note, for a refine. Rejects with the daemon's reason, such as no model for that folder. */
-  proposeWorkflow(id: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }): Promise<WorkflowProposeResult>;
+  /** Asks golem for a change to `code` (workflow.propose): one model call, checked, never saved. `previous` is the last proposal and its note, for a refine. With an `askId` (made by the caller) the daemon sends progress to `onWorkflowAskProgress` and `cancelWorkflowAsk` can stop the call; that request then rejects with an `RpcError` of code `ASK_CANCELLED`. Rejects with the daemon's reason, such as no model for that folder. */
+  proposeWorkflow(id: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }, askId?: string): Promise<WorkflowProposeResult>;
+  /** `workflow.propose.cancel`: stop the model call of the ask `askId`. `cancelled` is false when it had already ended. */
+  cancelWorkflowAsk(askId: string): Promise<WorkflowProposeCancelResult>;
+  /** `workflow.propose.progress`: what golem is doing for an ask that has an id (its stage, and the model's text so far). */
+  onWorkflowAskProgress(listener: (event: WorkflowProposeProgressEvent) => void): () => void;
   /** `workflow.start`: start a run of the workflow `id`. It returns at once; the steps arrive on `onWorkflowEvent`. `model` is this one run's choice of model: it beats the steps' and the workflow's. */
   startWorkflow(id: string, inputs?: Record<string, unknown>, model?: string): Promise<WorkflowStartResult>;
   /** `workflow.start {from_run, from_key}`: a new run of the same workflow with the same inputs that takes the saved results of the steps before `fromKey` of the finished run `fromRun` and runs that step and what follows. Refused with the reason when the step is inside a group or the code before it changed. */
@@ -1181,6 +1191,7 @@ export function connectGolem(options: ConnectOptions): GolemClient {
   const skillListeners = new Set<(root: string | null) => void>();
   const agentListeners = new Set<(root: string | null) => void>();
   const workflowListeners = new Set<(notice: WorkflowNotice) => void>();
+  const askListeners = new Set<(event: WorkflowProposeProgressEvent) => void>();
   const routineListeners = new Set<(kind: "changed" | "fired" | "finished") => void>();
   const memoryListeners = new Set<(change: MemoryChanged) => void>();
   const dataListeners = new Set<(change: DataChanged) => void>();
@@ -1606,6 +1617,20 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         }
       }
       return;
+    }
+    if (isRecord(message) && message["method"] === "workflow.propose.progress") {
+      const params = message["params"];
+      if (isWorkflowProposeProgressEvent(params)) {
+        record({ direction: "in", kind: "workflow.propose.progress", detail: params.stage, json: line });
+        for (const listener of askListeners) {
+          try {
+            listener(params);
+          } catch {
+            // A listener must not tear the socket down.
+          }
+        }
+        return;
+      }
     }
     if (isRecord(message) && typeof message["method"] === "string" && message["method"].startsWith("workflow.")) {
       const method = message["method"];
@@ -3353,9 +3378,9 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       }
       return result;
     },
-    async proposeWorkflow(id: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }): Promise<WorkflowProposeResult> {
+    async proposeWorkflow(id: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }, askId?: string): Promise<WorkflowProposeResult> {
       await ready;
-      const params = { ...workflowTargetParams(id), code, ask, ...(previous === undefined ? {} : { previous_code: previous.code, previous_note: previous.note }) };
+      const params = { ...workflowTargetParams(id), code, ask, ...(previous === undefined ? {} : { previous_code: previous.code, previous_note: previous.note }), ...(askId === undefined ? {} : { ask_id: askId }) };
       const result = await call("workflow.propose", params);
       if (!isWorkflowProposeResult(result)) {
         throw new Error("invalid workflow.propose result");
@@ -3449,6 +3474,20 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         throw new Error("invalid workflow.cancel result");
       }
       return result;
+    },
+    async cancelWorkflowAsk(askId: string): Promise<WorkflowProposeCancelResult> {
+      await ready;
+      const result = await call("workflow.propose.cancel", { ask_id: askId });
+      if (!isWorkflowProposeCancelResult(result)) {
+        throw new Error("invalid workflow.propose.cancel result");
+      }
+      return result;
+    },
+    onWorkflowAskProgress(listener: (event: WorkflowProposeProgressEvent) => void): () => void {
+      askListeners.add(listener);
+      return () => {
+        askListeners.delete(listener);
+      };
     },
     onWorkflowEvent(listener: (notice: WorkflowNotice) => void): () => void {
       workflowListeners.add(listener);

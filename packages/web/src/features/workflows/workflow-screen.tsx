@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { NEW_WORKFLOW_BUTTON, modelNames } from "@golem/view";
 import { actionErrorText, folderDialogErrorText, revealErrorText } from "../../store/errors.ts";
 import { useAgentList, useFolderDialog, useModelList, useNavigate, useNewSessionFolder, usePageActions, useRoutineList, useRunList, useWorkflow, useWorkflowList, useWorkflowStarters, useWorkflowStatus } from "../../store/page-context.tsx";
 import { useNow } from "../sessions/use-now.ts";
 import { workflowNewPath, workflowPath } from "../../store/router.ts";
+import { AskLiveContext, type AskLive } from "./editor/ask-live.tsx";
 import { WorkflowDetail } from "./workflow-detail.tsx";
 import { WorkflowNew } from "./workflow-new.tsx";
 import { WorkflowsEmpty } from "./workflows-empty.tsx";
@@ -11,10 +12,23 @@ import { openedFolderOf } from "./workflows-panel.tsx";
 import { routinesStarting, workflowRuns } from "./text.ts";
 
 function Frame({ children }: { children: ReactNode }) {
+  const actions = usePageActions();
+  // What golem is doing for an ask, and a way to stop it, for the ask box of any editor on the screen.
+  const live = useMemo<AskLive>(
+    () => ({
+      subscribe: actions.onWorkflowAskProgress,
+      cancel: (askId) => {
+        actions.cancelWorkflowAsk(askId).catch(() => undefined);
+      },
+    }),
+    [actions],
+  );
   return (
-    <div data-screen="workflows" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-5">
-      {children}
-    </div>
+    <AskLiveContext.Provider value={live}>
+      <div data-screen="workflows" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-5">
+        {children}
+      </div>
+    </AskLiveContext.Provider>
   );
 }
 
@@ -137,7 +151,7 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
         codeHash={codeHash ?? null}
         onCheck={(text) => actions.checkWorkflow(workflow.id, text)}
         onSave={(text, base) => actions.saveWorkflow(workflow.id, text, base)}
-        onPropose={(text, ask, previous) => actions.proposeWorkflow(workflow.id, text, ask, previous)}
+        onPropose={(text, ask, previous, askId) => actions.proposeWorkflow(workflow.id, text, ask, previous, askId)}
         onEditStep={(text, stepId, name, value) => actions.editWorkflowStep(workflow.id, text, stepId, name, value)}
         agents={agents.data?.agents.map((agent) => agent.name)}
         models={modelNames(models.data ?? null)}

@@ -85,7 +85,7 @@ export type WorkflowNewProps = {
   /** The editor's calls on the text: before the first Save they name the draft ({ draft, folder }), after it the saved workflow's id. */
   onCheck?: (target: WorkflowTarget, code: string) => Promise<WorkflowCheckResult>;
   onEditStep?: (target: WorkflowTarget, code: string, stepId: string, name: string, value: string | null) => Promise<WorkflowEditStepResult>;
-  onPropose?: (target: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }) => Promise<WorkflowProposeResult>;
+  onPropose?: (target: WorkflowTarget, code: string, ask: string, previous?: { code: string; note: string }, askId?: string) => Promise<WorkflowProposeResult>;
   onNavigate: (path: string) => void;
   /** A state to start in, for the gallery and tests. */
   initial?: { name?: string; ask?: string; where?: SaveWhere; model?: string; session?: NewSession; scheduleOpen?: boolean; draftError?: string; createError?: string; nameError?: string };
@@ -180,7 +180,7 @@ function NewEditor({ session, folder, models, agents, onCreate, onSave, onCheck,
           codeHash={session.hash ?? "unsaved"}
           onCheck={onCheck === undefined ? undefined : (text) => onCheck(target, text)}
           onEditStep={onEditStep === undefined ? undefined : (text, stepId, name, value) => onEditStep(target, text, stepId, name, value)}
-          onPropose={onPropose === undefined ? undefined : (text, ask, previous) => onPropose(target, text, ask, previous)}
+          onPropose={onPropose === undefined ? undefined : (text, ask, previous, askId) => onPropose(target, text, ask, previous, askId)}
           onSave={async (text, base) => {
             if (made !== null) return onSave(made.id, text, base);
             const created = await onCreate(session.file, session.where === "project" ? folder : null, text);

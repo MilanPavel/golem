@@ -7045,6 +7045,10 @@ class WorkflowProposeParams(BaseModel):
     ask: str = Field(min_length=1)
     previous_code: str | None = None
     previous_note: str | None = None
+    ask_id: str | None = Field(default=None, min_length=1, max_length=80)
+    """Made by the client. With it the daemon sends ``workflow.propose.progress`` while it works,
+    and ``workflow.propose.cancel`` with it stops the call. Without it the request is one request
+    and one reply, as before."""
 
     @model_validator(mode="after")
     def _id_or_draft(self) -> Self:
@@ -7055,6 +7059,43 @@ class WorkflowProposeParams(BaseModel):
         if self.id is not None and self.folder is not None:
             raise ValueError("folder goes with draft, not with id")
         return self
+
+
+class WorkflowProposeProgressEvent(BaseModel):
+    """The params of ``workflow.propose.progress``: what golem is doing for a ``workflow.propose``
+    that has an ``ask_id``.
+
+    ``stage`` is ``reading`` (the file and the steps are put in the prompt), ``thinking`` (the
+    model has the prompt), ``writing`` (the model's text comes) or ``checking`` (the proposed
+    file is checked). ``text`` is the model's text so far for ``writing``, not a delta: the reply
+    or the note as far as it is written, never the file. It is sent at most four times a second
+    and is empty for a model that cannot stream. ``done`` is true once more when the request ends,
+    however it ends.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ask_id: str = Field(min_length=1)
+    stage: Literal["reading", "thinking", "writing", "checking"]
+    text: str = ""
+    done: bool = False
+
+
+class WorkflowProposeCancelParams(BaseModel):
+    """``workflow.propose.cancel``. Stop the model call of the ``workflow.propose`` that has
+    ``ask_id``. That request then fails with the code ``-32028`` (cancelled)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ask_id: str = Field(min_length=1, max_length=80)
+
+
+class WorkflowProposeCancelResult(BaseModel):
+    """``cancelled`` is false when no such ask was running (it had ended)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    cancelled: bool
 
 
 class WorkflowProposeResult(BaseModel):
@@ -9158,7 +9199,10 @@ __all__ = [
     "WorkflowOutlineStep",
     "WorkflowOutput",
     "WorkflowOutputEvent",
+    "WorkflowProposeCancelParams",
+    "WorkflowProposeCancelResult",
     "WorkflowProposeParams",
+    "WorkflowProposeProgressEvent",
     "WorkflowProposeResult",
     "WorkflowReadOutputParams",
     "WorkflowReadOutputResult",

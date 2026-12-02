@@ -138,6 +138,17 @@
   /* The ring on the row a settings search lands on. */
   --animate-flash: flash 1500ms ease-out;
 
+  /* The thin bar that moves while golem works on an ask. */
+  --animate-slide: slide 1.3s ease-in-out infinite;
+
+  @keyframes slide {
+    from {
+      translate: -100%;
+    }
+    to {
+      translate: 300%;
+    }
+  }
   @keyframes flash {
     0%,
     30% {

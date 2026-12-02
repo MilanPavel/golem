@@ -7,6 +7,20 @@
       "title": "Ask",
       "type": "string"
     },
+    "ask_id": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ask Id"
+    },
     "code": {
       "title": "Code",
       "type": "string"

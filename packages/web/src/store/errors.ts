@@ -1,4 +1,4 @@
-import { BRANCH_SWITCH_FAILED, HELPER_CONFLICT, MODEL_NOT_CONFIGURED, NOT_A_REPO, RpcError, SESSION_BUSY } from "@golem/client";
+import { ASK_CANCELLED, BRANCH_SWITCH_FAILED, HELPER_CONFLICT, MODEL_NOT_CONFIGURED, NOT_A_REPO, RpcError, SESSION_BUSY } from "@golem/client";
 import { NO_MODEL_NOTICE, noModelChosen } from "@golem/view";
 
 const INVALID_PARAMS = -32602;
@@ -29,6 +29,11 @@ export function revealErrorText(error: unknown): string {
 }
 
 /** The daemon refused a call's parameters, such as a folder that is not absolute or does not exist. */
+/** True when an ask to golem was stopped (`workflow.propose.cancel`): not a failure, so nothing is said about it. */
+export function isAskCancelled(error: unknown): boolean {
+  return error instanceof RpcError && error.code === ASK_CANCELLED;
+}
+
 export function isInvalidParams(error: unknown): error is RpcError {
   return error instanceof RpcError && error.code === INVALID_PARAMS;
 }

@@ -57,6 +57,9 @@ BRANCH_SWITCH_FAILED = -32026
 HELPER_CONFLICT = -32027
 """``helper.apply`` for a file that changed since the worker copied it; ``data.path`` names it."""
 
+ASK_CANCELLED = -32028
+"""``workflow.propose`` stopped by ``workflow.propose.cancel``; the page does not show an error."""
+
 DRAIN_TIMEOUT_SECONDS = 5.0
 REVOKED_FLUSH_SECONDS = 1.0
 

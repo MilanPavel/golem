@@ -37923,6 +37923,35 @@ public struct WorkflowProblem: Codable {
     }
 }
 
+/// ``workflow.propose.cancel``. Stop the model call of the ``workflow.propose`` that has
+/// ``ask_id``. That request then fails with the code ``-32028`` (cancelled).
+// MARK: - WorkflowProposeCancelParams
+public struct WorkflowProposeCancelParams: Codable {
+    public let askID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case askID = "ask_id"
+    }
+
+    public init(askID: String) {
+        self.askID = askID
+    }
+}
+
+/// ``cancelled`` is false when no such ask was running (it had ended).
+// MARK: - WorkflowProposeCancelResult
+public struct WorkflowProposeCancelResult: Codable {
+    public let cancelled: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case cancelled = "cancelled"
+    }
+
+    public init(cancelled: Bool) {
+        self.cancelled = cancelled
+    }
+}
+
 /// ``workflow.propose``. Ask golem for a change to the workflow ``id``: ``code`` is the text
 /// in the editor and ``ask`` the sentence. ``previous_code`` and ``previous_note`` are the
 /// last
@@ -37937,6 +37966,7 @@ public struct WorkflowProblem: Codable {
 // MARK: - WorkflowProposeParams
 public struct WorkflowProposeParams: Codable {
     public let ask: String
+    public let askID: String?
     public let code: String
     public let draft: String?
     public let folder: String?
@@ -37946,6 +37976,7 @@ public struct WorkflowProposeParams: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case ask = "ask"
+        case askID = "ask_id"
         case code = "code"
         case draft = "draft"
         case folder = "folder"
@@ -37954,14 +37985,122 @@ public struct WorkflowProposeParams: Codable {
         case previousNote = "previous_note"
     }
 
-    public init(ask: String, code: String, draft: String?, folder: String?, id: String?, previousCode: String?, previousNote: String?) {
+    public init(ask: String, askID: String?, code: String, draft: String?, folder: String?, id: String?, previousCode: String?, previousNote: String?) {
         self.ask = ask
+        self.askID = askID
         self.code = code
         self.draft = draft
         self.folder = folder
         self.id = id
         self.previousCode = previousCode
         self.previousNote = previousNote
+    }
+}
+
+/// The params of ``workflow.propose.progress``: what golem is doing for a
+/// ``workflow.propose``
+/// that has an ``ask_id``.
+///
+/// ``stage`` is ``reading`` (the file and the steps are put in the prompt), ``thinking``
+/// (the
+/// model has the prompt), ``writing`` (the model's text comes) or ``checking`` (the proposed
+/// file is checked). ``text`` is the model's text so far for ``writing``, not a delta: the
+/// reply
+/// or the note as far as it is written, never the file. It is sent at most four times a
+/// second
+/// and is empty for a model that cannot stream. ``done`` is true once more when the request
+/// ends,
+/// however it ends.
+// MARK: - WorkflowProposeProgressEvent
+public struct WorkflowProposeProgressEvent: Codable {
+    public let askID: String
+    public let done: Bool?
+    public let stage: Stage
+    public let text: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case askID = "ask_id"
+        case done = "done"
+        case stage = "stage"
+        case text = "text"
+    }
+
+    public init(askID: String, done: Bool?, stage: Stage, text: String?) {
+        self.askID = askID
+        self.done = done
+        self.stage = stage
+        self.text = text
+    }
+}
+
+public enum Stage: String, Codable {
+    case checking = "checking"
+    case reading = "reading"
+    case thinking = "thinking"
+    case writing = "writing"
+}
+
+/// Server → every connection: ``workflow.propose.progress``. Not stored.
+///
+/// What golem is doing for a ``workflow.propose`` that has an ``ask_id``; the page that
+/// asked
+/// shows it.
+// MARK: - WorkflowProposeProgressNotification
+public struct WorkflowProposeProgressNotification: Codable {
+    public let jsonrpc: Jsonrpc?
+    public let method: WorkflowProposeProgressNotificationMethod?
+    public let params: WorkflowProposeProgressNotificationParams
+
+    public enum CodingKeys: String, CodingKey {
+        case jsonrpc = "jsonrpc"
+        case method = "method"
+        case params = "params"
+    }
+
+    public init(jsonrpc: Jsonrpc?, method: WorkflowProposeProgressNotificationMethod?, params: WorkflowProposeProgressNotificationParams) {
+        self.jsonrpc = jsonrpc
+        self.method = method
+        self.params = params
+    }
+}
+
+public enum WorkflowProposeProgressNotificationMethod: String, Codable {
+    case workflowProposeProgress = "workflow.propose.progress"
+}
+
+/// The params of ``workflow.propose.progress``: what golem is doing for a
+/// ``workflow.propose``
+/// that has an ``ask_id``.
+///
+/// ``stage`` is ``reading`` (the file and the steps are put in the prompt), ``thinking``
+/// (the
+/// model has the prompt), ``writing`` (the model's text comes) or ``checking`` (the proposed
+/// file is checked). ``text`` is the model's text so far for ``writing``, not a delta: the
+/// reply
+/// or the note as far as it is written, never the file. It is sent at most four times a
+/// second
+/// and is empty for a model that cannot stream. ``done`` is true once more when the request
+/// ends,
+/// however it ends.
+// MARK: - WorkflowProposeProgressNotificationParams
+public struct WorkflowProposeProgressNotificationParams: Codable {
+    public let askID: String
+    public let done: Bool?
+    public let stage: Stage
+    public let text: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case askID = "ask_id"
+        case done = "done"
+        case stage = "stage"
+        case text = "text"
+    }
+
+    public init(askID: String, done: Bool?, stage: Stage, text: String?) {
+        self.askID = askID
+        self.done = done
+        self.stage = stage
+        self.text = text
     }
 }
 
