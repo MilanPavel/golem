@@ -103,7 +103,7 @@ export function whyQuestion(run: Pick<WorkflowRunInfo, "error">, steps: readonly
   return `Why did this fail?${where}${reason === null ? "." : failed === undefined ? ` The run failed with: ${reason}` : ` with: ${reason}`} Explain it and what to do; change nothing.`;
 }
 
-const money = (usd: number): string => (usd === 0 ? "$0" : `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`);
+export const money = (usd: number): string => (usd === 0 ? "$0" : `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`);
 
 /** Who started it, when, how long, which models and what it cost, as the run's facts. */
 function facts(run: WorkflowRunInfo, steps: readonly WorkflowStepInfo[], now: number): string {

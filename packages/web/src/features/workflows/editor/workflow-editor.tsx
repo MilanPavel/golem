@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { actionErrorText, isAskCancelled } from "../../../store/errors.ts";
 import type { WorkflowCheckResult, WorkflowEditStepResult, WorkflowEntryInfo, WorkflowModelInfo, WorkflowOutlineStep, WorkflowProblem, WorkflowProposeResult, WorkflowSaveResult } from "../../../store/workflows.ts";
 import { Button } from "../../../ui/button.tsx";
@@ -52,6 +52,8 @@ export type WorkflowEditorProps = {
   onReveal?: (path: string) => Promise<void>;
   /** What the steps gave in the workflow's last run. Without it nothing is said about a last run. */
   lastRun?: LastRun | null;
+  /** The run the page follows, shown in the flow. */
+  flowRun?: ComponentProps<typeof Outline>["run"];
   /** Opens a run's page. Without it the last run has no link. */
   onOpenRun?: (runId: string) => void;
   /** Told whenever the text differs from the saved one, or stops doing so. */
@@ -81,7 +83,7 @@ function whereText(problem: WorkflowProblem, steps: readonly WorkflowOutlineStep
  * and the selected step. Typing redraws the outline and the problems after a pause (`workflow.check`); Save
  * (or ⌘S) writes the file (`workflow.save`) against the hash the editor started from.
  */
-export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, onOpenRun, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
+export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, flowRun, onOpenRun, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
   const readOnly = workflow.state !== "ok" || onSave === undefined || codeHash === null;
   const [text, setText] = useState(initial?.text ?? code);
   const [saved, setSaved] = useState(code);
@@ -576,6 +578,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
                 onLines={proposing ? () => undefined : showLines}
                 loop={proposing ? undefined : { selected: pickedLoop === null || selected !== null ? null : pickedLoop.id, onPick: pickLoop }}
                 reveal={flowReveal}
+                run={flowRun}
               />
             </div>
           </div>
