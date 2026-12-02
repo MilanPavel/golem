@@ -25,8 +25,9 @@ export type Trigger = 'manual' | 'try' | 'chat';
  *
  * ``only`` (with ``from_run``) makes it a try of one step: the run does the step ``from_key``
  * again and stops after it. The steps before it are taken from ``from_run``, the steps after it
- * do not run, and the run's result is that step's result. A try is refused, with the reason,
- * when the code above the step changed since ``from_run``. The run is marked ``only_step``.
+ * do not run, and the run's result is that step's result. As with a run again, a file that
+ * changed above the step does not refuse: the run says so (``from_run.file_changed``). The run
+ * is marked ``only_step``.
  */
 export interface WorkflowStartParams {
   from_key?: FromKey;

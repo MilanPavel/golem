@@ -19,6 +19,7 @@ export const TRYABLE = ["llm", "agent", "tool"];
 
 export const NO_RUN_WORDS = "Run the workflow once first; a try needs the inputs and the steps before this one.";
 export const NOT_RUN_WORDS = "This step did not run last time. Run the workflow again so that it does; a try needs the steps before this one.";
+export const CHANGED_WORDS = "The code above this step changed since that run. The try uses the earlier steps' saved results from before the change.";
 export const OUTSIDE_WORDS = "This step does something outside golem. Do it again?";
 
 type Asking = "none" | "no-run" | "not-run" | "outside";

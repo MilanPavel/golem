@@ -6,7 +6,7 @@ import type { WorkflowOutlineStep, WorkflowStepInfo } from "../../../store/workf
 import { SAMPLE_FLOW_RUN_DONE } from "../run-sample.ts";
 import { SAMPLE_DRAFT_STORIES, SAMPLE_DRAFT_STORIES_CODE, SAMPLE_DRAFT_STORIES_HASH, SAMPLE_DRAFT_STORIES_STEPS, WORKFLOWS_NOW } from "../sample.ts";
 import { WorkflowDetail } from "../workflow-detail.tsx";
-import { NO_RUN_WORDS, OUTSIDE_WORDS } from "./try-step.tsx";
+import { CHANGED_WORDS, NO_RUN_WORDS, OUTSIDE_WORDS } from "./try-step.tsx";
 
 const SEND: WorkflowOutlineStep = { ...SAMPLE_DRAFT_STORIES_STEPS.find((step) => step.id === "stories")!, id: "send", kind: "tool", title: "Send the mail", key: "send:1", title_later: [], key_later: [], loop: null, next: [] };
 const SENT: WorkflowStepInfo = { key: "send:1", kind: "tool", title: "Send the mail", status: "done", attempts: 1 };
@@ -87,4 +87,13 @@ test("the daemon's reason is shown when the try is refused", async () => {
   await open(/^Draft the stories/);
   await userEvent.click(screen.getByRole("button", { name: "Try this step" }));
   await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("the code before Draft the stories changed since that run"));
+});
+
+test("a try that started on changed code says so on the followed run, and nothing blocks it", () => {
+  const changed = { ...SAMPLE_FLOW_RUN_DONE, run: { ...SAMPLE_FLOW_RUN_DONE.run, only_step: true, from_run: { workflow_run_id: "wr_old", step_key: "stories", step_title: "Draft the stories", step_number: 2, file_changed: true } } };
+  const { unmount } = render(page({ followed: changed }));
+  expect(screen.getByText(CHANGED_WORDS)).toBeTruthy();
+  unmount();
+  render(page({ followed: { ...changed, run: { ...changed.run, from_run: { ...changed.run.from_run, file_changed: false } } } }));
+  expect(screen.queryByText(CHANGED_WORDS)).toBeNull();
 });

@@ -883,9 +883,8 @@ class WorkflowService:
         starts and records it (``file_changed``).
 
         With ``only`` the run is a try of that one step: the steps before it are taken over, the
-        step runs, and the run ends with its result. A try is refused, with the reason, when the
-        code above the step changed (the taken-over results would not be the ones that code
-        makes), so what it shows is true."""
+        step runs, and the run ends with its result. Like a run again it starts when the code above
+        the step changed and says so (``file_changed``)."""
         old = await self.runs.get_run(from_run, principal)
         if old is None:
             raise StartError(f"there is no workflow run {from_run}")
@@ -921,15 +920,6 @@ class WorkflowService:
                 )
                 is not None
             )
-        if only and changed:
-            why = (
-                None
-                if old.source_text is None
-                else code_changed_before(
-                    old.source_text, text, old.name, chosen.kind, chosen.title or from_key, from_key
-                )
-            )
-            raise StartError(why or "the file changed since that run")
         taken = [s for s in steps if s.seq < chosen.seq and s.status == "done"]
         return await self.start_run(
             entry,

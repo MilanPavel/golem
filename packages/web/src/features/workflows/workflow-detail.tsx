@@ -21,7 +21,7 @@ import { WorkflowDot } from "./workflow-dot.tsx";
 import { WorkflowEditor, type WorkflowEditorProps } from "./workflow-editor.tsx";
 import { isLive, type FollowedRun } from "./editor/run-follow.ts";
 import { RunStrip } from "./editor/run-strip.tsx";
-import type { TryRun } from "./editor/try-step.tsx";
+import { CHANGED_WORDS, type TryRun } from "./editor/try-step.tsx";
 import { WorkflowModelFact } from "./model-pill.tsx";
 import { errorLine } from "./text.ts";
 
@@ -338,6 +338,11 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
         <Facts workflow={workflow} routines={routines} runs={runs} problems={problems} workflowModel={workflowModel} now={now} onNavigate={onNavigate} />
       </header>
       {followed === null ? null : <RunStrip followed={{ ...followed, now }} outline={steps} onOpenRun={() => onNavigate(runPath(followed.run.workflow_run_id))} onClear={() => onClear?.()} />}
+      {followed !== null && followed.run.only_step === true && followed.run.from_run?.file_changed === true ? (
+        <p role="status" className="shrink-0 text-sm text-wait">
+          {CHANGED_WORDS}
+        </p>
+      ) : null}
       {stopError === null ? null : (
         <p role="alert" className="shrink-0 text-sm text-deny">
           {stopError}

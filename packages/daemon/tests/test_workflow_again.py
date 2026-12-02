@@ -346,7 +346,7 @@ async def test_a_try_inside_a_loop_stops_after_its_item(short_home: Path, tmp_pa
         await stop_daemon(app, task)
 
 
-async def test_a_try_is_refused_when_the_code_above_the_step_changed(
+async def test_a_try_starts_and_is_flagged_when_the_code_above_the_step_changed(
     short_home: Path, tmp_path: Path
 ) -> None:
     log = tmp_path / "log.txt"
@@ -359,16 +359,21 @@ async def test_a_try_is_refused_when_the_code_above_the_step_changed(
         original = path.read_text(encoding="utf-8")
         path.write_text(original.replace('note, "one", 1', 'note, "one", 5'), encoding="utf-8")
         params = {"from_run": old_id, "from_key": "two", "only": True}
-        refused = await client.call("workflow.start", params)
-        assert error_code(refused) == INVALID_PARAMS
-        assert "the code before two changed since that run" in _message(refused)
-        assert not log.exists()
-        # A change below the step is fine.
-        path.write_text(
-            original.replace('"last", note, "last"', '"last", note, "end"'), encoding="utf-8"
-        )
-        fine = rpc_result(await client.call("workflow.start", params))
-        assert fine["workflow_run_id"]
+        new_id = str(rpc_result(await client.call("workflow.start", params))["workflow_run_id"])
+        got = await _until(client, new_id, "done")
+        assert _ran(log) == ["two"]
+        assert _origin(got)["file_changed"] is True
+        assert cast(dict[str, object], got["run"])["only_step"] is True
+        # A change below the step is not flagged.
+        path.write_text(original.replace('"last", note, "last"', '"last", note, "end"'))
+        log.unlink()
+        below = rpc_result(await client.call("workflow.start", params))
+        got = await _until(client, str(below["workflow_run_id"]), "done")
+        assert _origin(got)["file_changed"] is False
+        # What cannot work is refused in words: a step the run does not have.
+        missing = await client.call("workflow.start", {**params, "from_key": "nope"})
+        assert error_code(missing) == INVALID_PARAMS
+        assert "no step" in _message(missing)
         # `only` without from_run means nothing.
         alone = await client.call("workflow.start", {"id": f"{path}::flow", "only": True})
         assert error_code(alone) == INVALID_PARAMS
