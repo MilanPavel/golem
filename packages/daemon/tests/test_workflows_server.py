@@ -339,6 +339,31 @@ async def test_resume_refuses_a_run_in_flight_cancelled_or_unknown(short_home: P
         await stop_daemon(app, task)
 
 
+async def test_stats_reads_past_runs_and_an_unknown_workflow_is_empty(short_home: Path) -> None:
+    good = _write(short_home / "workflows", "adder.py", TWO_STEPS)
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await client.call("hello", HELLO)
+        await client.call("workflow.list", {}, timeout=20)
+        ident = f"{good}::adder"
+        empty = rpc_result(await client.call("workflow.stats", {"id": ident}))
+        assert empty == {"runs": [], "usual": None, "steps": []}
+        unknown = rpc_result(await client.call("workflow.stats", {"id": "nope"}))
+        assert unknown == {"runs": [], "usual": None, "steps": []}
+        started = rpc_result(await client.call("workflow.start", {"id": ident}))
+        run_id = str(started["workflow_run_id"])
+        await _until(client, run_id, "done")
+        got = rpc_result(await client.call("workflow.stats", {"id": ident}))
+        runs = cast(Rows, got["runs"])
+        assert [(r["workflow_run_id"], r["status"]) for r in runs] == [(run_id, "done")]
+        assert cast(dict[str, object], got["usual"])["of"] == 1
+        assert [s["key"] for s in cast(Rows, got["steps"])] == ["first", "second"]
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
 async def test_get_returns_the_outline_and_tolerates_a_bad_file(short_home: Path) -> None:
     good = _write(short_home / "workflows", "adder.py", TWO_STEPS)
     bad = _write(short_home / "workflows", "bad.py", "def (:\n")

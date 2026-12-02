@@ -40863,6 +40863,225 @@ public struct StarterWorkflowStarterRoutine: Codable {
     }
 }
 
+/// ``workflow.stats``. How the past runs of the workflow ``id`` went.
+// MARK: - WorkflowStatsParams
+public struct WorkflowStatsParams: Codable {
+    public let id: String
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+    }
+
+    public init(id: String) {
+        self.id = id
+    }
+}
+
+/// How the last runs of a workflow went, from the stored runs and steps only.
+///
+/// ``runs`` are at most the last 12, oldest first, whatever their status. ``usual`` and
+/// ``steps``
+/// use only the ``done`` ones among them; ``usual`` is null when none is done. An unknown
+/// workflow has empty lists.
+// MARK: - WorkflowStatsResult
+public struct WorkflowStatsResult: Codable {
+    public let runs: [WorkflowStatsResultRun]?
+    public let steps: [StepClass]?
+    public let usual: WorkflowStatsUsualClass?
+
+    public enum CodingKeys: String, CodingKey {
+        case runs = "runs"
+        case steps = "steps"
+        case usual = "usual"
+    }
+
+    public init(runs: [WorkflowStatsResultRun]?, steps: [StepClass]?, usual: WorkflowStatsUsualClass?) {
+        self.runs = runs
+        self.steps = steps
+        self.usual = usual
+    }
+}
+
+/// One past run of a workflow, as ``WorkflowStatsResult.runs`` lists it.
+///
+/// ``duration_ms`` is null while the run has not both a start and an end. ``session_id`` is
+/// the
+/// run's headless session (``RunInfo.session_id``), null when it never had one. ``cost_usd``
+/// is
+/// the sum of the steps' ``cost_usd``, as ``WorkflowRunInfo.cost_usd`` is.
+// MARK: - WorkflowStatsResultRun
+public struct WorkflowStatsResultRun: Codable {
+    public let costUsd: Double?
+    public let durationMS: Int?
+    public let sessionID: String?
+    public let startedAt: String?
+    public let status: WorkflowRunEventStatus
+    public let workflowRunID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case durationMS = "duration_ms"
+        case sessionID = "session_id"
+        case startedAt = "started_at"
+        case status = "status"
+        case workflowRunID = "workflow_run_id"
+    }
+
+    public init(costUsd: Double?, durationMS: Int?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, workflowRunID: String) {
+        self.costUsd = costUsd
+        self.durationMS = durationMS
+        self.sessionID = sessionID
+        self.startedAt = startedAt
+        self.status = status
+        self.workflowRunID = workflowRunID
+    }
+}
+
+/// One step of the workflow and how long it usually takes.
+///
+/// ``key`` is the step key; the steps of a loop (``name: item``) are one entry, keyed by
+/// their
+/// ``title``, and their times add up within a run. ``usual_ms`` is the median over the
+/// finished
+/// runs the step ran in, and counts only runs where it has both a start and an end.
+// MARK: - StepClass
+public struct StepClass: Codable {
+    public let key: String
+    public let kind: StepKind
+    public let title: String
+    public let usualMS: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case key = "key"
+        case kind = "kind"
+        case title = "title"
+        case usualMS = "usual_ms"
+    }
+
+    public init(key: String, kind: StepKind, title: String, usualMS: Int?) {
+        self.key = key
+        self.kind = kind
+        self.title = title
+        self.usualMS = usualMS
+    }
+}
+
+public enum StepKind: String, Codable {
+    case agent = "agent"
+    case llm = "llm"
+    case notify = "notify"
+    case review = "review"
+    case skill = "skill"
+    case step = "step"
+    case tool = "tool"
+}
+
+/// What a finished (``done``) run of the workflow usually takes and costs: the medians over
+/// ``of`` runs. ``duration_ms`` is null when none of them has a start and an end.
+// MARK: - WorkflowStatsUsualClass
+public struct WorkflowStatsUsualClass: Codable {
+    public let costUsd: Double?
+    public let durationMS: Int?
+    public let of: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case durationMS = "duration_ms"
+        case of = "of"
+    }
+
+    public init(costUsd: Double?, durationMS: Int?, of: Int) {
+        self.costUsd = costUsd
+        self.durationMS = durationMS
+        self.of = of
+    }
+}
+
+/// One past run of a workflow, as ``WorkflowStatsResult.runs`` lists it.
+///
+/// ``duration_ms`` is null while the run has not both a start and an end. ``session_id`` is
+/// the
+/// run's headless session (``RunInfo.session_id``), null when it never had one. ``cost_usd``
+/// is
+/// the sum of the steps' ``cost_usd``, as ``WorkflowRunInfo.cost_usd`` is.
+// MARK: - WorkflowStatsRun
+public struct WorkflowStatsRun: Codable {
+    public let costUsd: Double?
+    public let durationMS: Int?
+    public let sessionID: String?
+    public let startedAt: String?
+    public let status: WorkflowRunEventStatus
+    public let workflowRunID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case durationMS = "duration_ms"
+        case sessionID = "session_id"
+        case startedAt = "started_at"
+        case status = "status"
+        case workflowRunID = "workflow_run_id"
+    }
+
+    public init(costUsd: Double?, durationMS: Int?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, workflowRunID: String) {
+        self.costUsd = costUsd
+        self.durationMS = durationMS
+        self.sessionID = sessionID
+        self.startedAt = startedAt
+        self.status = status
+        self.workflowRunID = workflowRunID
+    }
+}
+
+/// One step of the workflow and how long it usually takes.
+///
+/// ``key`` is the step key; the steps of a loop (``name: item``) are one entry, keyed by
+/// their
+/// ``title``, and their times add up within a run. ``usual_ms`` is the median over the
+/// finished
+/// runs the step ran in, and counts only runs where it has both a start and an end.
+// MARK: - WorkflowStatsStep
+public struct WorkflowStatsStep: Codable {
+    public let key: String
+    public let kind: StepKind
+    public let title: String
+    public let usualMS: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case key = "key"
+        case kind = "kind"
+        case title = "title"
+        case usualMS = "usual_ms"
+    }
+
+    public init(key: String, kind: StepKind, title: String, usualMS: Int?) {
+        self.key = key
+        self.kind = kind
+        self.title = title
+        self.usualMS = usualMS
+    }
+}
+
+/// What a finished (``done``) run of the workflow usually takes and costs: the medians over
+/// ``of`` runs. ``duration_ms`` is null when none of them has a start and an end.
+// MARK: - WorkflowStatsUsual
+public struct WorkflowStatsUsual: Codable {
+    public let costUsd: Double?
+    public let durationMS: Int?
+    public let of: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case costUsd = "cost_usd"
+        case durationMS = "duration_ms"
+        case of = "of"
+    }
+
+    public init(costUsd: Double?, durationMS: Int?, of: Int) {
+        self.costUsd = costUsd
+        self.durationMS = durationMS
+        self.of = of
+    }
+}
+
 /// ``workflow.status``. A run and its steps.
 // MARK: - WorkflowStatusParams
 public struct WorkflowStatusParams: Codable {
@@ -40889,7 +41108,7 @@ public struct WorkflowStatusParams: Codable {
 public struct WorkflowStatusResult: Codable {
     public let reviews: [ReviewElement]?
     public let run: WorkflowStatusResultRun
-    public let steps: [StepClass]?
+    public let steps: [WorkflowStatusResultStep]?
 
     public enum CodingKeys: String, CodingKey {
         case reviews = "reviews"
@@ -40897,7 +41116,7 @@ public struct WorkflowStatusResult: Codable {
         case steps = "steps"
     }
 
-    public init(reviews: [ReviewElement]?, run: WorkflowStatusResultRun, steps: [StepClass]?) {
+    public init(reviews: [ReviewElement]?, run: WorkflowStatusResultRun, steps: [WorkflowStatusResultStep]?) {
         self.reviews = reviews
         self.run = run
         self.steps = steps
@@ -41079,8 +41298,8 @@ public struct IndigoWorkflowOutput: Codable {
 /// step.
 /// ``in_doubt`` is a step that may have had its effect before the daemon stopped.
 /// ``result`` is the step's saved JSON, parsed, or null while it has none.
-// MARK: - StepClass
-public struct StepClass: Codable {
+// MARK: - WorkflowStatusResultStep
+public struct WorkflowStatusResultStep: Codable {
     public let attempts: Int?
     public let childSessionID: String?
     public let costUsd: Double?
@@ -41144,16 +41363,6 @@ public struct StepClass: Codable {
         self.status = status
         self.title = title
     }
-}
-
-public enum StepKind: String, Codable {
-    case agent = "agent"
-    case llm = "llm"
-    case notify = "notify"
-    case review = "review"
-    case skill = "skill"
-    case step = "step"
-    case tool = "tool"
 }
 
 public enum StepStatus: String, Codable {

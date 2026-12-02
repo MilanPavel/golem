@@ -64,6 +64,8 @@ export function keepQueriesHonest(client: QueryWiringClient, queryClient: QueryC
     client.onWorkflowEvent((notice) => {
       // A workflow run starts, waits or ends: its row in Runs changes. A step or an output does not need the list again.
       if (notice.kind === "run" || notice.method === "workflow.step.waiting") stale("run.list");
+      // A run that starts or ends changes what the past runs say.
+      if (notice.kind === "run") stale("workflow.stats");
       // The open run view follows its steps, outputs and result as the events carry them, with no second read.
       const key = liveStatusKey(notice.params.workflow_run_id);
       const cached = queryClient.getQueryData<WorkflowStatusResult>(key);

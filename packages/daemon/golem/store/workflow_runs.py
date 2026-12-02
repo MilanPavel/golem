@@ -23,6 +23,8 @@ __all__ = [
     "IDEMPOTENCY_KEEP",
     "IdempotencyConflictError",
     "IdempotentReplayError",
+    "StatsRun",
+    "StatsStep",
     "WorkflowOutputRecord",
     "WorkflowReviewRecord",
     "WorkflowRunRecord",
@@ -121,6 +123,31 @@ class WorkflowStepRecord:
     group_title: str | None
     reused_from: str | None = None
     """The run this step's saved result was taken from, when the run started again from a step."""
+
+
+@dataclass(frozen=True, slots=True)
+class StatsStep:
+    """What ``workflow.stats`` needs of one step."""
+
+    step_key: str
+    kind: str
+    title: str | None
+    item: str | None
+    cost_usd: float | None
+    started_at: str | None
+    finished_at: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class StatsRun:
+    """What ``workflow.stats`` needs of one run: its row's times and its steps."""
+
+    workflow_run_id: str
+    session_id: str | None
+    status: str
+    started_at: str | None
+    finished_at: str | None
+    steps: list[StatsStep]
 
 
 @dataclass(frozen=True, slots=True)
@@ -386,6 +413,48 @@ class WorkflowRuns:
             if row["reviewing__"]:
                 reviewing_ids.add(record.workflow_run_id)
         return runs, reviewing_ids
+
+    async def recent_with_steps(self, workflow_id: str, limit: int) -> list[StatsRun]:
+        """The last ``limit`` runs of a workflow with their steps, oldest first, in one query.
+
+        Tries (runs of one step, ``only_step`` set) are left out.
+        """
+        rows = await self._database.fetch_all(
+            "SELECT r.workflow_run_id, r.session_id, r.status, r.started_at, r.finished_at,"
+            " s.step_key, s.kind, s.title, s.item, s.cost_usd,"
+            " s.started_at AS step_started_at, s.finished_at AS step_finished_at"
+            " FROM (SELECT rowid AS rid, * FROM workflow_runs WHERE workflow_id = ?"
+            " AND only_step IS NULL ORDER BY created_at DESC, rowid DESC LIMIT ?) r"
+            " LEFT JOIN workflow_steps s ON s.workflow_run_id = r.workflow_run_id"
+            " ORDER BY r.created_at, r.rid, s.seq",
+            (workflow_id, limit),
+        )
+        runs: dict[str, StatsRun] = {}
+        for row in rows:
+            run = runs.get(row["workflow_run_id"])
+            if run is None:
+                run = StatsRun(
+                    row["workflow_run_id"],
+                    row["session_id"],
+                    row["status"],
+                    row["started_at"],
+                    row["finished_at"],
+                    [],
+                )
+                runs[run.workflow_run_id] = run
+            if row["step_key"] is not None:
+                run.steps.append(
+                    StatsStep(
+                        row["step_key"],
+                        row["kind"],
+                        row["title"],
+                        row["item"],
+                        row["cost_usd"],
+                        row["step_started_at"],
+                        row["step_finished_at"],
+                    )
+                )
+        return list(runs.values())
 
     async def cost_of(self, run_id: str) -> float:
         """The sum of the ``cost_usd`` the run's steps recorded."""

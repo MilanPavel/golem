@@ -128,6 +128,7 @@ import type { WorkflowStartersResult } from "../../protocol/gen/workflow-starter
 import type { WorkflowAddStarterResult } from "../../protocol/gen/workflow-add-starter-result.ts";
 import type { WorkflowRunEvent } from "../../protocol/gen/workflow-run-event.ts";
 import type { WorkflowStartResult } from "../../protocol/gen/workflow-start-result.ts";
+import type { WorkflowStatsResult } from "../../protocol/gen/workflow-stats-result.ts";
 import type { WorkflowStatusResult } from "../../protocol/gen/workflow-status-result.ts";
 import type { WorkflowStepEvent } from "../../protocol/gen/workflow-step-event.ts";
 import type { WorkflowOutputEvent } from "../../protocol/gen/workflow-output-event.ts";
@@ -450,6 +451,12 @@ export function isWorkflowStartResult(value: unknown): value is WorkflowStartRes
 export function isWorkflowStatusResult(value: unknown): value is WorkflowStatusResult {
   const run = isRecord(value) ? value["run"] : null;
   return isRecord(value) && isRecord(run) && typeof run["workflow_run_id"] === "string" && Array.isArray(value["steps"]);
+}
+
+export function isWorkflowStatsResult(value: unknown): value is WorkflowStatsResult {
+  if (!isRecord(value) || !Array.isArray(value["runs"]) || !Array.isArray(value["steps"])) return false;
+  const usual = value["usual"];
+  return usual === undefined || usual === null || (isRecord(usual) && typeof usual["of"] === "number");
 }
 
 export function isWorkflowCancelResult(value: unknown): value is WorkflowCancelResult {

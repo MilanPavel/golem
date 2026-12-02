@@ -1,0 +1,48 @@
+{
+  "additionalProperties": false,
+  "description": "One step of the workflow and how long it usually takes.\n\n``key`` is the step key; the steps of a loop (``name: item``) are one entry, keyed by their\n``title``, and their times add up within a run. ``usual_ms`` is the median over the finished\nruns the step ran in, and counts only runs where it has both a start and an end.",
+  "properties": {
+    "key": {
+      "minLength": 1,
+      "title": "Key",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "step",
+        "agent",
+        "review",
+        "notify",
+        "llm",
+        "tool",
+        "skill"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "usual_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Usual Ms"
+    }
+  },
+  "required": [
+    "key",
+    "title",
+    "kind"
+  ],
+  "title": "WorkflowStatsStep",
+  "type": "object"
+}

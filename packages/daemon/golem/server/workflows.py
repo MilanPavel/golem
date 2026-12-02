@@ -58,6 +58,7 @@ from golem.workflows.service import (
 )
 from golem.workflows.starter import STARTERS, StarterError
 from golem.workflows.starter import get as get_starter
+from golem.workflows.stats import STATS_RUNS, stats_of
 from golem_protocol.commands import (
     RoutineUpdateParams,
     WorkflowAddStarterParams,
@@ -110,6 +111,8 @@ from golem_protocol.commands import (
     WorkflowStartersResult,
     WorkflowStartParams,
     WorkflowStartResult,
+    WorkflowStatsParams,
+    WorkflowStatsResult,
     WorkflowStatusParams,
     WorkflowStatusResult,
     WorkflowStepInfo,
@@ -856,6 +859,12 @@ async def workflow_status(
     )
 
 
+async def workflow_stats(ctx: RequestContext, params: WorkflowStatsParams) -> WorkflowStatsResult:
+    """How the last runs of a workflow went: one read of the stored runs and steps."""
+    service = _service(ctx)
+    return stats_of(await service.runs.recent_with_steps(params.id, STATS_RUNS))
+
+
 def _cursor(run: WorkflowRunRecord) -> str:
     raw = json.dumps([run.created_at, run.workflow_run_id]).encode("utf-8")
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
@@ -1032,5 +1041,6 @@ __all__ = [
     "workflow_review_answer_all",
     "workflow_save",
     "workflow_start",
+    "workflow_stats",
     "workflow_status",
 ]

@@ -127,6 +127,7 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "workflow.edit_step": "browser",
     "workflow.start": "browser",
     "workflow.status": "browser",
+    "workflow.stats": "browser",
     "workflow.runs": "browser",
     "workflow.events": "browser",
     "workflow.read_output": "browser",

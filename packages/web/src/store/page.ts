@@ -18,7 +18,7 @@ import { SKILL_LIST_KEY } from "./skills.ts";
 import { MEMORY_LIST_KEY, MEMORY_PAGE, type MemoryExportParams, type MemoryExportResult, type MemoryListRequest, type MemoryListResult, type MemoryPrivacy, type MemoryScope } from "./memory.ts";
 import { INBOX_POSTS_KEY, ROUTINE_GET_KEY, ROUTINE_LIST_KEY, type InboxListResult, type RoutineGetResult, type RoutineInfo, type RoutineListResult, type RoutineRunResult } from "./routines.ts";
 import { RUN_LIST_KEY, type RunListResult } from "./runs.ts";
-import { WORKFLOW_LIST_KEY, WORKFLOW_STATUS_KEY, workflowGetKey, type ReviewVerdict, type WorkflowAddStarterResult, type WorkflowCancelResult, type WorkflowCheckResult, type WorkflowProposeResult, type WorkflowProposeCancelResult, type WorkflowProposeProgressEvent, type WorkflowCreateResult, type WorkflowDraftResult, type WorkflowSaveResult, type WorkflowGetResult, type WorkflowListResult, type WorkflowStartersResult, type WorkflowReadOutputResult, type WorkflowResumeResult, type WorkflowStatusResult, type WorkflowEditStepResult, type WorkflowTarget } from "./workflows.ts";
+import { WORKFLOW_LIST_KEY, WORKFLOW_STATUS_KEY, workflowGetKey, type ReviewVerdict, type WorkflowAddStarterResult, type WorkflowCancelResult, type WorkflowCheckResult, type WorkflowProposeResult, type WorkflowProposeCancelResult, type WorkflowProposeProgressEvent, type WorkflowCreateResult, type WorkflowDraftResult, type WorkflowSaveResult, type WorkflowGetResult, type WorkflowListResult, type WorkflowStartersResult, type WorkflowReadOutputResult, type WorkflowResumeResult, type WorkflowStatsResult, type WorkflowStatusResult, type WorkflowEditStepResult, type WorkflowTarget } from "./workflows.ts";
 import { DATA_DESCRIBE_KEY, DATA_LIST_KEY, DATA_NOTES_KEY, dataAnswer, type DataBrowseKeepResult, type DataBrowseKeepView, type DataBrowseResult, type DataBrowseView, type DataProfileResult, type DataAddParams, type DataAnswer, type DataExportParams, type DataExportResult, type DataExtensionName, type DataResult, type DataResultPageParams, type DataDescribeResult, type DataInspectParams, type DataInspectResult, type DataListResult, type DataNotesGetResult, type DataSource, type DataUpdateParams, type DataUrlCheckResult, type DataSnapshotPlanResult, type DataRunParams, type DataSaveQueryParams, type DataSavedQuery } from "./data.ts";
 import { createPulls, type Pulls } from "./pulls.ts";
 import { createQueryClient, keepQueriesHonest } from "./query.ts";
@@ -118,6 +118,7 @@ export type PageClient = Pick<
   | "openWorkflowFolder"
   | "closeWorkflowFolder"
   | "workflowStatus"
+  | "workflowStats"
   | "cancelWorkflow"
   | "resumeWorkflow"
   | "readWorkflowOutput"
@@ -615,6 +616,7 @@ export type PageQueries = {
   workflowGet(id: string): Promise<WorkflowGetResult>;
   /** One run of a workflow, with its steps and the reviews that wait. */
   workflowStatus(workflowRunId: string): Promise<WorkflowStatusResult>;
+  workflowStats(id: string): Promise<WorkflowStatsResult>;
   /** Every data source the person can see, or the news that the daemon does not know `data.list`. */
   dataList(project: string | null): Promise<DataAnswer<DataListResult>>;
   /** One source with its tables and sample. With `table`, that table's sample on its own. */
@@ -771,6 +773,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       workflowStarters: () => client.listWorkflowStarters(),
       workflowGet: (id) => client.getWorkflow(id),
       workflowStatus: (workflowRunId) => client.workflowStatus(workflowRunId),
+      workflowStats: (id) => client.workflowStats(id),
       dataList: (project) => dataAnswer(() => (project === null ? client.listData() : client.listData(project))),
       dataDescribe: (name, table, project) => dataAnswer(() => (project !== null ? client.describeData(name, table ?? undefined, project) : table === null ? client.describeData(name) : client.describeData(name, table))),
       dataProfile: (name, table, project) => dataAnswer(() => (project === null ? client.profileData(name, table) : client.profileData(name, table, project))),

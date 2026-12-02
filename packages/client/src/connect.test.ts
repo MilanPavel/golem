@@ -3061,6 +3061,39 @@ test("startWorkflowAgain sends from_run and from_key and nothing else", async ()
   }
 });
 
+test("workflowStats sends the id and checks the result", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const stats = {
+    runs: [{ workflow_run_id: "wr_1", session_id: null, status: "done", started_at: "t", duration_ms: 4000, cost_usd: 0.1 }],
+    usual: { duration_ms: 4000, cost_usd: 0.1, of: 1 },
+    steps: [{ key: "fetch", title: "fetch", kind: "step", usual_ms: 2000 }],
+  };
+  const daemon = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: { "workflow.stats": stats },
+      onRequest: (_socket, method, params) => {
+        if (method === "workflow.stats") seen.push(params);
+      },
+    });
+  });
+  const bad = await listen((socket) => {
+    attach(socket, { answerPing: true, results: { "workflow.stats": { runs: "no" } } });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  const refused = connectGolem({ socketPath: bad.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    assert.deepEqual(await client.workflowStats("w1"), stats);
+    assert.deepEqual(seen, [{ id: "w1" }]);
+    await assert.rejects(() => refused.workflowStats("w1"), /invalid workflow.stats result/);
+  } finally {
+    client.close();
+    refused.close();
+    await daemon.close();
+    await bad.close();
+  }
+});
+
 test("an ask with an id sends ask_id, hears its progress, and is stopped by cancelWorkflowAsk", async () => {
   const seen: [string, Record<string, unknown>][] = [];
   const reply = { code: "x\n", note: "n", steps: [], problems: [], model: "m", kind: "answer", answer: "a" };

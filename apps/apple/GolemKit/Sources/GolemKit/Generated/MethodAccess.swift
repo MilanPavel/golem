@@ -223,6 +223,7 @@ public enum MethodAccess {
         "workflow.save",
         "workflow.start",
         "workflow.starters",
+        "workflow.stats",
         "workflow.status",
     ]
 
