@@ -14,7 +14,7 @@ const ITALIC = 1;
 const BOLD = 2;
 
 /** The text as coloured lines, once Shiki has loaded. Until then, and for a grammar that fails, there are none. */
-function useTokens(text: string, language: Language): readonly (readonly Token[])[] | null {
+export function useTokens(text: string, language: Language): readonly (readonly Token[])[] | null {
   const [tokens, setTokens] = useState<{ text: string; lines: readonly (readonly Token[])[] } | null>(null);
   useEffect(() => {
     let live = true;
@@ -34,6 +34,32 @@ function useTokens(text: string, language: Language): readonly (readonly Token[]
   return tokens !== null && tokens.text === text ? tokens.lines : null;
 }
 
+
+/** The text as coloured lines, or plain until the tokens are there. */
+export function TokenLines({ value, tokens }: { value: string; tokens: readonly (readonly Token[])[] | null }) {
+  if (tokens === null) return <>{value}</>;
+  return (
+    <>
+      {tokens.map((line, at) => (
+        <span key={at}>
+          {line.map((token, index) => (
+            <span
+              key={index}
+              style={{
+                ...(token.color ? { color: token.color } : {}),
+                ...(token.fontStyle !== undefined && token.fontStyle & ITALIC ? { fontStyle: "italic" } : {}),
+                ...(token.fontStyle !== undefined && token.fontStyle & BOLD ? { fontWeight: 600 } : {}),
+              }}
+            >
+              {token.content}
+            </span>
+          ))}
+          {at < tokens.length - 1 ? "\n" : ""}
+        </span>
+      ))}
+    </>
+  );
+}
 
 /** Moves the highlighted text, the gutter and the bands to the textarea's scroll. The bands are placed by line, so they move with the text. */
 function followScroll(box: HTMLTextAreaElement, under: HTMLElement | null, gutter: HTMLElement | null, bands: HTMLElement | null, notes: HTMLElement | null = null): void {
@@ -152,25 +178,7 @@ export function CodeEditor({
           </div>
         </div>
         <pre ref={under} aria-hidden="true" className="code-editor-layer absolute inset-0 overflow-hidden text-ink">
-          {tokens === null
-            ? value
-            : tokens.map((line, at) => (
-                <span key={at}>
-                  {line.map((token, index) => (
-                    <span
-                      key={index}
-                      style={{
-                        ...(token.color ? { color: token.color } : {}),
-                        ...(token.fontStyle !== undefined && token.fontStyle & ITALIC ? { fontStyle: "italic" } : {}),
-                        ...(token.fontStyle !== undefined && token.fontStyle & BOLD ? { fontWeight: 600 } : {}),
-                      }}
-                    >
-                      {token.content}
-                    </span>
-                  ))}
-                  {at < tokens.length - 1 ? "\n" : ""}
-                </span>
-              ))}
+          <TokenLines value={value} tokens={tokens} />
           {"\n"}
         </pre>
         <textarea

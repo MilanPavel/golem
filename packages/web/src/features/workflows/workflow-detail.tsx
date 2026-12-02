@@ -98,7 +98,7 @@ const FACT = "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 -mx-1.5 
 const FACT_LINK = `${FACT} outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2`;
 const FACT_ICON = "size-3.5 shrink-0 text-faint";
 
-function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, onReveal, lastRun, tryRun, flowRun, onOpenRun, onDirtyChange, onProblemsChange, initialEditor, slots }: Pick<WorkflowDetailProps, "workflow" | "steps" | "code" | "codeHash" | "onCheck" | "onSave" | "onPropose" | "onEditStep" | "agents" | "models" | "workflowModel" | "onReveal" | "initialEditor" | "lastRun"> & { flowRun?: WorkflowEditorProps["flowRun"]; tryRun?: WorkflowEditorProps["tryRun"]; slots: HeaderSlots } & { onDirtyChange: (dirty: boolean) => void; onProblemsChange: (count: number | null) => void; onOpenAgent: (name: string) => void; onOpenRun: (runId: string) => void }) {
+function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, onReveal, lastRun, tryRun, flowRun, onRun, onOpenRun, onDirtyChange, onProblemsChange, initialEditor, slots }: Pick<WorkflowDetailProps, "workflow" | "steps" | "code" | "codeHash" | "onCheck" | "onSave" | "onPropose" | "onEditStep" | "agents" | "models" | "workflowModel" | "onReveal" | "initialEditor" | "lastRun"> & { flowRun?: WorkflowEditorProps["flowRun"]; onRun?: () => void; tryRun?: WorkflowEditorProps["tryRun"]; slots: HeaderSlots } & { onDirtyChange: (dirty: boolean) => void; onProblemsChange: (count: number | null) => void; onOpenAgent: (name: string) => void; onOpenRun: (runId: string) => void }) {
   if (code === null) {
     return (
       <div className="flex flex-col gap-2">
@@ -127,6 +127,7 @@ function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, 
       lastRun={lastRun}
       tryRun={tryRun}
       flowRun={flowRun}
+      onRun={onRun}
       onOpenRun={onOpenRun}
       headerSlots={slots}
       onDirtyChange={onDirtyChange}
@@ -348,7 +349,7 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
           onCancel={() => setRunOpen(false)} onChooseFolder={onChooseFolder} />}
       {workflow.state === "broken" && workflow.error ? <ErrorBox error={workflow.error} /> : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <CodeTab workflow={workflow} steps={steps} code={code} codeHash={codeHash} onCheck={onCheck} onSave={onSave} onPropose={onPropose} onEditStep={onEditStep} agents={agents} models={models} workflowModel={workflowModel} onOpenAgent={() => onNavigate(settingsPath("agents"))} onReveal={onReveal} onDirtyChange={onDirtyChange} onProblemsChange={onProblemsChange} initialEditor={initialEditor} lastRun={lastRun} tryRun={tryRun === undefined ? undefined : { ...tryRun, onRun: onStart === undefined ? undefined : () => setRunOpen(true) }} flowRun={flowRun} slots={{ model: modelSlot, controls: controlsSlot }} onOpenRun={(runId) => onNavigate(runPath(runId))} />
+        <CodeTab workflow={workflow} steps={steps} code={code} codeHash={codeHash} onCheck={onCheck} onSave={onSave} onPropose={onPropose} onEditStep={onEditStep} agents={agents} models={models} workflowModel={workflowModel} onOpenAgent={() => onNavigate(settingsPath("agents"))} onReveal={onReveal} onDirtyChange={onDirtyChange} onProblemsChange={onProblemsChange} initialEditor={initialEditor} lastRun={lastRun} tryRun={tryRun === undefined ? undefined : { ...tryRun, onRun: onStart === undefined ? undefined : () => setRunOpen(true) }} flowRun={flowRun} onRun={running || workflow.state !== "ok" || onStart === undefined ? undefined : () => setRunOpen(true)} slots={{ model: modelSlot, controls: controlsSlot }} onOpenRun={(runId) => onNavigate(runPath(runId))} />
       </div>
     </div>
   );

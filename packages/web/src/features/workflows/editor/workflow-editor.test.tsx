@@ -687,7 +687,7 @@ test("a step card says its kind in words, its repeat and its condition, and a gr
   const steps = [
     { id: "a", kind: "step", title: "Check folder", lines: [12, 12] as [number, number], item: "golem", group: "parallel-1", group_title: "Both folders" },
     { id: "b", kind: "step", title: "Check folder", lines: [13, 13] as [number, number], item: "web", group: "parallel-1", group_title: "Both folders" },
-    { id: "c", kind: "notify", title: "Tell me", lines: [17, 17] as [number, number], for_each: "f in folders", condition: "found" },
+    { id: "c", kind: "notify", title: "Tell me", lines: [17, 17] as [number, number], for_each: "f in folders", condition: "found", maybe: true },
   ];
   render(editor({ steps }));
   const items = within(screen.getByRole("list", { name: "Outline" })).getAllByRole("listitem");

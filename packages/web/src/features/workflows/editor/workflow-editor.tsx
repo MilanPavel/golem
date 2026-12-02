@@ -61,6 +61,8 @@ export type WorkflowEditorProps = {
   tryRun?: TryRun;
   /** The run the page follows, shown in the flow. */
   flowRun?: ComponentProps<typeof Outline>["run"];
+  /** Opens the Run dialog: R in the flow. Without it, R does nothing and the hint is left out. */
+  onRun?: () => void;
   /** Opens a run's page. Without it the last run has no link. */
   onOpenRun?: (runId: string) => void;
   /** The page header's places for the model and for Save and the view switch. With them the editor draws no row of its own; without them (a page that has no header) it draws that row above the flow. */
@@ -92,7 +94,7 @@ function whereText(problem: WorkflowProblem, steps: readonly WorkflowOutlineStep
  * and the selected step. Typing redraws the outline and the problems after a pause (`workflow.check`); Save
  * (or ⌘S) writes the file (`workflow.save`) against the hash the editor started from.
  */
-export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, tryRun, flowRun, onOpenRun, headerSlots, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
+export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, tryRun, flowRun, onRun, onOpenRun, headerSlots, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
   const readOnly = workflow.state !== "ok" || onSave === undefined || codeHash === null;
   const [text, setText] = useState(initial?.text ?? code);
   const [saved, setSaved] = useState(code);
@@ -483,6 +485,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
         onAsk={onPropose === undefined || readOnly ? undefined : () => askBox.current?.focus()}
         refused={initial?.refusedField ?? null}
         tryRun={workflow.state === "ok" ? tryRun : undefined}
+        peek={view === "outline" ? { onEdit: () => showLines(selected) } : undefined}
         last={lastRun === null || lastRun === undefined || lastGave.length === 0 ? undefined : <LastRunBlock given={lastGave} when={lastRun.when} onOpen={onOpenRun === undefined ? undefined : () => onOpenRun(lastRun.runId)} />}
       />
     );
@@ -605,6 +608,9 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
                 loop={proposing ? undefined : { selected: pickedLoop === null || selected !== null ? null : pickedLoop.id, onPick: pickLoop }}
                 reveal={flowReveal}
                 run={flowRun}
+                takes={workflow.inputs?.map((input) => input.name)}
+                onRun={onRun}
+                onAsk={onPropose === undefined || readOnly ? undefined : () => askBox.current?.focus()}
               />
               </div>
             </div>

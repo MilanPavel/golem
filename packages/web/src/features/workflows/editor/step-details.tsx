@@ -4,6 +4,7 @@ import { Button } from "../../../ui/button.tsx";
 import { Code } from "../../../ui/code.tsx";
 import { Fact, SavedRow, StepFields } from "../step-fields.tsx";
 import { stepRange, stepUses } from "../text.ts";
+import { CodePeek } from "./code-peek.tsx";
 import { TRYABLE, TryStep, type TryRun } from "./try-step.tsx";
 
 type StepDetailsProps = {
@@ -28,6 +29,8 @@ type StepDetailsProps = {
   last?: ReactNode;
   /** The run a try of this step takes its earlier steps from, and what to do on a click. Without it, no "Try this step". */
   tryRun?: TryRun;
+  /** Ends the open step with its lines of code, read only, and what its "Edit" does. Without it, no peek (the code pane shows the lines). */
+  peek?: { onEdit: () => void };
 };
 
 /** The call a code step runs: its first line that is not a decorator. */
@@ -40,14 +43,17 @@ function callOf(step: WorkflowOutlineStep, text: string): string | null {
 }
 
 /**
- * What an open step shows under its row: short facts, and no row that has nothing to say. The step's own code is not
- * repeated here; the code pane shows it.
+ * What an open step shows under its row: short facts, and no row that has nothing to say. It ends with its lines of
+ * code when `peek` is given (the Flow view); beside the code pane the pane shows them and there is no peek.
  */
-export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenAgent, onJump, onPick, onAsk, refused, last, tryRun }: StepDetailsProps) {
+export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenAgent, onJump, onPick, onAsk, refused, last, tryRun, peek }: StepDetailsProps) {
+  const range = stepRange(step);
   const editable = onEdit !== undefined && step.kind !== "code";
   const brief = step.brief_line === null || step.brief_line === undefined ? null : (text.split("\n")[step.brief_line - 1]?.trim() ?? null);
   const uses = stepUses(steps, step);
-  const call = step.kind === "code" ? callOf(step, text) : null;
+  const call = step.kind === "code" && step.small !== true ? callOf(step, text) : null;
+  // A small step whose line is its own name: the line says the code once, so no peek repeats it.
+  const ownCode = step.small === true && !step.does;
   const later = (step.title_later ?? []).filter((title) => title !== "");
   const sends = step.kind === "agent" && editable ? null : brief;
   return (
@@ -60,11 +66,9 @@ export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenA
             </span>
           </Fact>
         ) : null}
-        {step.condition ? (
-          <Fact label="Runs only when">
-            <Code tone="muted">{step.condition}</Code>
-          </Fact>
-        ) : null}
+        {step.maybe !== true ? null : (
+          <Fact label="Runs only when">{step.condition ? <Code tone="muted">{step.condition}</Code> : <span>The code decides. It may be skipped.</span>}</Fact>
+        )}
         {later.length === 0 ? null : (
           <Fact label="On a later try">
             <span>The step is then called {later.map((title, at) => `${at === 0 ? "" : ", then "}“${title}”`).join("")}.</span>
@@ -98,6 +102,16 @@ export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenA
         {step.kind === "code" ? null : <SavedRow step={step} onEdit={editable ? onEdit : undefined} onJump={onJump} refused={refused} />}
       </dl>
       {last}
+      {peek === undefined || range === null ? null : ownCode ? (
+        <p className="m-0 flex items-center gap-1 text-xs text-faint tabular-nums">
+          <span>{range[0] === range[1] ? `Line ${range[0]}` : `Lines ${range[0]}–${range[1]}`} ·</span>
+          <button type="button" aria-label={`Edit ${range[0] === range[1] ? "line" : "lines"} ${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`} in the code`} onClick={peek.onEdit} className="rounded-sm px-1.5 py-px text-xs text-muted outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2">
+            Edit ↗
+          </button>
+        </p>
+      ) : (
+        <CodePeek text={text} first={range[0]} last={range[1]} onEdit={peek.onEdit} />
+      )}
       {onEdit === undefined && step.kind !== "code" ? <p className="m-0 text-xs text-faint">Read only. Each fact is read from the code. Change the code to change a step.</p> : null}
       {onAsk === undefined && (tryRun === undefined || !TRYABLE.includes(step.kind)) ? null : (
         <div className="flex flex-wrap items-start gap-2">

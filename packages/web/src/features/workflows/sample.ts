@@ -60,7 +60,7 @@ export const SAMPLE_PR_DIGEST_STEPS: WorkflowOutlineStep[] = [
   step("s1", "tool", "List the pull requests", 12, 12, { does: "Reads the open pull requests of the repository." }),
   step("s2", "llm", "Summarise each pull request", 15, 17, { for_each: "pulls", does: "Writes one line about each pull request.", after: ["s1"] }),
   step("s3", "review", "Check the digest", 20, 20, { does: "Asks you to look at the digest before it goes out.", after: ["s2"] }),
-  step("s4", "notify", "Tell you", 23, 23, { condition: 'reviewed["verdict"] != "reject"' }),
+  step("s4", "notify", "Tell you", 23, 23, { condition: 'reviewed["verdict"] != "reject"', maybe: true }),
 ];
 
 /** The hash `workflow.get` gave for the sample code. */
@@ -89,7 +89,7 @@ export const SAMPLE_PR_DIGEST_EDITED_CODE = SAMPLE_PR_DIGEST_CODE.replace('    r
 export const SAMPLE_PR_DIGEST_EDITED_STEPS: WorkflowOutlineStep[] = [
   SAMPLE_PR_DIGEST_STEPS[0]!,
   SAMPLE_PR_DIGEST_STEPS[1]!,
-  step("s4", "notify", "Tell you", 22, 22, { condition: 'reviewed["verdict"] != "reject"' }),
+  step("s4", "notify", "Tell you", 22, 22, { condition: 'reviewed["verdict"] != "reject"', maybe: true }),
 ];
 
 /** What `workflow.check` finds in a text with a budget that is not text, an unknown agent, and a paid model in a local-only folder. */
@@ -122,7 +122,7 @@ export const SAMPLE_PR_DIGEST_PROPOSAL: WorkflowProposeResult = {
     step("s2", "code", "Leave out drafts", 14, 14),
     step("s3", "llm", "Summarise each pull request", 16, 18, { for_each: "pulls", budget: "$0.10" }),
     step("s4", "review", "Check the digest", 21, 21),
-    step("s5", "notify", "Tell you", 24, 24, { condition: 'reviewed["verdict"] != "reject"' }),
+    step("s5", "notify", "Tell you", 24, 24, { condition: 'reviewed["verdict"] != "reject"', maybe: true }),
   ],
   problems: [],
   model: "ollama/qwen3:14b",
