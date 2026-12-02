@@ -34,12 +34,18 @@ export type OutlineStepLike = {
   loop?: LoopLike | null;
   /** What happens after the step, when the code shows it plainly. */
   next?: readonly NextLike[] | null;
+  /** A code step with no words of its own: its title is its source text. Clients fold these. */
+  small?: boolean;
+  /** The step is under an `if` and may be skipped. */
+  maybe?: boolean;
+  /** For the Finish step: the keys or fields it gives back. */
+  gives?: readonly string[] | null;
 };
 
 /** The parts of a `WorkflowOutlineLoop` these words read. */
 export type LoopLike = { id: string; title: string };
 /** The parts of a `WorkflowOutlineNext` these words read. */
-export type NextLike = { when: string; to: string };
+export type NextLike = { when: string; to: string; text?: string | null; scope?: string | null };
 
 export type OutlineRow = {
   /** From 1, in file order. */
@@ -110,10 +116,17 @@ export function loopWords(loop: LoopLike | null | undefined): string | null {
   return loop !== null && loop !== undefined && loop.title !== "" ? loop.title : null;
 }
 
-/** What happens after a step, one line each: an error, a condition that ends the workflow, or the end of the loop. */
+/** How a group of small steps reads: `1 small step of Python`, `3 small steps of Python`. Empty for none. */
+export function smallWords(count: number): string {
+  if (count < 1) return "";
+  return `${count} small ${count === 1 ? "step" : "steps"} of Python`;
+}
+
+/** What happens after a step, one line each: an error, a condition that ends the workflow, or the end of the loop. A stop says why when the code does. */
 export function nextWords(next: readonly NextLike[] | null | undefined): string[] {
-  return (next ?? []).map(({ when, to }) => {
-    const target = to === "next_try" ? "try again" : to === "finish" ? "finish" : to;
+  return (next ?? []).map(({ when, to, text }) => {
+    const said = text !== null && text !== undefined && text !== "" ? text : null;
+    const target = to === "next_try" ? "try again" : to === "finish" ? "finish" : to === "fail" ? (said === null ? "stop" : `stop: ${said}`) : to;
     if (when === "error") return `If it goes wrong, ${target}`;
     if (when === "else") return `Otherwise, ${target}`;
     return `If ${when}, ${target}`;

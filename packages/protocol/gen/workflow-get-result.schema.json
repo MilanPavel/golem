@@ -240,8 +240,32 @@
     },
     "WorkflowOutlineNext": {
       "additionalProperties": false,
-      "description": "What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and\n``to`` is ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns).",
+      "description": "What happens after a step: ``when`` is ``error``, ``else`` or a condition's source, and\n``to`` is ``next_try`` (the loop goes round again), ``finish`` (the workflow returns) or\n``fail`` (it raises).",
       "properties": {
+        "scope": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
         "to": {
           "title": "To",
           "type": "string"
@@ -386,6 +410,13 @@
           "default": null,
           "title": "Gets"
         },
+        "gives": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Gives",
+          "type": "array"
+        },
         "group": {
           "anyOf": [
             {
@@ -476,6 +507,11 @@
           ],
           "default": null
         },
+        "maybe": {
+          "default": false,
+          "title": "Maybe",
+          "type": "boolean"
+        },
         "model": {
           "anyOf": [
             {
@@ -518,6 +554,11 @@
           },
           "title": "Next",
           "type": "array"
+        },
+        "small": {
+          "default": false,
+          "title": "Small",
+          "type": "boolean"
         },
         "title": {
           "title": "Title",

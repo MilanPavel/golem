@@ -29,11 +29,18 @@ Rules, in short:
 * A ``title=`` or ``key=`` of the form ``"A" if c else "B"`` gives ``A``; the other texts go to
   ``title_later`` and ``key_later``.
 * A code step is named, in this order, by a ``# step: Some words`` comment right above it (the
-  comment line after it is ``does``), the first docstring line of the function it calls when the
-  file defines it, the called name made readable (a call on ``run.inputs`` is "Take the inputs"),
-  and last its source text. ``does`` is only filled from words the title did not use.
-* A ``return`` in the workflow function is a step of kind ``end`` with ``end="finish"``; a
-  ``raise`` is ``end="fail"`` and ``does`` is the message. Falling off the end gives no step.
+  comment line after it is ``does``), the name of the function it calls made readable when the
+  file defines it (``does`` is that function's docstring, its first sentence, whole), the called
+  name made readable (a call on ``run.inputs`` is "Take the inputs"), and last its source text.
+  ``does`` is only filled from words the title did not use. A code step that has only its source
+  text for a title is ``small``; clients fold such steps into a line.
+* The last ``return`` of the workflow function is the one step of kind ``end`` (``end="finish"``),
+  last in the list, with ``gives``: the keys of the returned dict literal or the fields of the
+  returned model built in the file. Falling off the end gives no step. Any other ``return`` and
+  every ``raise`` is no step: it is an entry of ``next`` of the step before it (``to`` is
+  ``finish`` or ``fail``, ``text`` is a ``raise`` message in words), with ``scope="loop"`` when
+  it leaves a loop the step is in. A ``raise`` before any step is still an ``end`` step.
+* ``maybe`` is true for a step under an ``if`` of the workflow function.
 * Each step inside a ``for``/``while`` of the workflow function has ``loop``: ``Up to n tries``
   (a literal list or ``range(n)`` whose body can ``return`` or ``break``), ``n times``, or the
   ``for_each`` words. ``for_each`` stays as it was.
@@ -141,13 +148,17 @@ class OutlineLoop:
 @dataclass(frozen=True)
 class OutlineNext:
     """What happens after a step: ``when`` (``error``, ``else`` or a condition's source) goes ``to``
-    ``next_try`` (the loop goes round again) or ``finish`` (the workflow returns)."""
+    ``next_try`` (the loop goes round again), ``finish`` (the workflow returns) or ``fail`` (it
+    raises, and ``text`` says why in words). ``scope`` is ``loop`` when it happens after the loop
+    the step is in has run out."""
 
     when: str
     to: str
+    text: str | None = None
+    scope: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {"when": self.when, "to": self.to}
+        return {"when": self.when, "to": self.to, "text": self.text, "scope": self.scope}
 
 
 @dataclass(frozen=True)
@@ -175,6 +186,9 @@ class OutlineStep:
     end: str | None = None
     loop: OutlineLoop | None = None
     next: tuple[OutlineNext, ...] = ()
+    small: bool = False
+    maybe: bool = False
+    gives: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -201,6 +215,9 @@ class OutlineStep:
             "end": self.end,
             "loop": None if self.loop is None else self.loop.to_dict(),
             "next": [n.to_dict() for n in self.next],
+            "small": self.small,
+            "maybe": self.maybe,
+            "gives": list(self.gives),
         }
 
 
@@ -255,7 +272,10 @@ def builders(source: str) -> list[Builder]:
         for node in tree.body
         if isinstance(node, ast.AsyncFunctionDef | ast.FunctionDef)
     }
-    return [Builder(node, source, defined) for node in defined.values() if _workflow_deco(node)]
+    classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
+    return [
+        Builder(node, source, defined, classes) for node in defined.values() if _workflow_deco(node)
+    ]
 
 
 def literal_text(node: ast.expr) -> str | None:
@@ -328,6 +348,31 @@ def _first_sentence(doc: str) -> str:
     text = " ".join(doc.split())
     end = re.search(r"[.!?](\s|$)", text)
     return text[: end.start() + 1] if end else text
+
+
+def _doc_sentence(doc: str) -> str:
+    """The first sentence of a docstring's first paragraph, whole, on one line, no full stop."""
+    para = next((p for p in re.split(r"\n\s*\n", doc.strip()) if p.strip()), "")
+    return _first_sentence(para).rstrip(".")
+
+
+def _readable(name: str) -> str:
+    return _capital(name.strip("_").replace("_", " "))
+
+
+def _message(exc: ast.expr | None) -> str | None:
+    """The message of ``raise X("...")`` in words: the text parts of an f-string, with the
+    ``{...}`` parts dropped and the colon or dash they leave at the end removed."""
+    if not isinstance(exc, ast.Call) or not exc.args:
+        return None
+    arg = exc.args[0]
+    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+        text = arg.value
+    elif isinstance(arg, ast.JoinedStr):
+        text = "".join(str(p.value) for p in arg.values if isinstance(p, ast.Constant))
+    else:
+        return None
+    return " ".join(text.split()).strip(" :;,-\u2013\u2014") or None
 
 
 def _capital(text: str) -> str:
@@ -431,6 +476,8 @@ class _Ctx:
     deps: frozenset[str] = frozenset()
     fixed: tuple[int, int] | None = None  # whole statement, inside a comprehension
     loop: OutlineLoop | None = None  # the innermost ``for``/``while`` of the workflow function
+    guarded: bool = False  # under an ``if`` statement of the workflow function
+    guard: str | None = None  # what the nearest ``if`` or ``except`` says, for ``next``
 
 
 class Builder:
@@ -439,9 +486,15 @@ class Builder:
         fn: ast.AsyncFunctionDef | ast.FunctionDef,
         source: str,
         defined: dict[str, ast.AsyncFunctionDef | ast.FunctionDef] | None = None,
+        classes: dict[str, ast.ClassDef] | None = None,
     ) -> None:
         self.fn = fn
         self.defined = defined or {}
+        self.classes = classes or {}
+        returns = [n for n in _scoped(fn) if isinstance(n, ast.Return)]
+        self.last_return = max(returns, key=lambda n: (n.lineno, n.col_offset), default=None)
+        self.finish: tuple[ast.Return, _Ctx, frozenset[str], int] | None = None
+        self.exits: dict[int, list[OutlineNext]] = {}
         self.source = source
         self.src = source.splitlines()
         params = [a.arg for a in [*fn.args.posonlyargs, *fn.args.args]]
@@ -533,7 +586,12 @@ class Builder:
         if doc is not None:
             body = body[1:]
         self.body(body, _Ctx())
+        self.emit_finish()
         self.mark_next(body, None)
+        for at, found in self.exits.items():
+            have = self.steps[at].next
+            extra = [n for n in found if not any((h.when, h.to) == (n.when, n.to) for h in have)]
+            self.steps[at] = replace(self.steps[at], next=(*have, *extra))
         first = min([fn.lineno, *(d.lineno for d in fn.decorator_list)])
         return WorkflowOutline(
             name=fn.name,
@@ -564,8 +622,8 @@ class Builder:
 
     def add_code(self, stmts: list[ast.stmt], ctx: _Ctx) -> None:
         span = (stmts[0].lineno, stmts[-1].end_lineno or stmts[-1].lineno)
-        title, does = self.code_words(stmts[0], span)
-        self.emit("code", title, span, ctx, slug=None, does=does)
+        title, does, small = self.code_words(stmts[0], span)
+        self.emit("code", title, span, ctx, slug=None, does=does, small=small)
 
     def step_comment(self, st: ast.stmt) -> tuple[str, str | None] | None:
         """The words of a ``# step: Some words`` comment right above ``st``, and the comment line
@@ -590,29 +648,31 @@ class Builder:
         calls.sort(key=lambda n: (n.lineno, n.col_offset))
         return calls[0] if calls else None
 
-    def code_words(self, st: ast.stmt, span: tuple[int, int]) -> tuple[str, str | None]:
-        """A code step's title and what it does: a ``# step:`` comment, else the docstring of the
-        function it calls (when the file defines it), else the called name made readable, else
-        the source text. ``does`` is filled from what the title did not use; nothing is invented."""
+    def code_words(self, st: ast.stmt, span: tuple[int, int]) -> tuple[str, str | None, bool]:
+        """A code step's title, what it does and whether it is small: a ``# step:`` comment, else
+        the name of the function it calls (when the file defines it, with its docstring as what it
+        does), else the called name made readable, else the source text, which makes it small.
+        ``does`` is filled from what the title did not use; nothing is invented."""
         call = self.first_call(st)
         fn = self.defined.get(call.func.id) if call and isinstance(call.func, ast.Name) else None
         doc = ast.get_docstring(fn) if fn is not None else None
-        doc_line = _first_line(doc).rstrip(".") if doc and doc.strip() else None
+        sentence = _doc_sentence(doc) if doc and doc.strip() else None
         found = self.step_comment(st)
         if found is not None:
-            return _first_line(found[0]), found[1] or doc_line
-        if doc_line:
-            return doc_line, None
+            return _first_line(found[0]), found[1] or sentence, False
+        if fn is not None:
+            return _readable(fn.name), sentence, False
         if call is not None:
             if any(
                 ast.unparse(n) == f"{self.run}.inputs"
                 for n in ast.walk(call)
                 if isinstance(n, ast.Attribute)
             ):
-                return "Take the inputs", None
+                return "Take the inputs", None, False
             if isinstance(call.func, ast.Name):
-                return _capital(call.func.id.strip("_").replace("_", " ")), None
-        return (_first_line(self.src[span[0] - 1]) if span[0] <= len(self.src) else "code"), None
+                return _readable(call.func.id), None, False
+        at = call.lineno if call is not None else span[0]
+        return (_first_line(self.src[at - 1]) if at <= len(self.src) else "code"), None, True
 
     def has_run_call(self, node: ast.AST) -> bool:
         return any(
@@ -636,9 +696,16 @@ class Builder:
             ids = self.expr(st.test, ctx)
             cond = self.seg(st.test)
             inner = replace(ctx, deps=ctx.deps | ids | self.names_deps(st.test))
-            self.body(st.body, replace(inner, conditions=(*ctx.conditions, cond)))
+            self.body(
+                st.body,
+                replace(inner, conditions=(*ctx.conditions, cond), guarded=True, guard=cond),
+            )
             if st.orelse:
-                self.body(st.orelse, replace(inner, conditions=(*ctx.conditions, f"not ({cond})")))
+                other = f"not ({cond})"
+                self.body(
+                    st.orelse,
+                    replace(inner, conditions=(*ctx.conditions, other), guarded=True, guard=other),
+                )
         elif isinstance(st, ast.For | ast.AsyncFor):
             ids = self.expr(st.iter, ctx)
             deps = ctx.deps | ids | self.names_deps(st.iter)
@@ -661,7 +728,7 @@ class Builder:
         elif isinstance(st, ast.Try):
             self.body(st.body, ctx)
             for h in st.handlers:
-                self.body(h.body, ctx)
+                self.body(h.body, replace(ctx, guard="error"))
             self.body(st.orelse, ctx)
             self.body(st.finalbody, ctx)
         elif isinstance(st, ast.While):
@@ -684,13 +751,96 @@ class Builder:
             for t in targets:
                 self.bind(t, deps, positional=ordered)
         elif isinstance(st, ast.Return):
-            self.emit_end(st, "finish", "Finish", None, ctx, st.value)
+            ids = self.expr(st.value, ctx) if st.value is not None else frozenset[str]()
+            if st is self.last_return:
+                reads = ids | (
+                    self.names_deps(st.value) if st.value is not None else frozenset[str]()
+                )
+                self.finish = (st, ctx, reads, len(self.steps) - 1)
+            elif ctx.guard is not None:
+                self.early_exit(ctx, "finish", None)
         elif isinstance(st, ast.Raise):
             exc = st.exc
-            says = _text(exc.args[0]) if isinstance(exc, ast.Call) and exc.args else None
-            self.emit_end(st, "fail", "Give up", says, ctx, exc)
+            if not self.early_exit(ctx, "fail", _message(exc)):  # nothing before it to hang it on
+                says = _text(exc.args[0]) if isinstance(exc, ast.Call) and exc.args else None
+                self.emit_end(st, "fail", "Give up", says, ctx, exc)
         elif isinstance(st, ast.Expr):
             self.expr(st.value, ctx)
+
+    def early_exit(self, ctx: _Ctx, to: str, text: str | None) -> bool:
+        """A ``return`` or ``raise`` that is not the last return: an entry of ``next`` of the step
+        before it. False when there is no step before it."""
+        if not self.steps:
+            return False
+        at = len(self.steps) - 1
+        prev = self.steps[at]
+        scope = "loop" if prev.loop is not None and prev.loop != ctx.loop else None
+        self.exits.setdefault(at, []).append(OutlineNext(ctx.guard or "else", to, text, scope))
+        return True
+
+    def emit_finish(self) -> None:
+        """The one ``Finish`` step, last in the list, with the lines of the last ``return``. A bare
+        ``return`` with steps after it is an early stop, not a ``Finish``."""
+        if self.finish is None:
+            return
+        st, ctx, reads, before = self.finish
+        if st.value is None and any(s.lines[0] > st.lineno for s in self.steps):
+            # A bare ``return`` with steps after it only stops early: no ``Finish``.
+            if ctx.guard is not None and before >= 0:
+                prev = self.steps[before]
+                scope = "loop" if prev.loop is not None and prev.loop != ctx.loop else None
+                self.exits.setdefault(before, []).append(
+                    OutlineNext(ctx.guard, "finish", None, scope)
+                )
+            return
+        self.emit(
+            "end",
+            "Finish",
+            (st.lineno, st.end_lineno or st.lineno),
+            ctx,
+            slug="finish",
+            extra_deps=reads,
+            end="finish",
+            gives=self.gives_of(st.value),
+        )
+
+    def gives_of(self, node: ast.expr | None) -> tuple[str, ...]:
+        """What a ``return`` gives: the string keys of a dict literal, or the fields of a model
+        class of this file, built with or without ``.model_dump(...)``. Empty when unreadable."""
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("model_dump", "dict")
+        ):
+            node = node.func.value
+        if isinstance(node, ast.Dict):
+            return tuple(
+                k.value
+                for k in node.keys
+                if isinstance(k, ast.Constant) and isinstance(k.value, str)
+            )
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            return tuple(dict.fromkeys(self.fields_of(node.func.id, set())))
+        return ()
+
+    def fields_of(self, name: str, seen: set[str]) -> list[str]:
+        cls = self.classes.get(name)
+        if cls is None or name in seen:
+            return []
+        seen.add(name)
+        out: list[str] = []
+        for base in cls.bases:
+            if isinstance(base, ast.Name):
+                out += self.fields_of(base.id, seen)
+        for item in cls.body:
+            if (
+                isinstance(item, ast.AnnAssign)
+                and isinstance(item.target, ast.Name)
+                and not item.target.id.startswith("_")
+                and "ClassVar" not in ast.unparse(item.annotation)
+            ):
+                out.append(item.target.id)
+        return out
 
     def emit_end(
         self,
@@ -1008,6 +1158,8 @@ class Builder:
         title_later: tuple[str, ...] = (),
         key_later: tuple[str, ...] = (),
         end: str | None = None,
+        small: bool = False,
+        gives: tuple[str, ...] = (),
     ) -> str:
         sid = self.make_id(kind, key_literal, slug)
         reads: frozenset[str] = ctx.deps | extra_deps
@@ -1038,6 +1190,9 @@ class Builder:
                 key_later=key_later,
                 end=end,
                 loop=None if end else ctx.loop,
+                small=small,
+                maybe=ctx.guarded and end is None,
+                gives=gives,
             )
         )
         return sid
