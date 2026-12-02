@@ -2629,7 +2629,6 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               steps={SAMPLE_DRAFT_STORIES_STEPS}
               code={SAMPLE_DRAFT_STORIES_CODE}
               codeHash={SAMPLE_DRAFT_STORIES_HASH}
-              runs={[]}
               workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
               now={WORKFLOWS_NOW}
               onNavigate={() => {}}
@@ -2637,6 +2636,9 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               onStop={() => Promise.resolve()}
               onClear={() => {}}
               followed={followed}
+              runs={followed === SAMPLE_FLOW_RUN_RUNNING || followed === SAMPLE_FLOW_RUN_RETRY ? SAMPLE_WORKFLOW_ROW_RUNS.filter((run) => run.status === "running") : followed === SAMPLE_FLOW_RUN_FAILED ? SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "failed") : SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === "succeeded")}
+              onSave={() => Promise.reject(new Error(SAMPLE_SAVE_CONFLICT))}
+              onPropose={() => new Promise(() => {})}
               stats={SAMPLE_STORIES_STATS}
               initialEditor={{ problems: [], view: "outline" }}
             />
@@ -2644,11 +2646,11 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
         ))}
         {(
           [
-            ["Last run on the path, finished", { past: SAMPLE_FLOW_RUN_DONE, stats: SAMPLE_STORIES_STATS }],
-            ["Last run on the path, failed", { past: SAMPLE_FLOW_RUN_FAILED, stats: SAMPLE_STORIES_STATS_FAILED }],
-            ["Last run on the path, stopped", { past: SAMPLE_FLOW_RUN_STOPPED, stats: SAMPLE_STORIES_STATS_STOPPED }],
-            ["Last run on the path, an older run picked", { past: SAMPLE_FLOW_RUN_OLDER, stats: SAMPLE_STORIES_STATS, pastPicked: true }],
-            ["Last run on the path, never run", { past: null, stats: SAMPLE_NO_STATS }],
+            ["Last run on the path, finished", { past: SAMPLE_FLOW_RUN_DONE, stats: SAMPLE_STORIES_STATS, status: "succeeded" }],
+            ["Last run on the path, failed", { past: SAMPLE_FLOW_RUN_FAILED, stats: SAMPLE_STORIES_STATS_FAILED, status: "failed" }],
+            ["Last run on the path, stopped", { past: SAMPLE_FLOW_RUN_STOPPED, stats: SAMPLE_STORIES_STATS_STOPPED, status: "cancelled" }],
+            ["Last run on the path, an older run picked", { past: SAMPLE_FLOW_RUN_OLDER, stats: SAMPLE_STORIES_STATS, pastPicked: true, status: "succeeded" }],
+            ["Last run on the path, never run", { past: null, stats: SAMPLE_NO_STATS, status: null }],
           ] as const
         ).map(([title, path]) => (
           <div key={title} className="mt-4 rounded-lg border border-line bg-bg p-5" role="region" aria-label={`${title}, ${theme}`}>
@@ -2657,11 +2659,15 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               steps={SAMPLE_DRAFT_STORIES_STEPS}
               code={SAMPLE_DRAFT_STORIES_CODE}
               codeHash={SAMPLE_DRAFT_STORIES_HASH}
-              runs={[]}
+              runs={path.status === null ? [] : SAMPLE_WORKFLOW_RUNS.filter((run) => run.status === path.status)}
               workflowModel={{ model: null, now: "anthropic/claude-haiku-5-5", ready: true }}
               now={WORKFLOWS_NOW}
               onNavigate={() => {}}
               onStart={() => Promise.resolve()}
+              onSave={() => Promise.reject(new Error(SAMPLE_SAVE_CONFLICT))}
+              onPropose={() => new Promise(() => {})}
+              onRunFrom={() => Promise.resolve()}
+              lastRun={path.past === null ? null : { runId: path.past.run.workflow_run_id, when: "ran today 9:05", steps: path.past.steps }}
               onPickRun={() => {}}
               past={path.past}
               pastPicked={"pastPicked" in path}

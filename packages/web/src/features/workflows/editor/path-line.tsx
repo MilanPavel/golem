@@ -63,7 +63,7 @@ export function PathLine({ followed, past, plain, never, outline, stats, now, wi
           <b className="font-semibold text-ink">A run is on.</b>
           <span className="tabular-nums">
             {workflowRunTook(run, now) || "0:00"}
-            {rule === null || rule === undefined ? "" : ` · about ${spanWords(rule)} as a rule`}
+            {rule === null || rule === undefined ? "" : ` · usually about ${spanWords(rule)}`}
           </span>
           {withCard ? null : <OpenLink runId={run.workflow_run_id} label="Open the run ↗" onOpenRun={onOpenRun} />}
         </p>

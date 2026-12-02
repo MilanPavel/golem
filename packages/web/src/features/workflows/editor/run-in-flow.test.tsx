@@ -49,7 +49,7 @@ test("a run that goes: one line says what it does, Run reads Stop, the rail fill
   const { container } = render(page(SAMPLE_FLOW_RUN_RUNNING, { onStop: () => Promise.resolve(), stats: { runs: [], steps: [], usual: { duration_ms: 420000, cost_usd: 0.3, of: 4 } } }));
   const line = screen.getByRole("group", { name: "The run on the path" });
   expect(line.textContent).toContain("A run is on.");
-  expect(line.textContent).toContain("about 7 min as a rule");
+  expect(line.textContent).toContain("usually about 7 min");
   expect(screen.queryByRole("progressbar", { name: "Steps done" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Run…" })).toBeNull();
   expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();

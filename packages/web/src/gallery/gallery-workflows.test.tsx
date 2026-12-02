@@ -194,6 +194,11 @@ test("the gallery draws the last run on the path in five states, with the bars o
   const story = (name: string) => within(screen.getByRole("region", { name: `Last run on the path, ${name}, slip` }));
   expect(story("failed").getByRole("status", { name: "The run on the path" }).textContent).toContain("failed after");
   expect(story("failed").getByRole("list", { name: "What the run did in Draft the stories" }).textContent).toContain("the model did not answer in time");
+  const card = within(story("failed").getByRole("group", { name: "golem" }));
+  expect(card.getByText(/The last run failed at/).textContent).toContain("Draft the stories");
+  expect(card.getByRole("button", { name: "Why did it fail?" })).toBeTruthy();
+  expect(card.getByRole("button", { name: "Run again from that step" })).toBeTruthy();
+  expect(within(story("failed").getByRole("group", { name: "About this workflow" })).queryByText("Never run")).toBeNull();
   expect(story("stopped").getByRole("status", { name: "The run on the path" }).textContent).toContain("stopped after");
   expect(story("finished").getByRole("status", { name: "The run on the path" }).textContent).toContain("finished in");
   expect(story("an older run picked").getByRole("status", { name: "The run on the path" }).textContent).toContain("On the path: the run");
