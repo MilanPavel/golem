@@ -517,6 +517,7 @@ export {
   outlineNotes,
   outlineRows,
   repeatWords,
+  smallWords,
   stepKindWords,
   stepRanTimes,
   type LoopLike,

@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { loopWords } from "@golem/view";
 import type { WorkflowOutlineStep, WorkflowProblem, WorkflowReadOutputResult } from "../../../store/workflows.ts";
 import { cn } from "../../../ui/cn.ts";
 import { CheckIcon, CloseIcon, CodeIcon, EyeIcon, InboxIcon, PlugIcon, RefreshIcon, SettingsAgentsIcon, SettingsSkillsIcon, SparkIcon, StartIcon } from "../../../ui/icons.tsx";
 import { groupWords, repeatWords, stepKindWords, stepRange, type StepChange } from "../text.ts";
+import { smallRuns, stops } from "./fold.ts";
+import { SmallFold, SmallLine } from "./small-steps.tsx";
 import { isLive, matchSteps, triesAllowed, tryOf, type FollowedRun } from "./run-follow.ts";
 import { RunResultBox, StepRunLines } from "./run-lines.tsx";
 
@@ -91,21 +93,61 @@ function Node({ step, problems, lit = false, maybe = false }: { step: WorkflowOu
   );
 }
 
-/** What happens after a step, as quiet lines: a mark, the condition, an arrow and where it goes. */
+/** What a `next` entry says before its arrow: what the code said when it stops, else the reason. */
+function whenWords(one: { when: string; text?: string | null }): string {
+  if (one.text) return one.text;
+  return one.when === "error" ? "An error" : one.when === "else" ? "Otherwise" : one.when;
+}
+
+/** A stop: the workflow gives up here. A red line, a cross, the reason and an arrow to Give up. */
+function StopLine({ one }: { one: { when: string; text?: string | null } }) {
+  return (
+    <span data-stop="" className="flex items-baseline gap-1.5 text-meta text-deny">
+      <span aria-hidden="true" className="w-3 shrink-0 text-center">
+        ✕
+      </span>
+      <span className="min-w-0 wrap-anywhere">
+        {whenWords(one)} → <span className="font-medium">Give up</span>
+      </span>
+    </span>
+  );
+}
+
+/** What happens after a step, as quiet lines: a mark, the condition, an arrow and where it goes. A stop is red; one that leaves a loop is said at the foot of the loop's frame instead. */
 function NextLines({ step }: { step: WorkflowOutlineStep }) {
-  const next = step.next ?? [];
+  const next = (step.next ?? []).filter((one) => one.to !== "fail" || one.scope !== "loop");
   if (next.length === 0) return null;
   return (
     <span className="mt-1 flex flex-col gap-px">
-      {next.map((one, at) => (
-        <span key={at} className="flex items-baseline gap-1.5 text-meta text-muted">
-          <span aria-hidden="true" className="w-3 shrink-0 text-center text-faint">
-            {one.to === "finish" ? "✓" : "↻"}
+      {next.map((one, at) =>
+        one.to === "fail" ? (
+          <StopLine key={at} one={one} />
+        ) : (
+          <span key={at} className="flex items-baseline gap-1.5 text-meta text-muted">
+            <span aria-hidden="true" className="w-3 shrink-0 text-center text-faint">
+              {one.to === "finish" ? "✓" : "↻"}
+            </span>
+            <span className="min-w-0 wrap-anywhere">
+              {whenWords(one)} → <span className="text-ink-soft">{one.to === "next_try" ? "next try" : one.to === "finish" ? "Finish" : one.to}</span>
+            </span>
           </span>
-          <span className="min-w-0 wrap-anywhere">
-            {one.when === "error" ? "An error" : one.when === "else" ? "Otherwise" : one.when} →{" "}
-            <span className="text-ink-soft">{one.to === "next_try" ? "next try" : one.to === "finish" ? "Finish" : one.to}</span>
-          </span>
+        ),
+      )}
+    </span>
+  );
+}
+
+/** Small names under a step: what the first step takes, what Finish gives back. */
+function Pills({ label, names }: { label: string; names: readonly string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <span role="list" aria-label={label} className="mt-1.5 flex flex-wrap items-center gap-1">
+      <span aria-hidden="true" className="mr-1 text-xs text-faint">
+        {label}
+      </span>
+      {names.map((name) => (
+        <span key={name} role="listitem" className="rounded-md bg-sunken px-1.5 text-xs text-ink-soft">
+          {name}
         </span>
       ))}
     </span>
@@ -126,6 +168,8 @@ type RowProps = {
   runLines?: ReactNode;
   /** The step works now in the run the page follows. */
   lit?: boolean;
+  /** What the step takes, as names: for the step that reads the inputs. */
+  takes?: readonly string[];
   /** The run has not reached the step: this says so. */
   notReached?: string;
   onToggle: () => void;
@@ -137,7 +181,7 @@ type RowProps = {
 const PLAIN_KINDS = new Set(["code", "step", "end"]);
 
 /** One step on the rail: the mark, the name, a small note at the right (its kind when it is not plain Python, its line on hover), then what it does and what happens next. Click the row to open it. */
-function StepRow({ step, open, last, problems, change, lastRun = null, details, runLines, lit = false, notReached, onToggle, onLines }: RowProps) {
+function StepRow({ step, open, last, problems, change, lastRun = null, details, runLines, lit = false, takes, notReached, onToggle, onLines }: RowProps) {
   const lines = linesText(step);
   const model = stepTone(step) === "model";
   const kind = PLAIN_KINDS.has(step.kind) ? null : kindWords(step.kind, step.end);
@@ -147,8 +191,8 @@ function StepRow({ step, open, last, problems, change, lastRun = null, details, 
     <div data-lit={lit ? "true" : undefined} className={cn("group relative flex flex-col rounded-2xl", notReached !== undefined && "opacity-60", open && "bg-surface shadow-soft ring-1 ring-line", change === "new" && !open && "border border-dashed border-allow bg-allow-soft", change === "changed" && !open && "border border-clay")}>
       {last || open ? null : <span aria-hidden="true" className="absolute top-10.5 -bottom-2.5 left-5.25 w-0.5 rounded-xs bg-line" />}
       <div className="relative flex items-start">
-        <button type="button" aria-expanded={open} aria-current={open ? "step" : undefined} onClick={onToggle} className="flex min-w-0 flex-1 gap-3.5 rounded-2xl py-2 pr-3 pl-1.5 text-left outline-offset-2 outline-clay hover:bg-surface/75 focus-visible:outline-2">
-          <Node step={step} problems={problems} lit={lit} maybe={Boolean(step.condition) && step.kind !== "end"} />
+        <button type="button" data-flow-row="" aria-expanded={open} aria-current={open ? "step" : undefined} onClick={onToggle} className="flex min-w-0 flex-1 gap-3.5 rounded-2xl py-2 pr-3 pl-1.5 text-left outline-offset-2 outline-clay hover:bg-surface/75 focus-visible:outline-2">
+          <Node step={step} problems={problems} lit={lit} maybe={step.maybe === true && step.kind !== "end"} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className={"flex min-h-8 items-baseline gap-2.5 pt-1"}>
               <span className="min-w-0 flex-1 text-label font-semibold wrap-anywhere">
@@ -160,6 +204,8 @@ function StepRow({ step, open, last, problems, change, lastRun = null, details, 
             </span>
             {step.does ? <span className="-mt-0.5 text-meta text-muted wrap-anywhere">{step.does}</span> : null}
             {showRepeat && step.for_each ? <span className="text-meta text-muted wrap-anywhere">↻ {repeatWords(step.for_each)}</span> : null}
+            {takes === undefined ? null : <Pills label="Takes" names={takes} />}
+            {step.kind === "end" && step.end !== "fail" ? <Pills label="Gives back" names={step.gives ?? []} /> : null}
             <NextLines step={step} />
             {lastRun === null || open ? null : (
               <span className={cn("text-xs wrap-anywhere tabular-nums", lastRun.failed ? "text-deny" : "text-faint")}>{lastRun.failed ? `Last run failed: ${lastRun.text}` : `Last run: ${lastRun.text}`}</span>
@@ -257,7 +303,16 @@ export function Outline({
   loop,
   reveal,
   run,
+  takes,
+  onRun,
+  onAsk,
 }: {
+  /** What the first step takes, as names (the workflow's inputs). */
+  takes?: readonly string[];
+  /** R in the flow. Without it the hint is left out. */
+  onRun?: () => void;
+  /** ⌘K in the editor. Without it the hint is left out. */
+  onAsk?: () => void;
   steps: readonly WorkflowOutlineStep[];
   selected: string | null;
   problemsOf: (step: WorkflowOutlineStep) => WorkflowProblem[];
@@ -285,6 +340,18 @@ export function Outline({
     const row = [...(list.current?.querySelectorAll("li[data-step]") ?? [])].find((item) => item.getAttribute("data-step") === revealId);
     row?.scrollIntoView?.({ block: "nearest" });
   }, [nonce, revealId]);
+  const runs = useMemo(() => smallRuns(steps), [steps]);
+  const runAt = useMemo(() => new Map(runs.map((one) => [one[0], one])), [runs]);
+  /** The folds that are open, by the id of their first step. */
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  // A step that is picked (from the code, say) opens the fold it is in, so it can be seen.
+  useEffect(() => {
+    if (selected === null) return;
+    const at = steps.findIndex((step) => step.id === selected);
+    const fold = runs.find(([from, to]) => at >= from && at <= to);
+    const first = fold === undefined ? undefined : steps[fold[0]]?.id;
+    if (first !== undefined) setUnfolded((now) => (now.has(first) ? now : new Set(now).add(first)));
+  }, [selected, steps, runs]);
   if (steps.length === 0) return <p className="text-meta text-muted">No steps found in the code.</p>;
 
   /** One step's list item. `closing` is true for the last step of the outline or of its loop frame. */
@@ -317,6 +384,7 @@ export function Outline({
             details={detailsOf?.(step)}
             runLines={run === undefined || run === null ? undefined : <StepRunLines step={step} given={given} now={run.now} />}
             lit={lit}
+            takes={at === 0 && takes !== undefined && takes.length > 0 && step.title === "Take the inputs" ? takes : undefined}
             notReached={run === undefined || run === null ? undefined : notReachedWords(step, given.length, run)}
             onToggle={() => onToggle(step)}
             onLines={() => onLines(step)}
@@ -326,14 +394,70 @@ export function Outline({
     );
   }
 
+  /** A run of small steps as one line; open, one line for each step. */
+  function fold(from: number, to: number, closing: boolean) {
+    const key = steps[from]!.id;
+    const open = unfolded.has(key);
+    const inside = steps.slice(from, to + 1);
+    return (
+      <li key={`fold:${key}`} data-fold={key} className="flex flex-col">
+        <SmallFold
+          count={inside.length}
+          open={open}
+          last={closing}
+          onToggle={() =>
+            setUnfolded((now) => {
+              const next = new Set(now);
+              if (!next.delete(key)) next.add(key);
+              return next;
+            })
+          }
+        >
+          {inside.map((small) => {
+            const given = matches?.get(small.id) ?? [];
+            return (
+              <SmallLine
+                key={small.id}
+                step={small}
+                open={selected === small.id}
+                details={detailsOf?.(small)}
+                runLines={run === undefined || run === null ? undefined : <StepRunLines step={small} given={given} now={run.now} />}
+                onToggle={() => onToggle(small)}
+              />
+            );
+          })}
+        </SmallFold>
+      </li>
+    );
+  }
+
+  /** The steps from `from` to `to`, none of them in a loop frame the range does not own: each is a row, a run of small ones is a fold. */
+  function walk(from: number, to: number, closing: boolean): ReactNode[] {
+    const out: ReactNode[] = [];
+    let index = from;
+    while (index <= to) {
+      const small = runAt.get(index);
+      if (small !== undefined) {
+        out.push(fold(small[0], small[1], closing && small[1] === to));
+        index = small[1] + 1;
+        continue;
+      }
+      out.push(item(steps[index]!, index, closing && index === to));
+      index += 1;
+    }
+    return out;
+  }
+
   const items: ReactNode[] = [];
   let at = 0;
   while (at < steps.length) {
     const step = steps[at]!;
     const frame = step.loop ?? null;
     if (frame === null) {
-      items.push(item(step, at, at === steps.length - 1));
-      at += 1;
+      let end = at;
+      while (end + 1 < steps.length && steps[end + 1]!.loop == null) end += 1;
+      items.push(...walk(at, end, end === steps.length - 1));
+      at = end + 1;
       continue;
     }
     let to = at;
@@ -345,18 +469,59 @@ export function Outline({
         <div className={cn("rounded-l-xs rounded-r-lg border-l-2 bg-sunken pr-1 pb-1.5", picked ? "border-clay" : "border-line-strong")}>
           <LoopHead loop={frame} picked={picked} onPick={() => loop?.onPick(frame)} pips={run === undefined || run === null || matches === null ? undefined : loopPips(frame, tryOf(steps, matches, frame.id), run)} />
           <ol aria-label={loopWords(frame) ?? "Loop"} className="flex flex-col gap-2">
-            {steps.slice(from, to + 1).map((inside, offset) => item(inside, from + offset, from + offset === to))}
+            {walk(from, to, true)}
           </ol>
+          {steps.slice(from, to + 1).flatMap((inside) => stops(inside, "loop")).length === 0 ? null : (
+            <span className="mt-1 flex flex-col gap-px pr-2 pl-13">
+              {steps.slice(from, to + 1).flatMap((inside) => stops(inside, "loop").map((one, index) => <StopLine key={`${inside.id}:${index}`} one={one} />))}
+            </span>
+          )}
         </div>
       </li>,
     );
     at = to + 1;
   }
+  /** ↑ ↓ move between the rows of the flow, R runs. Only from a row, so typing in a field of an open step is left alone. */
+  function onKeys(event: KeyboardEvent<HTMLOListElement>): void {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.hasAttribute("data-flow-row") || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const rows = [...(list.current?.querySelectorAll<HTMLElement>("[data-flow-row]") ?? [])];
+      const to = rows[rows.indexOf(target) + (event.key === "ArrowDown" ? 1 : -1)];
+      if (to === undefined) return;
+      event.preventDefault();
+      to.focus();
+      to.scrollIntoView?.({ block: "nearest" });
+    } else if ((event.key === "r" || event.key === "R") && onRun !== undefined) {
+      event.preventDefault();
+      onRun();
+    }
+  }
+
+  const hints = [
+    { keys: ["↑", "↓"], words: "move" },
+    { keys: ["↵"], words: "open" },
+    ...(onRun === undefined ? [] : [{ keys: ["R"], words: "run" }]),
+    ...(onAsk === undefined ? [] : [{ keys: ["⌘K"], words: "ask golem" }]),
+  ];
+
   return (
     <>
-      <ol ref={list} aria-label="Outline" className="flex flex-col gap-0.5">
+      <ol ref={list} aria-label="Outline" onKeyDown={onKeys} className="flex flex-col gap-0.5">
         {items}
       </ol>
+      <p aria-label="Keys in the flow" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-faint">
+        {hints.map((hint) => (
+          <span key={hint.words} className="flex items-center gap-1">
+            {hint.keys.map((key) => (
+              <kbd key={key} className="rounded-sm border border-line px-1.5 text-xs text-faint">
+                {key}
+              </kbd>
+            ))}
+            {hint.words}
+          </span>
+        ))}
+      </p>
       {run === undefined || run === null ? null : <RunResultBox run={run.run} steps={run.steps} onOpenRun={run.onOpenRun} onRunAgain={run.onRunAgain} onReadOutput={run.onReadOutput} />}
     </>
   );
