@@ -194,7 +194,10 @@ function Facts({ workflow, routines, runs, problems, fallbackModel, now, onNavig
       </span>
       <RoutineFact workflow={workflow} routines={routines} now={now} onNavigate={onNavigate} />
       {last === undefined ? (
-        <span className={FACT}>Never run</span>
+        <span className={FACT}>
+          <RunsIcon className={FACT_ICON} />
+          Never run
+        </span>
       ) : (
         <Link href={runHref(last)} onNavigate={onNavigate} title="Open the last run" className={cn(FACT_LINK, failed && "text-deny")}>
           {running ? <span aria-hidden="true" className="size-3 animate-spin rounded-full border-2 border-line-strong border-t-clay motion-reduce:animate-none" /> : failed ? <AlertIcon className="size-3.5 shrink-0" /> : last.status === "succeeded" ? <CheckIcon className={FACT_ICON} /> : <RunsIcon className={FACT_ICON} />}

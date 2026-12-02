@@ -573,6 +573,11 @@ test("/workflows/:id: Try this step starts a try from the latest finished run an
 
 // Step 3.15.11: one voice on the workflow page.
 
+test("Never run has an icon like its neighbours", () => {
+  render(detail({ runs: [] }));
+  expect(within(screen.getByRole("group", { name: "About this workflow" })).getByText("Never run").querySelector("svg")).not.toBeNull();
+});
+
 const WITH_CODE = { codeHash: "h1", initialEditor: { problems: [], view: "outline" as const } };
 
 test("the facts line has the model once, by its short name, and Save and the view switch at its right end", async () => {
@@ -630,6 +635,10 @@ test("a step's line shows on hover and focus, and the clay ring is for the keybo
   const line = screen.getAllByRole("button", { name: /^Show lines? 15/ })[0]!;
   expect(line.textContent).toBe("lines 15–17");
   expect(line.className).toContain("opacity-0");
+  // The kind and the line sit side by side in one flex row: the line is a sibling of the row button, not drawn over it.
+  expect(line.className).not.toContain("absolute");
+  expect(line.parentElement!.className).toContain("flex");
+  expect(line.parentElement).toBe(row.parentElement);
   expect(line.className).toContain("group-focus-within:opacity-100");
 });
 

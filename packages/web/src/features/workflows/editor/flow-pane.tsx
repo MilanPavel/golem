@@ -146,11 +146,11 @@ function StepRow({ step, open, last, problems, change, lastRun = null, details, 
   return (
     <div data-lit={lit ? "true" : undefined} className={cn("group relative flex flex-col rounded-2xl", notReached !== undefined && "opacity-60", open && "bg-surface shadow-soft ring-1 ring-line", change === "new" && !open && "border border-dashed border-allow bg-allow-soft", change === "changed" && !open && "border border-clay")}>
       {last || open ? null : <span aria-hidden="true" className="absolute top-10.5 -bottom-2.5 left-5.25 w-0.5 rounded-xs bg-line" />}
-      <div className="relative">
-        <button type="button" aria-expanded={open} aria-current={open ? "step" : undefined} onClick={onToggle} className="flex w-full gap-3.5 rounded-2xl py-2 pr-3 pl-1.5 text-left outline-offset-2 outline-clay hover:bg-surface/75 focus-visible:outline-2">
+      <div className="relative flex items-start">
+        <button type="button" aria-expanded={open} aria-current={open ? "step" : undefined} onClick={onToggle} className="flex min-w-0 flex-1 gap-3.5 rounded-2xl py-2 pr-3 pl-1.5 text-left outline-offset-2 outline-clay hover:bg-surface/75 focus-visible:outline-2">
           <Node step={step} problems={problems} lit={lit} maybe={Boolean(step.condition) && step.kind !== "end"} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className={cn("flex min-h-8 items-baseline gap-2.5 pt-1", lines === null ? undefined : "pr-16")}>
+            <span className={"flex min-h-8 items-baseline gap-2.5 pt-1"}>
               <span className="min-w-0 flex-1 text-label font-semibold wrap-anywhere">
                 {step.title}
                 {step.item ? <span className="ml-2 text-xs font-normal text-faint tabular-nums">{step.item}</span> : null}
@@ -177,7 +177,7 @@ function StepRow({ step, open, last, problems, change, lastRun = null, details, 
             type="button"
             aria-label={`Show ${lines.includes("–") ? "lines" : "line"} ${lines} in the code`}
             onClick={onLines}
-            className={cn("absolute top-3 right-3 rounded-sm px-1.5 py-px text-xs text-faint tabular-nums outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:opacity-100 focus-visible:outline-2", open ? "opacity-100" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100")}
+            className={cn("mt-3 mr-3 shrink-0 overflow-hidden rounded-sm py-px text-xs whitespace-nowrap text-faint tabular-nums outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2", open ? "w-auto px-1.5 opacity-100" : "w-0 px-0 opacity-0 group-focus-within:w-auto group-focus-within:px-1.5 group-focus-within:opacity-100 group-hover:w-auto group-hover:px-1.5 group-hover:opacity-100")}
           >
             {lines.includes("–") ? "lines" : "line"} {lines}
           </button>
