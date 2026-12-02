@@ -135,7 +135,7 @@ def test_upgrade_dependencies() -> None:
 
     assert pr.title == "PR {u.package}"
     assert pr.for_each == "for each u in approved"
-    assert pr.lines == (23, 25)
+    assert pr.lines == (24, 25)
     assert pr.key == "pr:{u.package}:{u.version}"
     assert pr.after == ("review-1",)
 
@@ -270,13 +270,13 @@ async def w(run, items):
     load, agent, notify = wf.steps
     assert agent.for_each == "for each a in got; for each b in a.children"
     assert agent.condition == "a.ok"
-    assert agent.lines == (4, 7)
+    assert agent.lines == (7, 7)
     assert agent.title == "Worker agent"
     assert agent.budget == "1"
     assert agent.after == (load.id,)
     assert notify.condition == "not (a.ok)"
     assert notify.for_each == "for each a in got"
-    assert notify.lines == (4, 9)
+    assert notify.lines == (9, 9)
     assert [i.name for i in wf.inputs] == ["items"]
 
 

@@ -12,7 +12,7 @@ test("the sample steps start on the lines of the sample code", () => {
   const lines = SAMPLE_DRAFT_STORIES_CODE.split("\n");
   const at = (id: string) => lines[(SAMPLE_DRAFT_STORIES_STEPS.find((step) => step.id === id)!.lines[0] as number) - 1]!.trim();
   expect(at("code-1")).toContain("Input.model_validate");
-  expect(at("stories")).toContain("for attempt");
+  expect(at("stories")).toContain("run.llm(");
   expect(at("code-2")).toContain("wrong = problems");
   expect(at("end:finish")).toContain("return Output");
   expect(at("end:give-up")).toContain("raise ValueError");

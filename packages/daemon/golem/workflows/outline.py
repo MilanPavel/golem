@@ -429,7 +429,6 @@ class _Ctx:
     for_each: tuple[str, ...] = ()
     conditions: tuple[str, ...] = ()
     deps: frozenset[str] = frozenset()
-    start: int | None = None  # outermost enclosing `for` line
     fixed: tuple[int, int] | None = None  # whole statement, inside a comprehension
     loop: OutlineLoop | None = None  # the innermost ``for``/``while`` of the workflow function
 
@@ -650,7 +649,6 @@ class Builder:
                 ctx,
                 for_each=(*ctx.for_each, label),
                 deps=deps,
-                start=ctx.start or st.lineno,
                 loop=loop,
             )
             self.body(st.body, inner)
@@ -985,7 +983,7 @@ class Builder:
     def span(call: ast.Call, ctx: _Ctx) -> tuple[int, int]:
         if ctx.fixed:
             return ctx.fixed
-        return (ctx.start or call.lineno, call.end_lineno or call.lineno)
+        return (call.lineno, call.end_lineno or call.lineno)
 
     def emit(
         self,
