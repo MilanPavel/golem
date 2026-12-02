@@ -828,6 +828,7 @@ export function App({
   const workflowListRef = useRef(workflowList);
   workflowListRef.current = workflowList;
   const [workflowDetail, setWorkflowDetail] = useState<WorkflowDetailData | null>(null);
+  const workflowDetailRef = useRef<WorkflowDetailData | null>(null);
   const [workflowRun, setWorkflowRun] = useState<WorkflowRunManagerState>(closedWorkflowRun);
   const workflowRunRef = useRef(workflowRun);
   workflowRunRef.current = workflowRun;
@@ -1801,7 +1802,20 @@ export function App({
   const pickedWorkflow =
     workflowsManager.open && workflowsView.kind === "list" && workflowList.workflows !== null
       ? orderedWorkflows(workflowList.workflows)[Math.min(workflowsView.selected, Math.max(0, workflowList.workflows.length - 1))]
-      : undefined;
+      : workflowsManager.open && workflowsView.kind === "flow"
+        ? orderedWorkflows(workflowList.workflows ?? []).find((item) => item.id === workflowsView.id)
+        : undefined;
+  workflowDetailRef.current = workflowDetail;
+  // The flow of a running workflow is read again now and then, so the step that works is lit.
+  const flowOpen = workflowsManager.open && workflowsView.kind === "flow";
+  const [flowTick, setFlowTick] = useState(0);
+  useEffect(() => {
+    if (!flowOpen) {
+      return;
+    }
+    const timer = setInterval(() => setFlowTick((tick) => tick + 1), 2000);
+    return () => clearInterval(timer);
+  }, [flowOpen]);
   const pickedWorkflowId = pickedWorkflow?.state === "ok" ? pickedWorkflow.id : null;
   const pickedWorkflowName = pickedWorkflow?.name ?? "";
   const pickedLastRunId = pickedWorkflowId === null ? null : (workflowRunsOf(runList.runs ?? [], pickedWorkflowName, pickedWorkflow?.id)[0]?.workflow_run_id ?? null);
@@ -1833,7 +1847,7 @@ export function App({
     return () => {
       live = false;
     };
-  }, [client, pickedWorkflowId, pickedLastRunId, workflowList]);
+  }, [client, pickedWorkflowId, pickedLastRunId, workflowList, flowTick]);
 
   // A session that stopped waiting is forgotten, so it can show again when it waits again.
   useEffect(() => {
@@ -5053,7 +5067,11 @@ export function App({
     if (key === null) {
       return;
     }
-    const pressed = pressWorkflowsManager(workflowsManagerRef.current, workflowListRef.current.workflows ?? [], key, runListRef.current.runs ?? []);
+    const pressed = pressWorkflowsManager(workflowsManagerRef.current, workflowListRef.current.workflows ?? [], key, runListRef.current.runs ?? [], {
+      detail: workflowDetailRef.current,
+      rows: budgetBodyRef.current,
+      columns: stepsSizeRef.current.columns,
+    });
     showWorkflowsManager(pressed.state);
     runWorkflowsAction(pressed.action);
   }

@@ -65,7 +65,7 @@ test("the list groups This project first, then Yours, with the broken error and 
   assert.ok(lines.some((line) => line.startsWith("❯ ✔ pr-digest") && line.includes("Not scheduled") && !line.includes("pr-digest does things")));
   assert.ok(lines.some((line) => line.startsWith("  ✘ release-check") && line.endsWith("ImportError: no module named gh")));
   assert.ok(lines.some((line) => line.startsWith("  ! new-one") && line.endsWith("not trusted")));
-  assert.equal(lines.at(-1), "↑/↓ to navigate · e edit · r run · Enter last run · h runs · Esc to close");
+  assert.equal(lines.at(-1), "↑/↓ to navigate · f flow · e edit · r run · Enter last run · h runs · Esc to close");
 });
 
 test("the list says when there are none, when it is loading, and why it failed", () => {

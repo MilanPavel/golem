@@ -4,6 +4,7 @@ import {
   fieldProblem,
   initialValues,
   inputFields,
+  lastRunLine,
   lastRunWords,
   outlineRows,
   routinePillWords,
@@ -21,6 +22,7 @@ import {
 
 import type { Press } from "./keys.ts";
 import type { McpManagerLine } from "./mcp-manager.ts";
+import { flowLines } from "./workflow-flow.ts";
 
 /**
  * `/workflows` (3.9.4): the workflows golem found, grouped as the web page groups them, a broken one with its
@@ -48,7 +50,10 @@ export type WorkflowForm = {
 /** This workflow's runs: `h`. Newest first. */
 export type WorkflowRunsView = { kind: "runs"; id: string; name: string; selected: number };
 
-export type WorkflowsView = { kind: "list"; selected: number; notice?: string | null } | WorkflowRunsView | WorkflowForm;
+/** This workflow's flow, read only: `f`. `scroll` is the first line shown. */
+export type WorkflowFlowView = { kind: "flow"; id: string; name: string; scroll: number };
+
+export type WorkflowsView = { kind: "list"; selected: number; notice?: string | null } | WorkflowRunsView | WorkflowFlowView | WorkflowForm;
 
 /** What the app read for the selected workflow: its outline (`workflow.get`) and its newest run (`workflow.status`). */
 export type WorkflowDetailData = {
@@ -85,10 +90,11 @@ export type WorkflowsKey =
   | "space"
   | "delete"
   | "clear"
-  /** `e`, `r` and `h` in the list. */
+  /** `e`, `r`, `h` and `f` in the list. */
   | "edit"
   | "run"
   | "history"
+  | "flow"
   | { text: string };
 
 export type WorkflowsAction =
@@ -114,7 +120,7 @@ export function workflowsManagerKeyOf(press: Press, typing = false): WorkflowsKe
   if (press.name === "escape") return "back";
   if (!typing) {
     if (press.name !== null || press.ctrl || press.meta) return null;
-    return press.input === "e" ? "edit" : press.input === "r" ? "run" : press.input === "h" ? "history" : null;
+    return press.input === "e" ? "edit" : press.input === "r" ? "run" : press.input === "h" ? "history" : press.input === "f" ? "flow" : null;
   }
   if (press.name === "tab") return press.shift === true ? "shift-tab" : "tab";
   if (press.name === "backspace") return "delete";
@@ -220,15 +226,32 @@ function pressForm(state: WorkflowsManagerState, form: WorkflowForm, key: Workfl
   return { state, action: NONE };
 }
 
+/** What the flow view needs to scroll: the outline read for the workflow and the room the screen has. */
+export type FlowScreen = { detail: WorkflowDetailData | null; rows: number; columns?: number };
+
 export function pressWorkflowsManager(
   state: WorkflowsManagerState,
   workflows: readonly WorkflowEntryInfo[],
   key: WorkflowsKey,
   runs: readonly RunInfo[] = [],
+  flow: FlowScreen = { detail: null, rows: 24 },
 ): { state: WorkflowsManagerState; action: WorkflowsAction } {
   const view = state.view;
   if (view.kind === "form") return pressForm(state, view, key);
   const items = orderedWorkflows(workflows);
+  if (view.kind === "flow") {
+    if (key === "back") return { state: { ...state, view: { kind: "list", selected: Math.max(0, items.findIndex((item) => item.id === view.id)) } }, action: NONE };
+    const mine = items.find((item) => item.id === view.id);
+    if (key === "edit" && mine !== undefined) return { state, action: { kind: "edit", path: mine.path, name: mine.name } };
+    if (key === "up" || key === "down") {
+      const total = flowText(view, mine, flow.detail, runs, flow.columns ?? 100, 0).length;
+      const most = Math.max(0, total - Math.max(1, flow.rows - 2));
+      const scroll = Math.min(Math.max(0, view.scroll + (key === "up" ? -1 : 1)), most);
+      return { state: { ...state, view: { ...view, scroll } }, action: NONE };
+    }
+    const id = key === "enter" ? workflowRunsOf(runs, view.name, view.id)[0]?.workflow_run_id : undefined;
+    return typeof id === "string" ? { state, action: { kind: "open-run", workflowRunId: id } } : { state, action: NONE };
+  }
   if (view.kind === "runs") {
     const mine = workflowRunsOf(runs, view.name, view.id);
     const at = clamp(view.selected, mine.length);
@@ -245,7 +268,12 @@ export function pressWorkflowsManager(
   const picked = items[selected];
   if (picked === undefined) return { state, action: NONE };
   if (key === "edit") return { state: stay(null), action: { kind: "edit", path: picked.path, name: picked.name } };
-  if (picked.state === "untrusted" && (key === "run" || key === "enter" || key === "history")) return { state: stay(TRUST_FIRST), action: NONE };
+  if (picked.state === "untrusted" && (key === "run" || key === "enter" || key === "history" || key === "flow")) return { state: stay(TRUST_FIRST), action: NONE };
+  if (key === "flow") {
+    // A file that does not load has no steps to show: say so; its error is under the list.
+    if (picked.state === "broken") return { state: stay(`${titleOf(picked)} does not load, so there is no flow to show. The error is below.`), action: NONE };
+    return { state: { ...state, view: { kind: "flow", id: picked.id, name: picked.name, scroll: 0 } }, action: NONE };
+  }
   if (key === "run") return { state: { ...state, view: startForm(picked) }, action: NONE };
   const mine = workflowRunsOf(runs, picked.name, picked.id);
   if (key === "history") {
@@ -269,8 +297,9 @@ export function workflowMark(workflow: Pick<WorkflowEntryInfo, "state">): { text
   return { text: "✔", tone: "ok" };
 }
 
-const LIST_HINT = "↑/↓ to navigate · e edit · r run · Enter last run · h runs · Esc to close";
+const LIST_HINT = "↑/↓ to navigate · f flow · e edit · r run · Enter last run · h runs · Esc to close";
 const LOCKED_HINT = "↑/↓ to navigate · e edit · Esc to close";
+const FLOW_HINT = "↑/↓ to scroll · e edit · Enter last run · Esc to go back";
 const RUNS_HINT = "↑/↓ to navigate · Enter to open · Esc to go back";
 const FORM_HINT = "↑/↓ field · type to edit · ←/→ or Space to choose · Enter to run · Esc to go back";
 const STARTING_HINT = "Starting…";
@@ -404,6 +433,23 @@ export function outlineLines(workflow: WorkflowEntryInfo, detail: WorkflowDetail
   return lines;
 }
 
+/** The whole flow screen before it is cut to the room: the title, the sentence, the last run, then How it runs. */
+function flowText(view: WorkflowFlowView, workflow: WorkflowEntryInfo | undefined, detail: WorkflowDetailData | null, runs: readonly RunInfo[], columns: number, now: number): McpManagerLine[] {
+  const head: McpManagerLine = { text: workflow === undefined ? view.name : titleOf(workflow), bold: true };
+  if (detail === null || detail.id !== view.id) return [head, { text: READING, dim: true }];
+  if (detail.error !== null) return [head, { text: detail.error, mark: { text: "✘", tone: "bad" } }];
+  const lines: McpManagerLine[] = [head];
+  const sentence = workflow?.description?.split("\n").find((row) => row.trim() !== "")?.trim() ?? "";
+  if (sentence !== "") lines.push({ text: sentence });
+  const last = detail.lastRun;
+  const ran = last === null ? "" : lastRunLine(last.run, last.steps ?? [], now);
+  if (ran !== "") lines.push({ text: ran, dim: true });
+  else if (workflowRunsOf(runs, view.name, view.id).length === 0) lines.push({ text: "It has not run yet.", dim: true });
+  lines.push({ text: "" }, { text: "How it runs", bold: true });
+  if (detail.steps.length === 0) return [...lines, { text: "No steps found in the file.", dim: true }];
+  return [...lines, ...flowLines(detail.steps, last === null ? null : (last.steps ?? []), columns, now)];
+}
+
 function runsLines(view: WorkflowRunsView, runs: readonly RunInfo[], now: number): McpManagerLine[] {
   const mine = workflowRunsOf(runs, view.name, view.id);
   const lines: McpManagerLine[] = [{ text: `${view.name}: runs`, bold: true }, { text: `${mine.length} ${mine.length === 1 ? "run" : "runs"}, newest first`, dim: true }, { text: "" }];
@@ -453,6 +499,12 @@ export function layoutWorkflowsManager(input: {
     body = [{ text: "Workflows", bold: true }, { text: "" }, { text: input.list.error }];
   } else if (input.list.workflows === null) {
     body = [{ text: "Workflows", bold: true }, { text: "" }, { text: "asking the daemon…", dim: true }];
+  } else if (view.kind === "flow") {
+    const mine = orderedWorkflows(input.list.workflows).find((item) => item.id === view.id);
+    const all = flowText(view, mine, input.detail ?? null, runs, width, now);
+    const start = Math.min(Math.max(0, view.scroll), Math.max(0, all.length - room));
+    body = all.slice(start, start + room);
+    hint = FLOW_HINT;
   } else if (view.kind === "runs") {
     body = scrollToSelected(runsLines(view, runs, now), room);
     hint = RUNS_HINT;
