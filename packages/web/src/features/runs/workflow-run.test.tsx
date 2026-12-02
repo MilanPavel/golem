@@ -412,7 +412,7 @@ test("/runs/:id asks golem about a failed run through the workflow's own ask, wi
   });
   fireEvent.click(await screen.findByRole("button", { name: "Why did this fail?" }));
   expect(await screen.findByText("Sign in again.")).toBeTruthy();
-  expect(fake.raw.proposeWorkflow).toHaveBeenCalledWith(SAMPLE_RUN_FAILED.run.workflow_id, "print(1)", expect.stringContaining("Why did this fail?"), undefined);
+  expect(fake.raw.proposeWorkflow).toHaveBeenCalledWith(SAMPLE_RUN_FAILED.run.workflow_id, "print(1)", expect.stringContaining("Why did this fail?"), undefined, undefined);
 });
 
 test("/runs/:id says so when the run does not exist", async () => {
