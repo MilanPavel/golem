@@ -17,12 +17,20 @@ export function stepsOfOutline(outline: readonly WorkflowOutlineStep[], step: Wo
   return sameTitle.length === 1 ? run.filter((given) => given.title === step.title && given.kind === step.kind) : [];
 }
 
+/** A plain step of the code is `code` in the outline and `step` in a run. */
+const sameKind = (outline: string, run: string): boolean => outline === run || (outline === "code" && run === "step");
+
 /** The outline step a run's step stands for: the one `stepsOfOutline` would match to it, or null. */
 export function outlineStepOf(outline: readonly WorkflowOutlineStep[], given: Pick<WorkflowStepInfo, "key" | "title" | "kind">): WorkflowOutlineStep | null {
   const byId = outline.find((step) => step.id === given.key);
   if (byId !== undefined) return byId;
-  const sameTitle = outline.filter((step) => step.title === given.title && step.kind === given.kind);
-  return sameTitle.length === 1 ? sameTitle[0]! : null;
+  // A step the code renames on a later try (`key_later`, `title_later`) is the same step.
+  const later = outline.find((step) => (step.key_later ?? []).includes(given.key));
+  if (later !== undefined) return later;
+  const sameTitle = outline.filter((step) => step.title === given.title && sameKind(step.kind, given.kind));
+  if (sameTitle.length === 1) return sameTitle[0]!;
+  const renamed = outline.filter((step) => sameKind(step.kind, given.kind) && (step.title_later ?? []).includes(given.title));
+  return renamed.length === 1 ? renamed[0]! : null;
 }
 
 /** The one line a step gave in the last run, for its card. Several items read "3 items: <the first>". Empty with nothing to say. */

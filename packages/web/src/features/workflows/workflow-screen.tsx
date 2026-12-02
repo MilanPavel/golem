@@ -122,6 +122,10 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
   // What the steps gave in the last run: its `workflow.status`, asked once and only when the workflow has a run.
   const lastRunId = query.data === undefined ? null : (workflowRuns(runs.data?.runs ?? [], query.data.workflow.name).find((run) => run.workflow_run_id != null)?.workflow_run_id ?? null);
   const last = useWorkflowStatus(lastRunId);
+  // The run started from this page: the page stays and follows it, until Clear lets it go (or another workflow is opened).
+  const [started, setStarted] = useState<{ workflow: string; runId: string } | null>(null);
+  const followedId = started !== null && started.workflow === id ? started.runId : null;
+  const following = useWorkflowStatus(followedId);
   const routines = useRoutineList();
   const actions = usePageActions();
   const dialog = useFolderDialog();
@@ -144,6 +148,10 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
       <WorkflowDetail
         key={`${id}?${step ?? ""}`}
         initialEditor={step === null ? undefined : { selected: step }}
+        followed={followedId === null || following.data === undefined ? null : { run: following.data.run, steps: following.data.steps ?? [] }}
+        onStop={followedId === null ? undefined : () => actions.cancelWorkflow(followedId)}
+        onClear={() => setStarted(null)}
+        onReadOutput={followedId === null ? undefined : (index) => actions.readWorkflowOutput(followedId, index)}
         lastRun={lastRunId === null || last.data === undefined ? null : { runId: lastRunId, when: last.data.run.started_at == null ? "" : `ran ${new Date(last.data.run.started_at).toLocaleString()}`, steps: last.data.steps ?? [] }}
         workflow={workflow}
         steps={steps ?? []}
@@ -162,7 +170,7 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
         onNavigate={navigate}
         onStart={async (inputs, model) => {
           const runId = await (model === undefined ? actions.startWorkflow(workflow.id, inputs) : actions.startWorkflow(workflow.id, inputs, model));
-          navigate(`/runs/${encodeURIComponent(runId)}`);
+          setStarted({ workflow: id, runId });
         }}
         onChooseFolder={
           dialog

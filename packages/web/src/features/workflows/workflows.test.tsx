@@ -10,6 +10,7 @@ import { PageProvider } from "../../store/page-context.tsx";
 import { fakeClient, fakeFrame } from "../../store/test-support.ts";
 import { sidebarItemStore } from "../sidebar/sidebar-item.ts";
 import { SAMPLE_BROKEN, SAMPLE_HELLO, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_GET, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_STEPS, SAMPLE_BRIEFING, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_UNTRUSTED, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, WORKFLOWS_NOW } from "./sample.ts";
+import { SAMPLE_FLOW_RUN_RUNNING } from "./run-sample.ts";
 import { SAMPLE_MORNING_BRIEF, SAMPLE_WORKFLOW_ROUTINE, SAMPLE_WORKFLOW_WATCH_ROUTINE } from "../routines/sample.ts";
 import { routinesStarting, stepLines, workflowGroups, workflowRuns } from "./text.ts";
 import { WorkflowDetail } from "./workflow-detail.tsx";
@@ -388,17 +389,26 @@ test("Run… is disabled for a broken workflow", () => {
   expect((screen.getByRole("button", { name: "Run…" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-test("/workflows/:id: Run starts the workflow and opens the run by its id", async () => {
+test("/workflows/:id: Run starts the workflow, the page stays and follows the run, Stop stops it and Open the run goes to it", async () => {
   const user = userEvent.setup();
-  const fake = mount(`/workflows/${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`, ({ raw }) => {
+  const path = `/workflows/${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`;
+  const fake = mount(path, ({ raw }) => {
     raw.getWorkflow.mockResolvedValue(SAMPLE_PR_DIGEST_GET);
+    raw.workflowStatus.mockImplementation(async (id: string) => ({ ...SAMPLE_FLOW_RUN_RUNNING, run: { ...SAMPLE_FLOW_RUN_RUNNING.run, workflow_run_id: id }, reviews: [], steps: [...SAMPLE_FLOW_RUN_RUNNING.steps] }));
   });
   await user.click(await screen.findByRole("button", { name: "Run…" }));
   await user.type(screen.getByLabelText(/^tool/), "gh");
   await user.type(screen.getByLabelText(/^repo/), "MilanPavel/golem");
   await user.click(screen.getByRole("button", { name: "Run" }));
-  await waitFor(() => expect(location.pathname).toBe("/runs/wr_1"));
   expect(fake.raw.startWorkflow).toHaveBeenCalledWith(SAMPLE_PR_DIGEST.id, { tool: "gh", repo: "MilanPavel/golem", since: "1d" });
+  const strip = await screen.findByRole("group", { name: "The run" });
+  expect(strip.textContent).toContain("Running");
+  expect(location.pathname).toBe(path);
+  expect(fake.raw.workflowStatus).toHaveBeenCalledWith("wr_1");
+  await user.click(screen.getByRole("button", { name: "Stop" }));
+  await waitFor(() => expect(fake.raw.cancelWorkflow).toHaveBeenCalledWith("wr_1"));
+  await user.click(await screen.findByRole("button", { name: "Open the run ↗" }));
+  expect(location.pathname).toBe("/runs/wr_1");
 });
 
 const BOTH = [SAMPLE_BRIEFING, SAMPLE_PROJECT_STARTER];

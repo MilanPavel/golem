@@ -1,10 +1,12 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { loopWords } from "@golem/view";
-import type { WorkflowOutlineStep, WorkflowProblem } from "../../../store/workflows.ts";
+import type { WorkflowOutlineStep, WorkflowProblem, WorkflowReadOutputResult } from "../../../store/workflows.ts";
 import { Code } from "../../../ui/code.tsx";
 import { cn } from "../../../ui/cn.ts";
 import { CheckIcon, CloseIcon, CodeIcon, EyeIcon, InboxIcon, PlugIcon, RefreshIcon, SettingsAgentsIcon, SettingsSkillsIcon, SparkIcon, StartIcon } from "../../../ui/icons.tsx";
 import { groupWords, repeatWords, stepKindWords, stepRange, type StepChange } from "../text.ts";
+import { isLive, matchSteps, triesAllowed, tryOf, type FollowedRun } from "./run-follow.ts";
+import { RunResultBox, StepRunLines } from "./run-lines.tsx";
 
 export function ProblemMark({ problem }: { problem: WorkflowProblem }) {
   return <span aria-hidden="true">{problem.severity === "error" ? "✕" : "!"}</span>;
@@ -69,7 +71,7 @@ function KindIcon({ step }: { step: WorkflowOutlineStep }) {
 }
 
 /** The round mark on the line: an icon for the kind; clay for a call to a model, green for Finish, red for Give up or a step with a problem. */
-function Node({ step, problems, selected }: { step: WorkflowOutlineStep; problems: readonly WorkflowProblem[]; selected: boolean }) {
+function Node({ step, problems, selected, lit = false }: { step: WorkflowOutlineStep; problems: readonly WorkflowProblem[]; selected: boolean; lit?: boolean }) {
   const failing = problems.some((problem) => problem.severity === "error");
   const tone = failing ? "fail" : stepTone(step);
   return (
@@ -80,6 +82,7 @@ function Node({ step, problems, selected }: { step: WorkflowOutlineStep; problem
         "relative z-10 mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border",
         tone === "fail" ? "border-deny bg-deny-soft text-deny" : tone === "finish" ? "border-allow bg-allow-soft text-allow" : tone === "model" ? "border-clay bg-clay-soft text-clay-ink" : "border-line-strong bg-surface text-muted",
         selected && tone === "plain" && "border-clay",
+        lit && "border-clay ring-4 ring-clay-soft",
       )}
     >
       <KindIcon step={step} />
@@ -117,23 +120,29 @@ type RowProps = {
   lastLine?: string;
   /** What an open step shows. */
   details?: ReactNode;
+  /** What the followed run says under the step, when there is one. */
+  runLines?: ReactNode;
+  /** The step works now in the run the page follows. */
+  lit?: boolean;
+  /** The run has not reached the step: this says so. */
+  notReached?: string;
   onToggle: () => void;
   /** Shows the step's lines in the code. */
   onLines: () => void;
 };
 
 /** One step on the line: the mark, the name, its kind and lines, then what it does and what happens next. Click the row to open it. */
-function StepRow({ step, open, last, problems, change, lastLine = "", details, onToggle, onLines }: RowProps) {
+function StepRow({ step, open, last, problems, change, lastLine = "", details, runLines, lit = false, notReached, onToggle, onLines }: RowProps) {
   const lines = linesText(step);
   const model = stepTone(step) === "model";
   // A step in a loop frame, or an end, does not say "Once for each attempt in (1, 2)": the frame says it.
   const showRepeat = Boolean(step.for_each) && !step.loop && step.kind !== "end";
   return (
-    <div className={cn("relative flex flex-col rounded-xl", open && "bg-surface ring-1 ring-line", change === "new" && !open && "border border-dashed border-allow bg-allow-soft", change === "changed" && !open && "border border-clay")}>
+    <div data-lit={lit ? "true" : undefined} className={cn("relative flex flex-col rounded-xl", notReached !== undefined && "opacity-60", open && "bg-surface ring-1 ring-line", change === "new" && !open && "border border-dashed border-allow bg-allow-soft", change === "changed" && !open && "border border-clay")}>
       {last || open ? null : <span aria-hidden="true" className="absolute top-8 -bottom-2 left-4.5 w-px bg-line-strong" />}
       <div className="relative">
         <button type="button" aria-expanded={open} aria-current={open ? "step" : undefined} onClick={onToggle} className="flex w-full gap-2.5 rounded-xl px-1.5 py-1.5 text-left outline-offset-2 outline-clay hover:bg-surface focus-visible:outline-2">
-          <Node step={step} problems={problems} selected={open} />
+          <Node step={step} problems={problems} selected={open} lit={lit} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className={cn("flex items-baseline gap-2", lines === null ? undefined : "pr-18")}>
               <span className="min-w-0 flex-1 text-sm font-semibold wrap-anywhere">
@@ -160,6 +169,7 @@ function StepRow({ step, open, last, problems, change, lastLine = "", details, o
                 <span className="text-faint">Last run:</span> {lastLine}
               </span>
             )}
+            {notReached === undefined ? null : <span className="text-meta text-faint">{notReached}</span>}
             {problems.map((problem, at) => (
               <span key={at} className={cn("text-meta wrap-anywhere", problem.severity === "error" ? "text-deny" : "text-wait")}>
                 <ProblemMark problem={problem} /> {problem.message}
@@ -178,13 +188,26 @@ function StepRow({ step, open, last, problems, change, lastLine = "", details, o
           </button>
         )}
       </div>
+      {runLines}
       {open ? details : null}
     </div>
   );
 }
 
+/** Small round pips, one for each try of a loop: the ones before the present one, the present one, and the ones to come. */
+function Pips({ at, total, end }: { at: number; total: number; end: "going" | "done" | "failed" | "over" }) {
+  return (
+    <span role="img" aria-label={`Try ${at} of ${total}`} className="inline-flex gap-1">
+      {Array.from({ length: total }, (_, index) => {
+        const tone = index < at - 1 ? "border-wait bg-wait" : index === at - 1 ? (end === "done" ? "border-allow bg-allow" : end === "failed" ? "border-deny bg-deny" : end === "over" ? "border-wait bg-wait" : "border-clay bg-clay") : "border-line-strong";
+        return <i key={index} className={cn("size-2 rounded-full border-2", tone)} />;
+      })}
+    </span>
+  );
+}
+
 /** The head of a loop frame: the loop icon, its title in bold, and its lines as a link. Click the head to band the loop's lines in the code. */
-function LoopHead({ loop, picked, onPick }: { loop: Loop; picked: boolean; onPick: () => void }) {
+function LoopHead({ loop, picked, onPick, pips }: { loop: Loop; picked: boolean; onPick: () => void; pips?: ReactNode }) {
   const range = loopRange(loop);
   const lines = range === null ? null : rangeText(range[0], range[1]);
   return (
@@ -194,6 +217,7 @@ function LoopHead({ loop, picked, onPick }: { loop: Loop; picked: boolean; onPic
         <span className="font-semibold text-ink wrap-anywhere">{loopWords(loop) ?? "A loop"}</span>
       </button>
       <span className="min-w-0 flex-1" />
+      {pips}
       {lines === null ? null : (
         <button type="button" aria-label={`Show ${lines.includes("–") ? "lines" : "line"} ${lines} of ${loopWords(loop) ?? "the loop"} in the code`} onClick={onPick} className="rounded-sm px-1.5 py-px text-faint outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2">
           <Code tone="inherit">{lines}</Code>
@@ -201,6 +225,24 @@ function LoopHead({ loop, picked, onPick }: { loop: Loop; picked: boolean; onPic
       )}
     </div>
   );
+}
+
+/** Why a step is dimmed while a run is followed: the run has not got to it. Undefined for a step that has run, or the end the run came to. */
+function notReachedWords(step: WorkflowOutlineStep, ran: number, run: FollowedRun): string | undefined {
+  if (ran > 0) return undefined;
+  if (step.kind === "end") {
+    const failedStep = run.steps.some((one) => one.status === "failed" || one.status === "in_doubt");
+    if (step.end === "fail" ? run.run.status === "failed" && !failedStep : run.run.status === "done") return undefined;
+  }
+  return isLive(run.run) ? "Not reached yet" : "Not reached";
+}
+
+/** The pips of a loop's head: one for each try the loop allows (or has made, when the title does not say how many). */
+function loopPips(loop: Loop, at: number, run: FollowedRun): ReactNode {
+  if (at === 0) return null;
+  const total = Math.max(at, triesAllowed(loop.title) ?? at);
+  const end = isLive(run.run) ? "going" : run.run.status === "done" ? "done" : run.run.status === "failed" ? "failed" : "over";
+  return <Pips at={at} total={total} end={end} />;
 }
 
 /**
@@ -219,6 +261,7 @@ export function Outline({
   onLines,
   loop,
   reveal,
+  run,
 }: {
   steps: readonly WorkflowOutlineStep[];
   selected: string | null;
@@ -233,8 +276,12 @@ export function Outline({
   loop?: { selected: string | null; onPick: (loop: Loop) => void };
   /** Scrolls this step's row into view whenever `nonce` changes. */
   reveal?: { id: string; nonce: number };
+  /** The run the page follows: its steps are said under the outline's steps, the one that works is lit, the steps it has not reached are dimmed, and the result of a run that is done comes under the flow. */
+  run?: (FollowedRun & { onOpenRun?: () => void; onRunAgain?: () => void; onReadOutput?: (index: number) => Promise<WorkflowReadOutputResult> }) | null;
 }) {
   const list = useRef<HTMLOListElement>(null);
+  const runSteps = run?.steps;
+  const matches = useMemo(() => (runSteps === undefined ? null : matchSteps(steps, runSteps)), [steps, runSteps]);
   const nonce = reveal?.nonce;
   const revealId = reveal?.id;
   useEffect(() => {
@@ -253,6 +300,8 @@ export function Outline({
     const last = group !== null && group !== after;
     const size = first ? steps.slice(at).findIndex((other) => (other.group ?? null) !== group) : 0;
     const count = first ? (size < 0 ? steps.length - at : size) : 0;
+    const given = matches?.get(step.id) ?? [];
+    const lit = run !== undefined && run !== null && isLive(run.run) && given.some((one) => one.status === "running" || one.status === "waiting");
     return (
       <li key={step.id} data-step={step.id} className="flex flex-col">
         <div className={cn(group !== null && "flex flex-col gap-1.5 border-x border-dashed border-line-strong px-2 pb-1.5", first && "rounded-t-lg border-t pt-2", last && "rounded-b-lg border-b")}>
@@ -270,6 +319,9 @@ export function Outline({
             change={changes?.get(step.id)}
             lastLine={lastLineOf?.(step)}
             details={detailsOf?.(step)}
+            runLines={run === undefined || run === null ? undefined : <StepRunLines step={step} given={given} now={run.now} />}
+            lit={lit}
+            notReached={run === undefined || run === null ? undefined : notReachedWords(step, given.length, run)}
             onToggle={() => onToggle(step)}
             onLines={() => onLines(step)}
           />
@@ -295,7 +347,7 @@ export function Outline({
     items.push(
       <li key={`loop:${frame.id}:${from}`} data-loop={frame.id} className="flex flex-col">
         <div className={cn("rounded-l-xs rounded-r-lg border-l-2 bg-sunken pr-1 pb-1.5", picked ? "border-clay" : "border-line-strong")}>
-          <LoopHead loop={frame} picked={picked} onPick={() => loop?.onPick(frame)} />
+          <LoopHead loop={frame} picked={picked} onPick={() => loop?.onPick(frame)} pips={run === undefined || run === null || matches === null ? undefined : loopPips(frame, tryOf(steps, matches, frame.id), run)} />
           <ol aria-label={loopWords(frame) ?? "Loop"} className="flex flex-col gap-2">
             {steps.slice(from, to + 1).map((inside, offset) => item(inside, from + offset, from + offset === to))}
           </ol>
@@ -305,8 +357,11 @@ export function Outline({
     at = to + 1;
   }
   return (
-    <ol ref={list} aria-label="Outline" className="flex flex-col gap-2">
-      {items}
-    </ol>
+    <>
+      <ol ref={list} aria-label="Outline" className="flex flex-col gap-2">
+        {items}
+      </ol>
+      {run === undefined || run === null ? null : <RunResultBox run={run.run} steps={run.steps} onOpenRun={run.onOpenRun} onRunAgain={run.onRunAgain} onReadOutput={run.onReadOutput} />}
+    </>
   );
 }

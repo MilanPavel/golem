@@ -154,3 +154,12 @@ test("the gallery's New workflow stories draw the empty page, the page, a projec
   expect(story("New workflow, the page").getByRole("heading", { name: "From a chat" }).parentElement?.querySelector("button")).toBeNull();
   expect(story("New workflow, an empty file").getByRole("button", { name: "Code" }).getAttribute("aria-pressed")).toBe("true");
 });
+
+test("the gallery draws a run in the flow in four states", () => {
+  showTheme("slip");
+  const { container } = render(<Gallery only="workflows" />);
+  expectDrawn(container, ["running", "second try", "finished", "failed"].map((name) => `Workflow run in the flow, ${name}, slip`));
+  const story = (name: string) => within(screen.getByRole("region", { name: `Workflow run in the flow, ${name}, slip` }));
+  expect(story("running").getByRole("button", { name: "Stop" })).toBeTruthy();
+  expect(story("finished").getByRole("region", { name: "Result of the run" })).toBeTruthy();
+});

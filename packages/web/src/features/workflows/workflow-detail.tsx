@@ -3,7 +3,7 @@ import { ADD_ROUTINE_WORDS, checksWords, lastRunWords, routinePillWords } from "
 import { routineNewPath, routinePath, runPath, runsPath, settingsPath } from "../../store/router.ts";
 import type { RoutineInfo } from "../../store/routines.ts";
 import type { RunInfo } from "../../store/runs.ts";
-import type { WorkflowCheckResult, WorkflowEntryInfo, WorkflowModelInfo, WorkflowOutlineStep, WorkflowSaveResult } from "../../store/workflows.ts";
+import type { WorkflowCheckResult, WorkflowEntryInfo, WorkflowModelInfo, WorkflowOutlineStep, WorkflowReadOutputResult, WorkflowSaveResult } from "../../store/workflows.ts";
 import { Button } from "../../ui/button.tsx";
 import { Code } from "../../ui/code.tsx";
 import { cn } from "../../ui/cn.ts";
@@ -19,6 +19,8 @@ import { PendingButton } from "../routines/routine-detail.tsx";
 import { RunDialog } from "./run-dialog.tsx";
 import { WorkflowDot } from "./workflow-dot.tsx";
 import { WorkflowEditor, type WorkflowEditorProps } from "./workflow-editor.tsx";
+import { isLive, type FollowedRun } from "./editor/run-follow.ts";
+import { RunStrip } from "./editor/run-strip.tsx";
 import { WorkflowModelFact } from "./model-pill.tsx";
 import { errorLine } from "./text.ts";
 
@@ -64,6 +66,14 @@ export type WorkflowDetailProps = {
   onRemove?: () => void;
   /** Opens the Run… dialog at the start. For the gallery and tests. */
   initialRunOpen?: boolean;
+  /** The run the page follows, as `workflow.status` sent it. While it goes the Run button reads Stop; the flow and a strip under the header show it. Without it the page is at rest. */
+  followed?: Pick<FollowedRun, "run" | "steps"> | null;
+  /** Stops the followed run (`workflow.cancel`). Rejects with the daemon's reason. Without it, Stop is not offered. */
+  onStop?: () => Promise<unknown>;
+  /** Puts the page back at rest: the followed run is let go. */
+  onClear?: () => void;
+  /** The text of result `index` of the followed run when it is a file path (`workflow.read_output`). */
+  onReadOutput?: (index: number) => Promise<WorkflowReadOutputResult>;
 };
 
 /** The state, said only when it is not the usual one. */
@@ -84,7 +94,7 @@ function ErrorBox({ error }: { error: string }) {
 const FACT = "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 -ml-2";
 const FACT_LINK = `${FACT} outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2`;
 
-function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, onReveal, lastRun, onOpenRun, onDirtyChange, onProblemsChange, initialEditor }: Pick<WorkflowDetailProps, "workflow" | "steps" | "code" | "codeHash" | "onCheck" | "onSave" | "onPropose" | "onEditStep" | "agents" | "models" | "workflowModel" | "onReveal" | "initialEditor" | "lastRun"> & { onDirtyChange: (dirty: boolean) => void; onProblemsChange: (count: number | null) => void; onOpenAgent: (name: string) => void; onOpenRun: (runId: string) => void }) {
+function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, onReveal, lastRun, flowRun, onOpenRun, onDirtyChange, onProblemsChange, initialEditor }: Pick<WorkflowDetailProps, "workflow" | "steps" | "code" | "codeHash" | "onCheck" | "onSave" | "onPropose" | "onEditStep" | "agents" | "models" | "workflowModel" | "onReveal" | "initialEditor" | "lastRun"> & { flowRun?: WorkflowEditorProps["flowRun"] } & { onDirtyChange: (dirty: boolean) => void; onProblemsChange: (count: number | null) => void; onOpenAgent: (name: string) => void; onOpenRun: (runId: string) => void }) {
   if (code === null) {
     return (
       <div className="flex flex-col gap-2">
@@ -111,6 +121,7 @@ function CodeTab({ workflow, steps, code, codeHash, onCheck, onSave, onPropose, 
       onOpenAgent={onOpenAgent}
       onReveal={onReveal}
       lastRun={lastRun}
+      flowRun={flowRun}
       onOpenRun={onOpenRun}
       onDirtyChange={onDirtyChange}
       onProblemsChange={onProblemsChange}
@@ -259,8 +270,10 @@ function fileName(path: string): string {
 }
 
 /** One workflow in the main area: its title, its pills, Run…, and the editor (Steps, Steps and code, Code). */
-export function WorkflowDetail({ workflow, steps, code, runs, routines = [], codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, initialEditor, lastRun, now, onNavigate: navigateTo, onReveal, onRemove, onStart, onChooseFolder, initialRunOpen = false }: WorkflowDetailProps) {
+export function WorkflowDetail({ workflow, steps, code, runs, routines = [], codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, initialEditor, lastRun, now, onNavigate: navigateTo, onReveal, onRemove, onStart, onChooseFolder, initialRunOpen = false, followed = null, onStop, onClear, onReadOutput }: WorkflowDetailProps) {
   const [runOpen, setRunOpen] = useState(initialRunOpen);
+  const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [problems, setProblems] = useState<number | null>(initialEditor?.problems?.length ?? null);
   const onDirtyChange = useCallback((next: boolean) => setDirty(next), []);
@@ -269,6 +282,20 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
   const onNavigate = (path: string) => {
     if (dirty && !window.confirm("The code has changes that are not saved. Leave and lose them?")) return;
     navigateTo(path);
+  };
+  const running = followed !== null && isLive(followed.run);
+  const flowRun = followed === null ? null : { ...followed, now, onOpenRun: () => onNavigate(runPath(followed.run.workflow_run_id)), onRunAgain: onStart === undefined ? undefined : () => setRunOpen(true), onReadOutput };
+  const stop = () => {
+    if (onStop === undefined) return;
+    setStopping(true);
+    setStopError(null);
+    onStop().then(
+      () => setStopping(false),
+      (error: unknown) => {
+        setStopping(false);
+        setStopError(actionErrorText(error, "The run did not stop."));
+      },
+    );
   };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
@@ -279,7 +306,11 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
             <span className="min-w-0 truncate">{workflow.title ?? workflow.name}</span>
           </h1>
           <div className="flex flex-wrap items-center gap-2">
-            {workflow.state === "ok" && onStart !== undefined ? (
+            {running && onStop !== undefined ? (
+              <Button kind="danger" size="sm" disabled={stopping} onClick={stop}>
+                {stopping ? "Stopping…" : "Stop"}
+              </Button>
+            ) : workflow.state === "ok" && onStart !== undefined ? (
               <Button kind="primary" size="sm" onClick={() => setRunOpen(true)}>
                 Run…
               </Button>
@@ -302,6 +333,12 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
         ) : null}
         <Facts workflow={workflow} routines={routines} runs={runs} problems={problems} workflowModel={workflowModel} now={now} onNavigate={onNavigate} />
       </header>
+      {followed === null ? null : <RunStrip followed={{ ...followed, now }} outline={steps} onOpenRun={() => onNavigate(runPath(followed.run.workflow_run_id))} onClear={() => onClear?.()} />}
+      {stopError === null ? null : (
+        <p role="alert" className="shrink-0 text-sm text-deny">
+          {stopError}
+        </p>
+      )}
       {onStart === undefined ? null : <RunDialog open={runOpen} workflow={workflow}
           models={models}
           onStart={async (inputs, model) => {
@@ -311,7 +348,7 @@ export function WorkflowDetail({ workflow, steps, code, runs, routines = [], cod
           onCancel={() => setRunOpen(false)} onChooseFolder={onChooseFolder} />}
       {workflow.state === "broken" && workflow.error ? <ErrorBox error={workflow.error} /> : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <CodeTab workflow={workflow} steps={steps} code={code} codeHash={codeHash} onCheck={onCheck} onSave={onSave} onPropose={onPropose} onEditStep={onEditStep} agents={agents} models={models} workflowModel={workflowModel} onOpenAgent={() => onNavigate(settingsPath("agents"))} onReveal={onReveal} onDirtyChange={onDirtyChange} onProblemsChange={onProblemsChange} initialEditor={initialEditor} lastRun={lastRun} onOpenRun={(runId) => onNavigate(runPath(runId))} />
+        <CodeTab workflow={workflow} steps={steps} code={code} codeHash={codeHash} onCheck={onCheck} onSave={onSave} onPropose={onPropose} onEditStep={onEditStep} agents={agents} models={models} workflowModel={workflowModel} onOpenAgent={() => onNavigate(settingsPath("agents"))} onReveal={onReveal} onDirtyChange={onDirtyChange} onProblemsChange={onProblemsChange} initialEditor={initialEditor} lastRun={lastRun} flowRun={flowRun} onOpenRun={(runId) => onNavigate(runPath(runId))} />
       </div>
     </div>
   );
