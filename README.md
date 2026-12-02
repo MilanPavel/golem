@@ -42,20 +42,20 @@ golem                                 # open golem in your browser
 golem tui                             # or chat in the terminal, in any project folder
 ```
 
-The first time, golem asks to start its background service. Press Enter, then pick a model: a local one downloads right there, and a hosted one asks for your API key. [Install](https://milanpavel.github.io/golem/install) walks through every step, plus upgrading and removing.
+The first time, golem asks to start its background service. Press Enter, then pick a model: a local one downloads right there, and a hosted one asks for your API key. [Install](https://heygolem.dev/install) walks through every step, plus upgrading and removing.
 
 ## 📖 Documentation
 
-Everything else is in **[the documentation](https://milanpavel.github.io/golem/)**:
+Everything else is in **[the documentation](https://heygolem.dev/)**:
 
-- [First chat](https://milanpavel.github.io/golem/guide/first-chat): a model, a first question, and a first approval
-- [Models and API keys](https://milanpavel.github.io/golem/guide/models), [Commands](https://milanpavel.github.io/golem/guide/commands), [Tools and permissions](https://milanpavel.github.io/golem/guide/permissions), [MCP servers](https://milanpavel.github.io/golem/guide/mcp), [Skills](https://milanpavel.github.io/golem/guide/skills), and [the web UI](https://milanpavel.github.io/golem/guide/web)
-- [Serve your agent](https://milanpavel.github.io/golem/guide/serve): put your agent behind your app, with a Compose file and a Fly example
-- [Architecture](https://milanpavel.github.io/golem/architecture) and [the decisions](https://milanpavel.github.io/golem/adr/README) behind it
+- [First chat](https://heygolem.dev/guide/first-chat): a model, a first question, and a first approval
+- [Models and API keys](https://heygolem.dev/guide/models), [Commands](https://heygolem.dev/guide/commands), [Tools and permissions](https://heygolem.dev/guide/permissions), [MCP servers](https://heygolem.dev/guide/mcp), [Skills](https://heygolem.dev/guide/skills), and [the web UI](https://heygolem.dev/guide/web)
+- [Serve your agent](https://heygolem.dev/guide/serve): put your agent behind your app, with a Compose file and a Fly example
+- [Architecture](https://heygolem.dev/architecture) and [the decisions](https://heygolem.dev/adr/README) behind it
 - [Vision](docs/vision.md): where golem is going, and [the roadmap](docs/roadmap.md): the next steps
 
 ## Contributing
 
-[Hacking on golem](https://milanpavel.github.io/golem/contributing/hacking) sets up a checkout in one command, and [CONTRIBUTING.md](CONTRIBUTING.md) says how a change gets to `main`.
+[Hacking on golem](https://heygolem.dev/contributing/hacking) sets up a checkout in one command, and [CONTRIBUTING.md](CONTRIBUTING.md) says how a change gets to `main`.
 
 <p align="center"><br><img src="docs/images/logo.svg" alt="" width="36"></p>

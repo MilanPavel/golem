@@ -194,18 +194,19 @@ A pull request also runs `pr-title` (`.github/workflows/pr.yml`). The title beco
 
 ### The docs site
 
-The docs in `docs/` are also a site, built with VitePress and published to GitHub Pages at <https://milanpavel.github.io/golem/> ([ADR-034](../adr/034-docs-site.md)). `just docs` serves it locally and reloads on every edit.
+The docs in `docs/` are also a site, built with VitePress and published to GitHub Pages at <https://heygolem.dev/> ([ADR-034](../adr/034-docs-site.md)). `just docs` serves it locally and reloads on every edit.
 
 ```mermaid
 flowchart LR
   pr["pull request"] --> check["just check<br/>builds the site"]
   check -->|squash merge| main["main"]
-  main --> build["docs.yml: build"] --> deploy["deploy to Pages"] --> site["milanpavel.github.io/golem"]
+  main --> build["docs.yml: build"] --> deploy["deploy to Pages"] --> site["heygolem.dev"]
 ```
 
 - **When it publishes.** `.github/workflows/docs.yml` runs on a push to `main` that changes `docs/`, `tokens.css` (the site's palette), `pnpm-lock.yaml`, or the workflow itself. **Run workflow** on its Actions page publishes by hand. A pull request never publishes.
 - **One deploy at a time.** A newer push waits for the running deploy, so the site never shows half a build.
 - **The Pages setting.** Settings → Pages → Source must be **GitHub Actions**. It is set once, outside the repo. If someone switches it to a branch, the deploy job fails and the site stays as it was. `gh api repos/MilanPavel/golem/pages -q .build_type` should print `workflow`.
+- **The domain.** `heygolem.dev` is set in Settings → Pages → Custom domain, not in a `CNAME` file: a site published by a workflow ignores that file. The DNS records are at Cloudflare, with the proxy off (DNS only), so GitHub can issue and renew the certificate. `gh api repos/MilanPavel/golem/pages -q .cname` should print `heygolem.dev`.
 - **Who may deploy.** The `github-pages` environment only allows deploys from `main`.
 
 ### Pull requests

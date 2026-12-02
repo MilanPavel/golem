@@ -162,7 +162,7 @@ test-web shard="1/1":
 relay:
     RELAY_HOST="${RELAY_HOST:-localhost}" BIND="${BIND:-127.0.0.1:8080}" bun packages/relay/src/bun/main.ts
 
-# Serve the docs site at http://localhost:5173/golem/, reloading on every edit (ADR-034).
+# Serve the docs site at http://localhost:5173/, reloading on every edit (ADR-034).
 docs:
     pnpm --filter @golem/docs dev
 

@@ -17,7 +17,7 @@ flowchart LR
   md["docs/**/*.md<br>sources, unchanged paths"] --> vp["VitePress<br>docs/.vitepress/config.mts"]
   tokens["packages/web/src/styles/tokens.css<br>the one palette"] -.->|read at build time| vp
   vp -->|"just docs-build<br>(in just check: dead links fail)"| dist["docs/.vitepress/dist"]
-  dist -->|"docs.yml, on merge to main"| pages["milanpavel.github.io/golem"]
+  dist -->|"docs.yml, on merge to main"| pages["heygolem.dev"]
 ```
 
 ## Decision
@@ -25,7 +25,7 @@ flowchart LR
 ### VitePress, with `docs/` as its source folder
 
 - The site is a workspace package, `@golem/docs`, in `docs/package.json`. Its config and theme live in `docs/.vitepress/`.
-- Every `.md` file in `docs/` is a page at the path it has today. `docs/architecture.md` is `/golem/architecture`, and `docs/adr/012-permission-rules.md` is `/golem/adr/012-permission-rules`.
+- Every `.md` file in `docs/` is a page at the path it has today. `docs/architecture.md` is `/architecture`, and `docs/adr/012-permission-rules.md` is `/adr/012-permission-rules`.
 - New pages go in new folders: `docs/guide/`, `docs/architecture/`, and `docs/contributing/`. (The series was first planned in `docs/concepts/`, apart from `architecture.md`. Step 11.6 merged the two instead: each chapter in `docs/architecture/` teaches one idea and then holds golem's details for it, and `architecture.md` becomes the overview that links them, so no topic is written twice.) When a page should have a nicer URL than its file name, `rewrites` in the config maps it. The file does not move, so the links in AGENTS.md, the skills, code comments, and issues keep working.
 - `srcExclude` leaves out what is not a page: `adr/template.md`.
 - A link that leaves `docs/` (to `../README.md`, `../CONTRIBUTING.md`, or `packages/…`) becomes a full GitHub URL. A file the site should show, such as `CONTRIBUTING.md`, is pulled in with `<!--@include: ../CONTRIBUTING.md-->`, so it still has one source.
@@ -35,7 +35,7 @@ flowchart LR
 ### Published to GitHub Pages by a workflow
 
 - `.github/workflows/docs.yml` runs on a push to `main` that touches `docs/**` or `README.md`, and on demand. It builds with `vitepress build docs` and publishes with `actions/upload-pages-artifact` and `actions/deploy-pages`.
-- Pages is set to "GitHub Actions" in the repo settings, once. The site lives at `https://milanpavel.github.io/golem/`, so `base` is `/golem/`.
+- Pages is set to "GitHub Actions" in the repo settings, once. The site lives at `https://heygolem.dev/`, so `base` is `/`. (Until December 2026 it lived at `milanpavel.github.io/golem/`, with `base` `/golem/`. GitHub redirects the old address.)
 - A pull request does not publish anything. `just check` in CI builds the whole site, so a page that breaks the build cannot merge.
 - The site describes `main`, not a release. A page about a feature that is not released yet says so.
 

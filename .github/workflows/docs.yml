@@ -1,6 +1,6 @@
 name: docs
 
-# Publishes the docs site to GitHub Pages, at https://milanpavel.github.io/golem/ (ADR-034).
+# Publishes the docs site to GitHub Pages, at https://heygolem.dev/ (ADR-034).
 # Only main is published. A pull request builds the same site in `just check` (ci.yml),
 # so a dead link or a broken page fails there, before it can merge.
 

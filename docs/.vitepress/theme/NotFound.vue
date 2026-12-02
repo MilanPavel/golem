@@ -7,7 +7,7 @@ import PixelGolem from "./PixelGolem.vue";
 
 const route = useRoute();
 const { site } = useData();
-// The path as the docs know it, without the site's /golem/ base.
+// The path as the docs know it, without the site's base.
 const path = computed(() => `/${route.path.slice(site.value.base.length)}`);
 </script>
 

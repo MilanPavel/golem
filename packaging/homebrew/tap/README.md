@@ -8,7 +8,7 @@ golem                       # open golem in your browser; the first time, it ask
 golem tui                   # or chat in the terminal
 ```
 
-The [install guide](https://milanpavel.github.io/golem/install) explains each step.
+The [install guide](https://heygolem.dev/install) explains each step.
 
 Upgrade:
 

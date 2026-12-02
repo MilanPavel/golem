@@ -12,7 +12,7 @@ import { faviconHref, markCss } from "./golem.ts";
 import { checkTokens, parseTokens, tokensCss } from "./tokens.ts";
 import { latestVersion } from "./version.ts";
 
-const SITE_BASE = "/golem/";
+const SITE_BASE = "/";
 const docsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // The static gallery (`pnpm --filter @golem/web build:gallery`), published at /gallery/.
 const galleryDir = path.resolve(docsDir, "../packages/web/dist-gallery");

@@ -74,7 +74,7 @@ The generated files are committed. `just check` copies `packages/protocol/gen`, 
 | `just typecheck` | `pyright` (strict) and `tsc --noEmit` in the TypeScript packages |
 | `just test` | `pytest`, then the TypeScript package tests |
 | `just check` | `gen`, then lint, typecheck, test, and `docs-build`; fails if `gen/` drifted or a docs link is dead |
-| `just docs` | The docs site at `localhost:5173/golem/`, reloading as you edit |
+| `just docs` | The docs site at `localhost:5173/`, reloading as you edit |
 | `just docs-build` | Builds the docs site into `docs/.vitepress/dist` ([ADR-034](adr/034-docs-site.md)) |
 | `just golem …` | The `golem` CLI: `just golem` opens the web UI, `just golem tui` the chat (in the repository root), and `status`, `daemon install\|start\|stop\|logs` work too |
 | `just tui` | The chat TUI, started straight from `packages/tui` in the folder you ran it from, so its session works there |
