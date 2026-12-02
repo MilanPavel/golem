@@ -788,7 +788,7 @@ class WorkflowService:
         inputs: dict[str, Any],
         trigger: str,
         model: str | None = None,
-        again: tuple[WorkflowRunRecord, str, list[WorkflowStepRecord], bool] | None = None,
+        again: tuple[WorkflowRunRecord, str, list[WorkflowStepRecord], bool, bool] | None = None,
         principal: str = "",
         metadata: dict[str, str] | None = None,
         idempotency: tuple[str, str, str] | None = None,
@@ -802,8 +802,9 @@ class WorkflowService:
         ``idempotency`` is (app key id, key, digest); see :meth:`WorkflowRuns.create_run`, whose
         :class:`IdempotentReplayError` and :class:`IdempotencyConflictError` pass through.
 
-        ``again`` is ``(old run, step key, steps to take over)`` of a run started again from a
-        step: the steps are written into the new run before it launches.
+        ``again`` is ``(old run, step key, steps to take over, file changed, only)`` of a run
+        started again from a step: the steps are written into the new run before it launches.
+        ``only`` makes it a try of one step: the run stops after that step.
 
         ``slot`` is the place the caller took for the run among the runs at once
         (:meth:`~golem.serve_limits.ServeLimits.reserve`). It is given back when the run's task
@@ -833,7 +834,7 @@ class WorkflowService:
         inputs: dict[str, Any],
         trigger: str,
         model: str | None,
-        again: tuple[WorkflowRunRecord, str, list[WorkflowStepRecord], bool] | None,
+        again: tuple[WorkflowRunRecord, str, list[WorkflowStepRecord], bool, bool] | None,
         principal: str,
         metadata: dict[str, str] | None,
         idempotency: tuple[str, str, str] | None,
@@ -857,6 +858,7 @@ class WorkflowService:
             from_key=None if again is None else again[1],
             source_text=data.decode("utf-8", errors="replace"),
             file_changed=None if again is None else again[3],
+            only_step=again is not None and again[4],
             principal=principal,
             metadata_json=json.dumps(metadata) if metadata else None,
             traceparent=traceparent,
@@ -870,7 +872,7 @@ class WorkflowService:
         return run_id, None if record is None else record.session_id
 
     async def start_again(
-        self, from_run: str, from_key: str, principal: str | None = None
+        self, from_run: str, from_key: str, principal: str | None = None, only: bool = False
     ) -> tuple[str, str | None]:
         """Start a new run of the same workflow with the same inputs, taking the saved results of
         the steps before ``from_key`` of ``from_run`` and running that step and what follows.
@@ -878,7 +880,11 @@ class WorkflowService:
         The old run is left as it is. Raises :class:`StartError` with the reason when the run is
         unknown or not over, the step is unknown, or it is not in a run of its own (inside a
         ``run.parallel`` group). A file that changed above the step does not refuse: the run
-        starts and records it (``file_changed``)."""
+        starts and records it (``file_changed``).
+
+        With ``only`` the run is a try of that one step: the steps before it are taken over, the
+        step runs, and the run ends with its result. Like a run again it starts when the code above
+        the step changed and says so (``file_changed``)."""
         old = await self.runs.get_run(from_run, principal)
         if old is None:
             raise StartError(f"there is no workflow run {from_run}")
@@ -920,7 +926,7 @@ class WorkflowService:
             inputs,
             "manual",
             old.model,
-            (old, from_key, taken, changed),
+            (old, from_key, taken, changed, only),
             principal=old.principal,
         )
 

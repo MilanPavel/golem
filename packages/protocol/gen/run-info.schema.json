@@ -42,6 +42,11 @@
       "title": "Kind",
       "type": "string"
     },
+    "only_step": {
+      "default": false,
+      "title": "Only Step",
+      "type": "boolean"
+    },
     "origin": {
       "minLength": 1,
       "title": "Origin",

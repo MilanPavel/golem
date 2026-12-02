@@ -164,6 +164,11 @@
       "title": "Name",
       "type": "string"
     },
+    "only_step": {
+      "default": false,
+      "title": "Only Step",
+      "type": "boolean"
+    },
     "outputs": {
       "items": {
         "$ref": "#/$defs/WorkflowOutput"

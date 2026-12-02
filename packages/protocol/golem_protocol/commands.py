@@ -3433,6 +3433,8 @@ class RunInfo(BaseModel):
     Run again), ``try`` (a draft's trial run), ``chat`` (golem started it from a chat),
     ``routine:<name>`` (a routine started it; ``trigger`` then says how the routine fired).
     Null when the row has no workflow run, and for a row an older daemon sent."""
+    only_step: bool = False
+    """True for a workflow run that is a try of one step (``workflow.start`` with ``only``)."""
 
 
 class RunListParams(BaseModel):
@@ -7338,6 +7340,12 @@ class WorkflowStartParams(BaseModel):
     ``from_run`` and runs that step and what follows. ``id``, ``inputs`` and ``trigger`` are then
     not given. It is refused, with the reason, when ``from_run`` is not over or the step is inside
     a ``run.parallel`` group. A file that changed above the step does not refuse: the run says so.
+
+    ``only`` (with ``from_run``) makes it a try of one step: the run does the step ``from_key``
+    again and stops after it. The steps before it are taken from ``from_run``, the steps after it
+    do not run, and the run's result is that step's result. As with a run again, a file that
+    changed above the step does not refuse: the run says so (``from_run.file_changed``). The run
+    is marked ``only_step``.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -7351,6 +7359,8 @@ class WorkflowStartParams(BaseModel):
     """A run that is over, to start again from one of its steps."""
     from_key: str | None = Field(default=None, min_length=1)
     """The step key of ``from_run`` to start again from."""
+    only: bool = False
+    """With ``from_run``: do that one step again and stop after it (a try of one step)."""
     name: str | None = Field(default=None, min_length=1)
     """For an app: the workflow's name instead of ``id``. The daemon finds it among the app's
     own workflows (``workflow_not_found`` in the error data when there is none) and checks
@@ -7375,6 +7385,8 @@ class WorkflowStartParams(BaseModel):
             raise ValueError("give id or name, or from_run and from_key")
         if self.id is not None and self.name is not None:
             raise ValueError("give id or name, not both")
+        if self.only and self.from_run is None:
+            raise ValueError("only goes with from_run and from_key")
         if self.from_run is not None and (
             self.id is not None or self.name is not None or self.inputs
         ):
@@ -7467,6 +7479,8 @@ class WorkflowRunInfo(BaseModel):
     finished (``done``), in milliseconds. Null when fewer than two have."""
     from_run: WorkflowRunOrigin | None = None
     """Where this run came from, when it was started again from a step of another run."""
+    only_step: bool = False
+    """True for a try of one step: the run did one step again and stopped after it."""
     created_at: str | None = None
     """When the run was written, before it started."""
     updated_at: str | None = None

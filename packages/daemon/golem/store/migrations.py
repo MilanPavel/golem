@@ -581,4 +581,8 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "ALTER TABLE model_calls ADD COLUMN app_key_id TEXT",
         "CREATE INDEX model_calls_app_key ON model_calls (app_key_id) WHERE app_key_id IS NOT NULL",
     ),
+    (
+        # Try one step (step 3.15.7): a run started again from a step that stops after it.
+        "ALTER TABLE workflow_runs ADD COLUMN only_step INTEGER",
+    ),
 )

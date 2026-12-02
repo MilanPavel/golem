@@ -596,7 +596,9 @@ async def workflow_start(ctx: RequestContext, params: WorkflowStartParams) -> Wo
     principal = principal_of(ctx, params.principal)
     if params.from_run is not None and params.from_key is not None:
         try:
-            again, _ = await service.start_again(params.from_run, params.from_key, principal)
+            again, _ = await service.start_again(
+                params.from_run, params.from_key, principal, only=params.only
+            )
         except StartError as exc:
             raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
         return WorkflowStartResult(workflow_run_id=again)
@@ -767,6 +769,7 @@ async def _run_info(service: WorkflowService, run: WorkflowRunRecord) -> Workflo
             "steps_expected": await service.engine.expected(run.workflow_run_id),
             "usual_ms": await _usual_ms(service, run),
             "from_run": await _origin(service, run),
+            "only_step": bool(run.only_step),
             "created_at": run.created_at,
             "updated_at": max(
                 t for t in (run.created_at, run.started_at, run.finished_at, last) if t

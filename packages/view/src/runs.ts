@@ -30,6 +30,8 @@ export type RunLike = {
   routine?: string | null;
   /** What started a workflow run: `manual`, `try`, `chat` or `routine:<name>`. Missing or null for the other rows and for an older daemon. */
   workflow_trigger?: string | null;
+  /** True for a workflow run that did one step again and stopped after it. */
+  only_step?: boolean;
   trigger?: "schedule" | "watch" | "manual" | "hook" | null;
   status: RoutineRunLike["status"];
   started_at?: string | null;

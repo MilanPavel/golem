@@ -27249,6 +27249,7 @@ public struct RunInfo: Codable {
     public let endedAt: String?
     public let folder: String?
     public let kind: RunInfoKind
+    public let onlyStep: Bool?
     public let origin: String
     public let reason: String?
     public let routine: String?
@@ -27269,6 +27270,7 @@ public struct RunInfo: Codable {
         case endedAt = "ended_at"
         case folder = "folder"
         case kind = "kind"
+        case onlyStep = "only_step"
         case origin = "origin"
         case reason = "reason"
         case routine = "routine"
@@ -27285,11 +27287,12 @@ public struct RunInfo: Codable {
         case workflowTrigger = "workflow_trigger"
     }
 
-    public init(approvals: Int?, endedAt: String?, folder: String?, kind: RunInfoKind, origin: String, reason: String?, routine: String?, routineRunID: String?, sessionID: String?, startedAt: String?, status: RoutineFinishedStatus, steps: Int?, summary: String?, trigger: ParamsTrigger?, watchPath: String?, workflowID: String?, workflowRunID: String?, workflowTrigger: String?) {
+    public init(approvals: Int?, endedAt: String?, folder: String?, kind: RunInfoKind, onlyStep: Bool?, origin: String, reason: String?, routine: String?, routineRunID: String?, sessionID: String?, startedAt: String?, status: RoutineFinishedStatus, steps: Int?, summary: String?, trigger: ParamsTrigger?, watchPath: String?, workflowID: String?, workflowRunID: String?, workflowTrigger: String?) {
         self.approvals = approvals
         self.endedAt = endedAt
         self.folder = folder
         self.kind = kind
+        self.onlyStep = onlyStep
         self.origin = origin
         self.reason = reason
         self.routine = routine
@@ -27374,6 +27377,7 @@ public struct RunElement: Codable {
     public let endedAt: String?
     public let folder: String?
     public let kind: RunInfoKind
+    public let onlyStep: Bool?
     public let origin: String
     public let reason: String?
     public let routine: String?
@@ -27394,6 +27398,7 @@ public struct RunElement: Codable {
         case endedAt = "ended_at"
         case folder = "folder"
         case kind = "kind"
+        case onlyStep = "only_step"
         case origin = "origin"
         case reason = "reason"
         case routine = "routine"
@@ -27410,11 +27415,12 @@ public struct RunElement: Codable {
         case workflowTrigger = "workflow_trigger"
     }
 
-    public init(approvals: Int?, endedAt: String?, folder: String?, kind: RunInfoKind, origin: String, reason: String?, routine: String?, routineRunID: String?, sessionID: String?, startedAt: String?, status: RoutineFinishedStatus, steps: Int?, summary: String?, trigger: ParamsTrigger?, watchPath: String?, workflowID: String?, workflowRunID: String?, workflowTrigger: String?) {
+    public init(approvals: Int?, endedAt: String?, folder: String?, kind: RunInfoKind, onlyStep: Bool?, origin: String, reason: String?, routine: String?, routineRunID: String?, sessionID: String?, startedAt: String?, status: RoutineFinishedStatus, steps: Int?, summary: String?, trigger: ParamsTrigger?, watchPath: String?, workflowID: String?, workflowRunID: String?, workflowTrigger: String?) {
         self.approvals = approvals
         self.endedAt = endedAt
         self.folder = folder
         self.kind = kind
+        self.onlyStep = onlyStep
         self.origin = origin
         self.reason = reason
         self.routine = routine
@@ -38475,6 +38481,7 @@ public struct WorkflowResumeResultRun: Codable {
     public let inputs: [String: JSONAny]?
     public let metadata: [String: String]?
     public let name: String
+    public let onlyStep: Bool?
     public let outputs: [PurpleWorkflowOutput]?
     public let result: JSONAny?
     public let sessionID: String?
@@ -38500,6 +38507,7 @@ public struct WorkflowResumeResultRun: Codable {
         case inputs = "inputs"
         case metadata = "metadata"
         case name = "name"
+        case onlyStep = "only_step"
         case outputs = "outputs"
         case result = "result"
         case sessionID = "session_id"
@@ -38516,7 +38524,7 @@ public struct WorkflowResumeResultRun: Codable {
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: PurpleWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [PurpleWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: PurpleWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, onlyStep: Bool?, outputs: [PurpleWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
         self.costUsd = costUsd
         self.createdAt = createdAt
         self.description = description
@@ -38526,6 +38534,7 @@ public struct WorkflowResumeResultRun: Codable {
         self.inputs = inputs
         self.metadata = metadata
         self.name = name
+        self.onlyStep = onlyStep
         self.outputs = outputs
         self.result = result
         self.sessionID = sessionID
@@ -38685,6 +38694,7 @@ public struct WorkflowReviewAnswerAllResultRun: Codable {
     public let inputs: [String: JSONAny]?
     public let metadata: [String: String]?
     public let name: String
+    public let onlyStep: Bool?
     public let outputs: [FluffyWorkflowOutput]?
     public let result: JSONAny?
     public let sessionID: String?
@@ -38710,6 +38720,7 @@ public struct WorkflowReviewAnswerAllResultRun: Codable {
         case inputs = "inputs"
         case metadata = "metadata"
         case name = "name"
+        case onlyStep = "only_step"
         case outputs = "outputs"
         case result = "result"
         case sessionID = "session_id"
@@ -38726,7 +38737,7 @@ public struct WorkflowReviewAnswerAllResultRun: Codable {
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: FluffyWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [FluffyWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: FluffyWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, onlyStep: Bool?, outputs: [FluffyWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
         self.costUsd = costUsd
         self.createdAt = createdAt
         self.description = description
@@ -38736,6 +38747,7 @@ public struct WorkflowReviewAnswerAllResultRun: Codable {
         self.inputs = inputs
         self.metadata = metadata
         self.name = name
+        self.onlyStep = onlyStep
         self.outputs = outputs
         self.result = result
         self.sessionID = sessionID
@@ -38865,6 +38877,7 @@ public struct WorkflowReviewAnswerResultRun: Codable {
     public let inputs: [String: JSONAny]?
     public let metadata: [String: String]?
     public let name: String
+    public let onlyStep: Bool?
     public let outputs: [TentacledWorkflowOutput]?
     public let result: JSONAny?
     public let sessionID: String?
@@ -38890,6 +38903,7 @@ public struct WorkflowReviewAnswerResultRun: Codable {
         case inputs = "inputs"
         case metadata = "metadata"
         case name = "name"
+        case onlyStep = "only_step"
         case outputs = "outputs"
         case result = "result"
         case sessionID = "session_id"
@@ -38906,7 +38920,7 @@ public struct WorkflowReviewAnswerResultRun: Codable {
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: TentacledWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [TentacledWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: TentacledWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, onlyStep: Bool?, outputs: [TentacledWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
         self.costUsd = costUsd
         self.createdAt = createdAt
         self.description = description
@@ -38916,6 +38930,7 @@ public struct WorkflowReviewAnswerResultRun: Codable {
         self.inputs = inputs
         self.metadata = metadata
         self.name = name
+        self.onlyStep = onlyStep
         self.outputs = outputs
         self.result = result
         self.sessionID = sessionID
@@ -39437,6 +39452,7 @@ public struct WorkflowRunInfo: Codable {
     public let inputs: [String: JSONAny]?
     public let metadata: [String: String]?
     public let name: String
+    public let onlyStep: Bool?
     public let outputs: [WorkflowRunInfoOutput]?
     public let result: JSONAny?
     public let sessionID: String?
@@ -39462,6 +39478,7 @@ public struct WorkflowRunInfo: Codable {
         case inputs = "inputs"
         case metadata = "metadata"
         case name = "name"
+        case onlyStep = "only_step"
         case outputs = "outputs"
         case result = "result"
         case sessionID = "session_id"
@@ -39478,7 +39495,7 @@ public struct WorkflowRunInfo: Codable {
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: WorkflowRunInfoWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [WorkflowRunInfoOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: WorkflowRunInfoWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, onlyStep: Bool?, outputs: [WorkflowRunInfoOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
         self.costUsd = costUsd
         self.createdAt = createdAt
         self.description = description
@@ -39488,6 +39505,7 @@ public struct WorkflowRunInfo: Codable {
         self.inputs = inputs
         self.metadata = metadata
         self.name = name
+        self.onlyStep = onlyStep
         self.outputs = outputs
         self.result = result
         self.sessionID = sessionID
@@ -39977,6 +39995,7 @@ public struct WorkflowRunsResultRun: Codable {
     public let inputs: [String: JSONAny]?
     public let metadata: [String: String]?
     public let name: String
+    public let onlyStep: Bool?
     public let outputs: [StickyWorkflowOutput]?
     public let result: JSONAny?
     public let sessionID: String?
@@ -40002,6 +40021,7 @@ public struct WorkflowRunsResultRun: Codable {
         case inputs = "inputs"
         case metadata = "metadata"
         case name = "name"
+        case onlyStep = "only_step"
         case outputs = "outputs"
         case result = "result"
         case sessionID = "session_id"
@@ -40018,7 +40038,7 @@ public struct WorkflowRunsResultRun: Codable {
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: StickyWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [StickyWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: StickyWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, onlyStep: Bool?, outputs: [StickyWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
         self.costUsd = costUsd
         self.createdAt = createdAt
         self.description = description
@@ -40028,6 +40048,7 @@ public struct WorkflowRunsResultRun: Codable {
         self.inputs = inputs
         self.metadata = metadata
         self.name = name
+        self.onlyStep = onlyStep
         self.outputs = outputs
         self.result = result
         self.sessionID = sessionID
@@ -40501,6 +40522,15 @@ public struct WorkflowSaveResultWorkflowModelInfo: Codable {
 /// inside
 /// a ``run.parallel`` group. A file that changed above the step does not refuse: the run
 /// says so.
+///
+/// ``only`` (with ``from_run``) makes it a try of one step: the run does the step
+/// ``from_key``
+/// again and stops after it. The steps before it are taken from ``from_run``, the steps
+/// after it
+/// do not run, and the run's result is that step's result. As with a run again, a file that
+/// changed above the step does not refuse: the run says so (``from_run.file_changed``). The
+/// run
+/// is marked ``only_step``.
 // MARK: - WorkflowStartParams
 public struct WorkflowStartParams: Codable {
     public let fromKey: String?
@@ -40511,6 +40541,7 @@ public struct WorkflowStartParams: Codable {
     public let metadata: [String: String]?
     public let model: String?
     public let name: String?
+    public let only: Bool?
     public let principal: String?
     public let requestDigest: String?
     public let traceparent: String?
@@ -40525,13 +40556,14 @@ public struct WorkflowStartParams: Codable {
         case metadata = "metadata"
         case model = "model"
         case name = "name"
+        case only = "only"
         case principal = "principal"
         case requestDigest = "request_digest"
         case traceparent = "traceparent"
         case trigger = "trigger"
     }
 
-    public init(fromKey: String?, fromRun: String?, id: String?, idempotencyKey: String?, inputs: [String: JSONAny]?, metadata: [String: String]?, model: String?, name: String?, principal: String?, requestDigest: String?, traceparent: String?, trigger: WorkflowStartParamsTrigger?) {
+    public init(fromKey: String?, fromRun: String?, id: String?, idempotencyKey: String?, inputs: [String: JSONAny]?, metadata: [String: String]?, model: String?, name: String?, only: Bool?, principal: String?, requestDigest: String?, traceparent: String?, trigger: WorkflowStartParamsTrigger?) {
         self.fromKey = fromKey
         self.fromRun = fromRun
         self.id = id
@@ -40540,6 +40572,7 @@ public struct WorkflowStartParams: Codable {
         self.metadata = metadata
         self.model = model
         self.name = name
+        self.only = only
         self.principal = principal
         self.requestDigest = requestDigest
         self.traceparent = traceparent
@@ -40781,6 +40814,7 @@ public struct WorkflowStatusResultRun: Codable {
     public let inputs: [String: JSONAny]?
     public let metadata: [String: String]?
     public let name: String
+    public let onlyStep: Bool?
     public let outputs: [IndigoWorkflowOutput]?
     public let result: JSONAny?
     public let sessionID: String?
@@ -40806,6 +40840,7 @@ public struct WorkflowStatusResultRun: Codable {
         case inputs = "inputs"
         case metadata = "metadata"
         case name = "name"
+        case onlyStep = "only_step"
         case outputs = "outputs"
         case result = "result"
         case sessionID = "session_id"
@@ -40822,7 +40857,7 @@ public struct WorkflowStatusResultRun: Codable {
         case workflowRunID = "workflow_run_id"
     }
 
-    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: IndigoWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, outputs: [IndigoWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
+    public init(costUsd: Double?, createdAt: String?, description: String?, error: String?, finishedAt: String?, fromRun: IndigoWorkflowRunOrigin?, inputs: [String: JSONAny]?, metadata: [String: String]?, name: String, onlyStep: Bool?, outputs: [IndigoWorkflowOutput]?, result: JSONAny?, sessionID: String?, startedAt: String?, status: WorkflowRunEventStatus, stepsExpected: Int?, summary: String?, title: String?, traceparent: String?, trigger: String, updatedAt: String?, usualMS: Int?, workflowID: String, workflowRunID: String) {
         self.costUsd = costUsd
         self.createdAt = createdAt
         self.description = description
@@ -40832,6 +40867,7 @@ public struct WorkflowStatusResultRun: Codable {
         self.inputs = inputs
         self.metadata = metadata
         self.name = name
+        self.onlyStep = onlyStep
         self.outputs = outputs
         self.result = result
         self.sessionID = sessionID

@@ -428,6 +428,14 @@ export function runAgainFromWords(origin: RunOrigin, when: string): string {
   return `Run again from step ${origin.step_number} of the run of ${when}`;
 }
 
+/** What a run that did one step again and stopped after it is called, on the Runs page and on its own page. */
+export const TRY_WORDS = "Try of one step";
+
+/** The line a try of one step says about where it came from: `Try of step 2 of the run of 26 Nov, 08:00`. */
+export function tryOfWords(origin: RunOrigin, when: string): string {
+  return `Try of step ${origin.step_number} of the run of ${when}`;
+}
+
 /** The sentence a run started again adds when the workflow file changed above its step since the older run. */
 export const FILE_CHANGED_WORDS = "The file changed since that run; the steps before this one are taken as they were.";
 

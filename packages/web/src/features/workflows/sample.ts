@@ -366,7 +366,7 @@ const DRAFT_LOOP = { id: "loop-1", title: "Up to 2 tries", lines: [14, 32] as [n
 /** What the outline gives for the code above: the steps in the tries frame, then Finish and Give up. */
 export const SAMPLE_DRAFT_STORIES_STEPS: WorkflowOutlineStep[] = [
   step("code-1", "code", "Take the inputs", 12, 12),
-  step("stories", "llm", "Draft the stories", 14, 22, { for_each: "for each attempt in (1, 2)", key: "stories", title_later: ["Draft the stories again"], key_later: ["stories_again"], loop: DRAFT_LOOP, next: [{ when: "error", to: "next_try" }] }),
+  step("stories", "llm", "Draft the stories", 17, 22, { for_each: "for each attempt in (1, 2)", key: "stories", title_later: ["Draft the stories again"], key_later: ["stories_again"], loop: DRAFT_LOOP, next: [{ when: "error", to: "next_try" }] }),
   step("code-2", "code", "Check the answer", 29, 29, {
     for_each: "for each attempt in (1, 2)",
     does: "Looks for problems in what the model wrote.",

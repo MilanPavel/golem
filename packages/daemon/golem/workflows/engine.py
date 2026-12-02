@@ -90,6 +90,17 @@ def _no_emit(name: str, payload: dict[str, Any]) -> None:
     pass
 
 
+class _TryDone(BaseException):
+    """A try of one step has done its step: the run ends here with that step's result.
+
+    A ``BaseException``, so a ``try/except Exception`` in the workflow's own code cannot keep
+    the run going past the step."""
+
+    def __init__(self, result: Any) -> None:
+        super().__init__("the step of the try is done")
+        self.result = result
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -137,6 +148,8 @@ class WorkflowEngine:
         self._emit: Emit = emit or _no_emit
         self._notify = notify
         self._agent = agent
+        self._only: dict[str, str] = {}
+        """Per running try of one step: the key of the step it stops after."""
         self._models: dict[str, tuple[str | None, str | None]] = {}
         """Per running run: the run's own model choice and the file's ``@workflow(model=)``."""
         self._expected: dict[str, int | None] = {}
@@ -150,6 +163,10 @@ class WorkflowEngine:
         self._trailing: set[tuple[str, str]] = set()
         self.stopping = False
         """True while the daemon shuts down: a cancelled run stays ``running`` and resumes later."""
+
+    def stops_after(self, workflow_run_id: str, key: str) -> bool:
+        """Whether the run is a try of one step and ``key`` is the step it stops after."""
+        return self._only.get(workflow_run_id) == key
 
     @property
     def reject_reviews(self) -> str | None:
@@ -506,6 +523,8 @@ class WorkflowEngine:
         self._loop = asyncio.get_running_loop()
         await self._store.set_run_status(workflow_run_id, "running", _now())
         await self._run_event("workflow.run.started", workflow_run_id)
+        if record.only_step and record.from_key is not None:
+            self._only[workflow_run_id] = record.from_key
         try:
             fn = await asyncio.to_thread(_find, Path(record.path), record.name)
             label = getattr(fn, SPEC_ATTR, None)
@@ -518,6 +537,9 @@ class WorkflowEngine:
             kwargs = {k: v for k, v in inputs.items() if k in names}
             returned = await fn(Run(_Journal(self), workflow_run_id, inputs), **kwargs)
             await self._store.set_run_result(workflow_run_id, _result_json(returned))
+        except _TryDone as tried:
+            # A try of one step: its result is the step's, and nothing after the step runs.
+            await self._store.set_run_result(workflow_run_id, _result_json(tried.result))
         except WorkflowWaiting:
             # A review is out: end the task, hold nothing. The answer runs the workflow again.
             await self.mark_waiting(workflow_run_id)
@@ -537,6 +559,7 @@ class WorkflowEngine:
             return
         finally:
             self._models.pop(workflow_run_id, None)
+            self._only.pop(workflow_run_id, None)
         await self._store.set_run_status(workflow_run_id, "done", _now())
         await self._run_event("workflow.run.done", workflow_run_id)
 
@@ -676,6 +699,8 @@ class _Journal:
             self._engine.say_progress(workflow_run_id, key, "", done=True)
         await store.finish_step(workflow_run_id, key, encoded, _now())
         await event("workflow.step.done", workflow_run_id, key)
+        if self._engine.stops_after(workflow_run_id, key):
+            raise _TryDone(result)
         return result
 
     async def agent(

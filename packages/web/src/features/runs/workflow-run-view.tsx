@@ -1,4 +1,4 @@
-import { FILE_CHANGED_WORDS, foldSteps, foundSoFar, liveLines, liveTexts, reuseNote, reusedWords, RUN_AGAIN_WORDS, runAgainFromWords, stepMetaLine, stepOutputLine, stepsProgress, stepTook, usualWords, workflowRunTook, type LiveLine } from "@golem/view";
+import { FILE_CHANGED_WORDS, foldSteps, foundSoFar, liveLines, liveTexts, reuseNote, reusedWords, RUN_AGAIN_WORDS, runAgainFromWords, stepMetaLine, stepOutputLine, stepsProgress, stepTook, TRY_WORDS, tryOfWords, usualWords, workflowRunTook, type LiveLine } from "@golem/view";
 import { useRef, useState, type ReactNode } from "react";
 import { actionErrorText } from "../../store/errors.ts";
 import { runPath, runsPath } from "../../store/router.ts";
@@ -274,6 +274,7 @@ export function WorkflowRunView(props: WorkflowRunViewProps) {
           <h1 className="flex flex-wrap items-center gap-2 font-ui text-lg font-semibold">
             <span className="min-w-0 truncate">{title}</span>
             <Badge tone={status.tone}>{status.word}</Badge>
+            {run.only_step === true ? <Badge tone="neutral">{TRY_WORDS}</Badge> : null}
           </h1>
           {goal === null ? null : (
             <p className="m-0 max-w-prose text-sm break-words text-muted">
@@ -285,7 +286,7 @@ export function WorkflowRunView(props: WorkflowRunViewProps) {
           {origin === null ? null : (
             <p className="m-0 text-meta text-muted">
               <Link href={runPath(origin.workflow_run_id)} onNavigate={onNavigate} className={LINK}>
-                {runAgainFromWords(origin, originWhen ?? "an earlier day")}
+                {(run.only_step === true ? tryOfWords : runAgainFromWords)(origin, originWhen ?? "an earlier day")}
               </Link>
               {" · "}
               {reuseNote(origin, steps, originWhen ?? "an earlier day")}
