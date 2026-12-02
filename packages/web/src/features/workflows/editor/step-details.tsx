@@ -4,6 +4,7 @@ import { Button } from "../../../ui/button.tsx";
 import { Code } from "../../../ui/code.tsx";
 import { Fact, SavedRow, StepFields } from "../step-fields.tsx";
 import { stepRange, stepUses } from "../text.ts";
+import { TRYABLE, TryStep, type TryRun } from "./try-step.tsx";
 
 type StepDetailsProps = {
   step: WorkflowOutlineStep;
@@ -25,6 +26,8 @@ type StepDetailsProps = {
   refused?: { name: string; message: string } | null;
   /** What the step gave in the last run, when there was one. */
   last?: ReactNode;
+  /** The run a try of this step takes its earlier steps from, and what to do on a click. Without it, no "Try this step". */
+  tryRun?: TryRun;
 };
 
 /** The call a code step runs: its first line that is not a decorator. */
@@ -40,7 +43,7 @@ function callOf(step: WorkflowOutlineStep, text: string): string | null {
  * What an open step shows under its row: short facts, and no row that has nothing to say. The step's own code is not
  * repeated here; the code pane shows it.
  */
-export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenAgent, onJump, onPick, onAsk, refused, last }: StepDetailsProps) {
+export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenAgent, onJump, onPick, onAsk, refused, last, tryRun }: StepDetailsProps) {
   const editable = onEdit !== undefined && step.kind !== "code";
   const brief = step.brief_line === null || step.brief_line === undefined ? null : (text.split("\n")[step.brief_line - 1]?.trim() ?? null);
   const uses = stepUses(steps, step);
@@ -91,11 +94,14 @@ export function StepDetails({ step, steps, text, onEdit, agents, models, onOpenA
       </dl>
       {last}
       {onEdit === undefined && step.kind !== "code" ? <p className="m-0 text-meta text-faint">Read only. Each fact is read from the code. Change the code to change a step.</p> : null}
-      {onAsk === undefined ? null : (
-        <div className="flex gap-2">
-          <Button size="sm" onClick={onAsk}>
-            Ask golem
-          </Button>
+      {onAsk === undefined && (tryRun === undefined || !TRYABLE.includes(step.kind)) ? null : (
+        <div className="flex flex-wrap items-start gap-2">
+          {tryRun === undefined || !TRYABLE.includes(step.kind) ? null : <TryStep key={step.id} step={step} outline={steps} run={tryRun} />}
+          {onAsk === undefined ? null : (
+            <Button size="sm" onClick={onAsk}>
+              Ask golem
+            </Button>
+          )}
         </div>
       )}
     </div>

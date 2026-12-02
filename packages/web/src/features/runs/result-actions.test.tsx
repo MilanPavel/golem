@@ -260,3 +260,9 @@ test("/runs/:id: Show in Finder reveals the file with the run id and the index",
   await user.click(await screen.findByRole("button", { name: "Show in Finder" }));
   await waitFor(() => expect(fake.raw.reveal).toHaveBeenCalledWith(SAMPLE_BRIEFING_PATH, { workflowRunId: "wr_1", outputIndex: 0 }));
 });
+
+test("a try of one step says so beside the state and in the line that says where it came from", () => {
+  view({ ...SAMPLE_RUN_AGAIN, run: { ...SAMPLE_RUN_AGAIN.run, only_step: true } });
+  expect(screen.getByText("Try of one step")).toBeTruthy();
+  expect(screen.getByRole("link", { name: /^Try of step 2 of the run of / }).getAttribute("href")).toBe("/runs/wr_digest");
+});

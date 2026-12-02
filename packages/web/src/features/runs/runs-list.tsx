@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { runDuration, runDayHeading, runKey, runPageGroups, runName, runResultLine, runRowLine, runStartedText, runStatusWords, runStepsWords, type RunDayGroup } from "@golem/view";
+import { runDuration, runDayHeading, runKey, runPageGroups, runName, runResultLine, runRowLine, runStartedText, runStatusWords, runStepsWords, TRY_WORDS, type RunDayGroup } from "@golem/view";
 import { runPath, runsPath, sessionPath } from "../../store/router.ts";
 import type { RunInfo } from "../../store/runs.ts";
 import { cn } from "../../ui/cn.ts";
@@ -12,6 +12,7 @@ const ROW = "flex items-start gap-3 rounded-lg border border-transparent px-3 py
 
 /** The small word after a run's name: its kind. A routine that starts a workflow says which, so `weekday-pr-digest` reads `workflow pr_digest`. */
 function kindWords(run: RunInfo): string {
+  if (run.kind === "workflow" && run.only_step === true) return TRY_WORDS;
   return run.kind === "routine" && run.origin.startsWith("workflow:") ? `workflow ${run.origin.slice("workflow:".length)}` : run.kind;
 }
 

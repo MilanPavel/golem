@@ -3019,6 +3019,27 @@ test("listDirs sends the path only when given, and rejects a malformed listing",
   }
 });
 
+test("startWorkflowAgain with only asks for a try of one step", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const daemon = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: { "workflow.start": { workflow_run_id: "wr_3" } },
+      onRequest: (_socket, method, params) => {
+        if (method === "workflow.start") seen.push(params);
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    assert.deepEqual(await client.startWorkflowAgain("wr_1", "summarise", true), { workflow_run_id: "wr_3" });
+    assert.deepEqual(seen, [{ from_run: "wr_1", from_key: "summarise", only: true }]);
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
 test("startWorkflowAgain sends from_run and from_key and nothing else", async () => {
   const seen: Record<string, unknown>[] = [];
   const daemon = await listen((socket) => {

@@ -11,6 +11,9 @@ import { WorkflowsEmpty } from "./workflows-empty.tsx";
 import { openedFolderOf } from "./workflows-panel.tsx";
 import { routinesStarting, workflowRuns } from "./text.ts";
 
+/** The statuses of a run that is over, so that a step can be tried from it. */
+const FINISHED: readonly string[] = ["succeeded", "failed", "cancelled"];
+
 function Frame({ children }: { children: ReactNode }) {
   const actions = usePageActions();
   // What golem is doing for an ask, and a way to stop it, for the ask box of any editor on the screen.
@@ -122,6 +125,9 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
   // What the steps gave in the last run: its `workflow.status`, asked once and only when the workflow has a run.
   const lastRunId = query.data === undefined ? null : (workflowRuns(runs.data?.runs ?? [], query.data.workflow.name).find((run) => run.workflow_run_id != null)?.workflow_run_id ?? null);
   const last = useWorkflowStatus(lastRunId);
+  // A try of one step takes its earlier steps from the latest run that is over.
+  const finished = query.data === undefined ? null : (workflowRuns(runs.data?.runs ?? [], query.data.workflow.name).find((run) => run.workflow_run_id != null && FINISHED.includes(run.status))?.workflow_run_id ?? null);
+  const tryFrom = useWorkflowStatus(finished);
   // The run started from this page: the page stays and follows it, until Clear lets it go (or another workflow is opened).
   const [started, setStarted] = useState<{ workflow: string; runId: string } | null>(null);
   const followedId = started !== null && started.workflow === id ? started.runId : null;
@@ -152,6 +158,13 @@ export function WorkflowScreen({ id, step = null }: { id: string; /** The step o
         onStop={followedId === null ? undefined : () => actions.cancelWorkflow(followedId)}
         onClear={() => setStarted(null)}
         onReadOutput={followedId === null ? undefined : (index) => actions.readWorkflowOutput(followedId, index)}
+        tryRun={{
+          steps: finished === null ? null : (tryFrom.data?.steps ?? []),
+          onTry: async (key) => {
+            if (finished === null) return;
+            setStarted({ workflow: id, runId: await actions.tryWorkflowStep(finished, key) });
+          },
+        }}
         lastRun={lastRunId === null || last.data === undefined ? null : { runId: lastRunId, when: last.data.run.started_at == null ? "" : `ran ${new Date(last.data.run.started_at).toLocaleString()}`, steps: last.data.steps ?? [] }}
         workflow={workflow}
         steps={steps ?? []}

@@ -474,6 +474,8 @@ export {
   reusedWords,
   reuseNote,
   runAgainFromWords,
+  TRY_WORDS,
+  tryOfWords,
   type RunOrigin,
   type ResultKind,
   type StepLike,

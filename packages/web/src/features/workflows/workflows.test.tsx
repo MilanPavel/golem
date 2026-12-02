@@ -9,7 +9,7 @@ import { createPage } from "../../store/page.ts";
 import { PageProvider } from "../../store/page-context.tsx";
 import { fakeClient, fakeFrame } from "../../store/test-support.ts";
 import { sidebarItemStore } from "../sidebar/sidebar-item.ts";
-import { SAMPLE_BROKEN, SAMPLE_HELLO, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_GET, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_STEPS, SAMPLE_BRIEFING, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_UNTRUSTED, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, WORKFLOWS_NOW } from "./sample.ts";
+import { SAMPLE_BROKEN, SAMPLE_HELLO, SAMPLE_PR_DIGEST, SAMPLE_PR_DIGEST_CODE, SAMPLE_PR_DIGEST_GET, SAMPLE_PR_DIGEST_LAST_RUN, SAMPLE_PR_DIGEST_PROBLEMS, SAMPLE_PR_DIGEST_STEPS, SAMPLE_BRIEFING, SAMPLE_PROJECT_STARTER, SAMPLE_STARTERS, SAMPLE_UNTRUSTED, SAMPLE_WORKFLOW_LIST, SAMPLE_WORKFLOW_LIST_TWO_PROJECTS, SAMPLE_WORKFLOW_RUNS, WORKFLOWS_NOW } from "./sample.ts";
 import { SAMPLE_FLOW_RUN_RUNNING } from "./run-sample.ts";
 import { SAMPLE_MORNING_BRIEF, SAMPLE_WORKFLOW_ROUTINE, SAMPLE_WORKFLOW_WATCH_ROUTINE } from "../routines/sample.ts";
 import { routinesStarting, stepLines, workflowGroups, workflowRuns } from "./text.ts";
@@ -553,4 +553,20 @@ test("a refusal from the daemon shows under the buttons", async () => {
   await user.click(screen.getByRole("menuitem", { name: "Open folder…" }));
   await user.click(screen.getByRole("button", { name: "pick a folder" }));
   expect((await screen.findByRole("alert")).textContent).toBe("That folder is outside your home folder.");
+});
+
+test("/workflows/:id: Try this step starts a try from the latest finished run and the page follows it", async () => {
+  const user = userEvent.setup();
+  const path = `/workflows/${encodeURIComponent(SAMPLE_PR_DIGEST.id)}`;
+  const fake = mount(path, ({ raw }) => {
+    raw.getWorkflow.mockResolvedValue(SAMPLE_PR_DIGEST_GET);
+    raw.listRuns.mockResolvedValue({ runs: SAMPLE_WORKFLOW_RUNS.map((one) => ({ ...one, workflow_run_id: `wr_${one.session_id}` })) });
+    raw.workflowStatus.mockImplementation(async (id: string) => (id === "wr_2" ? { ...SAMPLE_FLOW_RUN_RUNNING, run: { ...SAMPLE_FLOW_RUN_RUNNING.run, workflow_run_id: id }, reviews: [], steps: [...SAMPLE_FLOW_RUN_RUNNING.steps] } : { run: { ...SAMPLE_FLOW_RUN_RUNNING.run, workflow_run_id: id, status: "done" as const }, reviews: [], steps: [...SAMPLE_PR_DIGEST_LAST_RUN.steps] }));
+  });
+  await user.click(await screen.findByRole("button", { name: /^Summarise each pull request/ }));
+  await user.click(screen.getByRole("button", { name: "Try this step" }));
+  const finished = "wr_w_ok";
+  await waitFor(() => expect(fake.raw.startWorkflowAgain).toHaveBeenCalledWith(finished, "summarise:1912", true));
+  expect(await screen.findByRole("group", { name: "The run" })).toBeTruthy();
+  expect(fake.raw.workflowStatus).toHaveBeenCalledWith("wr_2");
 });

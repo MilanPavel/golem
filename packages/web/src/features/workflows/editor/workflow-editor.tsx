@@ -12,6 +12,7 @@ import { ChangeView } from "./change-view.tsx";
 import { CodeFoot, CodePane } from "./code-pane.tsx";
 import { loopRange, Outline, ProblemMark } from "./flow-pane.tsx";
 import { StepDetails } from "./step-details.tsx";
+import type { TryRun } from "./try-step.tsx";
 
 /** How long the code rests before it is checked. */
 export const CHECK_DELAY_MS = 600;
@@ -52,6 +53,8 @@ export type WorkflowEditorProps = {
   onReveal?: (path: string) => Promise<void>;
   /** What the steps gave in the workflow's last run. Without it nothing is said about a last run. */
   lastRun?: LastRun | null;
+  /** What a try of one step needs: the latest finished run's steps and what to do on a click. Without it, no "Try this step". */
+  tryRun?: TryRun;
   /** The run the page follows, shown in the flow. */
   flowRun?: ComponentProps<typeof Outline>["run"];
   /** Opens a run's page. Without it the last run has no link. */
@@ -83,7 +86,7 @@ function whereText(problem: WorkflowProblem, steps: readonly WorkflowOutlineStep
  * and the selected step. Typing redraws the outline and the problems after a pause (`workflow.check`); Save
  * (or ⌘S) writes the file (`workflow.save`) against the hash the editor started from.
  */
-export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, flowRun, onOpenRun, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
+export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, onCheck, onSave, onPropose, onEditStep, agents, models, workflowModel, onOpenAgent, lastRun, tryRun, flowRun, onOpenRun, onDirtyChange, onProblemsChange, initial }: WorkflowEditorProps) {
   const readOnly = workflow.state !== "ok" || onSave === undefined || codeHash === null;
   const [text, setText] = useState(initial?.text ?? code);
   const [saved, setSaved] = useState(code);
@@ -473,6 +476,7 @@ export function WorkflowEditor({ workflow, steps: savedSteps, code, codeHash, on
         onPick={pick}
         onAsk={onPropose === undefined || readOnly ? undefined : () => askBox.current?.focus()}
         refused={initial?.refusedField ?? null}
+        tryRun={workflow.state === "ok" ? tryRun : undefined}
         last={lastRun === null || lastRun === undefined || lastGave.length === 0 ? undefined : <LastRunBlock given={lastGave} when={lastRun.when} onOpen={onOpenRun === undefined ? undefined : () => onOpenRun(lastRun.runId)} />}
       />
     );

@@ -511,3 +511,11 @@ test("/runs/:id shows the text of a step as it comes from events, and a page ope
   await waitFor(() => expect(screen.queryByRole("group", { name: "Live" })).toBeNull());
   expect(fake.raw.workflowStatus.mock.calls.length).toBe(reads);
 });
+
+test("a try of one step is called that on the Runs list", () => {
+  const workflow: RunInfo = { session_id: "s_digest", kind: "workflow", origin: "workflow:pr_digest", status: "succeeded", approvals: 0, started_at: new Date(RUNS_NOW).toISOString(), workflow_run_id: "wr_1" };
+  const { rerender } = render(<RunRow run={workflow} now={RUNS_NOW} onNavigate={() => {}} />);
+  expect(screen.queryByText("Try of one step")).toBeNull();
+  rerender(<RunRow run={{ ...workflow, only_step: true }} now={RUNS_NOW} onNavigate={() => {}} />);
+  expect(screen.getByText("Try of one step")).toBeTruthy();
+});

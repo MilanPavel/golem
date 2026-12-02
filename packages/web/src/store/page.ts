@@ -495,6 +495,8 @@ export type PageActions = {
   startWorkflow(id: string, inputs: Record<string, unknown>, model?: string): Promise<string>;
   /** Starts a new run of the same workflow from step `fromKey` of the finished run `fromRun`, with the saved results of the steps before it. Resolves with the new workflow run id. Rejects with the daemon's reason (the step is in a group, the code before it changed). */
   startWorkflowAgain(fromRun: string, fromKey: string): Promise<string>;
+  /** Tries one step: starts a run that takes the saved results of the steps before `fromKey` of the finished run `fromRun`, does that step and stops after it. Resolves with the new workflow run id. Rejects with the daemon's reason (the code before the step changed). */
+  tryWorkflowStep(fromRun: string, fromKey: string): Promise<string>;
   /** Writes a starter as a workflow file: in `folder` for a starter that reads a project, in the user's folder when `folder` is null. With `routine` it also makes the starter's routine, and the routine list is read again too. The workflow list is read again. Resolves with the result: its `id` is the new workflow's, which `/workflows/:id` opens it by, and `routine_problem` says why the routine was not made. Rejects with the daemon's reason: the folder is not trusted, the file exists. */
   addWorkflowStarter(id: string, folder: string | null, routine?: boolean): Promise<WorkflowAddStarterResult>;
   /** Opens a folder from disk: its Python files that define a workflow are listed. The workflow list is read again. Rejects with the daemon's reason. */
@@ -1176,6 +1178,11 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       },
       async startWorkflowAgain(fromRun, fromKey) {
         const started = await client.startWorkflowAgain(fromRun, fromKey);
+        void queryClient.invalidateQueries({ queryKey: RUN_LIST_KEY });
+        return started.workflow_run_id;
+      },
+      async tryWorkflowStep(fromRun, fromKey) {
+        const started = await client.startWorkflowAgain(fromRun, fromKey, true);
         void queryClient.invalidateQueries({ queryKey: RUN_LIST_KEY });
         return started.workflow_run_id;
       },
