@@ -5,8 +5,10 @@ import { cn } from "../../../ui/cn.ts";
 import { CheckIcon, CloseIcon, CodeIcon, EyeIcon, InboxIcon, PlugIcon, RefreshIcon, SettingsAgentsIcon, SettingsSkillsIcon, SparkIcon, StartIcon } from "../../../ui/icons.tsx";
 import { groupWords, repeatWords, stepKindWords, stepRange, type StepChange } from "../text.ts";
 import { smallRuns, stops } from "./fold.ts";
+import { PixelGolem } from "../../../ui/pixel-golem.tsx";
 import { SmallFold, SmallLine } from "./small-steps.tsx";
 import { isLive, matchSteps, triesAllowed, tryOf, type FollowedRun } from "./run-follow.ts";
+import { pathState, travelled, usuallyWords, type PathState } from "./run-path.ts";
 import { RunResultBox, StepRunLines } from "./run-lines.tsx";
 
 export function ProblemMark({ problem }: { problem: WorkflowProblem }) {
@@ -72,13 +74,14 @@ function KindIcon({ step }: { step: WorkflowOutlineStep }) {
 }
 
 /** The round mark on the rail: an icon for the kind; clay for a call to a model, green for Finish, red for Give up or a step with a problem. A dashed ring says the step runs only sometimes. */
-function Node({ step, problems, lit = false, maybe = false }: { step: WorkflowOutlineStep; problems: readonly WorkflowProblem[]; lit?: boolean; maybe?: boolean }) {
-  const failing = problems.some((problem) => problem.severity === "error");
+function Node({ step, problems, lit = false, maybe = false, state = "none" }: { step: WorkflowOutlineStep; problems: readonly WorkflowProblem[]; lit?: boolean; maybe?: boolean; state?: PathState }) {
+  const failing = problems.some((problem) => problem.severity === "error") || state === "failed";
   const tone = failing ? "fail" : stepTone(step);
   return (
     <span
       aria-hidden="true"
       data-tone={tone}
+      data-path={state === "none" ? undefined : state}
       data-maybe={maybe ? "true" : undefined}
       title={maybe ? "Runs only sometimes" : undefined}
       className={cn(
@@ -88,7 +91,10 @@ function Node({ step, problems, lit = false, maybe = false }: { step: WorkflowOu
         lit && "border-clay ring-4 ring-clay-soft",
       )}
     >
-      <KindIcon step={step} />
+      {state === "working" ? <PixelGolem state="thinking" size="sm" className="pixel-golem-walk" /> : <KindIcon step={step} />}
+      {state === "done" || state === "failed" ? (
+        <span className={cn("absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full border-2 border-bg text-bg", state === "done" ? "bg-allow" : "bg-deny")}>{state === "done" ? <CheckIcon className="size-2" /> : <span className="text-xs leading-none font-bold">!</span>}</span>
+      ) : null}
     </span>
   );
 }
@@ -170,8 +176,14 @@ type RowProps = {
   lit?: boolean;
   /** What the step takes, as names: for the step that reads the inputs. */
   takes?: readonly string[];
-  /** The run has not reached the step: this says so. */
+  /** The run has not reached the step: this says so (only for a run that is over). */
   notReached?: string;
+  /** How the run drawn on the path stands with the step. */
+  state?: PathState;
+  /** The rail below the step is travelled by the run drawn on the path. */
+  ran?: "live" | "quiet";
+  /** How long the step usually takes, in words. */
+  usual?: string;
   onToggle: () => void;
   /** Shows the step's lines in the code. */
   onLines: () => void;
@@ -181,18 +193,18 @@ type RowProps = {
 const PLAIN_KINDS = new Set(["code", "step", "end"]);
 
 /** One step on the rail: the mark, the name, a small note at the right (its kind when it is not plain Python, its line on hover), then what it does and what happens next. Click the row to open it. */
-function StepRow({ step, open, last, problems, change, lastRun = null, details, runLines, lit = false, takes, notReached, onToggle, onLines }: RowProps) {
+function StepRow({ step, open, last, problems, change, lastRun = null, details, runLines, lit = false, takes, notReached, state = "none", ran, usual, onToggle, onLines }: RowProps) {
   const lines = linesText(step);
   const model = stepTone(step) === "model";
   const kind = PLAIN_KINDS.has(step.kind) ? null : kindWords(step.kind, step.end);
   // A step in a loop frame, or an end, does not say "Once for each attempt in (1, 2)": the frame says it.
   const showRepeat = Boolean(step.for_each) && !step.loop && step.kind !== "end";
   return (
-    <div data-lit={lit ? "true" : undefined} className={cn("group relative flex flex-col rounded-2xl", notReached !== undefined && "opacity-60", open && "bg-surface shadow-soft ring-1 ring-line", change === "new" && !open && "border border-dashed border-allow bg-allow-soft", change === "changed" && !open && "border border-clay")}>
-      {last || open ? null : <span aria-hidden="true" className="absolute top-10.5 -bottom-2.5 left-5.25 w-0.5 rounded-xs bg-line" />}
+    <div data-lit={lit ? "true" : undefined} className={cn("group relative flex flex-col rounded-2xl", open && "bg-surface shadow-soft ring-1 ring-line", change === "new" && !open && "border border-dashed border-allow bg-allow-soft", change === "changed" && !open && "border border-clay")}>
+      {last || open ? null : <span aria-hidden="true" data-rail={ran} className={cn("absolute top-10.5 -bottom-2.5 left-5.25 w-0.5 rounded-xs transition-colors motion-reduce:transition-none", ran === "live" ? "bg-clay" : ran === "quiet" ? "bg-clay/50" : "bg-line")} />}
       <div className="relative flex items-start">
         <button type="button" data-flow-row="" aria-expanded={open} aria-current={open ? "step" : undefined} onClick={onToggle} className="flex min-w-0 flex-1 gap-3.5 rounded-2xl py-2 pr-3 pl-1.5 text-left outline-offset-2 outline-clay hover:bg-surface/75 focus-visible:outline-2">
-          <Node step={step} problems={problems} lit={lit} maybe={step.maybe === true && step.kind !== "end"} />
+          <Node step={step} problems={problems} lit={lit} maybe={step.maybe === true && step.kind !== "end"} state={state} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className={"flex min-h-8 items-baseline gap-2.5 pt-1"}>
               <span className="min-w-0 flex-1 text-label font-semibold wrap-anywhere">
@@ -200,7 +212,13 @@ function StepRow({ step, open, last, problems, change, lastRun = null, details, 
                 {step.item ? <span className="ml-2 text-xs font-normal text-faint tabular-nums">{step.item}</span> : null}
               </span>
               {change === undefined ? null : <span className={cn("shrink-0 text-xs", change === "new" ? "text-allow" : "text-clay-ink")}>{change}</span>}
-              {kind === null ? null : <span className={cn("shrink-0 text-xs", model ? "text-clay-ink" : "text-faint")}>{kind}</span>}
+              {kind === null && usual === undefined ? null : (
+                <span className="shrink-0 text-xs text-faint">
+                  {kind === null ? null : <span className={model ? "text-clay-ink" : undefined}>{kind}</span>}
+                  {kind === null || usual === undefined ? null : " · "}
+                  {usual}
+                </span>
+              )}
             </span>
             {step.does ? <span className="-mt-0.5 text-meta text-muted wrap-anywhere">{step.does}</span> : null}
             {showRepeat && step.for_each ? <span className="text-meta text-muted wrap-anywhere">↻ {repeatWords(step.for_each)}</span> : null}
@@ -306,7 +324,10 @@ export function Outline({
   takes,
   onRun,
   onAsk,
+  usual,
 }: {
+  /** How long each step usually takes in ms, by its id (from `workflow.stats`). */
+  usual?: ReadonlyMap<string, number>;
   /** What the first step takes, as names (the workflow's inputs). */
   takes?: readonly string[];
   /** R in the flow. Without it the hint is left out. */
@@ -328,7 +349,7 @@ export function Outline({
   /** Scrolls this step's row into view whenever `nonce` changes. */
   reveal?: { id: string; nonce: number };
   /** The run the page follows: its steps are said under the outline's steps, the one that works is lit, the steps it has not reached are dimmed, and the result of a run that is done comes under the flow. */
-  run?: (FollowedRun & { onOpenRun?: () => void; onRunAgain?: () => void; onReadOutput?: (index: number) => Promise<WorkflowReadOutputResult> }) | null;
+  run?: (FollowedRun & { quiet?: boolean; onOpenRun?: () => void; onRunAgain?: () => void; onReadOutput?: (index: number) => Promise<WorkflowReadOutputResult> }) | null;
 }) {
   const list = useRef<HTMLOListElement>(null);
   const runSteps = run?.steps;
@@ -340,6 +361,7 @@ export function Outline({
     const row = [...(list.current?.querySelectorAll("li[data-step]") ?? [])].find((item) => item.getAttribute("data-step") === revealId);
     row?.scrollIntoView?.({ block: "nearest" });
   }, [nonce, revealId]);
+  const quiet = run?.quiet === true;
   const runs = useMemo(() => smallRuns(steps), [steps]);
   const runAt = useMemo(() => new Map(runs.map((one) => [one[0], one])), [runs]);
   /** The folds that are open, by the id of their first step. */
@@ -387,7 +409,10 @@ export function Outline({
             runLines={run === undefined || run === null ? undefined : <StepRunLines step={step} given={given} now={run.now} />}
             lit={lit}
             takes={at === 0 && takes !== undefined && takes.length > 0 && step.title === "Take the inputs" ? takes : undefined}
-            notReached={run === undefined || run === null ? undefined : notReachedWords(step, given.length, run)}
+            notReached={run === undefined || run === null || quiet || isLive(run.run) ? undefined : notReachedWords(step, given.length, run)}
+            state={run === undefined || run === null ? "none" : pathState(given)}
+            ran={matches !== null && travelled(steps, matches, at) ? (quiet ? "quiet" : "live") : undefined}
+            usual={usual?.has(step.id) ? usuallyWords(usual.get(step.id)!) : undefined}
             onToggle={() => onToggle(step)}
             onLines={() => onLines(step)}
           />
@@ -407,6 +432,7 @@ export function Outline({
           count={inside.length}
           open={open}
           last={closing}
+          ran={matches !== null && travelled(steps, matches, to) ? (quiet ? "quiet" : "live") : undefined}
           onToggle={() =>
             setUnfolded((now) => {
               const next = new Set(now);
@@ -524,7 +550,7 @@ export function Outline({
           </span>
         ))}
       </p>
-      {run === undefined || run === null ? null : <RunResultBox run={run.run} steps={run.steps} onOpenRun={run.onOpenRun} onRunAgain={run.onRunAgain} onReadOutput={run.onReadOutput} />}
+      {run === undefined || run === null || quiet ? null : <RunResultBox run={run.run} steps={run.steps} onOpenRun={run.onOpenRun} onRunAgain={run.onRunAgain} onReadOutput={run.onReadOutput} />}
     </>
   );
 }
