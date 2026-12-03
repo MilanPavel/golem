@@ -147,6 +147,11 @@ enum Screen: Equatable {
     case tabs
 }
 
+/// What became of a swipe on the Home deck.
+enum DeckAnswer: Equatable {
+    case sent, queued, waiting, refused, failed
+}
+
 /// The app icon's badge. It needs the user's permission for badges; without it, nothing happens.
 enum Badge {
     @MainActor static func set(_ count: Int) {
@@ -183,6 +188,8 @@ final class AppModel {
     private(set) var presentedApproval: ApprovalSheetModel?
     /// The review card that is open, if any. Only set while `ReviewFeature` is on.
     private(set) var presentedReview: ReviewModel?
+    /// Calls this phone answered from the Home deck, hidden until the Mac's next summary drops them.
+    private(set) var answeredCalls: Set<String> = []
 
     private let environment: AppEnvironment
     private var pairingTask: Task<Void, Never>?
@@ -331,7 +338,14 @@ final class AppModel {
 
     /// What the Inbox shows now.
     func inbox(now: Date) -> Inbox {
-        inboxModel.inbox(now: nowMilliseconds(now))
+        var inbox = inboxModel.inbox(now: nowMilliseconds(now))
+        if !answeredCalls.isEmpty { inbox.needsYou.removeAll { $0.callId.map(answeredCalls.contains) ?? false } }
+        return inbox
+    }
+
+    /// Takes an answered call out of the deck.
+    func hide(callId: String) {
+        answeredCalls.insert(callId)
     }
 
     /// A summary from the Mac: the session list and the badge change at once. A routine run's row has no
@@ -413,6 +427,28 @@ final class AppModel {
             guard let self else { return }
             self.openingApproval = false
             self.present(approval: request)
+        }
+    }
+
+    /// Answers an approval from the Home deck. A right swipe on a risky call opens the sheet instead (Face ID
+    /// lives there), and so does a request the phone could not read in full.
+    func answer(item: InboxItem, _ decision: Decision) async -> DeckAnswer {
+        guard let link, item.kind == .approval, let callId = item.callId else { return .refused }
+        if link.pendingAnswers.isWaiting(callId: callId) { return .waiting }
+        let folder = sessions.sessions.first { $0.sessionId == item.sessionId }?.cwd
+        let request = await link.approvalRequest(for: item, folder: folder)
+        if decision == .allow, isRiskyApproval(request) {
+            present(approval: request)
+            return .refused
+        }
+        let sheet = ApprovalSheetModel(
+            request: request, deviceName: environment.deviceName, authenticator: environment.authenticator,
+            channel: link.approvals)
+        if decision == .deny { await sheet.deny() } else { await sheet.allowOnce() }
+        switch sheet.phase {
+        case .answered, .answeredElsewhere: return .sent
+        case .queued: return .queued
+        default: return .failed
         }
     }
 

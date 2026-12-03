@@ -51,21 +51,26 @@ struct RootView: View {
 /// Home, Chats, Automations and Mac. Home is first.
 struct MainTabs: View {
     let model: AppModel
+    @State private var tab = 0
 
     var body: some View {
         // The banner shows on every tab when the Mac cannot be reached. It stands above the tabs: navigation bars
         // ignore a safe area inset around a TabView, and would draw their titles over it.
         VStack(spacing: 0) {
             ConnectionBanner(model: model)
-            TabView {
-                InboxView(model: model)
+            TabView(selection: $tab) {
+                InboxView(model: model, openChats: { tab = 1 })
                     .tabItem { Label("Home", systemImage: "house") }
+                    .tag(0)
                 SessionListView(model: model)
                     .tabItem { Label("Chats", systemImage: "bubble.left") }
+                    .tag(1)
                 AutomationsView(model: model)
                     .tabItem { Label("Automations", systemImage: "clock") }
+                    .tag(2)
                 MacView(model: model)
                     .tabItem { Label("Mac", systemImage: "laptopcomputer") }
+                    .tag(3)
             }
         }
         // One sheet for every tab, so an approval opens from the Inbox and from Chats alike.
