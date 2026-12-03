@@ -19,8 +19,7 @@ final class InboxUITests: XCTestCase {
         XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label), ["Home", "Chats", "Automations", "Mac"])
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
         app.tabBars.buttons["Automations"].tap()
-        XCTAssertTrue(app.otherElements["automations.empty"].waitForExistence(timeout: 5)
-            || app.staticTexts["No automations yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["automations.footnote"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Chats"].tap()
         XCTAssertTrue(app.buttons["chats.row.s1"].waitForExistence(timeout: 5))
     }
