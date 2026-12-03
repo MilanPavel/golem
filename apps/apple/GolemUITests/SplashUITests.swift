@@ -28,9 +28,9 @@ final class SplashUITests: XCTestCase {
         attach(app, "splash-waking")
         sleep(1)
         attach(app, "splash-connected")
-        XCTAssertTrue(app.staticTexts["Nothing needs you."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.empty"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertFalse(splash.exists)
-        XCTAssertTrue(app.tabBars.buttons["Inbox"].isHittable)
+        XCTAssertTrue(app.tabBars.buttons["Home"].isHittable)
     }
 
     func testATapSkipsTheSplash() {
@@ -41,6 +41,6 @@ final class SplashUITests: XCTestCase {
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: splash)
         waitForExpectations(timeout: 1.5)
-        XCTAssertTrue(app.tabBars.buttons["Inbox"].isHittable)
+        XCTAssertTrue(app.tabBars.buttons["Home"].isHittable)
     }
 }

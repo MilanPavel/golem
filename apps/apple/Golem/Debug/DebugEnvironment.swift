@@ -56,6 +56,8 @@ enum FakeScenario: String {
     case empty
     /// Two sessions wait for an approval.
     case needs
+    /// A safe read waits first (a swipe allows it), then a shell command (a swipe is refused).
+    case safe
     /// One run in progress and one finished today, nothing waiting.
     case activity
     /// Five chats in three folders: one runs, one waits, three are idle.
@@ -154,6 +156,16 @@ final class FakeLink: MacLink {
                 Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 4),
                 Self.approval("s2", title: "Upgrade httpx", subject: "uv lock --upgrade", minutesAgo: 1),
             ])
+        case .safe:
+            list.replace(with: [
+                InboxSession(
+                    sessionId: "s4", title: "Read the docs", status: "waiting",
+                    pending: InboxPending(
+                        kind: .approval, since: Self.iso(300), callId: "call-s4", name: "read_file", subject: "README.md",
+                        source: "rule: read"),
+                    updatedAt: Self.iso(300)),
+                Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 1),
+            ])
         case .activity, .disconnected:
             list.replace(with: [])
         }
@@ -199,6 +211,11 @@ final class FakeLink: MacLink {
 
     /// A shell call whose command is the subject the fake session says.
     func approvalRequest(for item: InboxItem, folder: String?) async -> ApprovalRequest {
+        if item.callId == "call-s4" {
+            return ApprovalRequest(
+                sessionId: item.answerSessionId, callId: "call-s4", name: "read_file", subject: "README.md",
+                path: "README.md", folder: "~/code/shop", origin: item.sessionTitle, source: "rule: read")
+        }
         let command = Self.commands[item.callId ?? ""] ?? "true"
         return ApprovalRequest(
             sessionId: item.answerSessionId, callId: item.callId ?? "", name: "shell", command: command, subject: command,
