@@ -92,29 +92,39 @@ struct GolemDrawing {
         let x = CGFloat(cell.x) * s, y = CGFloat(cell.y) * s
         var inner = context
         if splash {
-            let p = (time - Self.fallDelay(x: Int(x), y: Int(y))) / 0.62
+            let p: Double = (time - Self.fallDelay(x: Int(x), y: Int(y))) / 0.62
             guard p > 0 else { return }
-            let eased = Self.fallCurve(min(p, 1))
-            inner.opacity = min(1, p / 0.7)
-            inner.translateBy(x: x + s / 2, y: y + s / 2)
-            inner.rotate(by: .degrees(-14 * (1 - eased)))
-            inner.translateBy(x: 0, y: -160 * (1 - eased))
-            inner.translateBy(x: -(x + s / 2), y: -(y + s / 2))
+            let eased: Double = Self.fallCurve(min(p, 1.0))
+            let remaining: Double = 1.0 - eased
+            let cx: CGFloat = x + s / 2, cy: CGFloat = y + s / 2
+            inner.opacity = min(1.0, p / 0.7)
+            inner.translateBy(x: cx, y: cy)
+            inner.rotate(by: .degrees(-14.0 * remaining))
+            inner.translateBy(x: 0, y: CGFloat(-160.0 * remaining))
+            inner.translateBy(x: -cx, y: -cy)
         }
-        inner.fill(Path(CGRect(x: x, y: y, width: s, height: s)), with: .color(Self.edge))
-        inner.fill(
-            polygon([(x, y), (x + s, y), (x + s - b, y + b), (x + b, y + b), (x + b, y + s - b), (x, y + s)]),
-            with: .color(Self.highlight))
-        inner.fill(
-            polygon([(x + s, y), (x + s, y + s), (x, y + s), (x + b, y + s - b), (x + s - b, y + s - b), (x + s - b, y + b)]),
-            with: .color(Self.shadow))
-        inner.fill(Path(CGRect(x: x + b, y: y + b, width: s - 2 * b, height: s - 2 * b)), with: .color(Self.face))
+        let x1: CGFloat = x + b, x2: CGFloat = x + s - b, x3: CGFloat = x + s
+        let y1: CGFloat = y + b, y2: CGFloat = y + s - b, y3: CGFloat = y + s
+        let light: [CGPoint] = [
+            CGPoint(x: x, y: y), CGPoint(x: x3, y: y), CGPoint(x: x2, y: y1),
+            CGPoint(x: x1, y: y1), CGPoint(x: x1, y: y2), CGPoint(x: x, y: y3),
+        ]
+        let dark: [CGPoint] = [
+            CGPoint(x: x3, y: y), CGPoint(x: x3, y: y3), CGPoint(x: x, y: y3),
+            CGPoint(x: x1, y: y2), CGPoint(x: x2, y: y2), CGPoint(x: x2, y: y1),
+        ]
+        let whole = CGRect(x: x, y: y, width: s, height: s)
+        let inset = CGRect(x: x1, y: y1, width: s - 2 * b, height: s - 2 * b)
+        inner.fill(Path(whole), with: .color(Self.edge))
+        inner.fill(polygon(light), with: .color(Self.highlight))
+        inner.fill(polygon(dark), with: .color(Self.shadow))
+        inner.fill(Path(inset), with: .color(Self.face))
     }
 
-    private func polygon(_ points: [(CGFloat, CGFloat)]) -> Path {
+    private func polygon(_ points: [CGPoint]) -> Path {
         var path = Path()
-        path.move(to: CGPoint(x: points[0].0, y: points[0].1))
-        for point in points.dropFirst() { path.addLine(to: CGPoint(x: point.0, y: point.1)) }
+        path.move(to: points[0])
+        for point in points.dropFirst() { path.addLine(to: point) }
         path.closeSubpath()
         return path
     }
@@ -178,23 +188,25 @@ struct GolemDrawing {
 
     /// A slow blink every 4.6 s: shut at 95 percent of the cycle, open again by the end.
     static func blink(_ time: Double) -> CGFloat {
-        let phase = (time.truncatingRemainder(dividingBy: 4.6)) / 4.6
-        switch phase {
-        case ..<0.92: return 1
-        case ..<0.95: return 1 - 0.88 * (phase - 0.92) / 0.03
-        default: return 0.12 + 0.88 * (phase - 0.95) / 0.05
-        }
+        let phase: Double = time.truncatingRemainder(dividingBy: 4.6) / 4.6
+        if phase < 0.92 { return 1 }
+        if phase < 0.95 { return CGFloat(1.0 - 0.88 * (phase - 0.92) / 0.03) }
+        return CGFloat(0.12 + 0.88 * (phase - 0.95) / 0.05)
     }
 
     /// Left, right, back to the middle, every 2.4 s.
     static func lookOffset(_ time: Double) -> CGFloat {
-        let phase = (time.truncatingRemainder(dividingBy: 2.4)) / 2.4
-        func ease(_ t: Double) -> Double { t * t * (3 - 2 * t) }
-        switch phase {
-        case ..<0.3: return -2.2 * ease(phase / 0.3)
-        case ..<0.65: return -2.2 + 4.4 * ease((phase - 0.3) / 0.35)
-        default: return 2.2 * (1 - ease((phase - 0.65) / 0.35))
+        let phase: Double = time.truncatingRemainder(dividingBy: 2.4) / 2.4
+        func ease(_ t: Double) -> Double { t * t * (3.0 - 2.0 * t) }
+        var offset: Double
+        if phase < 0.3 {
+            offset = -2.2 * ease(phase / 0.3)
+        } else if phase < 0.65 {
+            offset = -2.2 + 4.4 * ease((phase - 0.3) / 0.35)
+        } else {
+            offset = 2.2 * (1.0 - ease((phase - 0.65) / 0.35))
         }
+        return CGFloat(offset)
     }
 
     // MARK: Spark
@@ -205,12 +217,12 @@ struct GolemDrawing {
         var layer = context
         var radius: CGFloat = 0
         if splash {
-            let p = min(1, max(0, (time - 1.75) / 1.1))
+            let p: Double = min(1.0, max(0.0, (time - 1.75) / 1.1))
             guard p > 0 else { return }
-            layer.opacity = min(1, p / 0.4)
-            radius = p < 0.4 ? 8 : 8 - 4 * (p - 0.4) / 0.6
+            layer.opacity = min(1.0, p / 0.4)
+            radius = p < 0.4 ? 8 : CGFloat(8.0 - 4.0 * (p - 0.4) / 0.6)
         } else if !reduceMotion {
-            layer.opacity = 0.725 + 0.275 * cos(time * 2 * .pi / 2.2)
+            layer.opacity = 0.725 + 0.275 * cos(time * 2.0 * Double.pi / 2.2)
         }
         if radius > 0 {
             layer.addFilter(.shadow(color: Self.glow.opacity(0.8), radius: radius, x: 0, y: 0))

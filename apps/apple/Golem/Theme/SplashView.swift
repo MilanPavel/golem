@@ -25,9 +25,9 @@ struct SplashView: View {
             } else {
                 TimelineView(.animation) { timeline in
                     let t = timeline.date.timeIntervalSince(start)
-                    let out = min(1, max(0, (t - Self.fadeOutAt) / (Self.duration - Self.fadeOutAt)))
-                    content(time: t, fade: 1 - out)
-                        .scaleEffect(1 + 0.06 * out)
+                    let out: Double = Self.progress(t, from: Self.fadeOutAt, over: Self.duration - Self.fadeOutAt)
+                    content(time: t, fade: 1.0 - out)
+                        .scaleEffect(CGFloat(1.0 + 0.06 * out))
                 }
             }
             Text("tap to skip")
@@ -78,54 +78,81 @@ struct SplashView: View {
 
     // MARK: Parts
 
+    private static let starPoints: [CGPoint] = [
+        CGPoint(x: 40, y: 120), CGPoint(x: 320, y: 90), CGPoint(x: 300, y: 210), CGPoint(x: 70, y: 260),
+        CGPoint(x: 210, y: 150), CGPoint(x: 110, y: 700), CGPoint(x: 300, y: 640), CGPoint(x: 180, y: 90),
+        CGPoint(x: 350, y: 420), CGPoint(x: 30, y: 480),
+    ]
+
+    private static func starOpacity(index: Int, time: Double) -> Double {
+        let delay: Double = (Double(index) * 0.37).truncatingRemainder(dividingBy: 2.4)
+        guard time >= delay else { return 0 }
+        let phase: Double = (time - delay).truncatingRemainder(dividingBy: 2.4) / 2.4
+        return 0.55 * (1.0 - abs(phase - 0.5) * 2.0)
+    }
+
     private func stars(time: Double) -> some View {
         GeometryReader { proxy in
-            let points: [(CGFloat, CGFloat)] = [
-                (40, 120), (320, 90), (300, 210), (70, 260), (210, 150), (110, 700), (300, 640), (180, 90), (350, 420), (30, 480),
-            ]
-            ForEach(points.indices, id: \.self) { index in
-                let delay = (Double(index) * 0.37).truncatingRemainder(dividingBy: 2.4)
-                let phase = ((time - delay).truncatingRemainder(dividingBy: 2.4) + 2.4).truncatingRemainder(dividingBy: 2.4) / 2.4
+            ForEach(0..<Self.starPoints.count, id: \.self) { (index: Int) in
+                let point: CGPoint = Self.starPoints[index]
+                let x: CGFloat = point.x / 390 * proxy.size.width
+                let y: CGFloat = point.y / 844 * proxy.size.height
                 RoundedRectangle(cornerRadius: 1)
                     .fill(Color(hex: 0xf4e3c8))
                     .frame(width: 3, height: 3)
-                    .opacity(time < delay ? 0 : 0.55 * (1 - abs(phase - 0.5) * 2))
-                    .position(x: points[index].0 / 390 * proxy.size.width, y: points[index].1 / 844 * proxy.size.height)
+                    .opacity(Self.starOpacity(index: index, time: time))
+                    .position(x: x, y: y)
             }
         }
     }
 
+    private static func progress(_ time: Double, from start: Double, over length: Double) -> Double {
+        let raw: Double = (time - start) / length
+        return min(1.0, max(0.0, raw))
+    }
+
     /// A ring of light that leaves the golem as it wakes.
     private func ring(time: Double) -> some View {
-        let p = min(1, max(0, (time - 1.8) / 1.1))
-        let scale = 0.4 + 1.3 * p
+        let p: Double = Self.progress(time, from: 1.8, over: 1.1)
+        let scale: CGFloat = CGFloat(0.4 + 1.3 * p)
+        let visible: Bool = !reduceMotion && time >= 1.8
+        let opacity: Double = visible ? 0.8 * (1.0 - p) : 0.0
+        let color: Color = Color(red: 1, green: 0.78, blue: 0.47).opacity(0.5)
         return Circle()
-            .stroke(Color(red: 1, green: 200 / 255, blue: 120 / 255).opacity(0.5), lineWidth: 1.5)
+            .stroke(color, lineWidth: 1.5)
             .frame(width: 220, height: 220)
             .scaleEffect(scale)
-            .opacity(reduceMotion || time < 1.8 ? 0 : 0.8 * (1 - p))
+            .opacity(opacity)
             .offset(y: -40)
     }
 
     private func wordmark(time: Double) -> some View {
-        let p = reduceMotion ? 1 : min(1, max(0, (time - 2.05) / 0.6))
-        let eased = 1 - pow(1 - p, 3)
-        return (Text("golem").foregroundColor(Color(hex: 0xf4e6d6)) + Text(".").foregroundColor(Color(hex: 0xffc56b)))
+        let p: Double = reduceMotion ? 1.0 : Self.progress(time, from: 2.05, over: 0.6)
+        let inverse: Double = 1.0 - p
+        let eased: Double = 1.0 - inverse * inverse * inverse
+        let kerning: CGFloat = CGFloat(-1.54 + 5.94 * (1.0 - eased))
+        let word: Text = Text("golem").foregroundColor(Color(hex: 0xf4e6d6))
+        let dot: Text = Text(".").foregroundColor(Color(hex: 0xffc56b))
+        let both: Text = word + dot
+        return both
             .font(.system(size: 44, weight: .heavy))
-            .kerning(-1.54 + (0.1 * 44 + 1.54) * (1 - eased))
+            .kerning(kerning)
             .opacity(eased)
-            .offset(y: 10 * (1 - eased))
+            .offset(y: CGFloat(10.0 * (1.0 - eased)))
     }
 
     private func statusLine(time: Double) -> some View {
-        let showConnected = connected && (reduceMotion || time >= 2.95)
+        let showConnected: Bool = connected && (reduceMotion || time >= 2.95)
+        let reaching: Double = reduceMotion ? 1.0 : Self.progress(time, from: 2.2, over: 0.3)
+        let reachingOpacity: Double = showConnected ? 0.0 : reaching
+        let connectedOpacity: Double = showConnected ? 1.0 : 0.0
         return ZStack {
             Text("Reaching your Mac…")
                 .foregroundStyle(Color(hex: 0xbfae9c))
-                .opacity(showConnected ? 0 : (reduceMotion ? 1 : min(1, max(0, (time - 2.2) / 0.3))))
+                .opacity(reachingOpacity)
             Text("● Connected")
                 .foregroundStyle(Color(hex: 0x9fd8b0))
-                .opacity(showConnected ? 1 : 0)
+                .opacity(connectedOpacity)
         }
         .font(.system(size: 13, weight: .medium))
         .animation(.easeOut(duration: 0.4), value: showConnected)
