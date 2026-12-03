@@ -2,8 +2,37 @@ import SwiftUI
 
 struct RootView: View {
     let model: AppModel
+    /// The splash shows once, at launch, when the app starts already paired and begins connecting.
+    @State private var showSplash: Bool
+
+    init(model: AppModel) {
+        self.model = model
+        _showSplash = State(initialValue: Self.opensWithSplash(model))
+    }
+
+    private static func opensWithSplash(_ model: AppModel) -> Bool {
+        guard case .tabs = model.screen else { return false }
+        #if DEBUG
+        // The UI tests run without it, so it never covers what they tap. `-uiTestSplash` brings it back.
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-uiTestFakePairing"), !arguments.contains("-uiTestSplash") { return false }
+        #endif
+        return true
+    }
 
     var body: some View {
+        screens
+            .overlay {
+                if showSplash {
+                    SplashView(connected: model.connection == .connected) {
+                        withAnimation(.easeOut(duration: 0.25)) { showSplash = false }
+                    }
+                    .transition(.opacity)
+                }
+            }
+    }
+
+    @ViewBuilder private var screens: some View {
         switch model.screen {
         case .scan(let message):
             PairingView(model: model, message: message)
