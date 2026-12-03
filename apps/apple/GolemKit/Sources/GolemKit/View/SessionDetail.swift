@@ -40,6 +40,13 @@ extension SessionChannel {
     public func models() async throws -> [ModelChoice] { [] }
 }
 
+extension SessionChannel {
+    /// A channel that cannot branch says so; the Mac's own channel and the fake Mac override it.
+    public func fork(sessionId: String, atMessageId: String) async throws -> String {
+        throw SessionFailure.failed("The chat could not be branched.")
+    }
+}
+
 public enum SessionFailure: Error, Equatable {
     case failed(String)
 
