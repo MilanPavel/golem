@@ -13,6 +13,8 @@ struct GolemMark: View {
     var splashTime: Double?
     /// Room above the golem for blocks that are still falling.
     var overflowTop: CGFloat = 0
+    /// Room below it, for blocks that overshoot as they land.
+    var overflowBottom: CGFloat = 0
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -29,8 +31,9 @@ struct GolemMark: View {
                 canvas(time: splashTime ?? 0, height: height)
             }
         }
-        .frame(width: width, height: height + overflowTop)
+        .frame(width: width, height: height + overflowTop + overflowBottom)
         .padding(.top, -overflowTop)
+        .padding(.bottom, -overflowBottom)
         .accessibilityHidden(true)
     }
 
@@ -40,7 +43,7 @@ struct GolemMark: View {
             reduceMotion: reduceMotion)
         return Canvas { context, size in
             let scale = width / GolemDrawing.viewWidth
-            context.translateBy(x: 0, y: size.height - height)
+            context.translateBy(x: 0, y: overflowTop)
             context.scaleBy(x: scale, y: scale)
             context.translateBy(x: 2, y: 2)
             drawing.draw(into: &context)

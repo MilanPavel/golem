@@ -66,7 +66,7 @@ struct SplashView: View {
             VStack(spacing: 0) {
                 GolemMark(
                     width: 150, mood: .awake, spark: true, eyeColor: Color(hex: 0x2a1408), splashTime: time,
-                    overflowTop: 260)
+                    overflowTop: 260, overflowBottom: 24)
                 wordmark(time: time).padding(.top, 30)
                 statusLine(time: time).padding(.top, 12)
             }
