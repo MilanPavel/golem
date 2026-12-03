@@ -288,6 +288,7 @@ private struct DiffLines: View {
                     .background(lineColor(line.kind))
             }
         }
+        .fixedSize(horizontal: scrolls, vertical: false)
     }
 }
 
@@ -355,9 +356,7 @@ struct DiffSheet: View {
             }
             .font(.system(size: 13))
             ScrollView([.vertical, .horizontal]) {
-                DiffLines(lines: diff.lines, scrolls: true).padding(.vertical, 8)
-                    .frame(minWidth: 0, alignment: .leading)
-            }
+                DiffLines(lines: diff.lines, scrolls: true).padding(.vertical, 8)            }
             .chatCard()
             .clipShape(cardShape)
             .padding(.top, 8)
