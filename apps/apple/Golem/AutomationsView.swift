@@ -20,7 +20,6 @@ struct AutomationsView: View {
             .accessibilityIdentifier("automations.list")
             .sessionDestination(model)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .principal) { ConnectionHeader(model: model) } }
             .refreshable { await model.refresh() }
         }
     }
