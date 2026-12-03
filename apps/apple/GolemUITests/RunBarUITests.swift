@@ -97,7 +97,9 @@ final class RunBarUITests: XCTestCase {
         XCTAssertTrue(step.waitForExistence(timeout: 10))
         XCTAssertEqual(step.label, "Done \u{b7} tap to read the result")
         app.buttons["runbar.open"].tap()
-        XCTAssertTrue(app.staticTexts["Got it: Plan the week"].waitForExistence(timeout: 10))
+        // The chat is open on the task: its text is the user's message (the reply may sit in a folded turn).
+        XCTAssertTrue(app.staticTexts["session.msg.reply-2-u"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Back"].exists)
         waitUntilGone(app.buttons["runbar.open"])
     }
 }

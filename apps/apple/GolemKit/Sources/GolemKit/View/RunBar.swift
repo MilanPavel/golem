@@ -334,7 +334,6 @@ public final class RunBarModel {
     @ObservationIgnored private var channel: (any SessionChannel)?
     @ObservationIgnored private var shownEnds: Set<String> = []
     @ObservationIgnored private var doneTask: Task<Void, Never>?
-    @ObservationIgnored private var watch: RunWatch?
     @ObservationIgnored private var watches: [String: RunWatch] = [:]
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let doneSeconds: Double
@@ -350,7 +349,6 @@ public final class RunBarModel {
         if channel == nil {
             doneTask?.cancel()
             state = nil
-            watch = nil
             watches = [:]
             phoneStarted = []
             locallyRunning = []
@@ -376,16 +374,16 @@ public final class RunBarModel {
         }
         // What was read before is kept: a replay of the same log changes nothing, so following the session
         // again after the pick moved does not start over.
-        var watch = watches[sessionID] ?? RunWatch(sessionId: sessionID)
-        self.watch = watch
         // A bar for another session goes; a green one stays until its time is up.
         if state?.sessionId != sessionID, state?.kind == .running { state = nil }
         let events = await channel.events()
         let attach = Task { try? await channel.attach(sessionId: sessionID) }
         for await event in events {
             guard event.sessionID == sessionID else { continue }
+            // One watch per session, read and written here each time: two follows of one session (the pick
+            // moved and came back) must not fold into copies of their own.
+            var watch = watches[sessionID] ?? RunWatch(sessionId: sessionID)
             watch.apply(event)
-            self.watch = watch
             watches[sessionID] = watch
             show(watch)
         }
