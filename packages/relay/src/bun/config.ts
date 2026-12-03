@@ -25,7 +25,7 @@ export function configFromEnv(env: Record<string, string | undefined>): RelayOpt
     port,
     hostname,
     host,
-    trustProxy: env["TRUST_PROXY"] === "1",
+    trustProxy: env["TRUST_PROXY"] === "fly" ? "fly" : env["TRUST_PROXY"] === "1",
     authTimeoutMs: seconds("AUTH_TIMEOUT_S"),
     idleMs: seconds("IDLE_S"),
     queueTtlMs: seconds("QUEUE_TTL_S"),

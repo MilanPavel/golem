@@ -36,7 +36,7 @@ All settings are environment variables. Only `RELAY_HOST` is needed; the rest ha
 |---|---|---|
 | `RELAY_HOST` | The host name clients connect to. Required | none |
 | `BIND` | Where to listen. Plain WebSocket | `0.0.0.0:8080` |
-| `TRUST_PROXY` | `1` reads the client address from `X-Forwarded-For`. Set it only behind a proxy you trust | off |
+| `TRUST_PROXY` | `1` reads the client address from the first `X-Forwarded-For` entry, only behind a proxy that replaces that header. `fly` reads `Fly-Client-IP`, only on Fly.io | off |
 | `AUTH_TIMEOUT_S`, `IDLE_S`, `QUEUE_TTL_S` | Seconds to answer the challenge, to stay idle, to hold a message for an absent side | 5, 60, 60 |
 | `QUEUE_MAX_FRAMES`, `QUEUE_MAX_BYTES` | Queue size per recipient | 64, 524288 |
 | `MAX_DEVICES`, `MAX_SOCKETS_PER_DEVICE` | Phones per Mac, sockets per phone | 16, 2 |
@@ -46,7 +46,7 @@ All settings are environment variables. Only `RELAY_HOST` is needed; the rest ha
 
 ## Put TLS in front
 
-The relay speaks plain WebSocket, and golem and the phone app accept only `wss://`. Put something in front that ends TLS and forwards to port 8080: Caddy, Fly.io, or a Cloudflare Tunnel. Set `TRUST_PROXY=1` when the proxy sets `X-Forwarded-For`, so the per-IP limits see the real client.
+The relay speaks plain WebSocket, and golem and the phone app accept only `wss://`. Put something in front that ends TLS and forwards to port 8080: Caddy, Fly.io, or a Cloudflare Tunnel. Set `TRUST_PROXY=1` when the proxy replaces `X-Forwarded-For`, or `TRUST_PROXY=fly` on Fly.io, so the per-IP limits see the real client. A proxy that only adds to the header lets a client choose its own first entry.
 
 A Caddyfile for a host you own:
 
@@ -65,7 +65,11 @@ In `~/.golem/config.toml`:
 url = "wss://relay.example.com"
 ```
 
-The daemon reads this key once [#1008](https://github.com/MilanPavel/golem/issues/1008) lands. The host in the URL must equal `RELAY_HOST`.
+The host in the URL must equal `RELAY_HOST`. Then check the whole path from a checkout, with a made-up Mac and phone:
+
+```sh
+bun packages/relay/src/bun/smoke.ts wss://relay.example.com
+```
 
 ## Push needs your own Apple team
 

@@ -7,8 +7,12 @@ export interface RelayOptions extends HubOptions {
   /** Port to listen on. 0 picks a free one, reported in `port`. */
   port: number;
   hostname?: string;
-  /** Read the client address from the first `X-Forwarded-For` entry. Only behind a proxy you trust. */
-  trustProxy?: boolean;
+  /**
+   * Where the client address comes from. `true`: the first `X-Forwarded-For` entry, only behind a
+   * proxy that replaces that header. `"fly"`: `Fly-Client-IP`, only on Fly.io, whose proxy appends to
+   * `X-Forwarded-For`, so a client can choose its first entry.
+   */
+  trustProxy?: boolean | "fly";
   log?: Logger;
 }
 
@@ -27,8 +31,11 @@ interface SocketData {
 /** Close a link whose send buffer is this full: its reader is not keeping up. */
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 
-function clientIp(req: Request, ip: string | undefined, trustProxy: boolean): string {
-  if (trustProxy) {
+function clientIp(req: Request, ip: string | undefined, trustProxy: boolean | "fly"): string {
+  if (trustProxy === "fly") {
+    const client = req.headers.get("fly-client-ip")?.trim();
+    if (client) return client;
+  } else if (trustProxy) {
     const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
     if (forwarded) return forwarded;
   }

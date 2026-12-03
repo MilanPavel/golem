@@ -10,6 +10,9 @@ name: release
 # variable MACOS_SIGN_IDENTITY (the certificate's SHA-1).
 # scripts/make_signing_cert.sh makes them. The tap needs the secret
 # HOMEBREW_TAP_TOKEN (docs/ops/release.md, Setting up the tap).
+#
+# It also pushes the images of golem and of the relay to GHCR, and a stable version deploys the
+# default relay to Fly.io when the secret FLY_API_TOKEN is set (docs/ops/relay.md).
 
 on:
   push:
@@ -348,3 +351,89 @@ jobs:
           build-args: |
             VERSION=${{ github.ref_name }}
             REVISION=${{ github.sha }}
+
+  # The relay's image for self-hosters and for the default relay (ADR-051, "Self-hosting").
+  # amd64 only: that is what Fly runs and what CI builds and starts (ci.yml, relay-image).
+  relay-image:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: The image's tags
+        id: tags
+        run: |
+          set -eu
+          image="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/golem-relay"
+          version=${TAG#v}
+          tags="$image:$version"
+          case "$version" in *-*) ;; *) tags="$tags,$image:latest" ;; esac
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      # The build context is the repository root (packages/relay/Dockerfile).
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: packages/relay/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+  # The default relay, relay.heygolem.dev. Without the secret FLY_API_TOKEN nothing is deployed
+  # (docs/ops/relay.md). A deploy cuts every connection for a few seconds; both sides reconnect.
+  relay-deploy:
+    needs: [publish, relay-image]
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: relay-deploy
+      cancel-in-progress: false
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Is there a Fly token?
+        id: token
+        run: |
+          if [ -n "$FLY_API_TOKEN" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The relay was not deployed: the repository has no secret FLY_API_TOKEN (docs/ops/relay.md)."
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.token.outputs.set == 'true'
+
+      # Pinned to a commit, because this action runs next to the deploy token.
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+        if: steps.token.outputs.set == 'true'
+
+      - name: Deploy
+        if: steps.token.outputs.set == 'true'
+        run: |
+          set -eu
+          image="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/golem-relay:${TAG#v}"
+          flyctl deploy --config packages/relay/fly.toml --image "$image" --ha=false
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.token.outputs.set == 'true'
+        with:
+          bun-version: "1.3.10"
+
+      - name: Two clients reach each other through it
+        if: steps.token.outputs.set == 'true'
+        run: bun packages/relay/src/bun/smoke.ts wss://relay.heygolem.dev

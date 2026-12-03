@@ -22,7 +22,7 @@ It speaks plain WebSocket. Put TLS in front (Caddy, Fly, a Cloudflare Tunnel).
 |---|---|---|
 | `RELAY_HOST` | The host name clients connect to. It is inside every signature. Required | none |
 | `BIND` | Where to listen | `0.0.0.0:8080` |
-| `TRUST_PROXY` | `1` reads the client address from `X-Forwarded-For` (only behind a proxy you trust) | off |
+| `TRUST_PROXY` | `1` reads the client address from the first `X-Forwarded-For` entry, only behind a proxy that replaces that header. `fly` reads `Fly-Client-IP`, only on Fly.io | off |
 | `AUTH_TIMEOUT_S`, `IDLE_S`, `QUEUE_TTL_S` | Seconds to answer the challenge, to stay idle, to hold a frame | 5, 60, 60 |
 | `QUEUE_MAX_FRAMES`, `QUEUE_MAX_BYTES` | Queue size per recipient | 64, 524288 |
 | `MAX_DEVICES`, `MAX_SOCKETS_PER_DEVICE` | Per Mac, per device | 16, 2 |
@@ -35,7 +35,8 @@ It speaks plain WebSocket. Put TLS in front (Caddy, Fly, a Cloudflare Tunnel).
 - `src/hub.ts`: rooms, authentication, the allow list, forwarding. Web-standard APIs only; the runtime is behind the `Conn` interface.
 - `src/protocol.ts`: close codes, limits, frame layouts, key encodings.
 - `src/queue.ts`, `src/limits.ts`, `src/log.ts`: the queue, the rate limits, the log.
-- `src/bun/`: the `Bun.serve` adapter, the environment settings, and `main.ts`.
+- `src/bun/`: the `Bun.serve` adapter, the environment settings, `main.ts`, and `smoke.ts`, which checks a running relay from outside.
+- `fly.toml`: the default relay on Fly.io (`docs/ops/relay.md`).
 
 ## Wire details this package fixes
 
