@@ -20,7 +20,6 @@ struct SessionListView: View {
             .sessionDestination(model)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) { ConnectionHeader(model: model) }
                 ToolbarItem(placement: .topBarTrailing) { plusButton }
             }
             .refreshable { await model.refresh() }
