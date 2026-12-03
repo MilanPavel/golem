@@ -62,6 +62,8 @@ enum FakeScenario: String {
     case activity
     /// Five automation runs today at different times, with mixed results, and one still going.
     case automations
+    /// One task running, with todos and two helpers: the running-task bar and its sheet.
+    case runbar
     /// Five chats in three folders: one runs, one waits, three are idle.
     case folders
     /// The Mac cannot be reached.
@@ -153,6 +155,11 @@ final class FakeLink: MacLink {
             ])
         case .folders:
             list.replace(with: Self.folderChats())
+        case .runbar:
+            list.replace(with: [
+                InboxSession(sessionId: "rb1", title: "Release notes for Sunday", status: "running", updatedAt: Self.iso(20)),
+                InboxSession(sessionId: "s2", title: "Upgrade httpx", status: "idle", updatedAt: Self.iso(3600)),
+            ])
         case .needs, .asleep, .offline:
             list.replace(with: [
                 Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 4),

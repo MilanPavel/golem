@@ -11,6 +11,7 @@ import GolemKit
 /// - `f2`: a run that waits on a read-only call (Allow once answers it in place). `f4`: one that waits on a shell
 ///   command (Review). `fork-N`: what Branch from here makes.
 /// - `run1`: a routine run still going. `run2`: a routine run that finished with a morning brief.
+/// - `rb1`: a task running with todos and two helpers, for the running-task bar and its sheet.
 actor FakeSessionChannel: SessionChannel {
     private var log: [String: [GolemEvent]] = [:]
     private var attached: Set<String> = []
@@ -26,6 +27,7 @@ actor FakeSessionChannel: SessionChannel {
         log["f4"] = Self.askingShell()
         log["run1"] = Self.runningRoutine()
         log["run2"] = Self.morningBrief()
+        log["rb1"] = Self.runningWithHelpers()
     }
 
     func events() -> AsyncStream<GolemEvent> {
@@ -59,13 +61,13 @@ actor FakeSessionChannel: SessionChannel {
         let id = "reply-\(counter)"
         append(sessionId, [
             Self.event(sessionId, "message.completed", run, Self.message("\(id)-u", role: "user", text: text)),
-            Self.event(sessionId, "run.started", run, [:]),
+            Self.event(sessionId, "run.started", run, [:], ts: Self.now()),
         ])
         Task {
             try? await Task.sleep(nanoseconds: 300_000_000)
             self.append(sessionId, [
                 Self.assistant(sessionId, id, "Got it: \(text)" + (made[sessionId].map { " (\($0))" } ?? ""), run: run),
-                Self.event(sessionId, "run.completed", run, [:]),
+                Self.event(sessionId, "run.completed", run, [:], ts: Self.now()),
             ])
         }
         return run
@@ -143,9 +145,22 @@ actor FakeSessionChannel: SessionChannel {
 
     // MARK: - Fixtures
 
-    private static func event(_ session: String, _ type: String, _ run: String?, _ data: [String: Any]) -> GolemEvent {
+    /// The Mac's clock, for events that must read as just now.
+    private static func now() -> String { ISO8601DateFormatter().string(from: Date()) }
+
+    /// Each event gets the next `seq`, so a client that skips what it has seen still takes every new one.
+    private nonisolated(unsafe) static var lastSeq = 0
+    private static let seqLock = NSLock()
+
+    private static func event(
+        _ session: String, _ type: String, _ run: String?, _ data: [String: Any], ts: String = "2026-11-21T08:30:00Z"
+    ) -> GolemEvent {
+        let seq = seqLock.withLock { () -> Int in
+            lastSeq += 1
+            return lastSeq
+        }
         let object: [String: Any] = [
-            "type": type, "seq": 1, "session_id": session, "run_id": run ?? "", "ts": "2026-11-21T08:30:00Z", "data": data,
+            "type": type, "seq": seq, "session_id": session, "run_id": run ?? "", "ts": ts, "data": data,
         ]
         // The fixtures are written here, so a bad one is a bug in this file.
         let data = try! JSONSerialization.data(withJSONObject: object)
@@ -300,6 +315,36 @@ actor FakeSessionChannel: SessionChannel {
             event("run1", "run.started", "rr", [:]),
             event("run1", "message.started", "rr", ["message_id": "m1", "role": "assistant"]),
             event("run1", "message.delta", "rr", ["message_id": "m1", "text": "Fetching the open PRs"]),
+        ]
+    }
+
+    /// `rb1`: a release task, step 2 of 4, with a helper that groups fixes and one that waits for an answer.
+    private static func runningWithHelpers() -> [GolemEvent] {
+        let t = now()
+        return [
+            event("rb1", "message.completed", "rb-run", message("u1", role: "user", text: "Write the release notes"), ts: t),
+            event("rb1", "run.started", "rb-run", [:], ts: t),
+            event("rb1", "todos.updated", "rb-run", ["todos": [
+                ["id": "1", "text": "Collect the commits", "status": "done"],
+                ["id": "2", "text": "Sort the commits", "status": "in_progress"],
+                ["id": "3", "text": "Check for breaking changes", "status": "pending"],
+                ["id": "4", "text": "Write the notes", "status": "pending"],
+            ]], ts: t),
+            event("rb1", "helper.started", "rb-run", [
+                "agent": "worker", "call_id": "d1", "helper_id": "h0", "index": 0, "label": "fixes", "model": "m",
+                "pick_reason": "", "wish": "",
+            ], ts: t),
+            event("rb1", "helper.step", "rb-run", [
+                "call_id": "d1", "calls": 2, "index": 0, "name": "grep", "status": "running", "step_id": "x1",
+                "summary": "grouping 9 fixes",
+            ], ts: t),
+            event("rb1", "helper.started", "rb-run", [
+                "agent": "worker", "call_id": "d1", "helper_id": "h1", "index": 1, "label": "breaking", "model": "m",
+                "pick_reason": "", "wish": "",
+            ], ts: t),
+            event("rb1", "helper.state", "rb-run", [
+                "call_id": "d1", "index": 1, "state": "waiting", "line": "checking for breaking changes",
+            ], ts: t),
         ]
     }
 

@@ -36,6 +36,13 @@ struct SessionListView: View {
                 } onCancel: { renaming = nil }
             }
         }
+        .runBarInset(model)
+        // The running-task bar asked for a chat.
+        .onChange(of: model.openChatRequest, initial: true) { _, request in
+            guard let request else { return }
+            model.openChatRequest = nil
+            path = [request]
+        }
     }
 
     private var plusButton: some View {

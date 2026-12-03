@@ -59,6 +59,7 @@ struct MacView: View {
                 Text("This iPhone forgets \(model.macName). To remove it on the Mac too, open Settings \u{203A} Devices there.")
             }
         }
+        .runBarInset(model)
     }
 
     private var header: some View {
