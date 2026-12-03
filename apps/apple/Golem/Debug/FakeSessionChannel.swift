@@ -81,6 +81,20 @@ actor FakeSessionChannel: SessionChannel {
         return "new\(counter)"
     }
 
+    /// What the Chats tab asked for, as `session.rename` and `session.close` would carry it.
+    private(set) var renames: [String: String] = [:]
+    private(set) var closed: [String] = []
+
+    func rename(sessionId: String, title: String) async throws -> String {
+        let stored = String(title.prefix(60))
+        renames[sessionId] = stored
+        return stored
+    }
+
+    func close(sessionId: String) async throws {
+        closed.append(sessionId)
+    }
+
     private func append(_ session: String, _ events: [GolemEvent]) {
         log[session, default: []].append(contentsOf: events)
         guard attached.contains(session) else { return }

@@ -63,6 +63,12 @@ public final class SessionListModel {
         }
     }
 
+    /// Shows a new title, as the Mac stored it, until its next summary.
+    public func rename(sessionID: String, title: String) {
+        guard let index = sessions.firstIndex(where: { $0.sessionId == sessionID }) else { return }
+        sessions[index].title = title
+    }
+
     public func remove(sessionID: String) {
         sessions.removeAll { $0.sessionId == sessionID }
     }
