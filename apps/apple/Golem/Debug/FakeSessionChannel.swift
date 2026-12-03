@@ -17,6 +17,7 @@ actor FakeSessionChannel: SessionChannel {
     init() {
         log["s1"] = Self.long()
         log["s2"] = Self.short()
+        log["s3"] = Self.blocks()
         log["run1"] = Self.runningRoutine()
         log["run2"] = Self.morningBrief()
     }
@@ -156,6 +157,37 @@ actor FakeSessionChannel: SessionChannel {
             event("run1", "run.started", "rr", [:]),
             event("run1", "message.started", "rr", ["message_id": "m1", "role": "assistant"]),
             event("run1", "message.delta", "rr", ["message_id": "m1", "text": "Fetching the open PRs"]),
+        ]
+    }
+
+    /// `s3`: one answer with every block kind and a code line far wider than the screen.
+    private static func blocks() -> [GolemEvent] {
+        let text = """
+        # Release notes
+        Version **0.23** is out, see `CHANGELOG.md` and [the site](https://heygolem.dev).
+
+        ## What changed
+        - The relay is *ready* for **Fly.io**
+        - The iPhone stays connected
+        - `golem serve` has a new flag
+
+        ### Steps to update
+        1. Pull the latest code
+        2. Run `just check`
+        3. Restart the daemon
+
+        > Tip: run the update at night, nobody is waiting for the Mac then.
+
+        ```bash
+        golem serve --relay wss://relay.heygolem.dev --pair --name "my very long device name" --log-level debug --no-browser
+        ```
+        That is all.
+        """
+        return [
+            event("s3", "message.completed", "r1", message("u1", role: "user", text: "Write the release notes")),
+            event("s3", "run.started", "r1", [:]),
+            event("s3", "message.completed", "r1", message("m1", role: "assistant", text: text)),
+            event("s3", "run.completed", "r1", [:]),
         ]
     }
 

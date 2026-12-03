@@ -120,6 +120,7 @@ final class FakeLink: MacLink {
             list.replace(with: [
                 InboxSession(sessionId: "s1", title: "Fix the flaky test", status: "running", updatedAt: "2026-11-21T10:00:00Z"),
                 InboxSession(sessionId: "s2", title: "Upgrade httpx", status: "idle", updatedAt: "2026-11-21T09:00:00Z"),
+                InboxSession(sessionId: "s3", title: "Release notes", status: "idle", updatedAt: "2026-11-21T08:00:00Z"),
             ])
         case .needs, .asleep, .offline:
             list.replace(with: [

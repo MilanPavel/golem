@@ -94,6 +94,26 @@ final class SessionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["session.banner"].waitForExistence(timeout: 5))
     }
 
+    func testAnAnswerShowsHeadingsListsQuotesAndACodeBlockThatScrollsSideways() {
+        let app = launch("empty")
+        openChat(app, "s3")
+        let wide = NSPredicate(format: "label CONTAINS '--no-browser'")
+        let line = app.staticTexts.containing(wide).element
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "the code block")
+        let code = app.scrollViews["session.msg.m1"]
+        XCTAssertTrue(code.exists, "the code block is its own scroll view")
+        XCTAssertTrue(app.staticTexts["Release notes"].exists, "the heading")
+        XCTAssertTrue(app.staticTexts["What changed"].exists)
+        XCTAssertTrue(app.staticTexts["Pull the latest code"].exists, "a numbered item")
+        XCTAssertTrue(app.staticTexts["The iPhone stays connected"].exists, "a bullet item")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Tip: run the update'")).element.exists, "the quote")
+        let screen = app.windows.firstMatch.frame.width
+        XCTAssertGreaterThan(line.frame.width, screen, "the long line is not wrapped")
+        XCTAssertLessThanOrEqual(code.frame.width, screen, "the block itself stays on the screen")
+        code.swipeLeft()
+        XCTAssertTrue(app.staticTexts["That is all."].exists)
+    }
+
     func testARunningTurnCanBeCancelled() {
         let app = launch("activity")
         let row = app.buttons["inbox.running.run1"]

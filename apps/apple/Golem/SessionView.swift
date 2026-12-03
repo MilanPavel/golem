@@ -170,7 +170,7 @@ private struct StepView: View {
                 Text(thinking).font(.caption).foregroundStyle(.secondary)
             }
             if !message.text.isEmpty {
-                Text(markdownText(message.text))
+                MarkdownView(text: message.text)
                     .textSelection(.enabled)
                     .accessibilityIdentifier("session.msg.\(message.id)")
             }
@@ -325,11 +325,10 @@ private struct ResultView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                Text(markdownText(message.text))
+                MarkdownView(text: message.text)
                     .font(.title3)
                     .lineSpacing(4)
                     .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
                     .accessibilityIdentifier("result.text")
             }
