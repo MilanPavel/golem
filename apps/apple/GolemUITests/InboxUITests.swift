@@ -13,11 +13,11 @@ final class InboxUITests: XCTestCase {
         return app
     }
 
-    func testTheTabsAreInboxAutomationsChatsAndTheInboxIsFirst() {
+    func testTheTabsAreHomeChatsAutomationsMacAndHomeIsFirst() {
         let app = launch("empty")
-        XCTAssertTrue(app.tabBars.buttons["Inbox"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label), ["Inbox", "Automations", "Chats"])
-        XCTAssertTrue(app.tabBars.buttons["Inbox"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label), ["Home", "Chats", "Automations", "Mac"])
+        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
         app.tabBars.buttons["Automations"].tap()
         XCTAssertTrue(app.otherElements["automations.empty"].waitForExistence(timeout: 5)
             || app.staticTexts["No automations yet"].waitForExistence(timeout: 5))

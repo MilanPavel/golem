@@ -48,7 +48,7 @@ struct RootView: View {
     }
 }
 
-/// Inbox, Automations and Chats. The Inbox is first.
+/// Home, Chats, Automations and Mac. Home is first.
 struct MainTabs: View {
     let model: AppModel
 
@@ -59,11 +59,13 @@ struct MainTabs: View {
             ConnectionBanner(model: model)
             TabView {
                 InboxView(model: model)
-                    .tabItem { Label("Inbox", systemImage: "tray") }
-                AutomationsView(model: model)
-                    .tabItem { Label("Automations", systemImage: "clock") }
+                    .tabItem { Label("Home", systemImage: "house") }
                 SessionListView(model: model)
                     .tabItem { Label("Chats", systemImage: "bubble.left") }
+                AutomationsView(model: model)
+                    .tabItem { Label("Automations", systemImage: "clock") }
+                MacView(model: model)
+                    .tabItem { Label("Mac", systemImage: "laptopcomputer") }
             }
         }
         // One sheet for every tab, so an approval opens from the Inbox and from Chats alike.

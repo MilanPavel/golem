@@ -31,14 +31,13 @@ final class ApprovalUITests: XCTestCase {
         app.buttons["pair.submit"].tap()
         XCTAssertTrue(app.buttons["pair.continue"].waitForExistence(timeout: 15))
         app.buttons["pair.continue"].tap()
-        XCTAssertTrue(app.tabBars.buttons["Chats"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Chats"].tap()
-        XCTAssertTrue(app.buttons["debug.menu"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Mac"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Mac"].tap()
+        XCTAssertTrue(app.buttons["debug.approval.shell"].waitForExistence(timeout: 10))
         return app
     }
 
     private func open(_ id: String, in app: XCUIApplication) {
-        app.buttons["debug.menu"].tap()
         app.buttons["debug.approval.\(id)"].tap()
         XCTAssertTrue(app.staticTexts["approval.title"].waitForExistence(timeout: 5))
     }
@@ -88,14 +87,12 @@ final class ApprovalUITests: XCTestCase {
 
     func testTheReviewCardIsHiddenWithoutItsFlag() {
         let app = launchPaired()
-        app.buttons["debug.menu"].tap()
         XCTAssertTrue(app.buttons["debug.approval.shell"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["debug.review"].exists)
     }
 
     func testRejectingAReviewAsksForAReason() {
         let app = launchPaired(extra: ["-uiTestReview"])
-        app.buttons["debug.menu"].tap()
         app.buttons["debug.review"].tap()
         XCTAssertTrue(app.textViews["review.draft"].waitForExistence(timeout: 5))
         app.buttons["review.reject"].tap()

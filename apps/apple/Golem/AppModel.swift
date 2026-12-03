@@ -15,6 +15,8 @@ protocol MacLink: AnyObject {
     /// A session's new summary, each time one changes.
     func summaries() -> AsyncStream<InboxSession>
     func stop() async
+    /// The Mac's version and default model, from `daemon.status` and `model.list`.
+    func macInfo() async throws -> MacInfo
     /// The full request for an Inbox item: the arguments, diff and folder come from the session's events.
     func approvalRequest(for item: InboxItem, folder: String?) async -> ApprovalRequest
     /// Answers approvals and hears when one is answered elsewhere.
@@ -25,6 +27,13 @@ protocol MacLink: AnyObject {
     var pendingAnswers: PendingAnswers { get }
 }
 
+/// What the Mac tells about itself.
+struct MacInfo: Equatable {
+    var version: String
+    /// The model a new chat gets, as the Mac names it. Nil before one is chosen.
+    var defaultModel: String?
+}
+
 /// The real link: one `Connection` to the Mac, through the relay.
 @MainActor
 final class ConnectionLink: MacLink {
@@ -33,6 +42,16 @@ final class ConnectionLink: MacLink {
 
     var approvals: any ApprovalChannel { ConnectionApprovalChannel(connection: connection, pending: pendingAnswers) }
     var sessionChannel: any SessionChannel { ConnectionSessionChannel(connection: connection) }
+
+    func macInfo() async throws -> MacInfo {
+        let status = try JSONDecoder().decode(DaemonStatus.self, from: try await connection.callRaw("daemon.status"))
+        // The model list is a bonus: the Mac's version shows without it.
+        let models: ModelListResult? = try? await connection.call(
+            "model.list", ModelListParams(refresh: nil, showAll: nil))
+        let ref = models?.modelListResultDefault
+        let label = models?.models.first { $0.ref == ref }?.label ?? ref
+        return MacInfo(version: status.version, defaultModel: label)
+    }
 
     func approvalRequest(for item: InboxItem, folder: String?) async -> ApprovalRequest {
         await ApprovalRequestLoader.load(item: item, folder: folder, connection: connection)
@@ -124,7 +143,7 @@ enum Screen: Equatable {
     /// The words, waiting for the owner on the Mac.
     case confirm(words: [String])
     case paired(macName: String)
-    /// The tabs: Inbox, Automations, Chats.
+    /// The tabs: Home, Chats, Automations, Mac.
     case tabs
 }
 
@@ -155,6 +174,9 @@ final class AppModel {
     private(set) var networkAvailable = true
     /// When the Inbox was last read from, or pushed to by, the Mac.
     private(set) var lastUpdated: Date?
+    /// What `daemon.status` last said, and when the Mac answered.
+    private(set) var macInfo: MacInfo?
+    private(set) var macAnsweredAt: Date?
     let sessions = SessionListModel()
     let runs = RunsModel()
     /// The approval sheet that is open, if any. Whoever lists approvals sets it with `present(approval:)`.
@@ -290,8 +312,21 @@ final class AppModel {
         }
         updateBadge()
         link.pendingAnswers.prune(keeping: Set(inbox(now: environment.now()).needsYou.compactMap(\.callId)))
+        await refreshMacInfo()
         // A Mac that does not answer `run.list` leaves Running and Today empty; the rest still works.
         try? await link.refresh(into: runs)
+    }
+
+    /// Reads the Mac's version and default model. A Mac that does not answer keeps what was read before.
+    func refreshMacInfo() async {
+        guard let link, let info = try? await link.macInfo() else { return }
+        macInfo = info
+        macAnsweredAt = environment.now()
+    }
+
+    /// The relay's host, as the Mac tab shows it.
+    var relayHost: String? {
+        (try? environment.store.load())?.relayURL.host
     }
 
     /// What the Inbox shows now.
@@ -332,8 +367,11 @@ final class AppModel {
         }
     }
 
-    /// Forgets the Mac on this phone. The Mac's own list of devices is not touched.
+    /// Unpairs this iPhone: removes the Mac's keys from the Keychain and returns to pairing. The Mac still lists
+    /// the device until it is revoked there; the phone has no method to tell it.
     func forgetMac() {
+        macInfo = nil
+        macAnsweredAt = nil
         linkTask?.cancel()
         summaryTask?.cancel()
         runsTask?.cancel()

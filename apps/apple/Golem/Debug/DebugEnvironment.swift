@@ -162,6 +162,10 @@ final class FakeLink: MacLink {
 
     func stop() async {}
 
+    func macInfo() async throws -> MacInfo {
+        MacInfo(version: "0.24.0", defaultModel: "Sonnet 5.5")
+    }
+
     var approvals: any ApprovalChannel {
         scenario == .asleep || scenario == .offline ? FakeOfflineChannel(pending: pendingAnswers) : FakeApprovalChannel()
     }
