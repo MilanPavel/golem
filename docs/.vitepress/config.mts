@@ -183,6 +183,7 @@ const sidebar: DefaultTheme.Sidebar = [
           { text: "Running", link: "/ops/run" },
           { text: "What goes in /app", link: "/ops/app-folder" },
           { text: "Watching a served golem", link: "/ops/watching" },
+          { text: "The default relay", link: "/ops/relay" },
         ],
       },
     ],

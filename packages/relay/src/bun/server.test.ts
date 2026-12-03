@@ -4,6 +4,7 @@ import { authMessage, toBase64Url } from "../core.ts";
 import { newIdentity } from "../test-client.ts";
 import { configFromEnv } from "./config.ts";
 import { startRelay } from "./server.ts";
+import { smoke } from "./smoke.ts";
 import type { Relay } from "./server.ts";
 
 let relay: Relay | undefined;
@@ -73,6 +74,47 @@ test("a stranger gets 4401 over the wire", async () => {
   const dev = await open("/v1/device");
   await login(dev.ws, dev.inbox, "device", { mac: "none" });
   expect(await dev.closed).toBe(1013);
+});
+
+/** The close code of each of `n` sockets that never log in, opened with these headers, or 0 if it stayed open. */
+async function knock(n: number, headers: (i: number) => Record<string, string>): Promise<number[]> {
+  const codes: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const ws = new WebSocket(`ws://127.0.0.1:${relay!.port}/v1/mac`, { headers: headers(i) } as unknown as string[]);
+    codes.push(
+      await new Promise<number>((resolve) => {
+        ws.addEventListener("message", () => resolve(0));
+        ws.addEventListener("close", (e) => resolve(e.code));
+      }),
+    );
+    ws.close();
+  }
+  return codes;
+}
+
+test("on Fly the limit follows Fly-Client-IP, and X-Forwarded-For does not get around it", async () => {
+  relay = startRelay({ port: 0, host: "relay.test", trustProxy: "fly", ipPerMinute: 2 });
+  const codes = await knock(3, (i) => ({ "Fly-Client-IP": "203.0.113.7", "X-Forwarded-For": `198.51.100.${i}` }));
+  expect(codes.slice(0, 2)).toEqual([0, 0]);
+  expect(codes[2]).not.toBe(0);
+  expect(await knock(1, () => ({ "Fly-Client-IP": "203.0.113.8" }))).toEqual([0]);
+});
+
+test("Fly-Client-IP is ignored unless the relay runs on Fly", async () => {
+  relay = startRelay({ port: 0, host: "relay.test", ipPerMinute: 2 });
+  const codes = await knock(3, (i) => ({ "Fly-Client-IP": `203.0.113.${i}` }));
+  expect(codes[2]).not.toBe(0);
+});
+
+test("smoke passes frames both ways, and fails on the wrong host name", async () => {
+  relay = startRelay({ port: 0, host: "relay.test" });
+  await smoke(`ws://127.0.0.1:${relay.port}`, "relay.test");
+  await expect(smoke(`ws://127.0.0.1:${relay.port}`, "other.test")).rejects.toThrow("4401");
+});
+
+test("configFromEnv reads TRUST_PROXY", () => {
+  const trust = (value?: string) => configFromEnv({ RELAY_HOST: "x", TRUST_PROXY: value }).trustProxy;
+  expect([trust(), trust("0"), trust("1"), trust("fly")]).toEqual([false, false, true, "fly"]);
 });
 
 test("configFromEnv reads BIND and requires RELAY_HOST", () => {
