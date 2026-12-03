@@ -38,6 +38,7 @@ actor ScriptedMac {
     /// How many `seq` before `after_seq` a replay starts, to prove the app drops repeats.
     var replayOverlap = 0
     var answerPings = true
+    private(set) var pingsAnswered = 0
     private(set) var approvals: [[String: Any]] = []
     /// Calls the Mac took an answer for. Like the daemon, it refuses a second answer for the same call.
     private(set) var answeredCalls: [String] = []
@@ -256,7 +257,14 @@ actor ScriptedMac {
         case "hello":
             answer(["daemon_version": "scripted", "protocol_major": ProtocolVersion.major, "protocol_minor": ProtocolVersion.minor])
         case "ping":
-            if answerPings { answer([String: Any]()) }
+            guard answerPings else { return }
+            // As strict as the daemon: `nonce` is required, and the reply echoes it.
+            guard let nonce = params["nonce"] as? String else {
+                sendLine(["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "invalid params"]], to: channel)
+                return
+            }
+            pingsAnswered += 1
+            answer(["type": "system.ping", "nonce": nonce])
         case "session.list":
             if params["watch"] as? Bool == true { channel.watching = true }
             answer(["sessions": sessionList])

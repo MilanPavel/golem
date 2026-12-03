@@ -429,7 +429,9 @@ public actor Connection {
 
     private func heartbeatPing(token: Int, timeout: Double) async throws -> Data {
         guard token == sessionToken else { throw ConnectionError.notConnected }
-        return try await request("ping", params: nil, timeout: timeout)
+        // The daemon refuses a `ping` without a nonce, and a refused ping reads as a dead link.
+        let params = try JSONEncoder().encode(PingParams(nonce: UUID().uuidString))
+        return try await request("ping", params: params, timeout: timeout)
     }
 
     private func linkDied(token: Int) {

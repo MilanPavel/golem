@@ -24,16 +24,19 @@ struct MainTabs: View {
     let model: AppModel
 
     var body: some View {
-        TabView {
-            InboxView(model: model)
-                .tabItem { Label("Inbox", systemImage: "tray") }
-            AutomationsView(model: model)
-                .tabItem { Label("Automations", systemImage: "clock") }
-            SessionListView(model: model)
-                .tabItem { Label("Chats", systemImage: "bubble.left") }
+        // The banner shows on every tab when the Mac cannot be reached. It stands above the tabs: navigation bars
+        // ignore a safe area inset around a TabView, and would draw their titles over it.
+        VStack(spacing: 0) {
+            ConnectionBanner(model: model)
+            TabView {
+                InboxView(model: model)
+                    .tabItem { Label("Inbox", systemImage: "tray") }
+                AutomationsView(model: model)
+                    .tabItem { Label("Automations", systemImage: "clock") }
+                SessionListView(model: model)
+                    .tabItem { Label("Chats", systemImage: "bubble.left") }
+            }
         }
-        // The banner shows on every tab when the Mac cannot be reached.
-        .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner(model: model) }
         // One sheet for every tab, so an approval opens from the Inbox and from Chats alike.
         .approvalSheet(model)
         .reviewSheet(model)
