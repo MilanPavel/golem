@@ -21,6 +21,9 @@ struct SessionScreen: View {
     let route: SessionRoute
     @State private var detail: SessionDetailModel?
     @State private var showResult = false
+    /// The chat a Branch from here made; it opens on top of this one.
+    @State private var branch: SessionRoute?
+    @State private var diffTool: ToolBlock?
 
     init(model: AppModel, route: SessionRoute) {
         self.model = model
@@ -28,9 +31,11 @@ struct SessionScreen: View {
         _detail = State(initialValue: model.sessionDetail(sessionID: route.sessionID, title: route.title))
     }
 
-    private var title: String {
-        model.sessions.sessions.first { $0.sessionId == route.sessionID }?.title ?? route.title
+    private var session: InboxSession? {
+        model.sessions.sessions.first { $0.sessionId == route.sessionID }
     }
+
+    private var title: String { session?.title ?? route.title }
 
     var body: some View {
         Group {
@@ -40,8 +45,37 @@ struct SessionScreen: View {
                 ContentUnavailableView("Your Mac is not connected", systemImage: "wifi.slash")
             }
         }
+        .background(Theme.paper)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) { header }
+        }
+        .navigationDestination(item: $branch) { SessionScreen(model: model, route: $0) }
+    }
+
+    /// The title, then the folder's dot and the state, as the mock's chat header has them.
+    private var header: some View {
+        VStack(spacing: 1) {
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+            HStack(spacing: 4) {
+                if let folder = session?.cwd {
+                    Circle().fill(Color(hex: folderColor(folder))).frame(width: 7, height: 7)
+                    Text("\(folderName(folder)) \u{b7} \(statusWord)")
+                } else {
+                    Text(statusWord)
+                }
+            }
+            .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("session.header")
+    }
+
+    private var statusWord: String {
+        guard let chat = detail?.chat else { return "idle" }
+        if chat.phase == .waiting { return "needs you" }
+        return chat.busy ? "running" : "idle"
     }
 
     private func content(_ detail: SessionDetailModel) -> some View {
@@ -58,8 +92,10 @@ struct SessionScreen: View {
                         .accessibilityIdentifier("session.banner")
                 }
             }
-            TranscriptList(detail: detail)
-            Composer(detail: detail)
+            TranscriptList(
+                model: model, detail: detail, sessionID: route.sessionID, title: title, folder: session?.cwd,
+                onBranch: { messageID in branchChat(detail, at: messageID) }, onDiff: { diffTool = $0 })
+            Composer(detail: detail, folder: session?.cwd)
         }
         .task { await detail.run() }
         .toolbar {
@@ -75,13 +111,32 @@ struct SessionScreen: View {
                 ResultView(title: title, message: message) { showResult = false }
             }
         }
+        .sheet(item: $diffTool) { tool in
+            if let diff = diffPreview(of: tool) { DiffSheet(diff: diff) { diffTool = nil } }
+        }
+    }
+
+    /// `session.fork` at an answer, then the new chat opens.
+    private func branchChat(_ detail: SessionDetailModel, at messageID: String) {
+        let title = title
+        Task {
+            if let id = await detail.fork(at: messageID) {
+                branch = SessionRoute(sessionID: id, title: "\(title) (branch)")
+            }
+        }
     }
 }
 
 // MARK: - The transcript
 
 private struct TranscriptList: View {
+    let model: AppModel
     let detail: SessionDetailModel
+    let sessionID: String
+    let title: String
+    let folder: String?
+    let onBranch: (String) -> Void
+    let onDiff: (ToolBlock) -> Void
     /// Whether the end of the transcript is on screen. New content scrolls into view only then.
     @State private var atBottom = true
     @State private var lastGrowth = Date.distantPast
@@ -90,9 +145,11 @@ private struct TranscriptList: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(detail.transcript.turns, id: \.id) { turn in
-                        TurnView(turn: turn)
+                        TurnView(
+                            model: model, turn: turn, sessionID: sessionID, title: title, folder: folder,
+                            onBranch: onBranch, onDiff: onDiff)
                     }
                     Status(detail: detail)
                     TodosView(todos: detail.chat.todos)
@@ -140,87 +197,46 @@ private struct TranscriptList: View {
 }
 
 private struct TurnView: View {
+    let model: AppModel
     let turn: Turn
+    let sessionID: String
+    let title: String
+    let folder: String?
+    let onBranch: (String) -> Void
+    let onDiff: (ToolBlock) -> Void
 
     var body: some View {
         switch turn {
         case .user(_, let message):
             Text(markdownText(message.text))
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 13).padding(.vertical, 9)
+                .background(Theme.clay, in: UnevenRoundedRectangle(
+                    topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 40)
                 .accessibilityIdentifier("session.msg.\(message.id)")
         case .golem(_, let steps):
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(steps) { step in
-                    StepView(message: step)
-                }
+            ForEach(turnItems(steps)) { item in
+                itemView(item)
             }
         }
     }
-}
 
-private struct StepView: View {
-    let message: ChatMessage
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let thinking = thinkingLine(message) {
-                Text(thinking).font(.caption).foregroundStyle(.secondary)
-            }
-            if !message.text.isEmpty {
-                MarkdownView(text: message.text)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("session.msg.\(message.id)")
-            }
-            ForEach(message.tools ?? []) { tool in
-                ToolRow(tool: tool)
-            }
-            if message.interrupted == true {
-                Text("stopped before it finished").font(.caption).foregroundStyle(.secondary)
+    @ViewBuilder
+    private func itemView(_ item: TurnItem) -> some View {
+        switch item {
+        case .answer(let message):
+            AnswerView(message: message, onBranch: onBranch)
+        case .log(let log):
+            LogCard(log: log)
+        case .approval(let tool):
+            ApprovalCard(model: model, tool: tool, sessionID: sessionID, title: title, folder: folder)
+        case .diff(let tool):
+            if let diff = diffPreview(of: tool) {
+                DiffCard(tool: tool, diff: diff) { onDiff(tool) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// One tool step as a line: its mark, its name, and how it went.
-private struct ToolRow: View {
-    let tool: ToolBlock
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(displayToolName(tool.name)).font(.system(.footnote, design: .monospaced))
-            Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(displayToolName(tool.name)), \(markWords), \(detail)")
-        .accessibilityIdentifier("session.tool.\(tool.callId)")
-    }
-
-    private var color: Color {
-        switch stepMark(tool) {
-        case .allow: .green
-        case .deny: .red
-        case .wait: .orange
-        case .run: .gray
-        }
-    }
-
-    private var markWords: String {
-        switch stepMark(tool) {
-        case .allow: "done"
-        case .deny: "failed"
-        case .wait: "waiting for you"
-        case .run: "running"
-        }
-    }
-
-    private var detail: String {
-        tool.error ?? tool.summary ?? (stepMark(tool) == .wait ? "waiting for you" : tool.status.rawValue)
     }
 }
 
@@ -272,45 +288,51 @@ private struct TodosView: View {
 
 // MARK: - The composer
 
-/// The reply field. The keyboard's microphone dictates into it.
+/// The context row and the reply field. The keyboard's microphone dictates into it.
 private struct Composer: View {
     @Bindable var detail: SessionDetailModel
+    let folder: String?
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 7) {
             if let error = detail.actionError {
-                Text(error).font(.footnote).foregroundStyle(.red)
+                Text(error).font(.footnote).foregroundStyle(Theme.bad)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal).padding(.top, 6)
+                    .padding(.horizontal, 18)
                     .accessibilityIdentifier("session.actionError")
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("Reply\u{2026}", text: $detail.draft, axis: .vertical)
-                    .lineLimit(1...5)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("session.composer")
-                if detail.chat.busy, detail.chat.runId != nil {
-                    Button {
-                        Task { await detail.cancelRun() }
-                    } label: {
-                        Image(systemName: "stop.circle.fill").font(.title)
-                    }
-                    .accessibilityLabel("Stop")
-                    .accessibilityIdentifier("session.cancel")
-                }
-                Button {
-                    Task { await detail.send() }
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill").font(.title)
-                }
-                .disabled(!detail.canSend)
-                .accessibilityLabel("Send")
-                .accessibilityIdentifier("session.send")
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
+            ContextRow(
+                model: detail.chat.model, folder: folder.map { folderPath($0) },
+                canStop: detail.chat.busy && detail.chat.runId != nil,
+                onStop: { Task { await detail.cancelRun() } })
+            replyBox
         }
-        .background(.bar)
+        .padding(.vertical, 8)
+        .background(Theme.paper)
+    }
+
+    private var replyBox: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            TextField("Reply\u{2026}", text: $detail.draft, axis: .vertical)
+                .lineLimit(1...5)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .accessibilityIdentifier("session.composer")
+            Button {
+                Task { await detail.send() }
+            } label: {
+                Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.clay.opacity(detail.canSend ? 1 : 0.35), in: Circle())
+            }
+            .disabled(!detail.canSend)
+            .accessibilityLabel("Send")
+            .accessibilityIdentifier("session.send")
+        }
+        .padding(6)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.black.opacity(0.05), lineWidth: 1))
+        .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+        .padding(.horizontal, 10)
     }
 }
 

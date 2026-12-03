@@ -28,6 +28,8 @@ public protocol SessionChannel: Sendable {
     func rename(sessionId: String, title: String) async throws -> String
     /// `session.close`: the Mac hides the session from its list.
     func close(sessionId: String) async throws
+    /// `session.fork`: a new session that starts from the message. Returns its id.
+    func fork(sessionId: String, atMessageId: String) async throws -> String
 }
 
 extension SessionChannel {
@@ -36,6 +38,13 @@ extension SessionChannel {
     }
 
     public func models() async throws -> [ModelChoice] { [] }
+}
+
+extension SessionChannel {
+    /// A channel that cannot branch says so; the Mac's own channel and the fake Mac override it.
+    public func fork(sessionId: String, atMessageId: String) async throws -> String {
+        throw SessionFailure.failed("The chat could not be branched.")
+    }
 }
 
 public enum SessionFailure: Error, Equatable {
@@ -126,6 +135,16 @@ public struct ConnectionSessionChannel: SessionChannel {
             let _: SessionCloseResult = try await connection.call("session.close", SessionCloseParams(sessionID: sessionId))
         } catch {
             throw Self.failure(error, "The session could not be archived.")
+        }
+    }
+
+    public func fork(sessionId: String, atMessageId: String) async throws -> String {
+        do {
+            return try await connection.call(
+                "session.fork", SessionForkParams(atMessageID: atMessageId, sessionID: sessionId), as: SessionForkResult.self
+            ).sessionID
+        } catch {
+            throw Self.failure(error, "The chat could not be branched.")
         }
     }
 
@@ -225,6 +244,19 @@ public final class SessionDetailModel {
         } catch {
             actionError = "The run could not be stopped."
         }
+    }
+
+    /// Branches the chat at one of golem's answers. Returns the new session's id, or nil with `actionError` set.
+    public func fork(at messageID: String) async -> String? {
+        actionError = nil
+        do {
+            return try await channel.fork(sessionId: sessionID, atMessageId: messageID)
+        } catch let failure as SessionFailure {
+            actionError = failure.message
+        } catch {
+            actionError = "The chat could not be branched."
+        }
+        return nil
     }
 
     /// The last finished reply of golem, for reading full screen. Nil while a reply streams or there is none.

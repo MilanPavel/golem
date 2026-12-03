@@ -62,8 +62,12 @@ final class SessionUITests: XCTestCase {
         let app = launch("empty")
         openChat(app, "s2")
         XCTAssertTrue(message(app, "m1").waitForExistence(timeout: 10))
+        let log = app.buttons["session.log.t1"]
+        XCTAssertTrue(log.exists, "the step is folded into a log")
+        XCTAssertTrue(log.label.hasPrefix("Ran 1 command, 1 failed"), log.label)
+        log.tap()
         let tool = app.descendants(matching: .any)["session.tool.t1"]
-        XCTAssertTrue(tool.exists)
+        XCTAssertTrue(tool.waitForExistence(timeout: 5))
         XCTAssertTrue(tool.label.contains("failed"), tool.label)
         XCTAssertTrue(app.descendants(matching: .any)["session.todos"].exists)
 
