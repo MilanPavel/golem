@@ -293,8 +293,8 @@ struct ConnectionTests {
         #expect(await rig.connection.state == .connected)
         seen.cancel()
         let all = await seen.value
-        #expect(all.filter { $0 == .connected }.count == 1)
-        #expect(!all.contains(.relayUnreachable))
+        // The first connect may need a retry while the scripted Mac logs in. Once up, the link never leaves `connected`.
+        #expect(all.drop { $0 != .connected } == [.connected])
         await rig.shutdown()
     }
 
