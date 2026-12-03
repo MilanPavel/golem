@@ -7,6 +7,9 @@ import GolemKit
 ///
 /// - `s1`: a long transcript (40 questions). A new message arrives a few seconds after it is opened.
 /// - `s2`: a short one with a tool step and todos.
+/// - `f1`: a chat that reads folded: a work log of five steps, an edit with a diff, answers to branch from.
+/// - `f2`: a run that waits on a read-only call (Allow once answers it in place). `f4`: one that waits on a shell
+///   command (Review). `fork-N`: what Branch from here makes.
 /// - `run1`: a routine run still going. `run2`: a routine run that finished with a morning brief.
 actor FakeSessionChannel: SessionChannel {
     private var log: [String: [GolemEvent]] = [:]
@@ -18,6 +21,9 @@ actor FakeSessionChannel: SessionChannel {
         log["s1"] = Self.long()
         log["s2"] = Self.short()
         log["s3"] = Self.blocks()
+        log["f1"] = Self.folded()
+        log["f2"] = Self.askingRead()
+        log["f4"] = Self.askingShell()
         log["run1"] = Self.runningRoutine()
         log["run2"] = Self.morningBrief()
     }
@@ -113,6 +119,18 @@ actor FakeSessionChannel: SessionChannel {
         closed.append(sessionId)
     }
 
+    func fork(sessionId: String, atMessageId: String) async throws -> String {
+        counter += 1
+        let id = "fork-\(counter)"
+        log[id] = [
+            Self.event(id, "message.completed", "fk", Self.message("fu", role: "user", text: "Branched from \(atMessageId)")),
+            Self.event(id, "run.started", "fk", [:]),
+            Self.event(id, "message.completed", "fk", Self.message("fa", role: "assistant", text: "Branched from here.")),
+            Self.event(id, "run.completed", "fk", [:]),
+        ]
+        return id
+    }
+
     private func append(_ session: String, _ events: [GolemEvent]) {
         log[session, default: []].append(contentsOf: events)
         guard attached.contains(session) else { return }
@@ -181,6 +199,99 @@ actor FakeSessionChannel: SessionChannel {
             event("s2", "message.completed", "r1", message("m1", role: "assistant", text: "The lock failed; trying again.")),
             event("s2", "run.completed", "r1", [:]),
         ]
+    }
+
+    private static func tool(
+        _ session: String, _ run: String, _ message: String, _ id: String, _ name: String, _ args: [String: Any],
+        ms: Int, summary: String, diff: String? = nil
+    ) -> [GolemEvent] {
+        var done: [String: Any] = [
+            "call_id": id, "duration_ms": ms, "failed": false, "preview": "", "summary": summary, "truncated": false,
+        ]
+        if let diff { done["diff"] = diff }
+        return [
+            event(session, "tool.requested", run, ["call_id": id, "message_id": message, "name": name, "args": args]),
+            event(session, "tool.completed", run, done),
+        ]
+    }
+
+    /// `f1`: five read steps in two messages, an edit with its diff, and two answers.
+    private static func folded() -> [GolemEvent] {
+        let diff = """
+        --- a/packages/relay/src/bun/server.test.ts
+        +++ b/packages/relay/src/bun/server.test.ts
+        @@ -41,7 +41,9 @@
+           const mac = await open("/v1/mac");
+           const macId = await login(mac.ws, mac.inbox, "mac");
+        -  await new Promise((r) => setTimeout(r, 30));
+        +  // Wait for the relay's answer, not a fixed time.
+        +  mac.ws.send(JSON.stringify({ type: "push" }));
+        +  await next(mac.inbox, 2);
+           const dev = await open("/v1/device");
+
+        """
+        var events: [GolemEvent] = [
+            Self.modelSelected("f1"),
+            event("f1", "message.completed", "r1", message("u1", role: "user", text: "Fix the flaky relay test")),
+            event("f1", "run.started", "r1", [:]),
+            event("f1", "message.started", "r1", ["message_id": "a1", "role": "assistant"]),
+        ]
+        events.append(event("f1", "message.completed", "r1", message(
+            "a1", role: "assistant", text: "Let me read the relay and its test first.")))
+        events += tool("f1", "r1", "a1", "c1", "read_file", ["path": "packages/relay/src/bun/server.ts"], ms: 12, summary: "210 lines")
+        events += tool("f1", "r1", "a1", "c2", "read_file", ["path": "packages/relay/src/bun/server.test.ts"], ms: 9, summary: "88 lines")
+        events += tool("f1", "r1", "a1", "c3", "grep", ["pattern": "setTimeout"], ms: 40, summary: "3 matches")
+        events.append(event("f1", "message.started", "r1", ["message_id": "a2", "role": "assistant"]))
+        events += tool("f1", "r1", "a2", "c4", "read_file", ["path": "packages/relay/src/bun/queue.ts"], ms: 8, summary: "64 lines")
+        events += tool("f1", "r1", "a2", "c5", "read_file", ["path": "packages/relay/package.json"], ms: 4, summary: "30 lines")
+        events += tool("f1", "r1", "a2", "c6", "read_file", ["path": "packages/relay/src/bun/index.ts"], ms: 5, summary: "12 lines")
+        events += tool("f1", "r1", "a2", "c7", "glob", ["pattern": "packages/relay/**/*.test.ts"], ms: 22, summary: "4 files")
+        events.append(event("f1", "message.completed", "r1", message("a2", role: "assistant", text: "")))
+        events.append(event("f1", "message.started", "r1", ["message_id": "a3", "role": "assistant"]))
+        events += tool(
+            "f1", "r1", "a3", "c8", "edit_file", ["path": "packages/relay/src/bun/server.test.ts"], ms: 31,
+            summary: "edited", diff: diff)
+        events.append(event("f1", "message.completed", "r1", message(
+            "a3", role: "assistant",
+            text: "I changed the test to **wait for the relay's answer** instead of a fixed time. Shall I run it 20 times?")))
+        events.append(event("f1", "run.completed", "r1", [:]))
+        return events
+    }
+
+    private static func modelSelected(_ session: String) -> GolemEvent {
+        let object: [String: Any] = [
+            "type": "model.selected", "seq": 1, "session_id": session, "run_id": NSNull(), "ts": "2026-11-21T08:30:00Z",
+            "data": ["model_name": "qwen3.8", "model_profile": "local", "reason": "user"],
+        ]
+        let data = try! JSONSerialization.data(withJSONObject: object)
+        return try! JSONDecoder().decode(GolemEvent.self, from: data)
+    }
+
+    private static func asking(_ session: String, _ run: String, _ user: String, name: String, args: [String: Any], subject: String)
+        -> [GolemEvent]
+    {
+        [
+            event(session, "message.completed", run, message("u1", role: "user", text: user)),
+            event(session, "run.started", run, [:]),
+            event(session, "message.started", run, ["message_id": "m1", "role": "assistant"]),
+            event(session, "tool.requested", run, ["call_id": "k1", "message_id": "m1", "name": name, "args": args]),
+            event(session, "approval.needed", run, [
+                "call_id": "k1", "message_id": "m1", "name": name, "args": args, "source": "built-in default",
+                "subject": subject,
+            ]),
+        ]
+    }
+
+    /// `f2`: the run waits on reading a file, which needs no Face ID.
+    private static func askingRead() -> [GolemEvent] {
+        asking("f2", "rf2", "Upgrade httpx", name: "read_file", args: ["path": "pyproject.toml"], subject: "pyproject.toml")
+    }
+
+    /// `f4`: the run waits on a shell command, which opens the sheet.
+    private static func askingShell() -> [GolemEvent] {
+        asking(
+            "f4", "rf4", "Update the plan", name: "shell", args: ["command": "git push origin main --force-with-lease"],
+            subject: "git push origin main --force-with-lease")
     }
 
     private static func runningRoutine() -> [GolemEvent] {

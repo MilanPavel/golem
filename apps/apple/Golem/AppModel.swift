@@ -564,4 +564,16 @@ final class AppModel {
         case .failed?, nil: "Pairing did not work. Make a new code on your Mac and try again."
         }
     }
+
+    // MARK: - Answers in the chat
+
+    /// The model that answers one call from its card in the chat, with the same Face ID and queue rules as the
+    /// approval sheet. Nil without a link to the Mac.
+    func answerer(for request: ApprovalRequest) -> ApprovalSheetModel? {
+        link.map {
+            ApprovalSheetModel(
+                request: request, deviceName: environment.deviceName, authenticator: environment.authenticator,
+                channel: $0.approvals)
+        }
+    }
 }

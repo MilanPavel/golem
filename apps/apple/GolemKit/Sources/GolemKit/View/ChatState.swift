@@ -59,6 +59,8 @@ public struct ToolBlock: Identifiable {
     public var output: String?
     /// The change a file tool would make, as a unified diff.
     public var diff: String?
+    /// Milliseconds the call took, from `tool.completed`.
+    public var durationMs: Int?
     /// The question the run asked about this call.
     public var approval: ToolApproval?
 
@@ -117,6 +119,8 @@ public struct ChatState {
     public var approval: PendingApproval?
     /// The agent's todo list, from the newest `todos.updated`.
     public var todos: [TodoItem] = []
+    /// The model the session runs on, from the newest `model.selected`.
+    public var model: String?
 
     public init() {}
 }
@@ -194,6 +198,8 @@ extension ChatState {
             error = nil
             runStartedAt = event.ts
             runId = event.runID
+        case .modelSelected(let event):
+            model = event.data.modelName ?? event.data.modelProfile
         case .runCompleted:
             endRun()
         case .runFailed(let event):
@@ -235,6 +241,7 @@ extension ChatState {
                 tool.output = nil
                 tool.status = .done
                 tool.summary = event.data.summary
+                tool.durationMs = event.data.durationMS
                 tool.preview = event.data.preview
                 tool.truncated = event.data.truncated == true
                 if let artifact = event.data.artifactID { tool.artifactId = artifact }
