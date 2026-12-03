@@ -444,6 +444,33 @@ final class AppModel {
         link.map { NewTaskModel(folders: recentFolders(sessions.sessions), channel: $0.sessionChannel) }
     }
 
+    /// Renames a session on the Mac, then shows the title the Mac stored.
+    func rename(sessionID: String, to title: String) async {
+        guard let link else { return }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        do {
+            let stored = try await link.sessionChannel.rename(sessionId: sessionID, title: trimmed)
+            sessions.rename(sessionID: sessionID, title: stored)
+            listError = nil
+        } catch {
+            listError = (error as? SessionFailure)?.message ?? "The session could not be renamed."
+        }
+    }
+
+    /// Archives a session: the Mac hides it from its list, and so does the phone.
+    func archive(sessionID: String) async {
+        guard let link else { return }
+        do {
+            try await link.sessionChannel.close(sessionId: sessionID)
+            sessions.remove(sessionID: sessionID)
+            updateBadge()
+            listError = nil
+        } catch {
+            listError = (error as? SessionFailure)?.message ?? "The session could not be archived."
+        }
+    }
+
     // MARK: - Offline
 
     /// The banner for the connection now, or nil when all is well.

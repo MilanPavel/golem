@@ -58,6 +58,8 @@ enum FakeScenario: String {
     case needs
     /// One run in progress and one finished today, nothing waiting.
     case activity
+    /// Five chats in three folders: one runs, one waits, three are idle.
+    case folders
     /// The Mac cannot be reached.
     case disconnected
     /// Starts empty; an approval arrives a moment after launch, as a summary from the Mac.
@@ -85,6 +87,29 @@ final class FakeLink: MacLink {
 
     private nonisolated static func iso(_ secondsAgo: TimeInterval) -> String {
         ISO8601DateFormatter().string(from: Date().addingTimeInterval(-secondsAgo))
+    }
+
+    private nonisolated static func chat(
+        _ id: String, _ title: String, _ status: String, in folder: String, minutesAgo: Double, step: String? = nil
+    ) -> InboxSession {
+        var session = InboxSession(sessionId: id, title: title, status: status, updatedAt: iso(minutesAgo * 60))
+        session.cwd = folder
+        session.step = step
+        return session
+    }
+
+    /// Chats in `/Users/me/code/golem`, `/Users/me/code/golem-docs` and `/Users/me/notes`.
+    private nonisolated static func folderChats() -> [InboxSession] {
+        var waiting = approval("f4", title: "Update the plan", subject: "git push", minutesAgo: 3)
+        waiting.cwd = "/Users/me/code/golem-docs"
+        waiting.waitLine = "Run a shell command"
+        return [
+            chat("f1", "Fix the flaky relay test", "idle", in: "/Users/me/code/golem", minutesAgo: 40),
+            chat("f2", "Upgrade httpx", "running", in: "/Users/me/code/golem", minutesAgo: 1, step: "Running the tests"),
+            chat("f3", "Write the release notes", "idle", in: "/Users/me/code/golem-docs", minutesAgo: 120),
+            waiting,
+            chat("f5", "Plan the week", "idle", in: "/Users/me/notes", minutesAgo: 60 * 30),
+        ]
     }
 
     private nonisolated static func approval(_ id: String, title: String, subject: String, minutesAgo: Double) -> InboxSession {
@@ -122,6 +147,8 @@ final class FakeLink: MacLink {
                 InboxSession(sessionId: "s2", title: "Upgrade httpx", status: "idle", updatedAt: "2026-11-21T09:00:00Z"),
                 InboxSession(sessionId: "s3", title: "Release notes", status: "idle", updatedAt: "2026-11-21T08:00:00Z"),
             ])
+        case .folders:
+            list.replace(with: Self.folderChats())
         case .needs, .asleep, .offline:
             list.replace(with: [
                 Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 4),

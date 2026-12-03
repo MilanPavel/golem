@@ -20,6 +20,10 @@ public protocol SessionChannel: Sendable {
     func cancel(runId: String) async throws
     /// `session.create` in a folder; nil is the Mac's default folder. Returns the new session's id.
     func create(folder: String?) async throws -> String
+    /// `session.rename`. Returns the title as the Mac stored it.
+    func rename(sessionId: String, title: String) async throws -> String
+    /// `session.close`: the Mac hides the session from its list.
+    func close(sessionId: String) async throws
 }
 
 public enum SessionFailure: Error, Equatable {
@@ -79,6 +83,24 @@ public struct ConnectionSessionChannel: SessionChannel {
             return try await connection.call("session.create", params, as: SessionCreateResult.self).sessionID
         } catch {
             throw Self.failure(error, "The session could not be made.")
+        }
+    }
+
+    public func rename(sessionId: String, title: String) async throws -> String {
+        do {
+            return try await connection.call(
+                "session.rename", SessionRenameParams(sessionID: sessionId, title: title), as: SessionRenameResult.self
+            ).title
+        } catch {
+            throw Self.failure(error, "The session could not be renamed.")
+        }
+    }
+
+    public func close(sessionId: String) async throws {
+        do {
+            let _: SessionCloseResult = try await connection.call("session.close", SessionCloseParams(sessionID: sessionId))
+        } catch {
+            throw Self.failure(error, "The session could not be archived.")
         }
     }
 
