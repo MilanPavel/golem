@@ -280,6 +280,24 @@ struct ConnectionTests {
         await rig.shutdown()
     }
 
+    @Test func theMacAcceptsThePingsSoAQuietLinkStaysUp() async throws {
+        let rig = try await Rig.make()
+        let states = await rig.connection.states()
+        let seen = Task { () -> [ConnectionState] in
+            var all: [ConnectionState] = []
+            for await state in states { all.append(state) }
+            return all
+        }
+        await rig.connection.start()
+        await eventually("three pings answered") { await rig.mac.pingsAnswered >= 3 }
+        #expect(await rig.connection.state == .connected)
+        seen.cancel()
+        let all = await seen.value
+        // The first connect may need a retry while the scripted Mac logs in. Once up, the link never leaves `connected`.
+        #expect(all.drop { $0 != .connected } == [.connected])
+        await rig.shutdown()
+    }
+
     @Test func aDifferentRelayHostBreaksTheLoginSoAReplayedChallengeIsUseless() async throws {
         // The relay's host name is inside the signature (ADR-051). A device that signs another host is refused.
         let rig = try await Rig.make()
