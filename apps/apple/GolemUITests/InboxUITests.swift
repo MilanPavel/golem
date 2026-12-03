@@ -60,6 +60,10 @@ final class InboxUITests: XCTestCase {
         let top = any(app, "deck.top")
         XCTAssertTrue(top.exists)
         XCTAssertTrue(top.label.contains("rm -rf build"))
+        // A shell command offers Review, not Allow.
+        XCTAssertTrue(app.buttons["deck.review"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["deck.review"].label, "Review")
+        XCTAssertFalse(app.buttons["deck.allow"].exists)
         top.tap()
         XCTAssertTrue(app.staticTexts["approval.title"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["approval.origin"].label.contains("Fix the flaky test"))
@@ -72,6 +76,8 @@ final class InboxUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Needs you \u{b7} 2")).firstMatch.waitForExistence(timeout: 10))
         let top = any(app, "deck.top")
         XCTAssertTrue(top.label.contains("README.md"))
+        // A safe read offers Allow once its request is read.
+        XCTAssertTrue(app.buttons["deck.allow"].waitForExistence(timeout: 5))
         top.swipeRight()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Needs you \u{b7} 1")).firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(any(app, "deck.top").label.contains("rm -rf build"))

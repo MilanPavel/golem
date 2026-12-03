@@ -190,6 +190,8 @@ final class AppModel {
     private(set) var presentedReview: ReviewModel?
     /// Calls this phone answered from the Home deck, hidden until the Mac's next summary drops them.
     private(set) var answeredCalls: Set<String> = []
+    /// Whether a call is risky, once its request has been read. Missing while it loads.
+    private(set) var riskyCalls: [String: Bool] = [:]
 
     private let environment: AppEnvironment
     private var pairingTask: Task<Void, Never>?
@@ -341,6 +343,19 @@ final class AppModel {
         var inbox = inboxModel.inbox(now: nowMilliseconds(now))
         if !answeredCalls.isEmpty { inbox.needsYou.removeAll { $0.callId.map(answeredCalls.contains) ?? false } }
         return inbox
+    }
+
+    /// Nil while the request has not been read: the deck shows Review until it is known.
+    func isRisky(_ item: InboxItem) -> Bool? {
+        item.callId.flatMap { riskyCalls[$0] }
+    }
+
+    /// Reads the call's request, as the swipe does, to know whether the card may offer Allow.
+    func loadRisk(for item: InboxItem) async {
+        guard let link, let callId = item.callId, riskyCalls[callId] == nil else { return }
+        let folder = sessions.sessions.first { $0.sessionId == item.sessionId }?.cwd
+        let request = await link.approvalRequest(for: item, folder: folder)
+        riskyCalls[callId] = isRiskyApproval(request)
     }
 
     /// Takes an answered call out of the deck.

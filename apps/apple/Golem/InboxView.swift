@@ -340,10 +340,16 @@ private struct DeckCardView: View {
         .onTapGesture { details() }
         .gesture(drag, including: isTop && swipes ? .gesture : .subviews)
         .accessibilityElement(children: .combine)
+        .accessibilityHidden(!isTop)
         .accessibilityIdentifier(isTop ? "deck.top" : "deck.behind")
-        .accessibilityAction(named: "Allow") { Task { await decide(.allow) } }
-        .accessibilityAction(named: "Deny") { Task { await decide(.deny) } }
-        .accessibilityAction(named: "Review") { details() }
+        .accessibilityActions {
+            if showsAllow { Button("Allow") { Task { await decide(.allow) } } }
+            Button("Deny") { Task { await decide(.deny) } }
+            Button("Review") { details() }
+        }
+        .task(id: callId) {
+            if isTop, let item, swipes { await model.loadRisk(for: item) }
+        }
     }
 
     // MARK: Content
@@ -422,12 +428,24 @@ private struct DeckCardView: View {
             .accessibilityHidden(true)
     }
 
+    /// Allow only for a call known to be safe; a risky one, or one still loading, shows Review.
+    private var showsAllow: Bool {
+        guard swipes, let item else { return false }
+        return model.isRisky(item) == false
+    }
+
     private var actions: some View {
         HStack(spacing: 8) {
             if swipes {
-                Button { Task { await decide(.allow) } } label: { Text("Allow").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).tint(Theme.clay)
-                    .accessibilityIdentifier("deck.allow")
+                if showsAllow {
+                    Button { Task { await decide(.allow) } } label: { Text("Allow").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).tint(Theme.clay)
+                        .accessibilityIdentifier("deck.allow")
+                } else {
+                    Button { details() } label: { Text("Review").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).tint(Theme.clay)
+                        .accessibilityIdentifier("deck.review")
+                }
                 Button { Task { await decide(.deny) } } label: { Text("Deny").frame(maxWidth: .infinity) }
                     .buttonStyle(.bordered).tint(Theme.muted)
                     .accessibilityIdentifier("deck.deny")
