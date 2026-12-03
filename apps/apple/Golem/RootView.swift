@@ -78,17 +78,3 @@ struct MainTabs: View {
         .reviewSheet(model)
     }
 }
-
-/// An empty place for the routines. They come with a later ticket.
-struct AutomationsView: View {
-    let model: AppModel
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView("No automations yet", systemImage: "clock")
-                .accessibilityIdentifier("automations.empty")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .principal) { ConnectionHeader(model: model) } }
-        }
-    }
-}

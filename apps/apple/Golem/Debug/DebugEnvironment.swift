@@ -60,6 +60,8 @@ enum FakeScenario: String {
     case safe
     /// One run in progress and one finished today, nothing waiting.
     case activity
+    /// Five automation runs today at different times, with mixed results, and one still going.
+    case automations
     /// Five chats in three folders: one runs, one waits, three are idle.
     case folders
     /// The Mac cannot be reached.
@@ -166,12 +168,16 @@ final class FakeLink: MacLink {
                     updatedAt: Self.iso(300)),
                 Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 1),
             ])
-        case .activity, .disconnected:
+        case .activity, .automations, .disconnected:
             list.replace(with: [])
         }
     }
 
     func refresh(into runs: RunsModel) async throws {
+        if scenario == .automations {
+            refreshAutomations(into: runs)
+            return
+        }
         guard scenario == .activity else { return }
         let dayStart = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
         let formatter = ISO8601DateFormatter()
@@ -185,6 +191,37 @@ final class FakeLink: MacLink {
             RunLike(
                 sessionId: "run2", kind: "routine", routine: "morning-brief", trigger: "schedule", status: .succeeded,
                 startedAt: today(300), endedAt: today(240), summary: "Three PRs need a look."),
+        ])
+    }
+
+    /// Runs spread over the day so far, so their order on the axis never depends on the time of the test.
+    private func refreshAutomations(into runs: RunsModel) {
+        let now = Date().timeIntervalSince1970
+        let elapsed = max(now - Calendar.current.startOfDay(for: Date()).timeIntervalSince1970, 1000)
+        func at(_ share: Double) -> String { Self.iso(elapsed * (1 - share)) }
+        func routine(
+            _ id: String, _ name: String, _ share: Double, _ status: RunStatus, _ result: String? = nil,
+            kind: String = "routine"
+        ) -> RunLike {
+            RunLike(
+                sessionId: id, kind: kind, routine: name, trigger: kind == "routine" ? "schedule" : nil, status: status,
+                startedAt: at(share), endedAt: at(share - 0.01),
+                summary: status == .failed ? nil : result, reason: status == .failed ? result : nil,
+                steps: kind == "workflow" ? 4 : nil)
+        }
+        runs.replace(with: [
+            routine("a1", "morning-brief", 0.1, .succeeded, "Six PRs, two failing builds."),
+            routine("a2", "sentry-triage", 0.3, .succeeded, "No new errors."),
+            routine("a3", "sentry-triage", 0.5, .failed, "Sentry token expired."),
+            routine("a4", "upgrade-dependencies", 0.7, .succeeded, "12 packages are up to date.", kind: "workflow"),
+            RunLike(
+                sessionId: "a5", kind: "routine", routine: "pr-digest", trigger: "schedule", status: .running,
+                startedAt: Self.iso(75)),
+            // Yesterday and a detached ask: neither is on today's line.
+            RunLike(
+                sessionId: "a6", kind: "routine", routine: "dep-report", trigger: "schedule", status: .failed,
+                startedAt: Self.iso(86_400 * 1.5), reason: "uv.lock out of date"),
+            RunLike(sessionId: "a7", kind: "ask", status: .succeeded, startedAt: Self.iso(600), summary: "Done."),
         ])
     }
 
