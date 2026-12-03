@@ -2,6 +2,35 @@
 
 What changed in each release of golem, newest first. `just release` writes each section from the commit messages on `main` ([CONTRIBUTING.md](CONTRIBUTING.md)), and the release pull request is the place to edit it. The GitHub release shows the same section. How a release is made is in [docs/sre.md](docs/sre.md), section 5.
 
+## [0.23.0] - 2026-12-03
+
+### Features
+
+- **daemon:** the workflow outline names steps in words, with loops and ends ([#2178](https://github.com/MilanPavel/golem/pull/2178)) ([#2188](https://github.com/MilanPavel/golem/pull/2188))
+- **web:** a quieter workflow header and list ([#2179](https://github.com/MilanPavel/golem/pull/2179)) ([#2186](https://github.com/MilanPavel/golem/pull/2186))
+- **web:** the workflow editor is a flow in words beside the code ([#2180](https://github.com/MilanPavel/golem/pull/2180)) ([#2187](https://github.com/MilanPavel/golem/pull/2187))
+- **tui:** /workflows shows the flow in words, loops as one frame, two ends ([#2185](https://github.com/MilanPavel/golem/pull/2185)) ([#2190](https://github.com/MilanPavel/golem/pull/2190))
+- **web:** the flow shows loops, ends and the code's step names ([#2181](https://github.com/MilanPavel/golem/pull/2181)) ([#2191](https://github.com/MilanPavel/golem/pull/2191))
+- **web:** ask golem shows what it is doing, with stages, text and Stop ([#2182](https://github.com/MilanPavel/golem/pull/2182)) ([#2192](https://github.com/MilanPavel/golem/pull/2192))
+- **web:** a run is shown in the workflow's flow, with a strip, Stop and the result ([#2183](https://github.com/MilanPavel/golem/pull/2183)) ([#2193](https://github.com/MilanPavel/golem/pull/2193))
+- **web:** try one step of a workflow, followed in the flow ([#2184](https://github.com/MilanPavel/golem/pull/2184)) ([#2200](https://github.com/MilanPavel/golem/pull/2200))
+- **web:** one voice on the workflow page, facts with icons, softer steps ([#2196](https://github.com/MilanPavel/golem/pull/2196)) ([#2201](https://github.com/MilanPavel/golem/pull/2201))
+- **daemon:** the outline has small steps, early stops as next, one Finish that gives ([#2194](https://github.com/MilanPavel/golem/pull/2194)) ([#2202](https://github.com/MilanPavel/golem/pull/2202))
+- **daemon:** workflow.stats says what past runs say about a workflow ([#2195](https://github.com/MilanPavel/golem/pull/2195)) ([#2203](https://github.com/MilanPavel/golem/pull/2203))
+- **web:** the flow reads less code: folded small steps, stop lines, takes and gives ([#2197](https://github.com/MilanPavel/golem/pull/2197)) ([#2204](https://github.com/MilanPavel/golem/pull/2204))
+- **web:** the golem's card beside the flow: scenes, words per state, ask chips ([#2199](https://github.com/MilanPavel/golem/pull/2199)) ([#2205](https://github.com/MilanPavel/golem/pull/2205))
+- **web:** the last run is drawn on the path, the header shows the last runs ([#2198](https://github.com/MilanPavel/golem/pull/2198)) ([#2206](https://github.com/MilanPavel/golem/pull/2206))
+
+### Fixes
+
+- **ci:** dist-linux judges the start against a limit measured on Linux runners ([#2189](https://github.com/MilanPavel/golem/pull/2189)) ([#2207](https://github.com/MilanPavel/golem/pull/2207))
+- **web:** the golem's card is rounded, step results show times in words ([#2208](https://github.com/MilanPavel/golem/pull/2208)) ([#2209](https://github.com/MilanPavel/golem/pull/2209))
+
+### Docs
+
+- the site moves to heygolem.dev ([#2210](https://github.com/MilanPavel/golem/pull/2210)) ([#2211](https://github.com/MilanPavel/golem/pull/2211))
+- the default relay's name is relay.heygolem.dev ([#1546](https://github.com/MilanPavel/golem/pull/1546)) ([#2212](https://github.com/MilanPavel/golem/pull/2212))
+
 ## [0.22.0] - 2026-12-01
 
 ### Features
