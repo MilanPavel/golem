@@ -20,10 +20,22 @@ public protocol SessionChannel: Sendable {
     func cancel(runId: String) async throws
     /// `session.create` in a folder; nil is the Mac's default folder. Returns the new session's id.
     func create(folder: String?) async throws -> String
+    /// `session.create` with a model, a `provider/model` ref sent as `model_profile`; nil is the Mac's default.
+    func create(folder: String?, model: String?) async throws -> String
+    /// The models a task can start on, from `model.list`.
+    func models() async throws -> [ModelChoice]
     /// `session.rename`. Returns the title as the Mac stored it.
     func rename(sessionId: String, title: String) async throws -> String
     /// `session.close`: the Mac hides the session from its list.
     func close(sessionId: String) async throws
+}
+
+extension SessionChannel {
+    public func create(folder: String?, model: String?) async throws -> String {
+        try await create(folder: folder)
+    }
+
+    public func models() async throws -> [ModelChoice] { [] }
 }
 
 public enum SessionFailure: Error, Equatable {
@@ -78,7 +90,20 @@ public struct ConnectionSessionChannel: SessionChannel {
     }
 
     public func create(folder: String?) async throws -> String {
-        let params = SessionCreateParams(branch: nil, createBranch: false, cwd: folder, modelProfile: nil, origin: .user, planFirst: nil, principal: nil)
+        try await create(folder: folder, model: nil)
+    }
+
+    public func models() async throws -> [ModelChoice] {
+        do {
+            let list: ModelListResult = try await connection.call("model.list", ModelListParams(refresh: nil, showAll: nil))
+            return modelChoices(list)
+        } catch {
+            throw Self.failure(error, "The models could not be read.")
+        }
+    }
+
+    public func create(folder: String?, model: String?) async throws -> String {
+        let params = SessionCreateParams(branch: nil, createBranch: false, cwd: folder, modelProfile: model, origin: .user, planFirst: nil, principal: nil)
         do {
             return try await connection.call("session.create", params, as: SessionCreateResult.self).sessionID
         } catch {
@@ -248,24 +273,84 @@ public func recentFolders(_ sessions: [InboxSession], limit: Int = 8) -> [String
     return folders
 }
 
-/// The new-task screen: a recent folder, the text, and Start.
+/// The new-task screen: the text, a folder, a model, and Start.
 @MainActor @Observable
 public final class NewTaskModel: Identifiable {
     public let folders: [String]
     /// Nil is the Mac's default folder, which is also what an empty list offers.
-    public var folder: String?
-    public var text = ""
+    public private(set) var folder: String?
+    public var text = "" {
+        didSet { guessFromText() }
+    }
+    /// The models to pick from, once `loadModels` has read them. Empty means the Mac's default only.
+    public private(set) var models: [ModelChoice] = []
+    /// The ref picked; nil is the default.
+    public var model: String?
+    /// The word that picked the folder, while the pick is the guess.
+    public private(set) var pickedFrom: String?
+    /// "Other folder" is on: the folder is the path typed.
+    public private(set) var isOtherFolder = false
+    public var otherPath = "" {
+        didSet { if isOtherFolder { folder = typedPath } }
+    }
     public private(set) var isStarting = false
     public private(set) var error: String?
 
     @ObservationIgnored private let channel: any SessionChannel
     /// Set once the session exists, so a retry after a failed send does not make a second one.
     @ObservationIgnored private var createdID: String?
+    /// A tap on a folder tile ends the guessing: the person knows better.
+    @ObservationIgnored private var chosenByHand = false
 
     public init(folders: [String], channel: any SessionChannel) {
         self.folders = folders
         folder = folders.first
         self.channel = channel
+    }
+
+    private var typedPath: String? {
+        let path = otherPath.trimmingCharacters(in: .whitespaces)
+        return path.isEmpty ? nil : path
+    }
+
+    /// Reads `model.list`. A Mac that does not answer leaves the default as the only choice.
+    public func loadModels() async {
+        guard models.isEmpty, let choices = try? await channel.models() else { return }
+        models = choices
+    }
+
+    /// Picks a recent folder, or the Mac's default with nil.
+    public func pick(folder: String?) {
+        chosenByHand = true
+        isOtherFolder = false
+        pickedFrom = nil
+        self.folder = folder
+    }
+
+    /// Turns "Other folder" on: the folder is what is typed in `otherPath`.
+    public func pickOtherFolder() {
+        chosenByHand = true
+        isOtherFolder = true
+        pickedFrom = nil
+        folder = typedPath
+    }
+
+    private func guessFromText() {
+        guard !chosenByHand else { return }
+        if let guess = guessFolder(in: text, folders: folders) {
+            folder = guess.folder
+            pickedFrom = guess.word
+        } else {
+            pickedFrom = nil
+        }
+    }
+
+    /// The words from the mic go after what is typed, and may pick the folder.
+    public func dictated(_ words: String) {
+        let heard = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !heard.isEmpty else { return }
+        let before = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = before.isEmpty ? heard : before + " " + heard
     }
 
     public var canStart: Bool {
@@ -281,7 +366,10 @@ public final class NewTaskModel: Identifiable {
         defer { isStarting = false }
         do {
             let id: String
-            if let createdID { id = createdID } else { id = try await channel.create(folder: folder) }
+            if let createdID { id = createdID } else {
+                let chosen = model.flatMap { ref in models.first { $0.ref == ref }?.isDefault == true ? nil : ref }
+                id = try await channel.create(folder: folder, model: chosen)
+            }
             createdID = id
             try await channel.send(sessionId: id, text: task)
             return id

@@ -40,6 +40,10 @@
 	</dict>
 	<key>NSFaceIDUsageDescription</key>
 	<string>golem asks for Face ID before it saves an Always allow rule or allows a risky tool on your Mac.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>golem listens through the microphone while you dictate a task. The sound is not kept.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>golem turns your voice into the words of a task. It listens only while the voice sheet is open.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>golem uses the camera to read the pairing code that your Mac shows. Nothing is recorded or kept.</string>
 	<key>UIApplicationSceneManifest</key>

@@ -58,7 +58,7 @@ actor FakeSessionChannel: SessionChannel {
         Task {
             try? await Task.sleep(nanoseconds: 300_000_000)
             self.append(sessionId, [
-                Self.assistant(sessionId, id, "Got it: \(text)", run: run),
+                Self.assistant(sessionId, id, "Got it: \(text)" + (made[sessionId].map { " (\($0))" } ?? ""), run: run),
                 Self.event(sessionId, "run.completed", run, [:]),
             ])
         }
@@ -77,8 +77,26 @@ actor FakeSessionChannel: SessionChannel {
     }
 
     func create(folder: String?) async throws -> String {
+        try await create(folder: folder, model: nil)
+    }
+
+    /// Ready models, the first the default.
+    func models() async throws -> [ModelChoice] {
+        [
+            ModelChoice(ref: "anthropic/sonnet-5.5", label: "Sonnet 5.5", detail: "default, anthropic", isDefault: true),
+            ModelChoice(ref: "ollama/qwen3.8", label: "qwen3.8 local", detail: "local, free", isDefault: false),
+        ]
+    }
+
+    /// Where and with what each new session was made, which its first reply says, so a UI test can see it.
+    private var made: [String: String] = [:]
+
+    func create(folder: String?, model: String?) async throws -> String {
         counter += 1
-        return "new\(counter)"
+        let id = "new\(counter)"
+        let parts = [folder.map { "in \($0)" }, model.map { "with \($0)" }].compactMap { $0 }
+        if !parts.isEmpty { made[id] = parts.joined(separator: " ") }
+        return id
     }
 
     /// What the Chats tab asked for, as `session.rename` and `session.close` would carry it.

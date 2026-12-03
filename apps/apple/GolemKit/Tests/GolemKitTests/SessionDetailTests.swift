@@ -162,13 +162,15 @@ struct SessionDetailTests {
         let task = NewTaskModel(folders: ["~/code/shop", "~/code/old"], channel: ConnectionSessionChannel(connection: rig.connection))
         #expect(task.folder == "~/code/shop")
         #expect(!task.canStart)
-        task.folder = "~/code/old"
+        task.pick(folder: "~/code/old")
+        task.model = "ollama/qwen"
         task.text = " Fix the flaky test "
         let id = await task.start()
         #expect(id == "new-1")
         let created = try #require(await rig.mac.createCalls.first)
         #expect(created["cwd"] as? String == "~/code/old")
         #expect(created["origin"] as? String == "user")
+        #expect(created["model_profile"] as? String == "ollama/qwen")
         let sent = try #require(await rig.mac.sendCalls.first)
         #expect(sent["session_id"] as? String == "new-1")
         #expect(sent["text"] as? String == "Fix the flaky test")
