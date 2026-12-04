@@ -338,3 +338,19 @@ test("Ready shows the Tools row only when Tools ran or servers exist", () => {
   );
   assert.deepEqual(row && row.kind === "row" && row.text, "Fetch, Context7, Playwright · on in every chat");
 });
+
+test("Ready offers Claude Code as lines with keys, only when it is found", () => {
+  const base = { service: "running", engine: "Ollama on this Mac", model: "Gemma 4 E4B · saved as default" };
+  const texts = (claude: { sessions: number; showSessions: boolean; hooksOn: boolean } | null) =>
+    readyLines({ ...base, claude }).flatMap((line) => (line.kind === "text" ? [line.text] : []));
+  assert.equal(texts(null).some((text) => text.includes("Claude Code")), false);
+  const off = texts({ sessions: 128, showSessions: true, hooksOn: false });
+  assert.ok(off.includes("✻ Claude Code found · 128 sessions"));
+  assert.ok(off.includes("s  Show its sessions in golem: on"));
+  assert.ok(off.includes("h  Turn on live status and questions"));
+  assert.ok(off.includes("   adds golem's hooks to Claude Code's settings.json"));
+  const on = texts({ sessions: 1, showSessions: false, hooksOn: true });
+  assert.ok(on.includes("✻ Claude Code found · 1 session"));
+  assert.ok(on.includes("s  Show its sessions in golem: off"));
+  assert.ok(on.includes("h  Live status and questions: on · h removes the hooks"));
+});

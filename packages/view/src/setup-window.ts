@@ -562,8 +562,18 @@ export function pressEngine(
 
 // Ready
 
-/** `tools` is the Tools row: left out unless Tools ran or servers exist. */
-export function readyLines(summary: { service: string; engine: string; model: string; tools?: string | null }): SetupLine[] {
+/**
+ * `tools` is the Tools row: left out unless Tools ran or servers exist. `claude` is the Claude
+ * Code offer, only when it is found: `s` shows its sessions, `h` turns its hooks on or off.
+ */
+export function readyLines(summary: {
+  service: string;
+  engine: string;
+  model: string;
+  tools?: string | null;
+  claude?: { sessions: number; showSessions: boolean; hooksOn: boolean } | null;
+}): SetupLine[] {
+  const claude = summary.claude;
   return [
     { kind: "status", mark: "ok", text: "golem is ready" },
     { kind: "blank" },
@@ -571,6 +581,17 @@ export function readyLines(summary: { service: string; engine: string; model: st
     { kind: "row", mark: "ok", label: "Engine", text: summary.engine },
     { kind: "row", mark: "ok", label: "Model", text: summary.model },
     ...(summary.tools == null ? [] : [{ kind: "row", mark: "ok", label: "Tools", text: summary.tools } as const]),
+    ...(claude == null
+      ? []
+      : ([
+          { kind: "blank" },
+          { kind: "text", text: `✻ Claude Code found · ${claude.sessions} ${claude.sessions === 1 ? "session" : "sessions"}` },
+          { kind: "text", text: `s  Show its sessions in golem: ${claude.showSessions ? "on" : "off"}` },
+          claude.hooksOn
+            ? { kind: "text", text: "h  Live status and questions: on · h removes the hooks" }
+            : { kind: "text", text: "h  Turn on live status and questions", dim: false },
+          ...(claude.hooksOn ? [] : ([{ kind: "text", text: "   adds golem's hooks to Claude Code's settings.json", dim: true }] as const)),
+        ] as const satisfies readonly SetupLine[])),
     { kind: "blank" },
     { kind: "text", text: "/setup brings this back any time.", dim: true },
   ];

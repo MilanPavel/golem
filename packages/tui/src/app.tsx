@@ -902,6 +902,8 @@ export function App({
   const setupRef = useRef(setup);
   /** Whether the user config has no MCP servers, and the names of those it has. */
   const mcpFactsRef = useRef<{ empty: boolean; names: string[] }>({ empty: false, names: [] });
+  /** What the Ready panel offers of Claude Code: null while unread, when it is not found or the check failed. */
+  const claudeFactsRef = useRef<{ sessions: number; showSessions: boolean; hooksOn: boolean } | null>(null);
   setupRef.current = setup;
   const startDecided = useRef(false);
   /** This screen's session, for the banner, which is worked out before the session hook runs. */
@@ -3248,8 +3250,57 @@ export function App({
     if (next !== null && next.window.view === "panel" && next.window.panel !== "tools" && next.window.panel !== "ready") {
       readMcpFacts();
     }
+    const readyNow = (ui: SetupUi | null): boolean => ui !== null && ui.window.view === "panel" && ui.window.panel === "ready";
+    if (readyNow(next) && !readyNow(setupRef.current)) {
+      readClaudeFacts();
+    }
     setupRef.current = next;
     setSetupState(next);
+  }
+
+  /** Ask for Claude Code once Ready opens. Not found, or a failed call, leaves the panel as it was. */
+  function readClaudeFacts(): void {
+    claudeFactsRef.current = null;
+    void Promise.all([client.claudeHooksStatus(), client.getClaudeSettings().catch(() => ({}) as { show_sessions?: boolean })]).then(
+      ([hooks, settings]) => {
+        if (hooks.found) {
+          claudeFactsRef.current = { sessions: hooks.session_count ?? 0, showSessions: settings.show_sessions ?? true, hooksOn: hooks.installed === true };
+          setSetupNow(Date.now());
+        }
+      },
+      () => undefined,
+    );
+  }
+
+  /** `s` on Ready: show Claude Code's sessions, or not. */
+  function toggleClaudeSessions(): void {
+    const facts = claudeFactsRef.current;
+    if (facts === null) {
+      return;
+    }
+    const showSessions = !facts.showSessions;
+    void client.setClaudeSettings({ show_sessions: showSessions }).then(
+      () => {
+        claudeFactsRef.current = { ...facts, showSessions };
+        setSetupNow(Date.now());
+      },
+      () => undefined,
+    );
+  }
+
+  /** `h` on Ready: turn the hooks on, or off when they are on. Nothing happens unless the key is pressed. */
+  function toggleClaudeHooks(): void {
+    const facts = claudeFactsRef.current;
+    if (facts === null) {
+      return;
+    }
+    void (facts.hooksOn ? client.claudeHooksRemove() : client.claudeHooksInstall()).then(
+      (status) => {
+        claudeFactsRef.current = { ...facts, hooksOn: status.installed === true };
+        setSetupNow(Date.now());
+      },
+      () => undefined,
+    );
   }
 
   function newSetup(window: SetupWindow, state: ServiceState): SetupUi {
@@ -4018,6 +4069,14 @@ export function App({
       onToolsPress(ui, press);
       return;
     }
+    if (ui !== null && ui.quit === null && ui.window.view === "panel" && ui.window.panel === "ready" && !press.ctrl && !press.meta && (press.input === "s" || press.input === "h")) {
+      if (press.input === "s") {
+        toggleClaudeSessions();
+      } else {
+        toggleClaudeHooks();
+      }
+      return;
+    }
     const key = setupKeyOf(press);
     if (ui === null || key === null) {
       return;
@@ -4256,6 +4315,7 @@ export function App({
             service,
             ...(ui.ready ?? { engine: "", model: "" }),
             tools: toolsReadyText(ui.toolsRan, mcpFactsRef.current.names),
+            claude: claudeFactsRef.current,
           }), screen: "ready" };
       }
       default:

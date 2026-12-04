@@ -7,6 +7,8 @@ import type { SetupActionsState } from "../setup/use-setup-actions.ts";
 import type { ToolsState } from "@golem/view";
 import type { EngineStepProps } from "./engine-step.tsx";
 import type { ModelStepProps } from "./model-step.tsx";
+import { createElement } from "react";
+import { ClaudeCard } from "./claude-card.tsx";
 import type { ReadyStepProps } from "./ready-step.tsx";
 import type { ToolsStepProps } from "./tools-step.tsx";
 import { stepStates, type WelcomeStep } from "./welcome-steps.ts";
@@ -199,5 +201,7 @@ export const WELCOME_CASES: WelcomeCase[] = [
   { label: "Ready, install from the Chrome menu", props: welcomeProps("ready", { ready: readyProps({ app: { offer: "chromium", host: "127.0.0.1:7480", onInstall: noop } }) }) },
   { label: "Ready, install in another browser", props: welcomeProps("ready", { ready: readyProps({ app: { offer: "other", host: "127.0.0.1:7480", onInstall: noop } }) }) },
   { label: "Ready, app installed", props: welcomeProps("ready", { ready: readyProps({ app: { offer: "installed", host: "127.0.0.1:7480", onInstall: noop } }) }) },
+  { label: "Ready, Claude Code found", props: welcomeProps("ready", { ready: readyProps({ claude: createElement(ClaudeCard, { sessions: 128, showSessions: true, hooksOn: false, error: null, onShowSessions: noop, onHooks: noop }) }) }) },
+  { label: "Ready, Claude Code hooks on", props: welcomeProps("ready", { ready: readyProps({ claude: createElement(ClaudeCard, { sessions: 1, showSessions: false, hooksOn: true, error: null, onShowSessions: noop, onHooks: noop }) }) }) },
   { label: "Ready, from a send", props: welcomeProps("ready", { ready: readyProps({ fromSend: true }) }) },
 ];
