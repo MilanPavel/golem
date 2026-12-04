@@ -16,7 +16,9 @@ tool calls) lives in memory only, so after a restart the file is read again from
 fresh state, the events before the stored offset are dropped, and emitting goes on from the
 offset. A crash between emitting a batch and storing its offset repeats at most that batch.
 
-A bad file is logged and skipped, never fatal.
+A bad file is logged and skipped, never fatal. A big file does not hold the others back: a pass
+emits at most ``IMPORT_SECONDS`` of its events, stores the offset reached (with no size and time,
+so the next pass reads on), and goes to the next file.
 """
 
 from __future__ import annotations
@@ -60,6 +62,19 @@ IMPORT_DAYS = 30
 
 KEEP_STATE = 600.0
 """A file idle this long drops its in-memory read state. A later growth rebuilds it."""
+
+IMPORT_SECONDS = 20.0
+"""A pass emits events of one file for this long, then stores how far it got and goes on to the
+next file. The rest of the file is read in the next pass."""
+
+HANG_SECONDS = 300.0
+"""A file whose read or import is still going after this long is given up for this pass."""
+
+CHUNK_EVENTS = 500
+"""Events emitted between two stores of the offset, so an interrupted import resumes."""
+
+SLOW_IMPORT = 5.0
+"""A file that took longer than this many seconds to read is logged."""
 
 DEFAULT_PROFILE = "claude-code"
 """The ``model_profile`` of a session whose transcript names no model."""
@@ -211,16 +226,31 @@ class ClaudeMirror:
                 await self._cool(key, row, now)
                 continue
             try:
-                async with self._busy:
-                    # A hook may have read the file since ``known`` was listed.
-                    row = await self._sources.get(key)
-                    await self._follow(path, row, stat.st_size, stat.st_mtime, now)
+                await asyncio.wait_for(self._read(path, stat, now), HANG_SECONDS)
             except asyncio.CancelledError:
                 raise
+            except TimeoutError:
+                log.error(
+                    "the Claude Code transcript %s (%d bytes) took over %.0f seconds; "
+                    "skipped for now, tried again next pass",
+                    path,
+                    stat.st_size,
+                    HANG_SECONDS,
+                )
             except Exception:
                 log.exception("could not read the Claude Code transcript %s; skipped", path)
         for key in [k for k, (_, at) in self._states.items() if now - at > KEEP_STATE]:
             del self._states[key]
+
+    async def _read(self, path: Path, stat: os.stat_result, now: float) -> None:
+        async with self._busy:
+            # A hook may have read the file since the pass listed its rows.
+            row = await self._sources.get(str(path))
+            began = time.monotonic()
+            await self._follow(path, row, stat.st_size, stat.st_mtime, now)
+        took = time.monotonic() - began
+        if took > SLOW_IMPORT:
+            log.info("read %s (%d bytes) in %.1f seconds", path, stat.st_size, took)
 
     @property
     def folder(self) -> Path:
@@ -291,9 +321,10 @@ class ClaudeMirror:
         if session_id is None and (events or meta.session_id is not None):
             session_id = new_id("s")
             # The row first, so the summary of the new session already carries its file, and
-            # a crash after it is repaired below.
+            # a crash after it is repaired below. It has no size and time, which no file
+            # matches, so an import that does not end is read on in the next pass.
             await self._sources.put(
-                ClaudeSource(key, source_id, session_id, offset, mtime, size, False)
+                ClaudeSource(key, source_id, session_id, offset, None, None, False)
             )
         if session_id is not None and await self._records.get(session_id) is None:
             await self._create(session_id, path, meta, events[0].ts if events else None)
@@ -301,17 +332,36 @@ class ClaudeMirror:
             turn = self._turns.get(session_id)
             if turn is None and events:
                 turn = await self._sources.last_turn(session_id)
+            deadline = time.monotonic() + IMPORT_SECONDS
+            emitted = 0
             for count, event in enumerate(events, start=1):
                 if _is_prompt(event) or turn is None:
                     turn = new_id("r")
                 await self._log.emit(session_id, turn, event.kind, event.data, ts=_iso(event.ts))
+                emitted = count
                 if count % 200 == 0:
                     await asyncio.sleep(0)
+                last = count == len(events) or events[count].end != event.end
+                if last and count % CHUNK_EVENTS == 0 and count < len(events):
+                    # A line's events are never split: the offset is the byte after a whole line.
+                    await self._sources.put(
+                        ClaudeSource(key, source_id, session_id, event.end, None, None, False)
+                    )
+                    if time.monotonic() > deadline:
+                        break
             if turn is not None:
                 self._turns[session_id] = turn
             await self._label(session_id, meta)
-            if events and self.on_progress is not None:
-                await self.on_progress(session_id, events)
+            if emitted and self.on_progress is not None:
+                await self.on_progress(session_id, events[:emitted])
+            if emitted < len(events):
+                log.info(
+                    "%s: %d of %d events imported; the rest is read in the next pass",
+                    path,
+                    emitted,
+                    len(events),
+                )
+                return
         await self._sources.put(ClaudeSource(key, source_id, session_id, end, mtime, size, False))
         self._states[key] = (state, now)
         if session_id is not None:

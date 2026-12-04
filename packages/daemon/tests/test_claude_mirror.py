@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from test_server import HELLO, RpcClient, rpc_result, start_daemon, stop_daemon
 
+from golem.claude_code import mirror as mirror_module
 from golem.claude_code.mirror import ClaudeMirror, config_dir
 from golem.config import ClaudeCodeSettings
 from golem.sessions.bus import EventBus
@@ -217,6 +218,90 @@ async def test_a_bad_file_is_skipped_and_the_rest_are_read(rig: _Rig) -> None:
     rig.write("b-good.jsonl", LINES)
     await rig.mirror().scan()
     assert len(await rig.sessions()) == 1
+
+
+class _Summaries:
+    def __init__(self) -> None:
+        self.count = 0
+
+    def deliver_summary(self, summary: object) -> None:
+        self.count += 1
+
+
+BIG = LINES[:3] + LINES[3:] * 150
+
+
+async def _kinds_of(rig: _Rig, path: Path) -> list[str]:
+    row = await rig.sources.get(str(path))
+    assert row is not None and row.session_id is not None
+    return [event.type for event in await rig.log.stored(row.session_id)]
+
+
+async def test_a_large_transcript_and_a_later_file_are_read_in_one_pass(rig: _Rig) -> None:
+    big = rig.write("a-big.jsonl", BIG)
+    later = rig.write("b-later.jsonl", LINES)
+    await rig.log.watch(10, _Summaries())  # a client is attached, as in the app
+    await asyncio.wait_for(rig.mirror().scan(), 120)
+    assert len(await rig.sessions()) == 2
+    assert len(await _kinds_of(rig, big)) > 2000
+    assert await _kinds_of(rig, later)
+    row = await rig.sources.get(str(big))
+    assert row is not None and row.size == big.stat().st_size and row.offset == row.size
+
+
+async def test_an_import_stopped_after_the_first_row_is_read_on_in_the_next_pass(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = rig.write("a-big.jsonl", BIG)
+    monkeypatch.setattr(mirror_module, "CHUNK_EVENTS", 100)
+    monkeypatch.setattr(mirror_module, "IMPORT_SECONDS", -1.0)  # stop at the first chunk
+    await rig.mirror().scan()
+    row = await rig.sources.get(str(path))
+    assert row is not None
+    # No size and time, so no file matches the row: the next pass reads on.
+    assert row.size is None and row.mtime is None
+    assert 0 < row.offset < path.stat().st_size
+    partial = len(await _kinds_of(rig, path))
+    monkeypatch.setattr(mirror_module, "IMPORT_SECONDS", 1000.0)
+    for _ in range(100):
+        await rig.mirror().scan()
+        row = await rig.sources.get(str(path))
+        assert row is not None
+        if row.size is not None:
+            break
+    assert row.size == path.stat().st_size and row.offset == row.size
+    # The same events as one read from the start, none twice.
+    ref = rig.write("z-ref.jsonl", BIG)
+    await rig.mirror().scan()
+    got, want = await _kinds_of(rig, path), await _kinds_of(rig, ref)
+    assert partial < len(got)
+    # A pass that stops early may set the title; that is the only difference.
+    assert [k for k in got if k != "session.updated"] == [k for k in want if k != "session.updated"]
+
+
+async def test_a_file_that_hangs_does_not_stop_the_others(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    hung = rig.write("a-hangs.jsonl", LINES)
+    broken = rig.write("b-breaks.jsonl", LINES)
+    good = rig.write("c-good.jsonl", LINES)
+    monkeypatch.setattr(mirror_module, "HANG_SECONDS", 0.2)
+    mirror = rig.mirror()
+    follow = mirror._follow  # type: ignore[reportPrivateUsage]
+
+    async def stuck(path: Path, *args: Any) -> None:
+        if path == hung:
+            await asyncio.Event().wait()
+        if path == broken:
+            raise RuntimeError("boom")
+        await follow(path, *args)
+
+    monkeypatch.setattr(mirror, "_follow", stuck)
+    await asyncio.wait_for(mirror.scan(), 10)
+    assert await rig.sources.get(str(good)) is not None
+    assert [s.session.session_id for s in await rig.sessions()]
+    assert len(await rig.sessions()) == 1
+    assert "a-hangs.jsonl" in caplog.text and "bytes" in caplog.text
 
 
 async def test_show_sessions_false_stops_the_watcher(rig: _Rig) -> None:
