@@ -599,4 +599,9 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         " ignored INTEGER NOT NULL DEFAULT 0)",
         "CREATE INDEX claude_sources_session ON claude_sources (session_id)",
     ),
+    (
+        # Continue a Claude Code session (step 24.10): the last choice, ``claude-code`` or
+        # ``golem``, so the switch starts on it.
+        "ALTER TABLE claude_sources ADD COLUMN last_via TEXT",
+    ),
 )

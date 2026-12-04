@@ -3613,11 +3613,12 @@ public enum CheckStartedEventType: String, Codable {
 /// stays the same. With ``via`` ``golem``, the session is copied into a new golem chat that
 /// sends ``text`` to ``model_profile`` (null for the default). Only an ended session can go
 /// on.
+/// ``text`` may be empty only with ``via`` ``golem``: the copy is made and nothing is sent.
 // MARK: - ClaudeContinueParams
 public struct ClaudeContinueParams: Codable {
     public let modelProfile: String?
     public let sessionID: String
-    public let text: String
+    public let text: String?
     public let via: Via
 
     public enum CodingKeys: String, CodingKey {
@@ -3627,7 +3628,7 @@ public struct ClaudeContinueParams: Codable {
         case via = "via"
     }
 
-    public init(modelProfile: String?, sessionID: String, text: String, via: Via) {
+    public init(modelProfile: String?, sessionID: String, text: String?, via: Via) {
         self.modelProfile = modelProfile
         self.sessionID = sessionID
         self.text = text

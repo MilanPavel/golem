@@ -1,0 +1,254 @@
+"""Step 24.10: continue an ended Claude Code session, in Claude Code or as a golem chat."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fakes import ToolCallingChatModel
+from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
+
+from golem.claude_code.resume import resumer_for
+from golem.config import ClaudeCodeSettings
+from golem.models.router import ModelRouter
+from golem.server.app import DaemonApp
+from golem.server.dispatcher import INVALID_PARAMS, SESSION_BUSY
+
+FIXTURE = Path(__file__).parent / "fixtures" / "claude_code" / "coding_turn.jsonl"
+SOURCE_ID = "5d1c0a52-7e4b-4c1a-9a0e-0b1f2c3d4e5f"
+
+FAKE_CLAUDE = """#!/bin/sh
+{
+  printf 'cwd=%s\\n' "$(pwd -P)"
+  printf 'config=%s\\n' "$CLAUDE_CONFIG_DIR"
+  for a in "$@"; do printf 'arg=%s\\n' "$a"; done
+} > "$FAKE_CLAUDE_LOG"
+if [ -n "$FAKE_CLAUDE_FAIL" ]; then echo "$FAKE_CLAUDE_FAIL" >&2; exit 3; fi
+exit 0
+"""
+
+
+@pytest.fixture
+def fake_claude(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "claude"
+    script.write_text(FAKE_CLAUDE, encoding="utf-8")
+    script.chmod(0o755)
+    log = tmp_path / "claude.log"
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
+    monkeypatch.delenv("FAKE_CLAUDE_FAIL", raising=False)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    yield log
+
+
+def _transcript(home: Path, work: Path, age: float) -> None:
+    projects = home / ".claude" / "projects" / "-Users-me-shop"
+    projects.mkdir(parents=True)
+    text = FIXTURE.read_text("utf-8").replace("/Users/alex/code/shop", str(work))
+    path = projects / f"{SOURCE_ID}.jsonl"
+    path.write_text(text, encoding="utf-8")
+    then = time.time() - age
+    os.utime(path, (then, then))
+
+
+async def _session(client: RpcClient) -> dict[str, Any]:
+    for _ in range(100):
+        result = rpc_result(await client.call("session.list", {}))
+        listed: list[dict[str, Any]] = result["sessions"]  # pyright: ignore[reportAssignmentType]
+        if listed:
+            return listed[0]
+        await asyncio.sleep(0.05)
+    raise AssertionError("the transcript was not mirrored")
+
+
+async def _listed(client: RpcClient) -> list[dict[str, Any]]:
+    result = rpc_result(await client.call("session.list", {}))
+    return result["sessions"]  # pyright: ignore[reportReturnType]
+
+
+async def _rig(
+    home: Path, tmp_path: Path, age: float, model: ToolCallingChatModel | None = None
+) -> tuple[DaemonApp, asyncio.Task[None], RpcClient, Path]:
+    work = tmp_path / "work"
+    work.mkdir()
+    _transcript(home, work, age)
+    router = ModelRouter(model=model or ToolCallingChatModel(replies=[]))
+    app, task = await start_daemon(home, router=router)
+    client = await RpcClient.connect(app.paths.socket_path)
+    await client.call("hello", HELLO)
+    return app, task, client, work
+
+
+async def _settled(app: DaemonApp) -> None:
+    assert app.state.claude_mirror is not None and app.state.sessions is not None
+    await resumer_for(app.state.claude_mirror, app.state.sessions).wait()
+
+
+async def test_resume_runs_claude_with_the_id_the_text_and_the_config_dir(
+    short_home: Path, tmp_path: Path, fake_claude: Path
+) -> None:
+    app, task, client, work = await _rig(short_home, tmp_path, age=3600)
+    try:
+        one = await _session(client)
+        sid = one["session_id"]
+        assert one["external"]["last_via"] is None
+        out = rpc_result(
+            await client.call(
+                "claude.continue", {"session_id": sid, "text": "-go on", "via": "claude-code"}
+            )
+        )
+        assert out == {"session_id": sid}
+        await _settled(app)
+        lines = fake_claude.read_text("utf-8").splitlines()
+        assert f"cwd={work.resolve()}" in lines
+        assert f"config={short_home / '.claude'}" in lines
+        args = [line[4:] for line in lines if line.startswith("arg=")]
+        assert args == [
+            "-p",
+            "--resume",
+            SOURCE_ID,
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--",
+            "-go on",
+        ]
+        assert (await _session(client))["external"]["last_via"] == "claude-code"
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_session_open_in_a_terminal_is_refused(
+    short_home: Path, tmp_path: Path, fake_claude: Path
+) -> None:
+    app, task, client, _ = await _rig(short_home, tmp_path, age=1)
+    try:
+        sid = (await _session(client))["session_id"]
+        response = await client.call(
+            "claude.continue", {"session_id": sid, "text": "hi", "via": "claude-code"}
+        )
+        assert error_code(response) == SESSION_BUSY
+        error: dict[str, Any] = response["error"]  # pyright: ignore[reportAssignmentType]
+        assert error["message"] == (
+            "This session is open in a terminal. Continue there, or copy it to a golem chat."
+        )
+        assert not fake_claude.exists()
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_failed_claude_becomes_a_notice_in_the_session(
+    short_home: Path, tmp_path: Path, fake_claude: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    del fake_claude
+    monkeypatch.setenv("FAKE_CLAUDE_FAIL", "Not logged in")
+    app, task, client, _ = await _rig(short_home, tmp_path, age=3600)
+    try:
+        sid = (await _session(client))["session_id"]
+        rpc_result(
+            await client.call(
+                "claude.continue", {"session_id": sid, "text": "hi", "via": "claude-code"}
+            )
+        )
+        await _settled(app)
+        assert app.state.claude_mirror is not None
+        events = await app.state.claude_mirror.log.stored(sid)
+        failed = [e for e in events if e.type == "run.failed"]
+        assert len(failed) == 1
+        message = failed[0].data.message  # pyright: ignore[reportAttributeAccessIssue]
+        assert "exit code 3" in message and "Not logged in" in message
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_claude_not_installed_is_an_error(
+    short_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    app, task, client, _ = await _rig(short_home, tmp_path, age=3600)
+    try:
+        sid = (await _session(client))["session_id"]
+        response = await client.call(
+            "claude.continue", {"session_id": sid, "text": "hi", "via": "claude-code"}
+        )
+        assert error_code(response) == INVALID_PARAMS
+        error: dict[str, Any] = response["error"]  # pyright: ignore[reportAssignmentType]
+        assert error["data"] == {"reason": "not_installed"}
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_golem_copy_has_the_messages_and_sends_the_text(
+    short_home: Path, tmp_path: Path
+) -> None:
+    model = ToolCallingChatModel(replies=["Done, the field is there."])
+    # Open in a terminal does not matter: a copy never writes to the transcript.
+    app, task, client, work = await _rig(short_home, tmp_path, age=1, model=model)
+    try:
+        one = await _session(client)
+        sid = one["session_id"]
+        out = rpc_result(
+            await client.call(
+                "claude.continue", {"session_id": sid, "text": "Now add tests.", "via": "golem"}
+            )
+        )
+        copy = out["session_id"]
+        assert copy != sid
+        for _ in range(100):
+            if model.seen:
+                break
+            await asyncio.sleep(0.05)
+        (seen,) = model.seen
+        texts = [str(m.content) for m in seen]
+        assert texts[-1] == "Now add tests."
+        assert any("[used Read" in t for t in texts)
+        assert len(texts) >= 3
+        listed = await _listed(client)
+        made = next(s for s in listed if s["session_id"] == copy)
+        assert made["title"].endswith(" (from Claude Code)")
+        assert made["title"].startswith("Add a quantity field")
+        assert len(made["title"]) <= 60
+        assert made["cwd"] == str(work)
+        assert made["origin"] != "claude-code"
+        again = next(s for s in listed if s["session_id"] == sid)
+        assert again["external"]["last_via"] == "golem"
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_golem_copy_with_no_text_sends_nothing(short_home: Path, tmp_path: Path) -> None:
+    model = ToolCallingChatModel(replies=["ok"])
+    app, task, client, _ = await _rig(short_home, tmp_path, age=3600, model=model)
+    try:
+        sid = (await _session(client))["session_id"]
+        # The contract keeps text at least one character; the resumer itself takes "".
+        assert app.state.claude_mirror is not None and app.state.sessions is not None
+        resumer = resumer_for(app.state.claude_mirror, app.state.sessions)
+        started = await resumer.run(ClaudeCodeSettings(), sid, "", "golem", None)
+        assert started.session_id != sid
+        await asyncio.sleep(0.3)
+        assert model.seen == []
+        # A later message runs on top of the seeded history.
+        rpc_result(
+            await client.call("message.send", {"session_id": started.session_id, "text": "go"})
+        )
+        for _ in range(100):
+            if model.seen:
+                break
+            await asyncio.sleep(0.05)
+        assert len(model.seen[0]) >= 3
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
