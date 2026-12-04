@@ -76,6 +76,8 @@ class TranscriptEvent:
     kind: EventType
     data: BaseModel
     ts: str | None = None
+    end: int = 0
+    """The byte after the line this event came from, as :func:`read_lines` counts it."""
 
 
 @dataclass
@@ -148,7 +150,10 @@ def read_lines(
             break  # half written: wait for the rest
         offset += len(data)
         if obj is not None:
+            before = len(events)
             _line(obj, st, events, price_for)
+            for index in range(before, len(events)):
+                events[index] = replace(events[index], end=offset)
     return events, offset, replace(st.meta)
 
 
