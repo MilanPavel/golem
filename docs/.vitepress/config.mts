@@ -123,6 +123,7 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "Tools and permissions", link: "/guide/permissions" },
       { text: "MCP servers", link: "/guide/mcp" },
       { text: "Skills", link: "/guide/skills" },
+      { text: "Claude Code", link: "/guide/claude-code" },
       { text: "Memory", link: "/guide/memory" },
       { text: "Data", link: "/guide/data" },
       { text: "Helpers", link: "/guide/helpers" },

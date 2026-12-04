@@ -23,6 +23,8 @@ Golem is an AI agent that lives on your Mac. You chat with it in your terminal o
 
 **Work that runs without you.** Next come workflows that run on a schedule and act exactly once, sub-agents that split a big task into small ones a local model can do, and approvals that reach you on your phone.
 
+**Your Claude Code sessions, in golem.** Sessions from Claude Code show up in golem, and you can answer their questions from golem or your iPhone. See [Claude Code in golem](./claude-code.md).
+
 **The agent behind your application.** The same agent you shape in your terminal can be deployed behind an app, with its rules and tools, while the models stay outside it as endpoints you can swap. [Serve your agent](./serve.md) walks you through it, from an empty folder to a running container.
 
 Some of this is built, and some is the road ahead. [The vision](../vision.md) says where golem is going, and [the roadmap](../roadmap.md) links the steps.
