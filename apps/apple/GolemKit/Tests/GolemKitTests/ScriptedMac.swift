@@ -181,7 +181,8 @@ actor ScriptedMac {
     }
 
     private func sendChannel(_ type: ChannelType, _ body: Data, to channel: Channel) {
-        for piece in ChannelCodec.pieces(type: type, body: body) {
+        // The gateway cuts a line at 30 000 bytes: its frame carries a 16-byte device id the phone's frame does not.
+        for piece in ChannelCodec.pieces(type: type, body: body, maxChunk: 30_000) {
             guard let sealed = try? channel.transport?.encrypt(piece) else { return }
             reply(frameFor: channel, noise: sealed)
         }
@@ -247,6 +248,15 @@ actor ScriptedMac {
         }
     }
 
+    /// A long replay, paced as the gateway does: the relay closes a socket above 200 frames at once and 100 a second.
+    private func pacedReplay(_ events: [[String: Any]], then reply: [String: Any], to channel: Channel) async {
+        for (index, event) in events.enumerated() {
+            sendLine(["jsonrpc": "2.0", "method": "event", "params": event], to: channel)
+            if index >= 150, index % 10 == 0 { try? await Task.sleep(nanoseconds: 110_000_000) }
+        }
+        sendLine(reply, to: channel)
+    }
+
     private func handleLine(_ body: Data, channel: Channel) {
         guard channel.open, let request = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
               let id = request["id"], let method = request["method"] as? String
@@ -277,10 +287,14 @@ actor ScriptedMac {
             channel.attached.insert(sessionID)
             let events = log[sessionID] ?? []
             let from = max(0, after - replayOverlap)
-            for event in events where (event["seq"] as? Int ?? 0) > from {
-                sendLine(["jsonrpc": "2.0", "method": "event", "params": event], to: channel)
+            let replay = events.filter { (($0["seq"] as? Int) ?? 0) > from }
+            let reply: [String: Any] = ["jsonrpc": "2.0", "id": id, "result": ["session_id": sessionID, "last_seq": events.count]]
+            if replay.count <= 150 {
+                for event in replay { sendLine(["jsonrpc": "2.0", "method": "event", "params": event], to: channel) }
+                sendLine(reply, to: channel)
+            } else {
+                Task { await self.pacedReplay(replay, then: reply, to: channel) }
             }
-            answer(["session_id": sessionID, "last_seq": events.count])
         case "session.create":
             createCalls.append(params)
             answer(["session_id": "new-\(createCalls.count)"])

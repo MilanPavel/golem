@@ -72,12 +72,12 @@ enum ChannelCodec {
     static let moreFollows: UInt8 = 0x01
 
     /// Cuts a body into pieces that each fit one relay frame. Only a line is ever cut.
-    static func pieces(type: ChannelType, body: Data) -> [Data] {
-        guard body.count > RelayWire.maxChunkBytes else { return [Data([type.rawValue, 0]) + body] }
+    static func pieces(type: ChannelType, body: Data, maxChunk: Int = RelayWire.maxChunkBytes) -> [Data] {
+        guard body.count > maxChunk else { return [Data([type.rawValue, 0]) + body] }
         var out: [Data] = []
         var offset = body.startIndex
         while offset < body.endIndex {
-            let end = min(offset + RelayWire.maxChunkBytes, body.endIndex)
+            let end = min(offset + maxChunk, body.endIndex)
             let more = end < body.endIndex ? moreFollows : 0
             out.append(Data([type.rawValue, more]) + body[offset..<end])
             offset = end

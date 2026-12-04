@@ -8,6 +8,7 @@ import { connectRpc } from "./daemon-rpc.ts";
 import type { OpenDaemon, Opening, Rpc } from "./daemon-rpc.ts";
 import { DEFAULT_LIMITS, createSessions } from "./device-session.ts";
 import type { Log, SessionLimits, Sessions } from "./device-session.ts";
+import { createPacer } from "./pacer.ts";
 
 export type RelayState = "connected" | "connecting" | "off";
 
@@ -143,6 +144,21 @@ export function startRelayLink(options: RelayLinkOptions): RelayLink {
     pairWatchers.get(pair)?.(params);
   }
 
+  /**
+   * Frames to the relay stay under its limits (100 a second, burst 200, and 1 MiB a second, ADR-051): a replay of a
+   * long session is thousands of frames, and the relay closes a socket that sends them faster.
+   */
+  const pacer = createPacer({
+    write(frame) {
+      if (ws === null || !authed || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(frame);
+    },
+    framesPerSecond: 80,
+    burstFrames: 150,
+    bytesPerSecond: 700 * 1024,
+    burstBytes: 512 * 1024,
+  });
+
   const sessions: Sessions = createSessions(
     {
       config() {
@@ -163,9 +179,9 @@ export function startRelayLink(options: RelayLinkOptions): RelayLink {
         frame.set(deviceId, 1);
         frame.set(sid, 1 + deviceId.length);
         frame.set(noiseMessage, 1 + deviceId.length + sid.length);
-        ws.send(frame);
+        pacer.push(frame);
       },
-      buffered: () => ws?.bufferedAmount ?? 0,
+      buffered: () => (ws?.bufferedAmount ?? 0) + pacer.queuedBytes,
       sessionEnded() {
         // A pairing keeps the link up after its code is spent. When it is the last thing, let go.
         if (ws !== null && sessions.count() === 0 && !wanted()) void apply();
@@ -224,6 +240,7 @@ export function startRelayLink(options: RelayLinkOptions): RelayLink {
     const old = ws;
     ws = null;
     authed = false;
+    pacer.clear();
     sessions.endAll();
     if (old !== null) {
       try {
@@ -303,6 +320,7 @@ export function startRelayLink(options: RelayLinkOptions): RelayLink {
       if (ws !== socket) return;
       ws = null;
       authed = false;
+      pacer.clear();
       sessions.endAll(); // a dropped frame would break every Noise stream
       if (Date.now() - connectedAt >= STABLE_MS && connectedAt > 0) attempt = 0;
       connectedAt = 0;
