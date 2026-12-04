@@ -1,14 +1,17 @@
 import { contextSummary, MODE_LABEL } from "@golem/view";
+import { useMutation } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { useSession, useSessionList } from "../../store/page-context.tsx";
+import { actionErrorText } from "../../store/errors.ts";
+import { useNavigate, usePageActions, useSession, useSessionList } from "../../store/page-context.tsx";
 import { Button } from "../../ui/button.tsx";
 import { Code } from "../../ui/code.tsx";
 import { CopyIcon, EyeIcon, FolderIcon, ShieldIcon } from "../../ui/icons.tsx";
 import { SourceIcon } from "../../ui/source-icon.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx";
 import { cn } from "../../ui/cn.ts";
-import { claudeOf, inTerminal, type ClaudeSession } from "../sessions/claude-session.ts";
+import { claudeOf, inTerminal, originWhen, type ClaudeSession } from "../sessions/claude-session.ts";
 import { folderName } from "../sessions/folder.ts";
+import { ContinueDock } from "./continue-dock.tsx";
 
 const STATE_WORDS: Record<ClaudeSession["live"], string> = {
   working: "working",
@@ -33,13 +36,15 @@ export type ClaudeDockProps = {
   mode: string | null;
   /** Copies the session into a golem chat. Without it the button is off and says why. */
   onCopy?: () => void;
+  /** Why the last copy or continue failed, in the daemon's words. */
+  error?: string | null;
 };
 
 /**
  * The bottom of a Claude Code session: its state, and in place of the composer a dashed box. golem
  * only reads these sessions, so the box says where to go on and offers a copy into a golem chat.
  */
-export function ClaudeDockView({ claude, model, folder, context, mode, onCopy }: ClaudeDockProps) {
+export function ClaudeDockView({ claude, model, folder, context, mode, onCopy, error = null }: ClaudeDockProps) {
   const live = inTerminal(claude);
   const state = STATE_WORDS[claude.live];
   return (
@@ -92,12 +97,24 @@ export function ClaudeDockView({ claude, model, folder, context, mode, onCopy }:
           )}
         </div>
       </section>
+      {error === null ? null : (
+        <p role="alert" className="px-1 text-xs text-deny">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
 
 /** The dock of a Claude Code session, read from the session list and the mirrored events. */
-export function ClaudeDock({ sessionId }: { sessionId: string }) {
+export function ClaudeDock({ sessionId, golemModel = null }: { sessionId: string; golemModel?: ReactNode }) {
+  const actions = usePageActions();
+  const navigate = useNavigate();
+  const copy = useMutation({
+    mutationFn: async () => {
+      navigate(`/s/${await actions.continueClaude(sessionId, "", "golem")}`);
+    },
+  });
   const summary = useSessionList().find((session) => session.session_id === sessionId);
   const claude = claudeOf(summary);
   const model = useSession(sessionId, (view) => view.model?.name ?? null);
@@ -106,13 +123,33 @@ export function ClaudeDock({ sessionId }: { sessionId: string }) {
   const own = useSession(sessionId, (view) => view.chat.permissionMode);
   if (claude === null) return null;
   const path = summary?.cwd ?? claude.cwd ?? cwd ?? null;
+  const shownModel = model ?? (summary?.model_profile === "default" ? null : (summary?.model_profile ?? null));
+  const folder = path === null ? null : folderName(path);
+  const context = last === null ? null : contextSummary(last.used, last.window, last.windowEstimated);
+  const mode = own === null ? null : MODE_LABEL[own];
+  if (!inTerminal(claude) && summary !== undefined) {
+    return (
+      <ContinueDock
+        sessionId={sessionId}
+        claude={claude}
+        state={originWhen(claude, summary.created_at, summary.updated_at)}
+        model={shownModel}
+        folder={folder}
+        context={context}
+        claudeMode={mode}
+        golemModel={golemModel}
+      />
+    );
+  }
   return (
     <ClaudeDockView
       claude={claude}
-      model={model ?? (summary?.model_profile === "default" ? null : (summary?.model_profile ?? null))}
-      folder={path === null ? null : folderName(path)}
-      context={last === null ? null : contextSummary(last.used, last.window, last.windowEstimated)}
-      mode={own === null ? null : MODE_LABEL[own]}
+      model={shownModel}
+      folder={folder}
+      context={context}
+      mode={mode}
+      onCopy={() => copy.mutate()}
+      error={copy.error === null ? null : actionErrorText(copy.error, "Could not copy the session.")}
     />
   );
 }
