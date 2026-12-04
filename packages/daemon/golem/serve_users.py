@@ -63,6 +63,7 @@ SHARED_TABLES: frozenset[str] = frozenset(
     {
         "app_keys",
         "chat_suggestions",
+        "claude_sources",
         "device_state",
         "devices",
         "dismissed_suggestions",

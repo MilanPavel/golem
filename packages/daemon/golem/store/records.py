@@ -21,6 +21,12 @@ _ACTIVITY = (
     " s.plan_first, s.paid_ok,"
     " s.forked_from_session_id, s.origin, s.principal,"
     " s.parent_session_id, s.parent_call_id, s.helper_index, s.agent, s.trimmed_at,"
+    " (SELECT c.source_id FROM claude_sources c WHERE c.session_id = s.session_id)"
+    " AS claude_source_id,"
+    " (SELECT c.transcript_path FROM claude_sources c WHERE c.session_id = s.session_id)"
+    " AS claude_path,"
+    " (SELECT c.mtime FROM claude_sources c WHERE c.session_id = s.session_id)"
+    " AS claude_mtime,"
     " EXISTS (SELECT 1 FROM runs r"
     "  WHERE r.session_id = s.session_id"
     "  AND (r.status = 'running' OR (r.status = 'waiting' AND r.wait_reason = 'team')))"
@@ -97,6 +103,14 @@ class SessionRecord:
     """The agent type of a helper session."""
     trimmed_at: str | None = None
     """When a helper's steps were removed (``session.trimmed``), None until then."""
+    claude_source_id: str | None = None
+    """For a mirrored Claude Code session: Claude Code's own session id. Read with the
+    activity row only."""
+    claude_path: str | None = None
+    """For a mirrored Claude Code session: the transcript file."""
+    claude_mtime: float | None = None
+    """For a mirrored Claude Code session: when the transcript last changed, as the watcher saw
+    it (seconds since the epoch)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -341,20 +355,27 @@ class SessionRecords:
         return None if row is None else _activity(row)
 
     async def recent(
-        self, limit: int, cwd: str | None = None, principal: str | None = None
+        self,
+        limit: int,
+        cwd: str | None = None,
+        principal: str | None = None,
+        *,
+        hide_claude: bool = False,
     ) -> list[SessionActivity]:
         """Open sessions with the newest activity first. Closed ones stay in the log.
 
         With ``cwd``, only the sessions in that folder. The headless session of a workflow run
         (origin ``workflow:*``) is never listed; it opens by its id. With ``principal``, only that
-        person's sessions; None lists every one.
+        person's sessions; None lists every one. With ``hide_claude``, the mirrored Claude Code
+        sessions are left out (``[claude_code] show_sessions = false``).
         """
         rows = await self._database.fetch_all(
             f"{_ACTIVITY} WHERE s.closed_at IS NULL AND s.parent_session_id IS NULL"
             " AND COALESCE(s.origin, 'user') NOT LIKE 'workflow:%'"
             " AND (? IS NULL OR s.cwd = ?) AND (? IS NULL OR s.principal = ?)"
+            " AND (? = 0 OR COALESCE(s.origin, 'user') != 'claude-code')"
             " ORDER BY s.updated_at DESC, s.session_id DESC LIMIT ?",
-            (cwd, cwd, principal, principal, limit),
+            (cwd, cwd, principal, principal, int(hide_claude), limit),
         )
         return [_activity(row) for row in rows]
 
@@ -504,6 +525,7 @@ def encode_allowances(allowed: list[Allowance]) -> str:
 
 
 def _session(row: sqlite3.Row) -> SessionRecord:
+    columns = set(row.keys())  # only the activity query reads the Claude Code columns
     return SessionRecord(
         session_id=row["session_id"],
         model_profile=row["model_profile"],
@@ -529,6 +551,9 @@ def _session(row: sqlite3.Row) -> SessionRecord:
         helper_index=row["helper_index"],
         agent=row["agent"],
         trimmed_at=row["trimmed_at"],
+        claude_source_id=row["claude_source_id"] if "claude_source_id" in columns else None,
+        claude_path=row["claude_path"] if "claude_path" in columns else None,
+        claude_mtime=row["claude_mtime"] if "claude_mtime" in columns else None,
     )
 
 

@@ -1,16 +1,27 @@
 """The ``claude.*`` methods of Claude Code support (ADR-065, Phase 24).
 
 Step 24.1 fixes the names and shapes. Each handler answers one clear "not ready yet" error until
-the ticket that builds it lands: 24.4 settings, 24.6 hooks, 24.7 live questions, 24.10 continue.
+the ticket that builds it lands: 24.7 live questions, 24.10 continue. Step 24.4 built the
+settings and step 24.6 the hooks.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import Callable
 from typing import Any, NoReturn
 
 from golem.claude_code import hooks
-from golem.server.dispatcher import INTERNAL_ERROR, NOT_READY, RequestContext, RpcCallError
+from golem.config import ClaudeCodeSettings, load_settings
+from golem.config_edit import RawConflictError, set_keys
+from golem.server.dispatcher import (
+    INTERNAL_ERROR,
+    INVALID_PARAMS,
+    NOT_READY,
+    RequestContext,
+    RpcCallError,
+)
 from golem_protocol.commands import (
     ClaudeContinueParams,
     ClaudeContinueResult,
@@ -23,11 +34,14 @@ from golem_protocol.commands import (
     ClaudeHooksStatus,
     ClaudeHooksStatusParams,
     ClaudeHooksStatusResult,
+    ClaudeSettings,
     ClaudeSettingsGetParams,
     ClaudeSettingsGetResult,
     ClaudeSettingsSetParams,
     ClaudeSettingsSetResult,
 )
+
+log = logging.getLogger(__name__)
 
 
 def _run(action: Callable[[], dict[str, Any]]) -> ClaudeHooksStatus:
@@ -50,18 +64,42 @@ async def claude_hook(ctx: RequestContext, params: ClaudeHookParams) -> ClaudeHo
     _not_ready("claude.hook")
 
 
+def _shown(settings: ClaudeCodeSettings) -> ClaudeSettings:
+    return ClaudeSettings(**settings.model_dump())
+
+
+async def _read(ctx: RequestContext) -> ClaudeSettings:
+    paths = ctx.state.paths
+    loaded = await asyncio.to_thread(load_settings, home=paths.home, project_dir=paths.home)
+    return _shown(loaded.claude_code)
+
+
 async def claude_settings_get(
     ctx: RequestContext, params: ClaudeSettingsGetParams
 ) -> ClaudeSettingsGetResult:
-    del ctx, params
-    _not_ready("claude.settings.get")
+    del params
+    return ClaudeSettingsGetResult(settings=await _read(ctx))
 
 
 async def claude_settings_set(
     ctx: RequestContext, params: ClaudeSettingsSetParams
 ) -> ClaudeSettingsSetResult:
-    del ctx, params
-    _not_ready("claude.settings.set")
+    """Write the whole ``[claude_code]`` section, then start or stop the watcher to match.
+
+    ``config_dir`` null removes the key, so ``CLAUDE_CONFIG_DIR`` and ``~/.claude`` apply again.
+    """
+    values = params.settings.model_dump()
+    config_file = ctx.state.paths.config_file
+    try:
+        await asyncio.to_thread(set_keys, config_file, {"claude_code": values})
+    except (RawConflictError, ValueError) as exc:
+        raise RpcCallError(INVALID_PARAMS, str(exc)) from exc
+    except OSError as exc:
+        raise RpcCallError(INTERNAL_ERROR, f"could not write {config_file}: {exc}") from exc
+    log.info("claude code settings saved")
+    if ctx.state.claude_mirror is not None:
+        ctx.state.claude_mirror.apply()
+    return ClaudeSettingsSetResult(settings=await _read(ctx))
 
 
 async def claude_hooks_status(

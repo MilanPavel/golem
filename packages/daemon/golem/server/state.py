@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from golem.agents.registry import AgentRegistry
+from golem.claude_code.mirror import ClaudeMirror
 from golem.coding.changes import ChangeStore
 from golem.data.sources import DataSources
 from golem.evals.job import EvalJobs
@@ -70,6 +71,8 @@ class DaemonState:
     """The routine scheduler, once the daemon serves. ``routine.run`` fires through it."""
     watcher: FileWatcher | None = None
     """The file watcher of the ``on`` routines, once the daemon serves."""
+    claude_mirror: ClaudeMirror | None = None
+    """Mirrors Claude Code's transcripts into Sessions, once the daemon serves."""
     routine_runs: RoutineRuns | None = None
     inbox_posts: InboxPosts | None = None
     query_routines: QueryRoutines | None = None

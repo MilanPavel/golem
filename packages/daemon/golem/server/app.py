@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from golem.agents.bundled import bundled_agents_dir
 from golem.agents.registry import AgentRegistry
+from golem.claude_code.mirror import ClaudeMirror
 from golem.coding.changes import ChangeStore
 from golem.config import (
     DelegateSettings,
@@ -123,6 +124,7 @@ from golem.store.app_keys import AppKeyStore
 from golem.store.artifacts import ArtifactStore
 from golem.store.blobs import BlobStore
 from golem.store.checkpoints import open_checkpoints
+from golem.store.claude_sources import ClaudeSources
 from golem.store.database import Database, DatabaseTooNewError
 from golem.store.devices import DeviceStore
 from golem.store.events import EventLog
@@ -644,6 +646,17 @@ class DaemonApp:
                 self.state.routines = routines
                 watcher = FileWatcher(routines)
                 self.state.watcher = watcher
+                mirror: ClaudeMirror | None = None
+                if self.caps.name == "personal":
+                    mirror = ClaudeMirror(
+                        ClaudeSources(database),
+                        sessions.session_log,
+                        SessionRecords(database),
+                        lambda: load_settings(home=home, project_dir=home).claude_code,
+                        attached=lambda: bus.watched,
+                        home=self._user_home,
+                    )
+                    self.state.claude_mirror = mirror
 
                 async def enable_mcp(session_id: str, scope: ToolScope, name: str) -> list[str]:
                     return await turn_on_for_model(sessions, mcp, session_id, scope, name)
@@ -732,6 +745,8 @@ class DaemonApp:
                     self._trimmer.start()
                     if self.caps.triggers:
                         watcher.start()
+                    if mirror is not None:
+                        mirror.apply()
                     idle: asyncio.Task[None] | None = None
                     if self.caps.local_models:
                         self.state.apply_ollama = lambda: _apply_ollama_settings(
@@ -805,6 +820,7 @@ class DaemonApp:
             self.state.notifier = None
             self.state.routines = None
             self.state.watcher = None
+            self.state.claude_mirror = None
             if self.state.workflows is not None:
                 await self.state.workflows.aclose()
             self.state.workflows = None
@@ -1025,6 +1041,8 @@ class DaemonApp:
             self._server.close()
         if self.state.watcher is not None:
             await self.state.watcher.aclose()
+        if self.state.claude_mirror is not None:
+            await self.state.claude_mirror.aclose()
         if self.state.routines is not None:
             await self.state.routines.aclose()
         if self._trimmer is not None:
