@@ -162,6 +162,8 @@ import type { ModelCheckProgress } from "../../protocol/gen/model-check-progress
 import type { ModelPullCleanupResult } from "../../protocol/gen/model-pull-cleanup-result.ts";
 import type { ModelPullDone } from "../../protocol/gen/model-pull-done.ts";
 import type { ModelPullProgress } from "../../protocol/gen/model-pull-progress.ts";
+import type { ClaudeHookResult } from "../../protocol/gen/claude-hook-result.ts";
+import type { ClaudeHooksStatusResult } from "../../protocol/gen/claude-hooks-status-result.ts";
 import type { ModelScoreResetResult } from "../../protocol/gen/model-score-reset-result.ts";
 import type { ModelSetDefaultResult } from "../../protocol/gen/model-set-default-result.ts";
 import type { ModelStarResult } from "../../protocol/gen/model-star-result.ts";
@@ -1046,6 +1048,21 @@ export function isOllamaSettingsSetResult(value: unknown): value is OllamaSettin
     (value["errors"] === undefined || Array.isArray(value["errors"])) &&
     (value["values"] == null || isOllamaSettingsValues(value["values"]))
   );
+}
+
+export function isClaudeHookResult(value: unknown): value is ClaudeHookResult {
+  if (!isRecord(value)) return false;
+  const decision = value["decision"];
+  const message = value["message"];
+  return (
+    (decision === undefined || decision === null || decision === "allow" || decision === "deny" || decision === "ask") &&
+    (message === undefined || message === null || typeof message === "string")
+  );
+}
+
+export function isClaudeHooksStatusResult(value: unknown): value is ClaudeHooksStatusResult {
+  const status = isRecord(value) ? value["status"] : undefined;
+  return isRecord(status) && typeof status["installed"] === "boolean";
 }
 
 export function isModelScoreResetResult(value: unknown): value is ModelScoreResetResult {

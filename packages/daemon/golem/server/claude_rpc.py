@@ -6,9 +6,11 @@ the ticket that builds it lands: 24.4 settings, 24.6 hooks, 24.7 live questions,
 
 from __future__ import annotations
 
-from typing import NoReturn
+from collections.abc import Callable
+from typing import Any, NoReturn
 
-from golem.server.dispatcher import NOT_READY, RequestContext, RpcCallError
+from golem.claude_code import hooks
+from golem.server.dispatcher import INTERNAL_ERROR, NOT_READY, RequestContext, RpcCallError
 from golem_protocol.commands import (
     ClaudeContinueParams,
     ClaudeContinueResult,
@@ -18,6 +20,7 @@ from golem_protocol.commands import (
     ClaudeHooksInstallResult,
     ClaudeHooksRemoveParams,
     ClaudeHooksRemoveResult,
+    ClaudeHooksStatus,
     ClaudeHooksStatusParams,
     ClaudeHooksStatusResult,
     ClaudeSettingsGetParams,
@@ -25,6 +28,13 @@ from golem_protocol.commands import (
     ClaudeSettingsSetParams,
     ClaudeSettingsSetResult,
 )
+
+
+def _run(action: Callable[[], dict[str, Any]]) -> ClaudeHooksStatus:
+    try:
+        return ClaudeHooksStatus(**action())
+    except hooks.HooksError as error:
+        raise RpcCallError(INTERNAL_ERROR, str(error)) from error
 
 
 def _not_ready(method: str) -> NoReturn:
@@ -58,21 +68,21 @@ async def claude_hooks_status(
     ctx: RequestContext, params: ClaudeHooksStatusParams
 ) -> ClaudeHooksStatusResult:
     del ctx, params
-    _not_ready("claude.hooks.status")
+    return ClaudeHooksStatusResult(status=_run(hooks.status))
 
 
 async def claude_hooks_install(
     ctx: RequestContext, params: ClaudeHooksInstallParams
 ) -> ClaudeHooksInstallResult:
     del ctx, params
-    _not_ready("claude.hooks.install")
+    return ClaudeHooksInstallResult(status=_run(hooks.install))
 
 
 async def claude_hooks_remove(
     ctx: RequestContext, params: ClaudeHooksRemoveParams
 ) -> ClaudeHooksRemoveResult:
     del ctx, params
-    _not_ready("claude.hooks.remove")
+    return ClaudeHooksRemoveResult(status=_run(hooks.remove))
 
 
 async def claude_continue(
