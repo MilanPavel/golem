@@ -163,6 +163,7 @@ import type { ModelPullCleanupResult } from "../../protocol/gen/model-pull-clean
 import type { ModelPullDone } from "../../protocol/gen/model-pull-done.ts";
 import type { ModelPullProgress } from "../../protocol/gen/model-pull-progress.ts";
 import type { ClaudeHookResult } from "../../protocol/gen/claude-hook-result.ts";
+import type { ClaudeSettings } from "../../protocol/gen/claude-settings.ts";
 import type { ClaudeHooksStatusResult } from "../../protocol/gen/claude-hooks-status-result.ts";
 import type { ModelScoreResetResult } from "../../protocol/gen/model-score-reset-result.ts";
 import type { ModelSetDefaultResult } from "../../protocol/gen/model-set-default-result.ts";
@@ -1063,6 +1064,10 @@ export function isClaudeHookResult(value: unknown): value is ClaudeHookResult {
 export function isClaudeHooksStatusResult(value: unknown): value is ClaudeHooksStatusResult {
   const status = isRecord(value) ? value["status"] : undefined;
   return isRecord(status) && typeof status["installed"] === "boolean";
+}
+
+export function isClaudeSettingsResult(value: unknown): value is { settings: ClaudeSettings } {
+  return isRecord(value) && isRecord(value["settings"]);
 }
 
 export function isModelScoreResetResult(value: unknown): value is ModelScoreResetResult {

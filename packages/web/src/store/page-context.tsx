@@ -5,6 +5,7 @@ import { ConnectionProvider } from "./connection-context.tsx";
 import { changeDiffKey, changesDiffKey, changesListKey, commitInfoKey, type ChangedFiles, type ChangesCommitInfoResult, type FileDiff } from "./changes.ts";
 import { fileListKey, fileReadKey, type FileRead } from "./files.ts";
 import { configKey, type ConfigGetResult } from "./config.ts";
+import { CLAUDE_HOOKS_KEY, CLAUDE_SETTINGS_KEY, type ClaudeHooksStatus, type ClaudeSettings } from "./claude.ts";
 import { AGENTS_KEEP_KEY, OLLAMA_SETTINGS_KEY, type OllamaSettingsValues, CHAT_KEY, PROMPT_KEY, SUGGESTIONS_KEY, NOTIFICATIONS_KEY, type ChatValues, type ChatPromptResult, type ChatSuggestionsResult, type AgentsKeepValues } from "./notifications.ts";
 import { DEVICE_LIST_KEY, type DeviceListResult, type PairingSnapshot } from "./devices.ts";
 import { memoryListKey, type MemoryListResult, type MemoryScope } from "./memory.ts";
@@ -351,6 +352,18 @@ export function useChatSuggestions(enabled = true): UseQueryResult<ChatSuggestio
 export function useNotifications(enabled = true): UseQueryResult<NotificationsValues> {
   const { queries } = usePage();
   return useQuery({ queryKey: [...NOTIFICATIONS_KEY], queryFn: queries.notifications, enabled, staleTime: 0, retry: false, refetchOnWindowFocus: true });
+}
+
+/** The `[claude_code]` settings. Read again whenever the tab is seen: a terminal edit pushes nothing. */
+export function useClaudeSettings(): UseQueryResult<ClaudeSettings> {
+  const { queries } = usePage();
+  return useQuery({ queryKey: [...CLAUDE_SETTINGS_KEY], queryFn: queries.claudeSettings, staleTime: 0, retry: false, refetchOnWindowFocus: true });
+}
+
+/** Whether Claude Code is found and golem's hooks are in. */
+export function useClaudeHooks(): UseQueryResult<ClaudeHooksStatus> {
+  const { queries } = usePage();
+  return useQuery({ queryKey: [...CLAUDE_HOOKS_KEY], queryFn: queries.claudeHooks, staleTime: 0, retry: false, refetchOnWindowFocus: true });
 }
 
 /** The skills a folder sees (all of them for null). Fetched only once `enabled`, and again after a skills change. */

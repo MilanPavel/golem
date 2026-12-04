@@ -10,6 +10,7 @@ import { createNewSession, type NewSessionStore } from "./new-session.ts";
 import { CONFIG_KEY } from "./config.ts";
 import { DEVICE_LIST_KEY, createPairing, type DeviceListResult, type DeviceRevokeResult, type Pairing } from "./devices.ts";
 import { MCP_CATALOG_KEY, MCP_GET_KEY, MCP_LIST_KEY, MCP_TOOLS_KEY, type McpToolsResult } from "./mcp.ts";
+import { CLAUDE_HOOKS_KEY, CLAUDE_SETTINGS_KEY, type ClaudeHooksStatus, type ClaudeSettings } from "./claude.ts";
 import { AGENTS_KEEP_KEY, OLLAMA_SETTINGS_KEY, type OllamaSettingsSetParams, type OllamaSettingsSetResult, type OllamaSettingsValues, CHAT_KEY, PROMPT_KEY, SUGGESTIONS_KEY, NOTIFICATIONS_KEY, type AgentsKeepResult, type AgentsKeepValues } from "./notifications.ts";
 import { ROUTING_KEY } from "./routing.ts";
 import type { AgentInfo, AgentsListResult as AgentsListed } from "./agents.ts";
@@ -174,6 +175,11 @@ export type PageClient = Pick<
   | "dismissChatSuggestion"
   | "setNotifications"
   | "notifyTest"
+  | "getClaudeSettings"
+  | "setClaudeSettings"
+  | "claudeHooksStatus"
+  | "claudeHooksInstall"
+  | "claudeHooksRemove"
   | "setRouting"
   | "getTraceSpan"
   | "readArtifact"
@@ -389,6 +395,12 @@ export type PageActions = {
   setDefaultAgentLimits(change: AgentLimitsChange): Promise<AgentsKeepResult>;
   /** Posts a sample notification (`notify.test`). `posted` is false when nothing could be shown. */
   notifyTest(): Promise<NotifyTestResult>;
+  /** Changes keys of `[claude_code]` (`claude.settings.set`) and answers with all of them. */
+  setClaudeSettings(settings: ClaudeSettings): Promise<ClaudeSettings>;
+  /** Adds golem's hooks to Claude Code's settings file (`claude.hooks.install`). */
+  installClaudeHooks(): Promise<ClaudeHooksStatus>;
+  /** Takes out only the hooks golem added (`claude.hooks.remove`). */
+  removeClaudeHooks(): Promise<ClaudeHooksStatus>;
   /** A local model's tunable options with its defaults, what is saved for it, and the session's overrides. */
   modelOptions(model: string, sessionId: string | null): Promise<ModelOptionsGetResult>;
   /** Saves options for the model in config.toml. A `null` value removes one. */
@@ -649,6 +661,10 @@ export type PageQueries = {
   chatSuggestions(): Promise<ChatSuggestionsResult>;
   /** The `[notifications]` settings, from `notifications.get`. */
   notifications(): Promise<NotificationsValues>;
+  /** The `[claude_code]` settings, from `claude.settings.get`. */
+  claudeSettings(): Promise<ClaudeSettings>;
+  /** Whether Claude Code is found and golem's hooks are in, from `claude.hooks.status`. */
+  claudeHooks(): Promise<ClaudeHooksStatus>;
   /** How long a finished helper's steps are kept, from `agents.keep`. */
   agentsKeep(): Promise<AgentsKeepValues>;
   /** A session's runs as a tree of spans. */
@@ -790,6 +806,8 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       chatSuggestions: () => client.getChatSuggestions(),
       chatPrompt: (instructions) => client.getChatPrompt(instructions === null ? {} : { instructions: [...instructions] }),
       notifications: () => client.getNotifications(),
+      claudeSettings: () => client.getClaudeSettings(),
+      claudeHooks: () => client.claudeHooksStatus(),
       agentsKeep: async () => {
         const result = await client.agentsKeep();
         if (result.values == null) throw new Error("agents.keep gave no values");
@@ -1448,6 +1466,22 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
         return result;
       },
       notifyTest: () => client.notifyTest(),
+      async setClaudeSettings(settings) {
+        const result = await client.setClaudeSettings(settings);
+        await queryClient.invalidateQueries({ queryKey: CLAUDE_SETTINGS_KEY });
+        await queryClient.invalidateQueries({ queryKey: CLAUDE_HOOKS_KEY });
+        return result;
+      },
+      async installClaudeHooks() {
+        const result = await client.claudeHooksInstall();
+        await queryClient.invalidateQueries({ queryKey: CLAUDE_HOOKS_KEY });
+        return result;
+      },
+      async removeClaudeHooks() {
+        const result = await client.claudeHooksRemove();
+        await queryClient.invalidateQueries({ queryKey: CLAUDE_HOOKS_KEY });
+        return result;
+      },
       async modelOptions(model, sessionId) {
         return client.getModelOptions(model, sessionId ?? undefined);
       },

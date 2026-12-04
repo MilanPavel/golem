@@ -357,7 +357,8 @@ test("local models only: now says the local model, and no hosted word shows, eve
   expect(screen.queryByRole("menuitemradio", { name: /Always budget/ })).toBeNull();
   expect(screen.queryByRole("menuitemradio", { name: /Always frontier/ })).toBeNull();
   expect(screen.getByRole("menuitemradio", { name: /Always local/ })).toBeTruthy();
-  expect(document.body.textContent).not.toMatch(HOSTED_WORDS);
+  // The sidebar names Claude Code, a section of its own, not a hosted model.
+  expect(document.body.textContent.replaceAll("Claude Code", "")).not.toMatch(HOSTED_WORDS);
 });
 
 test("mixed: every wish is offered, and now says local or hosted per type", async () => {
