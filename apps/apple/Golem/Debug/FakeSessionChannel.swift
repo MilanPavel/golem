@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import GolemKit
+import os
 
 /// A Mac that keeps a log for each session, replays it on attach, and answers a reply, a cancel and a new
 /// task the way the daemon does, with events. For the UI tests.
@@ -18,8 +19,12 @@ actor FakeSessionChannel: SessionChannel {
     private var attached: Set<String> = []
     private var subscribers: [UUID: AsyncStream<GolemEvent>.Continuation] = [:]
     private var counter = 0
+    /// The phone's copy of what this Mac sent, as the real connection keeps it.
+    nonisolated let store: EventStore? = try? EventStore(
+        url: FileManager.default.temporaryDirectory.appendingPathComponent("golem-ui-\(UUID().uuidString)/events.sqlite"))
 
     init() {
+        log["s7"] = Self.cachedChat()
         log["s1"] = Self.long()
         log["f6"] = Self.long(session: "f6")
         log["s2"] = Self.short()
@@ -43,8 +48,14 @@ actor FakeSessionChannel: SessionChannel {
     private func drop(_ id: UUID) { subscribers[id] = nil }
 
     func attach(sessionId: String) async throws {
+        _ = try await attach(sessionId: sessionId, afterSeq: 0)
+    }
+
+    /// Replays what came after `afterSeq`. The whole of `s7` takes three seconds, as a long chat does over the relay.
+    func attach(sessionId: String, afterSeq: Int) async throws -> SessionAttach {
         attached.insert(sessionId)
-        for event in log[sessionId] ?? [] { publish(event) }
+        if sessionId == "s7", afterSeq == 0 { try? await Task.sleep(nanoseconds: 3_000_000_000) }
+        for event in log[sessionId] ?? [] where (event.seq ?? 0) > afterSeq { publish(event) }
         // A 20 MB session: the replay arrives, then the link drops before the reply to `attach` does.
         if sessionId == "f6" { throw SessionFailure.failed("Your Mac is not reachable.") }
         if sessionId == "s1" {
@@ -53,6 +64,7 @@ actor FakeSessionChannel: SessionChannel {
                 self.append("s1", [Self.assistant("s1", "late", "A new note arrived while you were reading.", run: "late-run")])
             }
         }
+        return SessionAttach(lastSeq: log[sessionId]?.last?.seq)
     }
 
     func detach(sessionId: String) async {
@@ -144,6 +156,9 @@ actor FakeSessionChannel: SessionChannel {
     }
 
     private func publish(_ event: GolemEvent) {
+        if let id = event.sessionID, let seq = event.seq, let json = Self.stash.withLock({ $0[seq] }) {
+            store?.record(sessionID: id, seq: seq, json: json)
+        }
         for continuation in subscribers.values { continuation.yield(event) }
     }
 
@@ -155,6 +170,8 @@ actor FakeSessionChannel: SessionChannel {
     /// Each event gets the next `seq`, so a client that skips what it has seen still takes every new one.
     private nonisolated(unsafe) static var lastSeq = 0
     private static let seqLock = NSLock()
+    /// The JSON of each event by `seq`, which the phone's copy keeps.
+    private static let stash = OSAllocatedUnfairLock(initialState: [Int: Data]())
 
     private static func event(
         _ session: String, _ type: String, _ run: String?, _ data: [String: Any], ts: String = "2026-11-21T08:30:00Z"
@@ -168,6 +185,7 @@ actor FakeSessionChannel: SessionChannel {
         ]
         // The fixtures are written here, so a bad one is a bug in this file.
         let data = try! JSONSerialization.data(withJSONObject: object)
+        stash.withLock { $0[seq] = data }
         return try! JSONDecoder().decode(GolemEvent.self, from: data)
     }
 
@@ -200,6 +218,19 @@ actor FakeSessionChannel: SessionChannel {
             events.append(event(session, "run.completed", run, [:]))
         }
         return events
+    }
+
+    /// Twelve questions and answers.
+    private static func cachedChat() -> [GolemEvent] {
+        (1...12).flatMap { index -> [GolemEvent] in
+            let run = "c-run-\(index)"
+            return [
+                event("s7", "message.completed", run, message("cq\(index)", role: "user", text: "Cached question \(index)")),
+                event("s7", "run.started", run, [:]),
+                assistant("s7", "ca\(index)", "Cached answer \(index).", run: run),
+                event("s7", "run.completed", run, [:]),
+            ]
+        }
     }
 
     private static func short() -> [GolemEvent] {

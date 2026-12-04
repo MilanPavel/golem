@@ -29,6 +29,18 @@ public final class TranscriptModel {
         chat.apply(event)
     }
 
+    /// Folds in many events and shows the result once, so a replay draws in one pass.
+    public func apply(contentsOf events: [GolemEvent]) {
+        var next = chat
+        for event in events where event.sessionID == sessionID { next.apply(event) }
+        chat = next
+    }
+
+    /// Shows a transcript folded elsewhere, such as from the events stored on the phone.
+    public func restore(_ chat: ChatState) {
+        self.chat = chat
+    }
+
     /// Forgets the transcript, before an attach that replays it from the start.
     public func reset() {
         chat = ChatState()

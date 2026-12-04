@@ -11,6 +11,9 @@ public protocol SessionChannel: Sendable {
     func events() async -> AsyncStream<GolemEvent>
     /// `session.attach` from the start of the log.
     func attach(sessionId: String) async throws
+    /// `session.attach` with `after_seq`: only the events after it are replayed. Says where the Mac's log
+    /// stands, when the Mac does.
+    func attach(sessionId: String, afterSeq: Int) async throws -> SessionAttach
     /// `session.detach`.
     func detach(sessionId: String) async
     /// `message.send`. Returns the id of the run that answers.
@@ -32,7 +35,24 @@ public protocol SessionChannel: Sendable {
     func fork(sessionId: String, atMessageId: String) async throws -> String
 }
 
+/// What the Mac said to an attach: the newest `seq` of its log, and the oldest it still holds.
+public struct SessionAttach: Sendable, Equatable {
+    public var lastSeq: Int?
+    public var firstSeq: Int?
+
+    public init(lastSeq: Int? = nil, firstSeq: Int? = nil) {
+        self.lastSeq = lastSeq
+        self.firstSeq = firstSeq
+    }
+}
+
 extension SessionChannel {
+    /// A channel that cannot skip what the phone has replays from the start.
+    public func attach(sessionId: String, afterSeq: Int) async throws -> SessionAttach {
+        try await attach(sessionId: sessionId)
+        return SessionAttach()
+    }
+
     public func create(folder: String?, model: String?) async throws -> String {
         try await create(folder: folder)
     }
@@ -70,8 +90,13 @@ public struct ConnectionSessionChannel: SessionChannel {
     }
 
     public func attach(sessionId: String) async throws {
+        _ = try await attach(sessionId: sessionId, afterSeq: 0)
+    }
+
+    public func attach(sessionId: String, afterSeq: Int) async throws -> SessionAttach {
         do {
-            try await connection.attach(sessionID: sessionId, afterSeq: 0)
+            let (result, first) = try await connection.attachDetailed(sessionID: sessionId, afterSeq: afterSeq)
+            return SessionAttach(lastSeq: result.lastSeq, firstSeq: first)
         } catch {
             throw Self.failure(error, "The session could not be read.")
         }
@@ -178,37 +203,209 @@ public final class SessionDetailModel {
     public var draft = ""
 
     @ObservationIgnored private let channel: any SessionChannel
+    @ObservationIgnored private let store: EventStore?
+    @ObservationIgnored private let batchSize: Int
+    @ObservationIgnored private let tick: Duration
+    /// Events read but not yet folded into the transcript.
+    @ObservationIgnored private var pending: [GolemEvent] = []
+    /// The newest `seq` the Mac's log held when the attach was answered: events up to it are the replay and
+    /// are folded in batches, later ones are live and are folded one by one. Nil until the attach is answered.
+    @ObservationIgnored private var replayEnd: Int?
+    /// Events in `pending` that are new to the person, not part of a first replay.
+    @ObservationIgnored private var newPending = 0
+    @ObservationIgnored private var hadStored = false
+    /// The newest `seq` read, so a repeat from a second replay changes nothing.
+    @ObservationIgnored private var seen = 0
+    @ObservationIgnored private var hideNew: Task<Void, Never>?
 
-    public init(sessionID: String, title: String, channel: any SessionChannel) {
+    /// How many times the transcript was drawn from the Mac's events or the stored copy.
+    public private(set) var drawCount = 0
+    /// Events that arrived after the chat was drawn, for the small "N new" capsule. It goes to 0 a moment
+    /// after the last one.
+    public private(set) var newCount = 0
+    /// True once the attach is answered and the replay is read, or the copy on the phone is known to be current.
+    public private(set) var isCaughtUp = false
+
+    public init(
+        sessionID: String, title: String, channel: any SessionChannel, store: EventStore? = nil,
+        batchSize: Int = 500, tick: Duration = .milliseconds(500)
+    ) {
         self.sessionID = sessionID
         self.title = title
         self.channel = channel
+        self.store = store
+        self.batchSize = batchSize
+        self.tick = tick
         transcript = TranscriptModel(sessionID: sessionID)
     }
 
     public var chat: ChatState { transcript.chat }
 
     /// Attaches the session and follows it. Returns when the task is cancelled or the stream ends.
+    ///
+    /// A chat kept on the phone is drawn first, then attached after its last `seq`, so only what is new
+    /// comes. A chat not kept is replayed in a few large batches.
     public func run() async {
         let channel = channel
         let id = sessionID
         transcript.reset()
         load = .loading
+        pending = []
+        newPending = 0
+        replayEnd = nil
+        isCaughtUp = false
+        hadStored = false
+        seen = 0
         let events = await channel.events()
-        let attach = Task { @MainActor [weak self] in
-            do {
-                try await channel.attach(sessionId: id)
-                self?.load = .ready
-            } catch let failure as SessionFailure {
-                self?.load = .failed(failure.message)
-            } catch {
-                self?.load = .failed("The session could not be read.")
+        let after = await drawStored()
+        let attach = Task { @MainActor [weak self] in await self?.attach(after: after) }
+        let ticker = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: self?.tick ?? .milliseconds(500))
+                self?.tickOnce()
             }
         }
-        await transcript.follow(events)
+        for await event in events {
+            guard event.sessionID == id, accept(event) else { continue }
+            pending.append(event)
+            if hadStored || !isReplay(event) { newPending += 1 }
+            if !replaying || pending.count >= batchSize { flush() }
+        }
+        flush()
+        ticker.cancel()
         attach.cancel()
         // A cancelled task cannot make the call itself.
         Task { await channel.detach(sessionId: id) }
+    }
+
+    /// Draws what the phone kept of this chat, folded off the main thread. Returns its last `seq`, or 0.
+    private func drawStored() async -> Int {
+        guard let store else { return 0 }
+        let id = sessionID
+        let stored = await store.events(sessionID: id)
+        guard !stored.isEmpty else { return 0 }
+        let folded = await Task.detached { foldStored(stored) }.value
+        transcript.restore(folded.chat)
+        drawCount += 1
+        hadStored = true
+        seen = folded.lastSeq
+        load = .ready
+        await store.touch(sessionID: id)
+        return folded.lastSeq
+    }
+
+    private func attach(after: Int) async {
+        do {
+            let info = try await channel.attach(sessionId: sessionID, afterSeq: after)
+            if after > 0, logMovedOn(info, after: after) {
+                // The replay after the stale `after_seq` is already on its way into the stream. Let the reader
+                // take all of it before the reset, or its tail would land after the reset and hide the new replay.
+                await drainReplay(upTo: info.lastSeq ?? 0)
+                await startOver(detaching: true)
+                return
+            }
+            finishAttach(info)
+        } catch {
+            guard !Task.isCancelled else { return }
+            if after > 0 {
+                await startOver(detaching: false)
+            } else {
+                fail(error)
+            }
+        }
+    }
+
+    /// Waits until the reader has taken every event up to `seq`. Bounded, in case an event never decodes.
+    private func drainReplay(upTo seq: Int) async {
+        let deadline = Date().addingTimeInterval(3)
+        while self.seen < seq, !Task.isCancelled, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+
+    /// The Mac's log no longer reaches back to the stored copy: it starts after it, or ends before it.
+    private func logMovedOn(_ info: SessionAttach, after: Int) -> Bool {
+        if let first = info.firstSeq, first > after + 1 { return true }
+        if let last = info.lastSeq, last < after { return true }
+        return false
+    }
+
+    /// Drops this chat's stored copy and replays it from the first event.
+    private func startOver(detaching: Bool) async {
+        await store?.drop(sessionID: sessionID)
+        pending = []
+        newPending = 0
+        transcript.reset()
+        hadStored = false
+        seen = 0
+        replayEnd = nil
+        load = .loading
+        if detaching { await channel.detach(sessionId: sessionID) }
+        guard !Task.isCancelled else { return }
+        do {
+            finishAttach(try await channel.attach(sessionId: sessionID, afterSeq: 0))
+        } catch {
+            if !Task.isCancelled { fail(error) }
+        }
+    }
+
+    private func accept(_ event: GolemEvent) -> Bool {
+        guard let seq = event.seq else { return true }
+        guard seq > seen else { return false }
+        seen = seq
+        return true
+    }
+
+    /// An event of the replay: at or below the newest `seq` the Mac held when it answered the attach. Until it
+    /// answers, what arrives is replay.
+    private func isReplay(_ event: GolemEvent) -> Bool {
+        guard let end = replayEnd else { return true }
+        return (event.seq ?? 0) <= end
+    }
+
+    /// True while events up to the end of the replay are still to come.
+    private var replaying: Bool {
+        guard let end = replayEnd else { return true }
+        return seen < end
+    }
+
+    private func finishAttach(_ info: SessionAttach) {
+        replayEnd = info.lastSeq ?? 0
+        isCaughtUp = true
+        load = .ready
+        if !replaying { flush() }
+    }
+
+    private func fail(_ error: Error) {
+        replayEnd = 0
+        load = .failed((error as? SessionFailure)?.message ?? "The session could not be read.")
+        flush()
+    }
+
+    /// Every tick: shows what a long replay has brought so far.
+    private func tickOnce() {
+        flush()
+    }
+
+    /// Folds the pending events into the transcript in one pass, and draws once.
+    private func flush() {
+        guard !pending.isEmpty else { return }
+        let batch = pending
+        pending = []
+        transcript.apply(contentsOf: batch)
+        drawCount += 1
+        if newPending > 0 { noteNew(newPending) }
+        newPending = 0
+    }
+
+    private func noteNew(_ count: Int) {
+        newCount += count
+        hideNew?.cancel()
+        hideNew = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            self?.newCount = 0
+        }
     }
 
     /// Whether the composer may send.

@@ -76,6 +76,8 @@ enum FakeScenario: String {
     case asleep
     /// Like `asleep`, with the phone's network off and the relay out of reach.
     case offline
+    /// One chat (`s7`) whose full replay takes three seconds, so only a copy kept on the phone opens at once.
+    case cached
 }
 
 /// A Mac that is connected and has two sessions, or whatever the scenario says.
@@ -92,6 +94,7 @@ final class FakeLink: MacLink {
     }
 
     var sessionChannel: any SessionChannel { sessionChannelFake }
+    var eventStore: EventStore? { sessionChannelFake.store }
 
     private nonisolated static func iso(_ secondsAgo: TimeInterval) -> String {
         ISO8601DateFormatter().string(from: Date().addingTimeInterval(-secondsAgo))
@@ -201,6 +204,8 @@ final class FakeLink: MacLink {
                     updatedAt: Self.iso(300)),
                 Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 1),
             ])
+        case .cached:
+            list.replace(with: [InboxSession(sessionId: "s7", title: "Cached chat", status: "idle", updatedAt: Self.iso(60))])
         case .activity, .automations, .disconnected:
             list.replace(with: [])
         }

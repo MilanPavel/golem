@@ -51,6 +51,18 @@ final class SessionUITests: XCTestCase {
         XCTAssertFalse(app.buttons["session.latest"].waitForExistence(timeout: 1))
     }
 
+    func testAChatOpenedBeforeShowsAtOnceFromThePhoneWithoutALoadingState() {
+        let app = launch("cached")
+        openChat(app, "s7")
+        XCTAssertTrue(app.otherElements["session.skeleton"].waitForExistence(timeout: 3), "the first open shows the skeleton")
+        XCTAssertTrue(message(app, "ca12").exists || message(app, "cq12").waitForExistence(timeout: 10), "the replay draws")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        openChat(app, "s7")
+        // The Mac takes three seconds to replay it from the start, so only the stored copy can show it now.
+        XCTAssertTrue(message(app, "cq12").waitForExistence(timeout: 1.5), "the stored messages show at once")
+        XCTAssertFalse(app.otherElements["session.skeleton"].exists, "no loading state")
+    }
+
     func testAtTheEndANewMessageScrollsIntoView() {
         let app = launch("empty")
         openChat(app, "s1")
