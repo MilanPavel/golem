@@ -348,7 +348,8 @@ async def test_a_mirrored_session_refuses_writes_and_close_deletes_the_mirror(
     try:
         await client.call("hello", HELLO)
         sessions: list[dict[str, Any]] = []
-        for _ in range(100):
+        deadline = asyncio.get_running_loop().time() + 30
+        while asyncio.get_running_loop().time() < deadline:
             sessions = await _listed(client)
             if sessions:
                 break
@@ -411,7 +412,9 @@ async def test_changing_the_folder_swaps_the_listed_sessions_without_a_restart(
 
     async def wait_for(count: int) -> list[dict[str, Any]]:
         sessions: list[dict[str, Any]] = []
-        for _ in range(100):
+        # The watcher polls every 2 s, so a slow runner needs a long deadline.
+        deadline = asyncio.get_running_loop().time() + 30
+        while asyncio.get_running_loop().time() < deadline:
             sessions = await _listed(client)
             if len(sessions) == count:
                 break

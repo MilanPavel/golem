@@ -176,6 +176,24 @@ async def test_a_call_with_a_slot_is_not_taken_away() -> None:
     await viewed.finish()
 
 
+async def test_a_call_that_got_a_free_slot_waited_exactly_zero() -> None:
+    class TickingClock(FakeClock):
+        def __call__(self) -> float:
+            self.now += 0.001  # time moves while the free slot is taken
+            return self.now
+
+    clock = TickingClock()
+    d, order = _dispatcher(clock), list[str]()
+    first = await _start(d, QWEN, "first", order)
+    assert first.grant is not None and first.grant.waited == 0.0
+    second = await _start(d, QWEN, "second", order)
+    await clock.advance(5)
+    await first.finish()
+    await _settle()
+    assert second.grant is not None and second.grant.waited >= 5
+    await second.finish()
+
+
 # --- aging -------------------------------------------------------------------
 
 

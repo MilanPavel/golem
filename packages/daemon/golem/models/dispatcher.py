@@ -200,6 +200,7 @@ class Dispatcher:
         self._line(call.line)
         self._waiting.append(entry)
         self._dispatch()
+        at_once = entry.future.done()  # a free slot: it never queued, so it waited 0
         watcher = None
         if not entry.future.done() and on_wait is not None:
             watcher = asyncio.create_task(self._watch(entry, on_wait))
@@ -220,7 +221,7 @@ class Dispatcher:
             if entry.told and on_wait is not None:
                 on_wait(None)
         try:
-            yield Grant(call, self._clock() - entry.started, entry.arrived)
+            yield Grant(call, 0.0 if at_once else self._clock() - entry.started, entry.arrived)
         finally:
             self._release(entry)
 
