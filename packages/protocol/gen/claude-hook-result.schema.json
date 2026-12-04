@@ -1,0 +1,38 @@
+{
+  "additionalProperties": false,
+  "description": "``decision`` is set only when golem answers a permission question. Null means \"no\nopinion\": Claude Code goes on and asks in the terminal. ``message`` is the reason shown to\nthe model after a ``deny``.",
+  "properties": {
+    "decision": {
+      "anyOf": [
+        {
+          "enum": [
+            "allow",
+            "deny",
+            "ask"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision"
+    },
+    "message": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Message"
+    }
+  },
+  "title": "ClaudeHookResult",
+  "type": "object"
+}

@@ -1,0 +1,73 @@
+{
+  "additionalProperties": false,
+  "description": "Where a mirrored session came from (ADR-065). Set on a session whose ``origin`` is\n``claude-code``, left out on every other.\n\n``source_id`` is the tool's own session id. ``transcript_path`` is the file golem reads, and\n``cwd`` the folder the tool ran in. Neither leaves the Mac through the relay. ``live`` is the\nstate the hooks reported, or ``ended`` once the tool's process is gone. ``read_only`` is true\nwhile golem may not write to the session: always for a session that goes on in the tool, and\nuntil a chat is copied. ``last_via`` is the last Continue choice made for this session, null\nbefore the first; the switch starts on it.",
+  "properties": {
+    "cwd": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cwd"
+    },
+    "last_via": {
+      "anyOf": [
+        {
+          "enum": [
+            "claude-code",
+            "golem"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Via"
+    },
+    "live": {
+      "enum": [
+        "working",
+        "waiting",
+        "idle",
+        "ended"
+      ],
+      "title": "Live",
+      "type": "string"
+    },
+    "read_only": {
+      "default": true,
+      "title": "Read Only",
+      "type": "boolean"
+    },
+    "source_id": {
+      "minLength": 1,
+      "title": "Source Id",
+      "type": "string"
+    },
+    "tool": {
+      "const": "claude-code",
+      "title": "Tool",
+      "type": "string"
+    },
+    "transcript_path": {
+      "minLength": 1,
+      "title": "Transcript Path",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tool",
+    "source_id",
+    "transcript_path",
+    "live"
+  ],
+  "title": "ExternalSession",
+  "type": "object"
+}

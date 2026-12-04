@@ -3606,6 +3606,518 @@ public enum CheckStartedEventType: String, Codable {
     case checkStarted = "check.started"
 }
 
+/// ``claude.continue`` (ADR-065): go on with a mirrored Claude Code session.
+///
+/// With ``via`` ``claude-code``, golem runs ``claude -p --resume`` for ``text`` and the
+/// session
+/// stays the same. With ``via`` ``golem``, the session is copied into a new golem chat that
+/// sends ``text`` to ``model_profile`` (null for the default). Only an ended session can go
+/// on.
+// MARK: - ClaudeContinueParams
+public struct ClaudeContinueParams: Codable {
+    public let modelProfile: String?
+    public let sessionID: String
+    public let text: String
+    public let via: Via
+
+    public enum CodingKeys: String, CodingKey {
+        case modelProfile = "model_profile"
+        case sessionID = "session_id"
+        case text = "text"
+        case via = "via"
+    }
+
+    public init(modelProfile: String?, sessionID: String, text: String, via: Via) {
+        self.modelProfile = modelProfile
+        self.sessionID = sessionID
+        self.text = text
+        self.via = via
+    }
+}
+
+public enum Via: String, Codable {
+    case claudeCode = "claude-code"
+    case golem = "golem"
+}
+
+/// ``session_id`` is the same id for ``claude-code`` and the new chat for ``golem``.
+// MARK: - ClaudeContinueResult
+public struct ClaudeContinueResult: Codable {
+    public let sessionID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case sessionID = "session_id"
+    }
+
+    public init(sessionID: String) {
+        self.sessionID = sessionID
+    }
+}
+
+/// ``claude.hook`` (ADR-065): one event from a Claude Code hook. ``golem hook`` sends it
+/// with
+/// the hook's stdin JSON as ``payload``. The Unix socket only.
+///
+/// ``event`` is the hook's name, such as ``PermissionRequest`` or ``Stop``. ``payload`` is
+/// what Claude Code wrote to the hook's stdin, as it is.
+// MARK: - ClaudeHookParams
+public struct ClaudeHookParams: Codable {
+    public let event: String
+    public let payload: [String: JSONAny]
+
+    public enum CodingKeys: String, CodingKey {
+        case event = "event"
+        case payload = "payload"
+    }
+
+    public init(event: String, payload: [String: JSONAny]) {
+        self.event = event
+        self.payload = payload
+    }
+}
+
+/// ``decision`` is set only when golem answers a permission question. Null means "no
+/// opinion": Claude Code goes on and asks in the terminal. ``message`` is the reason shown
+/// to
+/// the model after a ``deny``.
+// MARK: - ClaudeHookResult
+public struct ClaudeHookResult: Codable {
+    public let decision: DecisionEnum?
+    public let message: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case decision = "decision"
+        case message = "message"
+    }
+
+    public init(decision: DecisionEnum?, message: String?) {
+        self.decision = decision
+        self.message = message
+    }
+}
+
+public enum DecisionEnum: String, Codable {
+    case allow = "allow"
+    case ask = "ask"
+    case deny = "deny"
+}
+
+/// ``claude.hooks.install``. Adds golem's hooks to Claude Code's settings file and leaves
+/// every other entry as it is.
+// MARK: - ClaudeHooksInstallParams
+public struct ClaudeHooksInstallParams: Codable {
+
+    public init() {
+    }
+}
+
+// MARK: - ClaudeHooksInstallResult
+public struct ClaudeHooksInstallResult: Codable {
+    public let status: ClaudeHooksInstallResultStatus
+
+    public enum CodingKeys: String, CodingKey {
+        case status = "status"
+    }
+
+    public init(status: ClaudeHooksInstallResultStatus) {
+        self.status = status
+    }
+}
+
+/// ``found`` is true when Claude Code's config folder exists, and ``session_count`` is how
+/// many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every
+/// hook golem needs is in Claude Code's settings file.
+/// ``missing`` names the hook events that are not. ``settings_path`` is the file golem
+/// edits,
+/// null when Claude Code is not found on this Mac. ``cli_found`` is true when ``claude`` is
+/// on
+/// the PATH, which a continue in Claude Code needs.
+// MARK: - ClaudeHooksInstallResultStatus
+public struct ClaudeHooksInstallResultStatus: Codable {
+    public let cliFound: Bool?
+    public let found: Bool?
+    public let installed: Bool
+    public let missing: [String]?
+    public let sessionCount: Int?
+    public let settingsPath: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case cliFound = "cli_found"
+        case found = "found"
+        case installed = "installed"
+        case missing = "missing"
+        case sessionCount = "session_count"
+        case settingsPath = "settings_path"
+    }
+
+    public init(cliFound: Bool?, found: Bool?, installed: Bool, missing: [String]?, sessionCount: Int?, settingsPath: String?) {
+        self.cliFound = cliFound
+        self.found = found
+        self.installed = installed
+        self.missing = missing
+        self.sessionCount = sessionCount
+        self.settingsPath = settingsPath
+    }
+}
+
+/// ``claude.hooks.remove``. Takes out only the hooks golem added.
+// MARK: - ClaudeHooksRemoveParams
+public struct ClaudeHooksRemoveParams: Codable {
+
+    public init() {
+    }
+}
+
+// MARK: - ClaudeHooksRemoveResult
+public struct ClaudeHooksRemoveResult: Codable {
+    public let status: ClaudeHooksRemoveResultStatus
+
+    public enum CodingKeys: String, CodingKey {
+        case status = "status"
+    }
+
+    public init(status: ClaudeHooksRemoveResultStatus) {
+        self.status = status
+    }
+}
+
+/// ``found`` is true when Claude Code's config folder exists, and ``session_count`` is how
+/// many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every
+/// hook golem needs is in Claude Code's settings file.
+/// ``missing`` names the hook events that are not. ``settings_path`` is the file golem
+/// edits,
+/// null when Claude Code is not found on this Mac. ``cli_found`` is true when ``claude`` is
+/// on
+/// the PATH, which a continue in Claude Code needs.
+// MARK: - ClaudeHooksRemoveResultStatus
+public struct ClaudeHooksRemoveResultStatus: Codable {
+    public let cliFound: Bool?
+    public let found: Bool?
+    public let installed: Bool
+    public let missing: [String]?
+    public let sessionCount: Int?
+    public let settingsPath: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case cliFound = "cli_found"
+        case found = "found"
+        case installed = "installed"
+        case missing = "missing"
+        case sessionCount = "session_count"
+        case settingsPath = "settings_path"
+    }
+
+    public init(cliFound: Bool?, found: Bool?, installed: Bool, missing: [String]?, sessionCount: Int?, settingsPath: String?) {
+        self.cliFound = cliFound
+        self.found = found
+        self.installed = installed
+        self.missing = missing
+        self.sessionCount = sessionCount
+        self.settingsPath = settingsPath
+    }
+}
+
+/// ``claude.hooks.status``. No parameters.
+// MARK: - ClaudeHooksStatusParams
+public struct ClaudeHooksStatusParams: Codable {
+
+    public init() {
+    }
+}
+
+// MARK: - ClaudeHooksStatusResult
+public struct ClaudeHooksStatusResult: Codable {
+    public let status: ClaudeHooksStatusResultStatus
+
+    public enum CodingKeys: String, CodingKey {
+        case status = "status"
+    }
+
+    public init(status: ClaudeHooksStatusResultStatus) {
+        self.status = status
+    }
+}
+
+/// ``found`` is true when Claude Code's config folder exists, and ``session_count`` is how
+/// many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every
+/// hook golem needs is in Claude Code's settings file.
+/// ``missing`` names the hook events that are not. ``settings_path`` is the file golem
+/// edits,
+/// null when Claude Code is not found on this Mac. ``cli_found`` is true when ``claude`` is
+/// on
+/// the PATH, which a continue in Claude Code needs.
+// MARK: - ClaudeHooksStatusResultStatus
+public struct ClaudeHooksStatusResultStatus: Codable {
+    public let cliFound: Bool?
+    public let found: Bool?
+    public let installed: Bool
+    public let missing: [String]?
+    public let sessionCount: Int?
+    public let settingsPath: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case cliFound = "cli_found"
+        case found = "found"
+        case installed = "installed"
+        case missing = "missing"
+        case sessionCount = "session_count"
+        case settingsPath = "settings_path"
+    }
+
+    public init(cliFound: Bool?, found: Bool?, installed: Bool, missing: [String]?, sessionCount: Int?, settingsPath: String?) {
+        self.cliFound = cliFound
+        self.found = found
+        self.installed = installed
+        self.missing = missing
+        self.sessionCount = sessionCount
+        self.settingsPath = settingsPath
+    }
+}
+
+/// ``found`` is true when Claude Code's config folder exists, and ``session_count`` is how
+/// many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every
+/// hook golem needs is in Claude Code's settings file.
+/// ``missing`` names the hook events that are not. ``settings_path`` is the file golem
+/// edits,
+/// null when Claude Code is not found on this Mac. ``cli_found`` is true when ``claude`` is
+/// on
+/// the PATH, which a continue in Claude Code needs.
+// MARK: - ClaudeHooksStatus
+public struct ClaudeHooksStatus: Codable {
+    public let cliFound: Bool?
+    public let found: Bool?
+    public let installed: Bool
+    public let missing: [String]?
+    public let sessionCount: Int?
+    public let settingsPath: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case cliFound = "cli_found"
+        case found = "found"
+        case installed = "installed"
+        case missing = "missing"
+        case sessionCount = "session_count"
+        case settingsPath = "settings_path"
+    }
+
+    public init(cliFound: Bool?, found: Bool?, installed: Bool, missing: [String]?, sessionCount: Int?, settingsPath: String?) {
+        self.cliFound = cliFound
+        self.found = found
+        self.installed = installed
+        self.missing = missing
+        self.sessionCount = sessionCount
+        self.settingsPath = settingsPath
+    }
+}
+
+/// ``claude.settings.get``. No parameters.
+// MARK: - ClaudeSettingsGetParams
+public struct ClaudeSettingsGetParams: Codable {
+
+    public init() {
+    }
+}
+
+// MARK: - ClaudeSettingsGetResult
+public struct ClaudeSettingsGetResult: Codable {
+    public let settings: ClaudeSettingsGetResultSettings
+
+    public enum CodingKeys: String, CodingKey {
+        case settings = "settings"
+    }
+
+    public init(settings: ClaudeSettingsGetResultSettings) {
+        self.settings = settings
+    }
+}
+
+/// The ``[claude_code]`` section as a page edits it (ADR-065, step 24.4).
+///
+/// ``show_sessions`` mirrors Claude Code sessions into Sessions. ``config_dir`` is the
+/// Claude
+/// Code folder to read: null follows ``CLAUDE_CONFIG_DIR``, else ``~/.claude``.
+/// ``answer_questions`` lets golem answer Claude Code's permission questions (needs the
+/// hooks). ``send_to_phone`` lets the paired iPhone see them and answer. ``continue_in`` is
+/// where the choice "Continue" starts. ``wait_seconds`` is how long golem waits for an
+/// answer
+/// before the terminal asks; 0 is "Never": golem holds the question until it is answered,
+/// and
+/// the terminal never takes over.
+// MARK: - ClaudeSettingsGetResultSettings
+public struct ClaudeSettingsGetResultSettings: Codable {
+    public let answerQuestions: Bool?
+    public let configDir: String?
+    public let continueIn: Via?
+    public let sendToPhone: Bool?
+    public let showSessions: Bool?
+    public let waitSeconds: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case answerQuestions = "answer_questions"
+        case configDir = "config_dir"
+        case continueIn = "continue_in"
+        case sendToPhone = "send_to_phone"
+        case showSessions = "show_sessions"
+        case waitSeconds = "wait_seconds"
+    }
+
+    public init(answerQuestions: Bool?, configDir: String?, continueIn: Via?, sendToPhone: Bool?, showSessions: Bool?, waitSeconds: Int?) {
+        self.answerQuestions = answerQuestions
+        self.configDir = configDir
+        self.continueIn = continueIn
+        self.sendToPhone = sendToPhone
+        self.showSessions = showSessions
+        self.waitSeconds = waitSeconds
+    }
+}
+
+/// ``claude.settings.set``. Writes the whole section.
+// MARK: - ClaudeSettingsSetParams
+public struct ClaudeSettingsSetParams: Codable {
+    public let settings: ClaudeSettingsSetParamsSettings
+
+    public enum CodingKeys: String, CodingKey {
+        case settings = "settings"
+    }
+
+    public init(settings: ClaudeSettingsSetParamsSettings) {
+        self.settings = settings
+    }
+}
+
+/// The ``[claude_code]`` section as a page edits it (ADR-065, step 24.4).
+///
+/// ``show_sessions`` mirrors Claude Code sessions into Sessions. ``config_dir`` is the
+/// Claude
+/// Code folder to read: null follows ``CLAUDE_CONFIG_DIR``, else ``~/.claude``.
+/// ``answer_questions`` lets golem answer Claude Code's permission questions (needs the
+/// hooks). ``send_to_phone`` lets the paired iPhone see them and answer. ``continue_in`` is
+/// where the choice "Continue" starts. ``wait_seconds`` is how long golem waits for an
+/// answer
+/// before the terminal asks; 0 is "Never": golem holds the question until it is answered,
+/// and
+/// the terminal never takes over.
+// MARK: - ClaudeSettingsSetParamsSettings
+public struct ClaudeSettingsSetParamsSettings: Codable {
+    public let answerQuestions: Bool?
+    public let configDir: String?
+    public let continueIn: Via?
+    public let sendToPhone: Bool?
+    public let showSessions: Bool?
+    public let waitSeconds: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case answerQuestions = "answer_questions"
+        case configDir = "config_dir"
+        case continueIn = "continue_in"
+        case sendToPhone = "send_to_phone"
+        case showSessions = "show_sessions"
+        case waitSeconds = "wait_seconds"
+    }
+
+    public init(answerQuestions: Bool?, configDir: String?, continueIn: Via?, sendToPhone: Bool?, showSessions: Bool?, waitSeconds: Int?) {
+        self.answerQuestions = answerQuestions
+        self.configDir = configDir
+        self.continueIn = continueIn
+        self.sendToPhone = sendToPhone
+        self.showSessions = showSessions
+        self.waitSeconds = waitSeconds
+    }
+}
+
+// MARK: - ClaudeSettingsSetResult
+public struct ClaudeSettingsSetResult: Codable {
+    public let settings: ClaudeSettingsSetResultSettings
+
+    public enum CodingKeys: String, CodingKey {
+        case settings = "settings"
+    }
+
+    public init(settings: ClaudeSettingsSetResultSettings) {
+        self.settings = settings
+    }
+}
+
+/// The ``[claude_code]`` section as a page edits it (ADR-065, step 24.4).
+///
+/// ``show_sessions`` mirrors Claude Code sessions into Sessions. ``config_dir`` is the
+/// Claude
+/// Code folder to read: null follows ``CLAUDE_CONFIG_DIR``, else ``~/.claude``.
+/// ``answer_questions`` lets golem answer Claude Code's permission questions (needs the
+/// hooks). ``send_to_phone`` lets the paired iPhone see them and answer. ``continue_in`` is
+/// where the choice "Continue" starts. ``wait_seconds`` is how long golem waits for an
+/// answer
+/// before the terminal asks; 0 is "Never": golem holds the question until it is answered,
+/// and
+/// the terminal never takes over.
+// MARK: - ClaudeSettingsSetResultSettings
+public struct ClaudeSettingsSetResultSettings: Codable {
+    public let answerQuestions: Bool?
+    public let configDir: String?
+    public let continueIn: Via?
+    public let sendToPhone: Bool?
+    public let showSessions: Bool?
+    public let waitSeconds: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case answerQuestions = "answer_questions"
+        case configDir = "config_dir"
+        case continueIn = "continue_in"
+        case sendToPhone = "send_to_phone"
+        case showSessions = "show_sessions"
+        case waitSeconds = "wait_seconds"
+    }
+
+    public init(answerQuestions: Bool?, configDir: String?, continueIn: Via?, sendToPhone: Bool?, showSessions: Bool?, waitSeconds: Int?) {
+        self.answerQuestions = answerQuestions
+        self.configDir = configDir
+        self.continueIn = continueIn
+        self.sendToPhone = sendToPhone
+        self.showSessions = showSessions
+        self.waitSeconds = waitSeconds
+    }
+}
+
+/// The ``[claude_code]`` section as a page edits it (ADR-065, step 24.4).
+///
+/// ``show_sessions`` mirrors Claude Code sessions into Sessions. ``config_dir`` is the
+/// Claude
+/// Code folder to read: null follows ``CLAUDE_CONFIG_DIR``, else ``~/.claude``.
+/// ``answer_questions`` lets golem answer Claude Code's permission questions (needs the
+/// hooks). ``send_to_phone`` lets the paired iPhone see them and answer. ``continue_in`` is
+/// where the choice "Continue" starts. ``wait_seconds`` is how long golem waits for an
+/// answer
+/// before the terminal asks; 0 is "Never": golem holds the question until it is answered,
+/// and
+/// the terminal never takes over.
+// MARK: - ClaudeSettings
+public struct ClaudeSettings: Codable {
+    public let answerQuestions: Bool?
+    public let configDir: String?
+    public let continueIn: Via?
+    public let sendToPhone: Bool?
+    public let showSessions: Bool?
+    public let waitSeconds: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case answerQuestions = "answer_questions"
+        case configDir = "config_dir"
+        case continueIn = "continue_in"
+        case sendToPhone = "send_to_phone"
+        case showSessions = "show_sessions"
+        case waitSeconds = "wait_seconds"
+    }
+
+    public init(answerQuestions: Bool?, configDir: String?, continueIn: Via?, sendToPhone: Bool?, showSessions: Bool?, waitSeconds: Int?) {
+        self.answerQuestions = answerQuestions
+        self.configDir = configDir
+        self.continueIn = continueIn
+        self.sendToPhone = sendToPhone
+        self.showSessions = showSessions
+        self.waitSeconds = waitSeconds
+    }
+}
+
 /// A tool allowed for the rest of the session asked about.
 // MARK: - ConfigAllowance
 public struct ConfigAllowance: Codable {
@@ -3779,7 +4291,7 @@ public struct PurpleConfigLadder: Codable {
 /// ``index`` are what ``policy.update`` and ``policy.remove`` take.
 // MARK: - RuleElement
 public struct RuleElement: Codable {
-    public let action: RuleAction
+    public let action: DecisionEnum
     public let file: File?
     public let ignored: String?
     public let index: Int?
@@ -3799,7 +4311,7 @@ public struct RuleElement: Codable {
         case tool = "tool"
     }
 
-    public init(action: RuleAction, file: File?, ignored: String?, index: Int?, match: String?, path: String?, source: String, tool: String) {
+    public init(action: DecisionEnum, file: File?, ignored: String?, index: Int?, match: String?, path: String?, source: String, tool: String) {
         self.action = action
         self.file = file
         self.ignored = ignored
@@ -3809,12 +4321,6 @@ public struct RuleElement: Codable {
         self.source = source
         self.tool = tool
     }
-}
-
-public enum RuleAction: String, Codable {
-    case allow = "allow"
-    case ask = "ask"
-    case deny = "deny"
 }
 
 public enum File: String, Codable {
@@ -4054,7 +4560,7 @@ public struct FluffyConfigLadder: Codable {
 /// ``index`` are what ``policy.update`` and ``policy.remove`` take.
 // MARK: - ConfigRule
 public struct ConfigRule: Codable {
-    public let action: RuleAction
+    public let action: DecisionEnum
     public let file: File?
     public let ignored: String?
     public let index: Int?
@@ -4074,7 +4580,7 @@ public struct ConfigRule: Codable {
         case tool = "tool"
     }
 
-    public init(action: RuleAction, file: File?, ignored: String?, index: Int?, match: String?, path: String?, source: String, tool: String) {
+    public init(action: DecisionEnum, file: File?, ignored: String?, index: Int?, match: String?, path: String?, source: String, tool: String) {
         self.action = action
         self.file = file
         self.ignored = ignored
@@ -11244,6 +11750,62 @@ public struct EvalsStopResult: Codable {
     public init(stopped: Bool) {
         self.stopped = stopped
     }
+}
+
+/// Where a mirrored session came from (ADR-065). Set on a session whose ``origin`` is
+/// ``claude-code``, left out on every other.
+///
+/// ``source_id`` is the tool's own session id. ``transcript_path`` is the file golem reads,
+/// and
+/// ``cwd`` the folder the tool ran in. Neither leaves the Mac through the relay. ``live`` is
+/// the
+/// state the hooks reported, or ``ended`` once the tool's process is gone. ``read_only`` is
+/// true
+/// while golem may not write to the session: always for a session that goes on in the tool,
+/// and
+/// until a chat is copied. ``last_via`` is the last Continue choice made for this session,
+/// null
+/// before the first; the switch starts on it.
+// MARK: - ExternalSession
+public struct ExternalSession: Codable {
+    public let cwd: String?
+    public let lastVia: Via?
+    public let live: Live
+    public let readOnly: Bool?
+    public let sourceID: String
+    public let tool: Tool
+    public let transcriptPath: String
+
+    public enum CodingKeys: String, CodingKey {
+        case cwd = "cwd"
+        case lastVia = "last_via"
+        case live = "live"
+        case readOnly = "read_only"
+        case sourceID = "source_id"
+        case tool = "tool"
+        case transcriptPath = "transcript_path"
+    }
+
+    public init(cwd: String?, lastVia: Via?, live: Live, readOnly: Bool?, sourceID: String, tool: Tool, transcriptPath: String) {
+        self.cwd = cwd
+        self.lastVia = lastVia
+        self.live = live
+        self.readOnly = readOnly
+        self.sourceID = sourceID
+        self.tool = tool
+        self.transcriptPath = transcriptPath
+    }
+}
+
+public enum Live: String, Codable {
+    case ended = "ended"
+    case idle = "idle"
+    case waiting = "waiting"
+    case working = "working"
+}
+
+public enum Tool: String, Codable {
+    case claudeCode = "claude-code"
 }
 
 /// One change to one file, recorded before this event was sent.
@@ -22137,7 +22699,7 @@ public struct PolicyRemoveParams: Codable {
 /// ``target`` is the user's ``config.toml`` or the project's ``policy.toml``.
 // MARK: - PolicyUpdateParams
 public struct PolicyUpdateParams: Codable {
-    public let action: RuleAction
+    public let action: DecisionEnum
     public let cwd: String?
     public let index: Int
     public let target: Scope
@@ -22149,7 +22711,7 @@ public struct PolicyUpdateParams: Codable {
         case target = "target"
     }
 
-    public init(action: RuleAction, cwd: String?, index: Int, target: Scope) {
+    public init(action: DecisionEnum, cwd: String?, index: Int, target: Scope) {
         self.action = action
         self.cwd = cwd
         self.index = index
@@ -29262,7 +29824,12 @@ public struct SessionListResult: Codable {
 /// folder, null for a session that has not been given one. ``forked_from`` is
 /// the id of the session this one was forked from, null for a session that is
 /// not a fork. An older daemon leaves it out. ``origin`` is who started the
-/// session: ``user``, ``cli``, ``routine:<name>``. A session never changes it.
+/// session: ``user``, ``cli``, ``routine:<name>``, or ``claude-code`` for a Claude Code
+/// session
+/// that golem mirrors (ADR-065). A session never changes it.
+/// ``external`` says where a mirrored session came from. Null for every other session. An
+/// older
+/// daemon leaves it out.
 /// ``route`` is the session's route mode. An older daemon leaves it out.
 /// ``plan_first`` is true while the session is in plan first (``session.set_plan``).
 /// ``local_only`` is true while the session's folder stays on this Mac: only a local model
@@ -29301,6 +29868,7 @@ public struct SessionElement: Codable {
     public let branch: String?
     public let createdAt: String
     public let cwd: String?
+    public let external: SessionExternalSession?
     public let forkedFrom: String?
     public let helpersRunning: Int?
     public let helpersWaiting: Int?
@@ -29327,6 +29895,7 @@ public struct SessionElement: Codable {
         case branch = "branch"
         case createdAt = "created_at"
         case cwd = "cwd"
+        case external = "external"
         case forkedFrom = "forked_from"
         case helpersRunning = "helpers_running"
         case helpersWaiting = "helpers_waiting"
@@ -29349,11 +29918,12 @@ public struct SessionElement: Codable {
         case waitReason = "wait_reason"
     }
 
-    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, forkedFrom: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: SessionPendingItem?, pendingItems: [SessionPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
+    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, external: SessionExternalSession?, forkedFrom: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: SessionPendingItem?, pendingItems: [SessionPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
         self.agent = agent
         self.branch = branch
         self.createdAt = createdAt
         self.cwd = cwd
+        self.external = external
         self.forkedFrom = forkedFrom
         self.helpersRunning = helpersRunning
         self.helpersWaiting = helpersWaiting
@@ -29374,6 +29944,51 @@ public struct SessionElement: Codable {
         self.updatedAt = updatedAt
         self.waitLine = waitLine
         self.waitReason = waitReason
+    }
+}
+
+/// Where a mirrored session came from (ADR-065). Set on a session whose ``origin`` is
+/// ``claude-code``, left out on every other.
+///
+/// ``source_id`` is the tool's own session id. ``transcript_path`` is the file golem reads,
+/// and
+/// ``cwd`` the folder the tool ran in. Neither leaves the Mac through the relay. ``live`` is
+/// the
+/// state the hooks reported, or ``ended`` once the tool's process is gone. ``read_only`` is
+/// true
+/// while golem may not write to the session: always for a session that goes on in the tool,
+/// and
+/// until a chat is copied. ``last_via`` is the last Continue choice made for this session,
+/// null
+/// before the first; the switch starts on it.
+// MARK: - SessionExternalSession
+public struct SessionExternalSession: Codable {
+    public let cwd: String?
+    public let lastVia: Via?
+    public let live: Live
+    public let readOnly: Bool?
+    public let sourceID: String
+    public let tool: Tool
+    public let transcriptPath: String
+
+    public enum CodingKeys: String, CodingKey {
+        case cwd = "cwd"
+        case lastVia = "last_via"
+        case live = "live"
+        case readOnly = "read_only"
+        case sourceID = "source_id"
+        case tool = "tool"
+        case transcriptPath = "transcript_path"
+    }
+
+    public init(cwd: String?, lastVia: Via?, live: Live, readOnly: Bool?, sourceID: String, tool: Tool, transcriptPath: String) {
+        self.cwd = cwd
+        self.lastVia = lastVia
+        self.live = live
+        self.readOnly = readOnly
+        self.sourceID = sourceID
+        self.tool = tool
+        self.transcriptPath = transcriptPath
     }
 }
 
@@ -30107,7 +30722,12 @@ public enum SessionSummaryNotificationMethod: String, Codable {
 /// folder, null for a session that has not been given one. ``forked_from`` is
 /// the id of the session this one was forked from, null for a session that is
 /// not a fork. An older daemon leaves it out. ``origin`` is who started the
-/// session: ``user``, ``cli``, ``routine:<name>``. A session never changes it.
+/// session: ``user``, ``cli``, ``routine:<name>``, or ``claude-code`` for a Claude Code
+/// session
+/// that golem mirrors (ADR-065). A session never changes it.
+/// ``external`` says where a mirrored session came from. Null for every other session. An
+/// older
+/// daemon leaves it out.
 /// ``route`` is the session's route mode. An older daemon leaves it out.
 /// ``plan_first`` is true while the session is in plan first (``session.set_plan``).
 /// ``local_only`` is true while the session's folder stays on this Mac: only a local model
@@ -30146,6 +30766,7 @@ public struct SessionSummaryNotificationParams: Codable {
     public let branch: String?
     public let createdAt: String
     public let cwd: String?
+    public let external: ParamsExternalSession?
     public let forkedFrom: String?
     public let helpersRunning: Int?
     public let helpersWaiting: Int?
@@ -30172,6 +30793,7 @@ public struct SessionSummaryNotificationParams: Codable {
         case branch = "branch"
         case createdAt = "created_at"
         case cwd = "cwd"
+        case external = "external"
         case forkedFrom = "forked_from"
         case helpersRunning = "helpers_running"
         case helpersWaiting = "helpers_waiting"
@@ -30194,11 +30816,12 @@ public struct SessionSummaryNotificationParams: Codable {
         case waitReason = "wait_reason"
     }
 
-    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, forkedFrom: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: ParamsPendingItem?, pendingItems: [ParamsPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
+    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, external: ParamsExternalSession?, forkedFrom: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: ParamsPendingItem?, pendingItems: [ParamsPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
         self.agent = agent
         self.branch = branch
         self.createdAt = createdAt
         self.cwd = cwd
+        self.external = external
         self.forkedFrom = forkedFrom
         self.helpersRunning = helpersRunning
         self.helpersWaiting = helpersWaiting
@@ -30219,6 +30842,51 @@ public struct SessionSummaryNotificationParams: Codable {
         self.updatedAt = updatedAt
         self.waitLine = waitLine
         self.waitReason = waitReason
+    }
+}
+
+/// Where a mirrored session came from (ADR-065). Set on a session whose ``origin`` is
+/// ``claude-code``, left out on every other.
+///
+/// ``source_id`` is the tool's own session id. ``transcript_path`` is the file golem reads,
+/// and
+/// ``cwd`` the folder the tool ran in. Neither leaves the Mac through the relay. ``live`` is
+/// the
+/// state the hooks reported, or ``ended`` once the tool's process is gone. ``read_only`` is
+/// true
+/// while golem may not write to the session: always for a session that goes on in the tool,
+/// and
+/// until a chat is copied. ``last_via`` is the last Continue choice made for this session,
+/// null
+/// before the first; the switch starts on it.
+// MARK: - ParamsExternalSession
+public struct ParamsExternalSession: Codable {
+    public let cwd: String?
+    public let lastVia: Via?
+    public let live: Live
+    public let readOnly: Bool?
+    public let sourceID: String
+    public let tool: Tool
+    public let transcriptPath: String
+
+    public enum CodingKeys: String, CodingKey {
+        case cwd = "cwd"
+        case lastVia = "last_via"
+        case live = "live"
+        case readOnly = "read_only"
+        case sourceID = "source_id"
+        case tool = "tool"
+        case transcriptPath = "transcript_path"
+    }
+
+    public init(cwd: String?, lastVia: Via?, live: Live, readOnly: Bool?, sourceID: String, tool: Tool, transcriptPath: String) {
+        self.cwd = cwd
+        self.lastVia = lastVia
+        self.live = live
+        self.readOnly = readOnly
+        self.sourceID = sourceID
+        self.tool = tool
+        self.transcriptPath = transcriptPath
     }
 }
 
@@ -30404,7 +31072,12 @@ public struct FluffyPendingHelper: Codable {
 /// folder, null for a session that has not been given one. ``forked_from`` is
 /// the id of the session this one was forked from, null for a session that is
 /// not a fork. An older daemon leaves it out. ``origin`` is who started the
-/// session: ``user``, ``cli``, ``routine:<name>``. A session never changes it.
+/// session: ``user``, ``cli``, ``routine:<name>``, or ``claude-code`` for a Claude Code
+/// session
+/// that golem mirrors (ADR-065). A session never changes it.
+/// ``external`` says where a mirrored session came from. Null for every other session. An
+/// older
+/// daemon leaves it out.
 /// ``route`` is the session's route mode. An older daemon leaves it out.
 /// ``plan_first`` is true while the session is in plan first (``session.set_plan``).
 /// ``local_only`` is true while the session's folder stays on this Mac: only a local model
@@ -30443,6 +31116,7 @@ public struct SessionSummary: Codable {
     public let branch: String?
     public let createdAt: String
     public let cwd: String?
+    public let external: SessionSummaryExternalSession?
     public let forkedFrom: String?
     public let helpersRunning: Int?
     public let helpersWaiting: Int?
@@ -30469,6 +31143,7 @@ public struct SessionSummary: Codable {
         case branch = "branch"
         case createdAt = "created_at"
         case cwd = "cwd"
+        case external = "external"
         case forkedFrom = "forked_from"
         case helpersRunning = "helpers_running"
         case helpersWaiting = "helpers_waiting"
@@ -30491,11 +31166,12 @@ public struct SessionSummary: Codable {
         case waitReason = "wait_reason"
     }
 
-    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, forkedFrom: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: SessionSummaryPendingItem?, pendingItems: [SessionSummaryPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
+    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, external: SessionSummaryExternalSession?, forkedFrom: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: SessionSummaryPendingItem?, pendingItems: [SessionSummaryPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
         self.agent = agent
         self.branch = branch
         self.createdAt = createdAt
         self.cwd = cwd
+        self.external = external
         self.forkedFrom = forkedFrom
         self.helpersRunning = helpersRunning
         self.helpersWaiting = helpersWaiting
@@ -30516,6 +31192,51 @@ public struct SessionSummary: Codable {
         self.updatedAt = updatedAt
         self.waitLine = waitLine
         self.waitReason = waitReason
+    }
+}
+
+/// Where a mirrored session came from (ADR-065). Set on a session whose ``origin`` is
+/// ``claude-code``, left out on every other.
+///
+/// ``source_id`` is the tool's own session id. ``transcript_path`` is the file golem reads,
+/// and
+/// ``cwd`` the folder the tool ran in. Neither leaves the Mac through the relay. ``live`` is
+/// the
+/// state the hooks reported, or ``ended`` once the tool's process is gone. ``read_only`` is
+/// true
+/// while golem may not write to the session: always for a session that goes on in the tool,
+/// and
+/// until a chat is copied. ``last_via`` is the last Continue choice made for this session,
+/// null
+/// before the first; the switch starts on it.
+// MARK: - SessionSummaryExternalSession
+public struct SessionSummaryExternalSession: Codable {
+    public let cwd: String?
+    public let lastVia: Via?
+    public let live: Live
+    public let readOnly: Bool?
+    public let sourceID: String
+    public let tool: Tool
+    public let transcriptPath: String
+
+    public enum CodingKeys: String, CodingKey {
+        case cwd = "cwd"
+        case lastVia = "last_via"
+        case live = "live"
+        case readOnly = "read_only"
+        case sourceID = "source_id"
+        case tool = "tool"
+        case transcriptPath = "transcript_path"
+    }
+
+    public init(cwd: String?, lastVia: Via?, live: Live, readOnly: Bool?, sourceID: String, tool: Tool, transcriptPath: String) {
+        self.cwd = cwd
+        self.lastVia = lastVia
+        self.live = live
+        self.readOnly = readOnly
+        self.sourceID = sourceID
+        self.tool = tool
+        self.transcriptPath = transcriptPath
     }
 }
 

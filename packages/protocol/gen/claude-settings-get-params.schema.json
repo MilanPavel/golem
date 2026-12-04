@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``claude.settings.get``. No parameters.",
+  "properties": {},
+  "title": "ClaudeSettingsGetParams",
+  "type": "object"
+}

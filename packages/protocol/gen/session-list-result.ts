@@ -4,6 +4,13 @@ export type Agent = string | null;
 export type Branch = string | null;
 export type CreatedAt = string;
 export type Cwd = string | null;
+export type Cwd1 = string | null;
+export type LastVia = ('claude-code' | 'golem') | null;
+export type Live = 'working' | 'waiting' | 'idle' | 'ended';
+export type ReadOnly = boolean;
+export type SourceId = string;
+export type Tool = 'claude-code';
+export type TranscriptPath = string;
 export type ForkedFrom = string | null;
 export type HelpersRunning = number | null;
 export type HelpersWaiting = number | null;
@@ -100,7 +107,10 @@ export interface SessionListResult {
  * folder, null for a session that has not been given one. ``forked_from`` is
  * the id of the session this one was forked from, null for a session that is
  * not a fork. An older daemon leaves it out. ``origin`` is who started the
- * session: ``user``, ``cli``, ``routine:<name>``. A session never changes it.
+ * session: ``user``, ``cli``, ``routine:<name>``, or ``claude-code`` for a Claude Code session
+ * that golem mirrors (ADR-065). A session never changes it.
+ * ``external`` says where a mirrored session came from. Null for every other session. An older
+ * daemon leaves it out.
  * ``route`` is the session's route mode. An older daemon leaves it out.
  * ``plan_first`` is true while the session is in plan first (``session.set_plan``).
  * ``local_only`` is true while the session's folder stays on this Mac: only a local model
@@ -138,6 +148,7 @@ export interface SessionSummary {
   branch?: Branch;
   created_at: CreatedAt;
   cwd?: Cwd;
+  external?: ExternalSession | null;
   forked_from?: ForkedFrom;
   helpers_running?: HelpersRunning;
   helpers_waiting?: HelpersWaiting;
@@ -158,6 +169,29 @@ export interface SessionSummary {
   updated_at: UpdatedAt;
   wait_line?: WaitLine;
   wait_reason?: WaitReason;
+}
+/**
+ * Where a mirrored session came from (ADR-065). Set on a session whose ``origin`` is
+ * ``claude-code``, left out on every other.
+ *
+ * ``source_id`` is the tool's own session id. ``transcript_path`` is the file golem reads, and
+ * ``cwd`` the folder the tool ran in. Neither leaves the Mac through the relay. ``live`` is the
+ * state the hooks reported, or ``ended`` once the tool's process is gone. ``read_only`` is true
+ * while golem may not write to the session: always for a session that goes on in the tool, and
+ * until a chat is copied. ``last_via`` is the last Continue choice made for this session, null
+ * before the first; the switch starts on it.
+ *
+ * This interface was referenced by `SessionListResult`'s JSON-Schema
+ * via the `definition` "ExternalSession".
+ */
+export interface ExternalSession {
+  cwd?: Cwd1;
+  last_via?: LastVia;
+  live: Live;
+  read_only?: ReadOnly;
+  source_id: SourceId;
+  tool: Tool;
+  transcript_path: TranscriptPath;
 }
 /**
  * What a waiting session waits for, in a form a client can list without opening it.

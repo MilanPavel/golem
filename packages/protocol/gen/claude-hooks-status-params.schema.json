@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``claude.hooks.status``. No parameters.",
+  "properties": {},
+  "title": "ClaudeHooksStatusParams",
+  "type": "object"
+}

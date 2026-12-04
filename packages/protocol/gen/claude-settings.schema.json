@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "description": "The ``[claude_code]`` section as a page edits it (ADR-065, step 24.4).\n\n``show_sessions`` mirrors Claude Code sessions into Sessions. ``config_dir`` is the Claude\nCode folder to read: null follows ``CLAUDE_CONFIG_DIR``, else ``~/.claude``.\n``answer_questions`` lets golem answer Claude Code's permission questions (needs the\nhooks). ``send_to_phone`` lets the paired iPhone see them and answer. ``continue_in`` is\nwhere the choice \"Continue\" starts. ``wait_seconds`` is how long golem waits for an answer\nbefore the terminal asks; 0 is \"Never\": golem holds the question until it is answered, and\nthe terminal never takes over.",
+  "properties": {
+    "answer_questions": {
+      "default": true,
+      "title": "Answer Questions",
+      "type": "boolean"
+    },
+    "config_dir": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Config Dir"
+    },
+    "continue_in": {
+      "default": "claude-code",
+      "enum": [
+        "claude-code",
+        "golem"
+      ],
+      "title": "Continue In",
+      "type": "string"
+    },
+    "send_to_phone": {
+      "default": true,
+      "title": "Send To Phone",
+      "type": "boolean"
+    },
+    "show_sessions": {
+      "default": true,
+      "title": "Show Sessions",
+      "type": "boolean"
+    },
+    "wait_seconds": {
+      "default": 30,
+      "enum": [
+        0,
+        15,
+        30,
+        120
+      ],
+      "title": "Wait Seconds",
+      "type": "integer"
+    }
+  },
+  "title": "ClaudeSettings",
+  "type": "object"
+}

@@ -3,6 +3,7 @@
 export const DEVICE_METHODS: ReadonlySet<string> = new Set([
   "approval.respond",
   "artifact.read",
+  "claude.continue",
   "daemon.status",
   "hello",
   "helpers.respond",

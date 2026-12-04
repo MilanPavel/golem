@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``claude.hooks.remove``. Takes out only the hooks golem added.",
+  "properties": {},
+  "title": "ClaudeHooksRemoveParams",
+  "type": "object"
+}

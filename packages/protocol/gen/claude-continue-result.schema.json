@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "``session_id`` is the same id for ``claude-code`` and the new chat for ``golem``.",
+  "properties": {
+    "session_id": {
+      "minLength": 1,
+      "title": "Session Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id"
+  ],
+  "title": "ClaudeContinueResult",
+  "type": "object"
+}
