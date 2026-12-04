@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``found`` is true when Claude Code's config folder exists, and ``session_count`` is how\nmany sessions are in it (the row \"Found · N sessions\"). ``installed`` is true when every hook golem needs is in Claude Code's settings file.\n``missing`` names the hook events that are not. ``settings_path`` is the file golem edits,\nnull when Claude Code is not found on this Mac. ``cli_found`` is true when ``claude`` is on\nthe PATH, which a continue in Claude Code needs.",
+  "description": "``found`` is true when Claude Code's config folder exists, and ``session_count`` is how\nmany sessions are in it (the row \"Found · N sessions\"). ``installed`` is true when every\nhook golem needs is in Claude Code's settings file. ``missing`` names the hook events that\nare not. ``settings_path`` is the file golem edits, null when Claude Code is not found on\nthis Mac. ``cli_found`` is true when ``claude`` is on the PATH, which a continue in Claude\nCode needs.",
   "properties": {
     "cli_found": {
       "default": false,

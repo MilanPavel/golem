@@ -3726,12 +3726,12 @@ public struct ClaudeHooksInstallResult: Codable {
 
 /// ``found`` is true when Claude Code's config folder exists, and ``session_count`` is how
 /// many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every
-/// hook golem needs is in Claude Code's settings file.
-/// ``missing`` names the hook events that are not. ``settings_path`` is the file golem
-/// edits,
-/// null when Claude Code is not found on this Mac. ``cli_found`` is true when ``claude`` is
-/// on
-/// the PATH, which a continue in Claude Code needs.
+/// hook golem needs is in Claude Code's settings file. ``missing`` names the hook events
+/// that
+/// are not. ``settings_path`` is the file golem edits, null when Claude Code is not found on
+/// this Mac. ``cli_found`` is true when ``claude`` is on the PATH, which a continue in
+/// Claude
+/// Code needs.
 // MARK: - ClaudeHooksInstallResultStatus
 public struct ClaudeHooksInstallResultStatus: Codable {
     public let cliFound: Bool?
@@ -3783,12 +3783,12 @@ public struct ClaudeHooksRemoveResult: Codable {
 
 /// ``found`` is true when Claude Code's config folder exists, and ``session_count`` is how
 /// many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every
-/// hook golem needs is in Claude Code's settings file.
-/// ``missing`` names the hook events that are not. ``settings_path`` is the file golem
-/// edits,
-/// null when Claude Code is not found on this Mac. ``cli_found`` is true when ``claude`` is
-/// on
-/// the PATH, which a continue in Claude Code needs.
+/// hook golem needs is in Claude Code's settings file. ``missing`` names the hook events
+/// that
+/// are not. ``settings_path`` is the file golem edits, null when Claude Code is not found on
+/// this Mac. ``cli_found`` is true when ``claude`` is on the PATH, which a continue in
+/// Claude
+/// Code needs.
 // MARK: - ClaudeHooksRemoveResultStatus
 public struct ClaudeHooksRemoveResultStatus: Codable {
     public let cliFound: Bool?
@@ -3840,12 +3840,12 @@ public struct ClaudeHooksStatusResult: Codable {
 
 /// ``found`` is true when Claude Code's config folder exists, and ``session_count`` is how
 /// many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every
-/// hook golem needs is in Claude Code's settings file.
-/// ``missing`` names the hook events that are not. ``settings_path`` is the file golem
-/// edits,
-/// null when Claude Code is not found on this Mac. ``cli_found`` is true when ``claude`` is
-/// on
-/// the PATH, which a continue in Claude Code needs.
+/// hook golem needs is in Claude Code's settings file. ``missing`` names the hook events
+/// that
+/// are not. ``settings_path`` is the file golem edits, null when Claude Code is not found on
+/// this Mac. ``cli_found`` is true when ``claude`` is on the PATH, which a continue in
+/// Claude
+/// Code needs.
 // MARK: - ClaudeHooksStatusResultStatus
 public struct ClaudeHooksStatusResultStatus: Codable {
     public let cliFound: Bool?
@@ -3876,12 +3876,12 @@ public struct ClaudeHooksStatusResultStatus: Codable {
 
 /// ``found`` is true when Claude Code's config folder exists, and ``session_count`` is how
 /// many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every
-/// hook golem needs is in Claude Code's settings file.
-/// ``missing`` names the hook events that are not. ``settings_path`` is the file golem
-/// edits,
-/// null when Claude Code is not found on this Mac. ``cli_found`` is true when ``claude`` is
-/// on
-/// the PATH, which a continue in Claude Code needs.
+/// hook golem needs is in Claude Code's settings file. ``missing`` names the hook events
+/// that
+/// are not. ``settings_path`` is the file golem edits, null when Claude Code is not found on
+/// this Mac. ``cli_found`` is true when ``claude`` is on the PATH, which a continue in
+/// Claude
+/// Code needs.
 // MARK: - ClaudeHooksStatus
 public struct ClaudeHooksStatus: Codable {
     public let cliFound: Bool?
