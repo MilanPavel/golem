@@ -52,6 +52,14 @@ struct RootView: View {
 struct MainTabs: View {
     let model: AppModel
     @State private var tab = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// One crafted icon set: an outline when idle, filled when selected. The tint (clay) colors the selected tab.
+    private func tabLabel(_ title: String, icon: String, tag: Int) -> some View {
+        let name = tab == tag ? icon + "Filled" : icon
+        return Label(title, image: name)
+            .symbolEffect(.bounce, options: .nonRepeating, isActive: !reduceMotion && tab == tag)
+    }
 
     var body: some View {
         // The banner shows on every tab when the Mac cannot be reached. It stands above the tabs: navigation bars
@@ -60,19 +68,20 @@ struct MainTabs: View {
             ConnectionBanner(model: model)
             TabView(selection: $tab) {
                 InboxView(model: model, openChats: { tab = 1 })
-                    .tabItem { Label("Home", systemImage: "house") }
+                    .tabItem { tabLabel("Home", icon: "TabHome", tag: 0) }
                     .tag(0)
                 SessionListView(model: model)
-                    .tabItem { Label("Chats", systemImage: "bubble.left") }
+                    .tabItem { tabLabel("Chats", icon: "TabChats", tag: 1) }
                     .tag(1)
                 AutomationsView(model: model)
-                    .tabItem { Label("Automations", systemImage: "clock") }
+                    .tabItem { tabLabel("Automations", icon: "TabAutomations", tag: 2) }
                     .tag(2)
                 MacView(model: model)
-                    .tabItem { Label("Mac", systemImage: "laptopcomputer") }
+                    .tabItem { tabLabel("Mac", icon: "TabMac", tag: 3) }
                     .tag(3)
             }
         }
+        .tint(Theme.clay)
         // The running task is followed from here, so the bar stays while the tabs change.
         .task(id: model.barSessionID) { await model.runBar.follow(model.barSessionID) }
         .onChange(of: model.openChatRequest) { _, request in if request != nil { tab = 1 } }
