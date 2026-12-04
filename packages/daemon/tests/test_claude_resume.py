@@ -252,3 +252,23 @@ async def test_a_golem_copy_with_no_text_sends_nothing(short_home: Path, tmp_pat
     finally:
         await client.close()
         await stop_daemon(app, task)
+
+
+async def test_a_session_a_hook_says_is_working_is_refused(
+    short_home: Path, tmp_path: Path, fake_claude: Path
+) -> None:
+    from golem.claude_code import live
+
+    app, task, client, _ = await _rig(short_home, tmp_path, age=3600)
+    live.set_state(SOURCE_ID, "working")
+    try:
+        sid = (await _session(client))["session_id"]
+        response = await client.call(
+            "claude.continue", {"session_id": sid, "text": "hi", "via": "claude-code"}
+        )
+        assert error_code(response) == SESSION_BUSY
+        assert not fake_claude.exists()
+    finally:
+        live.clear()
+        await client.close()
+        await stop_daemon(app, task)

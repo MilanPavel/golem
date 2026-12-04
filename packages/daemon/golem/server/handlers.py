@@ -769,6 +769,8 @@ async def _session_create(ctx: RequestContext, params: SessionCreateParams) -> S
 
 async def _session_attach(ctx: RequestContext, params: SessionAttachParams) -> SessionAttachResult:
     sessions = _sessions(ctx)
+    if await _hidden_from_phone(ctx, params.session_id):
+        raise RpcCallError(SESSION_NOT_FOUND, "session not found")
     try:
         last_seq = await sessions.attach(
             params.session_id,
@@ -1003,6 +1005,8 @@ async def _approval_respond(
     ctx: RequestContext, params: ApprovalRespondParams
 ) -> ApprovalRespondResult:
     sessions = _sessions(ctx)
+    if await _hidden_from_phone(ctx, params.session_id):
+        raise RpcCallError(SESSION_NOT_FOUND, "session not found")
     try:
         run_id = await sessions.respond(
             params.session_id,
@@ -2496,9 +2500,20 @@ async def _writable(ctx: RequestContext, session_id: str) -> None:
 
 
 async def _shows_claude(ctx: RequestContext) -> bool:
+    """Whether this connection lists Claude Code sessions. A paired phone also needs
+    ``send_to_phone``: with it off, nothing about them goes to the relay."""
     paths = ctx.state.paths
-    settings = await asyncio.to_thread(load_settings, home=paths.home, project_dir=paths.home)
-    return settings.claude_code.show_sessions
+    settings = (
+        await asyncio.to_thread(load_settings, home=paths.home, project_dir=paths.home)
+    ).claude_code
+    return settings.show_sessions and (ctx.connection.device is None or settings.send_to_phone)
+
+
+async def _hidden_from_phone(ctx: RequestContext, session_id: str) -> bool:
+    """True when a paired phone asks for a Claude Code session while ``send_to_phone`` is off."""
+    if ctx.connection.device is None or not await _sessions(ctx).is_claude(session_id):
+        return False
+    return not await _shows_claude(ctx)
 
 
 def _sessions(ctx: RequestContext) -> SessionManager:

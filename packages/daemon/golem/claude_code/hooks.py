@@ -30,10 +30,51 @@ class HooksError(Exception):
     """The settings file cannot be changed safely; ``str(error)`` says why."""
 
 
-def claude_config_dir() -> Path:
-    """Claude Code's config folder. 24.4 can switch this to ``[claude_code].config_dir``."""
-    configured = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
-    return Path(configured).expanduser() if configured else Path.home() / ".claude"
+def claude_config_dir(configured: str | None = None) -> Path:
+    """Claude Code's config folder: ``[claude_code].config_dir`` when set, else
+    ``CLAUDE_CONFIG_DIR``, else ``~/.claude``."""
+    chosen = (configured or "").strip() or os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+    return Path(chosen).expanduser() if chosen else Path.home() / ".claude"
+
+
+_SHELL_CHARS = frozenset(";&|`$<>\n()")
+
+
+def allow_rule(tool: str, tool_input: dict[str, Any]) -> str:
+    """The ``permissions.allow`` rule that "Always allow" adds for one call.
+
+    A shell command gives its first two words, ``Bash(git push:*)``; a command with shell
+    operators is kept whole so the rule stays as narrow as the call. Any other tool gives its
+    name.
+    """
+    command = tool_input.get("command")
+    if tool == "Bash" and isinstance(command, str) and command.strip():
+        text = command.strip()
+        words = text.split()
+        if any(c in _SHELL_CHARS for c in text):
+            return f"Bash({text})"
+        return f"Bash({' '.join(words[:2])}:*)"
+    return tool
+
+
+def add_allow_rule(rule: str, config_dir: Path | None = None) -> bool:
+    """Add ``rule`` to ``permissions.allow`` of Claude Code's settings file, through the same
+    backup and atomic write as the hooks. False when it was already there (nothing is written)."""
+    path = (config_dir or claude_config_dir()) / "settings.json"
+    settings = load(path)
+    permissions = _obj(settings.get("permissions"))
+    if permissions is None:
+        permissions = {}
+        settings["permissions"] = permissions
+    allow = _arr(permissions.get("allow"))
+    if allow is None:
+        allow = []
+        permissions["allow"] = allow
+    if rule in allow:
+        return False
+    allow.append(rule)
+    write(path, settings)
+    return True
 
 
 def golem_binary() -> str:

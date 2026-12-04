@@ -26,11 +26,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from golem.claude_code import live
 from golem.claude_code.mirror import ClaudeMirror, config_dir
 from golem.config import ClaudeCodeSettings
 from golem.sessions.ids import new_id
 from golem.sessions.manager import SessionManager
-from golem.sessions.summaries import WORKING_SECONDS
+from golem.sessions.summaries import HOOK_STALE_SECONDS, WORKING_SECONDS
 from golem.sessions.titles import TITLE_MAX_CHARS, first_words
 from golem_protocol.events import ChatEvent, RunFailedData, ToolRequestedData
 
@@ -144,9 +145,16 @@ class Resumer:
 
     # -- claude-code
 
-    def _refuse_if_open(self, session_id: str, path: str) -> None:
+    def _refuse_if_open(self, session_id: str, source_id: str, path: str) -> None:
         if session_id in self._running:
             raise ContinueError("Claude Code is already working on this session.", "working")
+        hook = live.get_state(source_id)
+        if (
+            hook is not None
+            and hook[0] == "working"
+            and self._clock() - hook[1] < HOOK_STALE_SECONDS
+        ):
+            raise ContinueError(OPEN_IN_TERMINAL, "open_in_terminal")
         try:
             mtime = Path(path).stat().st_mtime
         except OSError:
@@ -177,7 +185,7 @@ class Resumer:
             raise ContinueError(
                 f"The session's folder {cwd or '(unknown)'} was not found.", "no_folder"
             )
-        self._refuse_if_open(session_id, path)
+        self._refuse_if_open(session_id, source_id, path)
         env = dict(self._env)
         env["CLAUDE_CONFIG_DIR"] = str(config_dir(settings, self._env, self._home))
         try:
