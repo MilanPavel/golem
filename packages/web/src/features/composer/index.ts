@@ -15,5 +15,6 @@ export { DockView } from "./dock.tsx";
 export { Meter } from "./meter.tsx";
 export { NewSessionComposer } from "./new-session-composer.tsx";
 export { SessionDock } from "./session-dock.tsx";
+export { ClaudeDock, ClaudeDockView, COPY_SOON, type ClaudeDockProps } from "./claude-dock.tsx";
 export { useStartSession } from "./start-session.ts";
 export { activeComposer, registerComposer, useHasComposer, type ActiveComposer } from "./active-composer.ts";
