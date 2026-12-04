@@ -296,6 +296,32 @@ struct ConnectionTests {
         await rig.shutdown()
     }
 
+    /// #2286: the phone showed a long session only to about its 206th event. The relay allows a socket 200
+    /// frames in a burst and 100 a second after; a Mac that sent the replay faster was cut off.
+    @Test func aLongReplayWithBigEventsReachesTheLastEvent() async throws {
+        let rig = try await Rig.make()
+        let total = 2000
+        for n in 1...total {
+            // Every 100th event is over one relay frame (32 KB), and one is over 100 KB.
+            let size = n == 1000 ? 120_000 : (n % 100 == 0 ? 40_000 : 1_500)
+            await rig.mac.record(session: "long", type: "message.completed", data: [
+                "message_id": "m\(n)", "role": "assistant", "text": String(repeating: "x", count: size), "interrupted": false,
+                "skill": NSNull(), "thinking": NSNull(), "thinking_ms": NSNull(),
+            ])
+        }
+        let collector = Collector.collect(await rig.connection.events())
+        await rig.connection.start()
+        await eventually("connected") { await rig.connection.state == .connected }
+        _ = try await rig.connection.attach(sessionID: "long")
+        await eventually("the last event", seconds: 45) { await rig.connection.lastSeq(sessionID: "long") == total }
+
+        await eventually("every event delivered") { await collector.items.count >= total }
+        let seqs = await collector.items.compactMap(\.seq)
+        #expect(seqs == Array(1...total), "got \(seqs.count) events, last \(seqs.last ?? 0)")
+        await collector.cancel()
+        await rig.shutdown()
+    }
+
     @Test func theMacAcceptsThePingsSoAQuietLinkStaysUp() async throws {
         let rig = try await Rig.make()
         let states = await rig.connection.states()
