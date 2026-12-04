@@ -27,6 +27,8 @@ _ACTIVITY = (
     " AS claude_path,"
     " (SELECT c.mtime FROM claude_sources c WHERE c.session_id = s.session_id)"
     " AS claude_mtime,"
+    " (SELECT c.last_via FROM claude_sources c WHERE c.session_id = s.session_id)"
+    " AS claude_via,"
     " EXISTS (SELECT 1 FROM runs r"
     "  WHERE r.session_id = s.session_id"
     "  AND (r.status = 'running' OR (r.status = 'waiting' AND r.wait_reason = 'team')))"
@@ -111,6 +113,8 @@ class SessionRecord:
     claude_mtime: float | None = None
     """For a mirrored Claude Code session: when the transcript last changed, as the watcher saw
     it (seconds since the epoch)."""
+    claude_via: str | None = None
+    """For a mirrored Claude Code session: the last Continue choice, None before the first."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -554,6 +558,7 @@ def _session(row: sqlite3.Row) -> SessionRecord:
         claude_source_id=row["claude_source_id"] if "claude_source_id" in columns else None,
         claude_path=row["claude_path"] if "claude_path" in columns else None,
         claude_mtime=row["claude_mtime"] if "claude_mtime" in columns else None,
+        claude_via=row["claude_via"] if "claude_via" in columns else None,
     )
 
 

@@ -13,15 +13,20 @@ from collections.abc import Callable
 from typing import Any, NoReturn
 
 from golem.claude_code import hooks
+from golem.claude_code.resume import ContinueError, Resumer, Started, resumer_for
 from golem.config import ClaudeCodeSettings, load_settings
 from golem.config_edit import RawConflictError, set_keys
+from golem.models.router import ModelConfigError
 from golem.server.dispatcher import (
     INTERNAL_ERROR,
     INVALID_PARAMS,
+    MODEL_NOT_CONFIGURED,
     NOT_READY,
+    SESSION_BUSY,
     RequestContext,
     RpcCallError,
 )
+from golem.sessions.manager import BudgetSpentError, SessionBusyError
 from golem_protocol.commands import (
     ClaudeContinueParams,
     ClaudeContinueResult,
@@ -126,8 +131,33 @@ async def claude_hooks_remove(
 async def claude_continue(
     ctx: RequestContext, params: ClaudeContinueParams
 ) -> ClaudeContinueResult:
-    del ctx, params
-    _not_ready("claude.continue")
+    """Go on with an ended Claude Code session: see :mod:`golem.claude_code.resume`."""
+    mirror, sessions = ctx.state.claude_mirror, ctx.state.sessions
+    if mirror is None or sessions is None:
+        raise RpcCallError(
+            NOT_READY, "Claude Code sessions are not available here.", {"reason": "not_ready"}
+        )
+    resumer = resumer_for(mirror, sessions, ctx.state.user_home)
+    try:
+        started = await continue_session(ctx, resumer, params)
+    except ContinueError as error:
+        code = SESSION_BUSY if error.reason in ("open_in_terminal", "working") else INVALID_PARAMS
+        raise RpcCallError(code, str(error), {"reason": error.reason}) from error
+    except ModelConfigError as exc:
+        raise RpcCallError(MODEL_NOT_CONFIGURED, str(exc)) from exc
+    except (SessionBusyError, BudgetSpentError) as exc:
+        raise RpcCallError(SESSION_BUSY, str(exc)) from exc
+    return ClaudeContinueResult(session_id=started.session_id)
+
+
+async def continue_session(
+    ctx: RequestContext, resumer: Resumer, params: ClaudeContinueParams
+) -> Started:
+    paths = ctx.state.paths
+    loaded = await asyncio.to_thread(load_settings, home=paths.home, project_dir=paths.home)
+    return await resumer.run(
+        loaded.claude_code, params.session_id, params.text, params.via, params.model_profile
+    )
 
 
 __all__ = [

@@ -53,17 +53,3 @@ def test_claude_methods_have_the_access_the_contract_names() -> None:
         assert METHOD_ACCESS[name] == "browser"
         assert name not in DEVICE_METHODS
     assert "claude.hook" not in BROWSER_METHODS
-
-
-async def test_a_claude_method_says_it_is_not_ready_yet() -> None:
-    import pytest
-
-    from golem.server.dispatcher import NOT_READY, RpcCallError
-    from golem_protocol.commands import ClaudeContinueParams
-
-    method = standard_methods()["claude.continue"]
-    params = ClaudeContinueParams(session_id="s", text="go on", via="claude-code")
-    with pytest.raises(RpcCallError) as caught:
-        await method.call(None, params)
-    assert caught.value.code == NOT_READY
-    assert caught.value.data == {"reason": "not_ready"}

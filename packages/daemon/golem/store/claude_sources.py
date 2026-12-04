@@ -99,3 +99,16 @@ class ClaudeSources:
             (session_id,),
         )
         return None if row is None or row["run_id"] is None else str(row["run_id"])
+
+    async def last_via(self, session_id: str) -> str | None:
+        """The last Continue choice of the session, None before the first."""
+        row = await self._database.fetch_one(
+            "SELECT last_via FROM claude_sources WHERE session_id = ?", (session_id,)
+        )
+        return None if row is None or row["last_via"] is None else str(row["last_via"])
+
+    async def set_last_via(self, session_id: str, via: str) -> None:
+        async with self._database.transaction() as tx:
+            await tx.execute(
+                "UPDATE claude_sources SET last_via = ? WHERE session_id = ?", (via, session_id)
+            )

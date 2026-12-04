@@ -752,6 +752,22 @@ class SessionManager:
             self._sessions[session.session_id] = session
             return session.session_id
 
+    async def seed(
+        self, session_id: str, history: Sequence[tuple[Literal["user", "assistant"], str]]
+    ) -> None:
+        """Start a new session from ``history`` with no model call (a copy of a Claude Code
+        session): the next ``send`` runs on top of it."""
+        if not history:
+            return
+        async with self._lock:
+            session = await self._resolve(session_id)
+            await self._runtime.seed(
+                session_id,
+                history,
+                model_profile=session.model_profile,
+                schema_version=SCHEMA_VERSION,
+            )
+
     async def fork(self, session_id: str, at_message_id: str | None = None) -> str:
         """A new session with ``session_id``'s history up to ``at_message_id``.
 

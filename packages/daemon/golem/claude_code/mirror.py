@@ -124,6 +124,18 @@ class ClaudeMirror:
         self._working: dict[str, str] = {}
         """Session ids shown as working, by file: told again once they turn idle."""
 
+    @property
+    def sources(self) -> ClaudeSources:
+        return self._sources
+
+    @property
+    def records(self) -> SessionRecords:
+        return self._records
+
+    @property
+    def log(self) -> SessionLog:
+        return self._log
+
     # -- lifecycle
 
     def start(self) -> None:

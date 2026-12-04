@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``claude.continue`` (ADR-065): go on with a mirrored Claude Code session.\n\nWith ``via`` ``claude-code``, golem runs ``claude -p --resume`` for ``text`` and the session\nstays the same. With ``via`` ``golem``, the session is copied into a new golem chat that\nsends ``text`` to ``model_profile`` (null for the default). Only an ended session can go on.",
+  "description": "``claude.continue`` (ADR-065): go on with a mirrored Claude Code session.\n\nWith ``via`` ``claude-code``, golem runs ``claude -p --resume`` for ``text`` and the session\nstays the same. With ``via`` ``golem``, the session is copied into a new golem chat that\nsends ``text`` to ``model_profile`` (null for the default). Only an ended session can go on.\n``text`` may be empty only with ``via`` ``golem``: the copy is made and nothing is sent.",
   "properties": {
     "model_profile": {
       "anyOf": [
@@ -21,8 +21,8 @@
       "type": "string"
     },
     "text": {
+      "default": "",
       "maxLength": 200000,
-      "minLength": 1,
       "title": "Text",
       "type": "string"
     },
@@ -37,7 +37,6 @@
   },
   "required": [
     "session_id",
-    "text",
     "via"
   ],
   "title": "ClaudeContinueParams",

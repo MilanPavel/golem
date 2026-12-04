@@ -57,6 +57,7 @@ def _external(session: SessionRecord, now: float) -> ExternalSession | None:
         cwd=session.cwd,
         live=claude_live(session.claude_mtime, now),
         read_only=True,
+        last_via=session.claude_via if session.claude_via in ("claude-code", "golem") else None,
     )
 
 

@@ -3171,12 +3171,13 @@ class ClaudeContinueParams(BaseModel):
     With ``via`` ``claude-code``, golem runs ``claude -p --resume`` for ``text`` and the session
     stays the same. With ``via`` ``golem``, the session is copied into a new golem chat that
     sends ``text`` to ``model_profile`` (null for the default). Only an ended session can go on.
+    ``text`` may be empty only with ``via`` ``golem``: the copy is made and nothing is sent.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     session_id: str = Field(min_length=1)
-    text: str = Field(min_length=1, max_length=200_000)
+    text: str = Field(default="", max_length=200_000)
     via: ClaudeContinueVia
     model_profile: str | None = Field(default=None, min_length=1)
 
