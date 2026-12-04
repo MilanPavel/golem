@@ -80,6 +80,10 @@ _LAST_RUN = (
     "(SELECT {col} FROM runs WHERE runs.session_id = s.session_id"
     " ORDER BY runs.started_at DESC, runs.rowid DESC LIMIT 1)"
 )
+CLAUDE_ORIGIN = "claude-code"
+"""A mirrored Claude Code session's origin, as in ``golem.sessions.summaries`` (which imports the
+store, so the store keeps its own copy). Such a session is not a run."""
+
 _HEADLESS = (
     "SELECT s.session_id, s.origin, s.created_at, r.routine_run_id, r.routine, r.scope, r.trigger,"
     " r.status AS fired_status, r.started_at AS fired_at, r.ended_at AS fired_end, r.reason AS"
@@ -94,7 +98,8 @@ _HEADLESS = (
     "  WHERE e.session_id = s.session_id AND e.type = 'session.completed'"
     "  ORDER BY e.seq DESC LIMIT 1) AS last_summary"
     " FROM sessions s LEFT JOIN routine_runs r ON r.session_id = s.session_id"
-    " WHERE COALESCE(s.origin, 'user') != 'user' AND s.parent_session_id IS NULL"
+    " WHERE COALESCE(s.origin, 'user') NOT IN ('user', '" + CLAUDE_ORIGIN + "')"
+    " AND s.parent_session_id IS NULL"
 )
 _ASK_STATUS = {"completed": "succeeded", "failed": "failed", "cancelled": "cancelled"}
 

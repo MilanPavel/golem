@@ -9,11 +9,12 @@ from typing import Literal
 
 import pytest
 
+from golem.sessions.summaries import CLAUDE_ORIGIN as SUMMARIES_CLAUDE_ORIGIN
 from golem.store.database import Database, DatabaseTooNewError
 from golem.store.events import EventLog
 from golem.store.migrations import MIGRATIONS
 from golem.store.records import RunRecords, SessionRecords
-from golem.store.routine_runs import RoutineRuns
+from golem.store.routine_runs import CLAUDE_ORIGIN, RoutineRuns
 from golem_protocol.events import (
     AgentSnapshot,
     ChatEvent,
@@ -283,6 +284,14 @@ async def test_a_helper_session_fills_the_columns_and_stays_out_of_the_lists(
     sessions = SessionRecords(database)
     assert [a.session.session_id for a in await sessions.recent(10)] == [_S]
     assert [run.session_id for run in await RoutineRuns(database).headless(10)] == []
+
+
+async def test_a_claude_code_session_is_not_a_run(database: Database) -> None:
+    log = EventLog(database)
+    data = SessionCreatedData(model_profile="remote", origin=CLAUDE_ORIGIN)
+    await log.append(_created().model_copy(update={"data": data}))
+    assert await RoutineRuns(database).headless(10) == []
+    assert CLAUDE_ORIGIN == SUMMARIES_CLAUDE_ORIGIN
 
 
 async def test_a_second_helper_for_the_same_call_and_index_is_refused(database: Database) -> None:
