@@ -49,6 +49,7 @@ public actor Connection {
     private var timers: [Int: Task<Void, Never>] = [:]
 
     private var attachments = Attachments()
+    private var eventRecorder: (@Sendable (String, Int, Data) -> Void)?
     private var outbox = Outbox()
     private var flushing = false
 
@@ -488,15 +489,31 @@ public actor Connection {
     /// reconnect the connection attaches again from the last `seq` it delivered.
     @discardableResult
     public func attach(sessionID: String, afterSeq: Int = 0) async throws -> SessionAttachResult {
+        try await attachDetailed(sessionID: sessionID, afterSeq: afterSeq).result
+    }
+
+    /// `attach`, and the lowest `seq` the Mac's log still holds when its answer says so (`first_seq`).
+    public func attachDetailed(sessionID: String, afterSeq: Int = 0) async throws -> (result: SessionAttachResult, firstSeq: Int?) {
         let followed = attachments.seen(sessionID) != nil
         attachments.track(sessionID, afterSeq: afterSeq)
         do {
             let params = SessionAttachParams(afterSeq: attachments.seen(sessionID), principal: nil, sessionID: sessionID)
-            return try await call("session.attach", params, as: SessionAttachResult.self)
+            let data = try await callRaw("session.attach", params: try JSONEncoder().encode(params))
+            let first = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["first_seq"] as? Int
+            guard let result = try? JSONDecoder().decode(SessionAttachResult.self, from: data) else {
+                throw ConnectionError.invalidResponse
+            }
+            return (result, first)
         } catch {
             if !followed { attachments.untrack(sessionID) }
             throw error
         }
+    }
+
+    /// Hands every event of a followed session to `recorder` (session id, `seq`, the JSON) before it is
+    /// delivered, so what is shown is already kept. Nil stops it.
+    public func setEventRecorder(_ recorder: (@Sendable (String, Int, Data) -> Void)?) {
+        eventRecorder = recorder
     }
 
     /// Stops following a session.
@@ -591,6 +608,9 @@ public actor Connection {
         guard let data = try? JSONSerialization.data(withJSONObject: params),
               let event = try? JSONDecoder().decode(GolemEvent.self, from: data)
         else { return }
+        if let recorder = eventRecorder, let sessionID = params["session_id"] as? String, let seq = params["seq"] as? Int {
+            recorder(sessionID, seq, data)
+        }
         for continuation in eventSubscribers.values { continuation.yield(event) }
     }
 

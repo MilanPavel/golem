@@ -185,9 +185,12 @@ private struct TranscriptList: View {
                     .accessibilityIdentifier("session.latest")
                 }
             }
+            .overlay(alignment: .bottom) {
+                NewCapsule(count: detail.newCount)
+            }
             .overlay {
                 switch detail.load {
-                case .loading where detail.chat.messages.isEmpty: ProgressView()
+                case .loading where detail.chat.messages.isEmpty: ChatSkeleton()
                 case .failed(let message) where detail.chat.messages.isEmpty:
                     ContentUnavailableView(message, systemImage: "exclamationmark.triangle")
                         .background(Theme.paper)
@@ -200,6 +203,54 @@ private struct TranscriptList: View {
     private func setAtBottom(_ value: Bool) {
         guard Date().timeIntervalSince(lastGrowth) > 0.3 else { return }
         atBottom = value
+    }
+}
+
+/// A quiet stand-in while a chat that was never opened on this phone is read: grey lines, no motion.
+private struct ChatSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            bar(0.45, trailing: true)
+            bar(0.85)
+            bar(0.6)
+            bar(0.35, trailing: true)
+            bar(0.8)
+        }
+        .padding()
+        .frame(maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Opening the chat")
+        .accessibilityIdentifier("session.skeleton")
+    }
+
+    private func bar(_ width: Double, trailing: Bool = false) -> some View {
+        RoundedRectangle(cornerRadius: 10)
+            .fill(Theme.line)
+            .frame(height: 38)
+            .containerRelativeFrame(.horizontal) { size, _ in size * width }
+            .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
+    }
+}
+
+/// "3 new" over the composer while the newest events arrive. It fades when they stop.
+private struct NewCapsule: View {
+    let count: Int
+
+    var body: some View {
+        Group {
+            if count > 0 {
+                Label("\(count) new", systemImage: "arrow.down")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.card)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Theme.ink.opacity(0.9), in: Capsule())
+                    .padding(.bottom, 10)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("session.new")
+            }
+        }
+        .animation(.easeOut(duration: 0.4), value: count > 0)
+        .allowsHitTesting(false)
     }
 }
 

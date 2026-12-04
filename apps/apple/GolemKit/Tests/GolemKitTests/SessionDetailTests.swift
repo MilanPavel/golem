@@ -81,6 +81,36 @@ private func session(_ id: String, cwd: String?, at: String) -> InboxSession {
 
 @Suite(.serialized, .timeLimit(.minutes(1)), .enabled(if: RelayProcess.bunPath != nil, "bun is not installed, so the relay cannot run"))
 struct SessionDetailTests {
+    @Test @MainActor func aChatReopenedOverTheRelayAttachesAfterTheLastStoredSeq() async throws {
+        let rig = try await SessionRig.make()
+        for index in 1...3 {
+            await rig.mac.record(session: "s1", type: "message.completed", data: message("m\(index)", role: "user", text: "q\(index)"))
+        }
+        await rig.connection.start()
+        await waitFor("connected") { await rig.connection.state == .connected }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("golem-\(UUID().uuidString)/events.sqlite")
+        let store = try EventStore(url: url)
+        await rig.connection.setEventRecorder { store.record(sessionID: $0, seq: $1, json: $2) }
+        let channel = ConnectionSessionChannel(connection: rig.connection)
+
+        let first = SessionDetailModel(sessionID: "s1", title: "Notes", channel: channel, store: store)
+        let firstRun = Task { await first.run() }
+        await waitFor("the replay") { await MainActor.run { first.chat.messages.count == 3 } }
+        firstRun.cancel()
+        await firstRun.value
+        await waitFor("the detach") { await rig.mac.detachCalls == ["s1"] }
+        #expect(await store.lastSeq(sessionID: "s1") == 3)
+
+        await rig.mac.record(session: "s1", type: "message.completed", data: message("m4", role: "user", text: "q4"))
+        let second = SessionDetailModel(sessionID: "s1", title: "Notes", channel: channel, store: store)
+        let secondRun = Task { await second.run() }
+        await waitFor("the new event") { await MainActor.run { second.chat.messages.count == 4 } }
+        #expect(await rig.mac.attachCalls.map(\.afterSeq) == [0, 3])
+        secondRun.cancel()
+        await secondRun.value
+        await rig.shutdown()
+    }
+
     @Test @MainActor func attachingFoldsTheReplayAndLiveEventsAndClosingDetaches() async throws {
         let rig = try await SessionRig.make()
         await rig.mac.record(session: "s1", type: "message.completed", data: message("m1", role: "user", text: "read notes"))

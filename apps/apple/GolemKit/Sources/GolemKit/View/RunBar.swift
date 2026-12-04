@@ -470,6 +470,16 @@ public final class SharedSessionChannel: SessionChannel, @unchecked Sendable {
         }
     }
 
+    public func attach(sessionId: String, afterSeq: Int) async throws -> SessionAttach {
+        lock.withLock { counts[sessionId, default: 0] += 1 }
+        do {
+            return try await base.attach(sessionId: sessionId, afterSeq: afterSeq)
+        } catch {
+            release(sessionId)
+            throw error
+        }
+    }
+
     public func detach(sessionId: String) async {
         if release(sessionId) { await base.detach(sessionId: sessionId) }
     }

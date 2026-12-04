@@ -25,6 +25,8 @@ protocol MacLink: AnyObject {
     var sessionChannel: any SessionChannel { get }
     /// Answers given while the Mac could not be reached, and what became of them.
     var pendingAnswers: PendingAnswers { get }
+    /// The phone's copy of the chats it opened. Nil when it could not be made.
+    var eventStore: EventStore? { get }
 }
 
 /// What the Mac tells about itself.
@@ -39,6 +41,7 @@ struct MacInfo: Equatable {
 final class ConnectionLink: MacLink {
     private let connection: Connection
     let pendingAnswers = PendingAnswers()
+    let eventStore: EventStore?
 
     var approvals: any ApprovalChannel { ConnectionApprovalChannel(connection: connection, pending: pendingAnswers) }
     var sessionChannel: any SessionChannel { ConnectionSessionChannel(connection: connection) }
@@ -60,9 +63,14 @@ final class ConnectionLink: MacLink {
 
     init(mac: PairedMac, key: any DeviceKey) {
         connection = Connection(config: mac.connectionConfig(), key: key)
+        let store = try? EventStore(url: EventStore.url(for: mac))
+        eventStore = store
         let connection = connection
         let pending = pendingAnswers
-        Task { pending.follow(await connection.outboxOutcomes()) }
+        Task {
+            if let store { await connection.setEventRecorder { store.record(sessionID: $0, seq: $1, json: $2) } }
+            pending.follow(await connection.outboxOutcomes())
+        }
     }
 
     func start() -> AsyncStream<ConnectionState> {
@@ -417,6 +425,8 @@ final class AppModel {
         runsTask = nil
         let old = link
         old?.pendingAnswers.clear()
+        // The chats kept on the phone go with the pairing.
+        if let store = old?.eventStore { Task { await store.destroy() } }
         link = nil
         sharedChannel = nil
         runBar.connect(nil)
@@ -499,7 +509,10 @@ final class AppModel {
 
     /// The model for a session or run screen. Nil without a link to the Mac.
     func sessionDetail(sessionID: String, title: String) -> SessionDetailModel? {
-        link.map { SessionDetailModel(sessionID: sessionID, title: title, channel: sharedChannel ?? $0.sessionChannel) }
+        link.map {
+            SessionDetailModel(
+                sessionID: sessionID, title: title, channel: sharedChannel ?? $0.sessionChannel, store: $0.eventStore)
+        }
     }
 
     /// The model for the new-task screen, with the folders sessions ran in. Nil without a link to the Mac.
