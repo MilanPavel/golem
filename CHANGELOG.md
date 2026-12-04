@@ -2,6 +2,54 @@
 
 What changed in each release of golem, newest first. `just release` writes each section from the commit messages on `main` ([CONTRIBUTING.md](CONTRIBUTING.md)), and the release pull request is the place to edit it. The GitHub release shows the same section. How a release is made is in [docs/sre.md](docs/sre.md), section 5.
 
+## [0.24.0] - 2026-12-04
+
+### Features
+
+- **relay:** the default relay is ready to deploy on Fly.io ([#1546](https://github.com/MilanPavel/golem/pull/1546)) ([#2214](https://github.com/MilanPavel/golem/pull/2214))
+- **client:** the iPhone app wears clay, and a stone golem wakes at launch ([#2226](https://github.com/MilanPavel/golem/pull/2226)) ([#2234](https://github.com/MilanPavel/golem/pull/2234))
+- **client:** the iPhone shows headings, lists and code blocks ([#1600](https://github.com/MilanPavel/golem/pull/1600)) ([#2235](https://github.com/MilanPavel/golem/pull/2235))
+- **client:** four tabs on the iPhone, and a Mac tab that can unpair ([#2227](https://github.com/MilanPavel/golem/pull/2227)) ([#2236](https://github.com/MilanPavel/golem/pull/2236))
+- **client:** the iPhone's chats are grouped by folder, with filters ([#2229](https://github.com/MilanPavel/golem/pull/2229)) ([#2239](https://github.com/MilanPavel/golem/pull/2239))
+- **client:** the iPhone opens on Home, and a swipe answers a safe request ([#2228](https://github.com/MilanPavel/golem/pull/2228)) ([#2240](https://github.com/MilanPavel/golem/pull/2240))
+- **client:** start a task on the iPhone by voice, in a folder and with a model ([#2232](https://github.com/MilanPavel/golem/pull/2232)) ([#2245](https://github.com/MilanPavel/golem/pull/2245))
+- **client:** the iPhone chat folds the work and answers in place ([#2230](https://github.com/MilanPavel/golem/pull/2230)) ([#2246](https://github.com/MilanPavel/golem/pull/2246))
+- **client:** the iPhone's Automations tab shows today's runs on a timeline ([#2233](https://github.com/MilanPavel/golem/pull/2233)) ([#2247](https://github.com/MilanPavel/golem/pull/2247))
+- **client:** a running task follows you across the iPhone's tabs ([#2231](https://github.com/MilanPavel/golem/pull/2231)) ([#2248](https://github.com/MilanPavel/golem/pull/2248))
+- **daemon:** read a Claude Code transcript into golem events ([#2250](https://github.com/MilanPavel/golem/pull/2250)) ([#2264](https://github.com/MilanPavel/golem/pull/2264))
+- **web:** Claude's mark for Claude Code sessions ([#2251](https://github.com/MilanPavel/golem/pull/2251)) ([#2263](https://github.com/MilanPavel/golem/pull/2263))
+- **protocol:** the contract for Claude Code sessions, with ADR-065 ([#2249](https://github.com/MilanPavel/golem/pull/2249)) ([#2265](https://github.com/MilanPavel/golem/pull/2265))
+- **cli:** golem hook and Claude Code hooks install ([#2254](https://github.com/MilanPavel/golem/pull/2254)) ([#2266](https://github.com/MilanPavel/golem/pull/2266))
+- **daemon:** Claude Code sessions show in golem's Sessions ([#2252](https://github.com/MilanPavel/golem/pull/2252)) ([#2267](https://github.com/MilanPavel/golem/pull/2267))
+- **web:** Settings › Claude Code ([#2256](https://github.com/MilanPavel/golem/pull/2256)) ([#2269](https://github.com/MilanPavel/golem/pull/2269))
+- **web:** Claude Code sessions in the list, read-only ([#2253](https://github.com/MilanPavel/golem/pull/2253)) ([#2270](https://github.com/MilanPavel/golem/pull/2270))
+- **tui:** Claude Code sessions, read-only, and their questions ([#2257](https://github.com/MilanPavel/golem/pull/2257)) ([#2271](https://github.com/MilanPavel/golem/pull/2271))
+- **daemon:** continue a Claude Code session in Claude Code or as a golem chat ([#2258](https://github.com/MilanPavel/golem/pull/2258)) ([#2272](https://github.com/MilanPavel/golem/pull/2272))
+- **daemon:** Claude Code's permission questions show in golem ([#2255](https://github.com/MilanPavel/golem/pull/2255)) ([#2273](https://github.com/MilanPavel/golem/pull/2273))
+- **web:** setup offers Claude Code on the Ready step ([#2268](https://github.com/MilanPavel/golem/pull/2268)) ([#2276](https://github.com/MilanPavel/golem/pull/2276))
+- **web:** continue an ended Claude Code session in Claude Code or golem ([#2259](https://github.com/MilanPavel/golem/pull/2259)) ([#2275](https://github.com/MilanPavel/golem/pull/2275))
+- **client:** the iPhone shows Claude Code sessions and their questions ([#2260](https://github.com/MilanPavel/golem/pull/2260)) ([#2278](https://github.com/MilanPavel/golem/pull/2278))
+- **daemon:** a Claude Code question answered in the terminal reads so, not denied ([#2274](https://github.com/MilanPavel/golem/pull/2274)) ([#2277](https://github.com/MilanPavel/golem/pull/2277))
+- **web:** the Claude Code page shows the folder golem reads, and Change… ([#2279](https://github.com/MilanPavel/golem/pull/2279)) ([#2280](https://github.com/MilanPavel/golem/pull/2280))
+- **client:** the iPhone tab bar gets one crafted icon set ([#2290](https://github.com/MilanPavel/golem/pull/2290)) ([#2295](https://github.com/MilanPavel/golem/pull/2295))
+- **web:** going back to a recent chat is instant ([#2292](https://github.com/MilanPavel/golem/pull/2292)) ([#2296](https://github.com/MilanPavel/golem/pull/2296))
+- **client:** the iPhone keeps chats on the phone, so they open at once ([#2289](https://github.com/MilanPavel/golem/pull/2289)) ([#2297](https://github.com/MilanPavel/golem/pull/2297))
+- **client:** a lost link on the iPhone never moves the screen ([#2291](https://github.com/MilanPavel/golem/pull/2291)) ([#2300](https://github.com/MilanPavel/golem/pull/2300))
+- **client:** the iPhone shows chats and Home offline ([#2293](https://github.com/MilanPavel/golem/pull/2293)) ([#2301](https://github.com/MilanPavel/golem/pull/2301))
+
+### Fixes
+
+- **client:** the iPhone stays connected, and the offline banner no longer covers the title ([#2215](https://github.com/MilanPavel/golem/pull/2215)) ([#2216](https://github.com/MilanPavel/golem/pull/2216))
+- **client:** Chats drops the connection header above its title ([#2229](https://github.com/MilanPavel/golem/pull/2229)) ([#2241](https://github.com/MilanPavel/golem/pull/2241))
+- **daemon:** a large Claude Code transcript no longer stops the watcher ([#2282](https://github.com/MilanPavel/golem/pull/2282)) ([#2283](https://github.com/MilanPavel/golem/pull/2283))
+- **client:** iPhone opens long sessions cleanly, groups Chats by date, filters Claude Code ([#2284](https://github.com/MilanPavel/golem/pull/2284)) ([#2285](https://github.com/MilanPavel/golem/pull/2285))
+- **relay:** the iPhone loads a long session to its end ([#2286](https://github.com/MilanPavel/golem/pull/2286)) ([#2287](https://github.com/MilanPavel/golem/pull/2287))
+- **daemon:** Claude Code sessions are no longer listed as runs ([#2298](https://github.com/MilanPavel/golem/pull/2298)) ([#2299](https://github.com/MilanPavel/golem/pull/2299))
+
+### Docs
+
+- a guide page for Claude Code in golem ([#2261](https://github.com/MilanPavel/golem/pull/2261)) ([#2281](https://github.com/MilanPavel/golem/pull/2281))
+
 ## [0.23.0] - 2026-12-03
 
 ### Features
