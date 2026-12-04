@@ -83,6 +83,15 @@ from golem.server.chat_edit import (
     chat_suggestion_dismiss,
     chat_suggestions,
 )
+from golem.server.claude_rpc import (
+    claude_continue,
+    claude_hook,
+    claude_hooks_install,
+    claude_hooks_remove,
+    claude_hooks_status,
+    claude_settings_get,
+    claude_settings_set,
+)
 from golem.server.data_rpc import (
     data_add,
     data_browse,
@@ -203,15 +212,6 @@ from golem.server.routines import (
     routine_update,
     run_list,
 )
-from golem.server.claude_rpc import (
-    claude_continue,
-    claude_hook,
-    claude_hooks_install,
-    claude_hooks_remove,
-    claude_hooks_status,
-    claude_settings_get,
-    claude_settings_set,
-)
 from golem.server.routing_edit import routing_get, routing_set
 from golem.server.serve_chat import serve_chat_run
 from golem.server.serve_rpc import (
@@ -292,13 +292,6 @@ from golem.tools.write import DIFF_CHARS, Change, apply, diff_counts, diff_text
 from golem.workflows.outputs import OutputError, marked_file
 from golem.workflows.service import WorkflowService
 from golem_protocol.commands import (
-    ClaudeContinueParams,
-    ClaudeHookParams,
-    ClaudeHooksInstallParams,
-    ClaudeHooksRemoveParams,
-    ClaudeHooksStatusParams,
-    ClaudeSettingsGetParams,
-    ClaudeSettingsSetParams,
     AgentsCopyParams,
     AgentsDeleteParams,
     AgentsGetParams,
@@ -340,6 +333,13 @@ from golem_protocol.commands import (
     ChatSetParams,
     ChatSuggestionDismissParams,
     ChatSuggestionsParams,
+    ClaudeContinueParams,
+    ClaudeHookParams,
+    ClaudeHooksInstallParams,
+    ClaudeHooksRemoveParams,
+    ClaudeHooksStatusParams,
+    ClaudeSettingsGetParams,
+    ClaudeSettingsSetParams,
     ConfigAllowance,
     ConfigGetParams,
     ConfigGetResult,

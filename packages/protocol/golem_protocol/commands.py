@@ -3118,10 +3118,11 @@ class ClaudeHooksStatusParams(BaseModel):
 
 class ClaudeHooksStatus(BaseModel):
     """``found`` is true when Claude Code's config folder exists, and ``session_count`` is how
-    many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every hook golem needs is in Claude Code's settings file.
-    ``missing`` names the hook events that are not. ``settings_path`` is the file golem edits,
-    null when Claude Code is not found on this Mac. ``cli_found`` is true when ``claude`` is on
-    the PATH, which a continue in Claude Code needs."""
+    many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every
+    hook golem needs is in Claude Code's settings file. ``missing`` names the hook events that
+    are not. ``settings_path`` is the file golem edits, null when Claude Code is not found on
+    this Mac. ``cli_found`` is true when ``claude`` is on the PATH, which a continue in Claude
+    Code needs."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
