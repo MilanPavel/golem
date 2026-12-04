@@ -20,9 +20,10 @@ const here = () => location.pathname + location.search;
 /** A user config that already has a server, so the Tools step is not offered. */
 const A_SERVER: McpServer = { name: "git", state: "running", command: "mcp-server-git", tools: [], schema_tokens: 0, config: "/h/config.toml", on_demand: true, enabled: null };
 
-type Options = { path?: string; rows?: SetupRow[]; pageKept?: boolean; servers?: McpServer[]; appInstall?: ReturnType<typeof createAppInstall> };
+type Hooks = Awaited<ReturnType<ReturnType<typeof fakeClient>["raw"]["claudeHooksStatus"]>>;
+type Options = { path?: string; rows?: SetupRow[]; pageKept?: boolean; servers?: McpServer[]; appInstall?: ReturnType<typeof createAppInstall>; hooks?: Hooks | Error };
 
-function mount(listing: ModelListResult, { path = "/", rows = OK_ROWS, pageKept = true, servers = [A_SERVER], appInstall }: Options = {}) {
+function mount(listing: ModelListResult, { path = "/", rows = OK_ROWS, pageKept = true, servers = [A_SERVER], appInstall, hooks }: Options = {}) {
   history.replaceState(null, "", path);
   const fake = fakeClient();
   const state = { listing };
@@ -30,6 +31,8 @@ function mount(listing: ModelListResult, { path = "/", rows = OK_ROWS, pageKept 
   fake.raw.setupStatus.mockResolvedValue({ rows });
   fake.raw.status.mockResolvedValue({ version: "0.5.0" });
   fake.raw.listMcp.mockResolvedValue({ servers });
+  if (hooks instanceof Error) fake.raw.claudeHooksStatus.mockRejectedValue(hooks);
+  else if (hooks !== undefined) fake.raw.claudeHooksStatus.mockResolvedValue(hooks);
   const doc = new EventTarget() as unknown as Document;
   (doc as { visibilityState: string }).visibilityState = "visible";
   const page = createPage(fake.client, { frame: fakeFrame(), doc, pageHost: createPageHost(async () => ({ kept: pageKept })), ...(appInstall === undefined ? {} : { appInstall }) });
@@ -433,4 +436,44 @@ test("Later at Engine comes back to Engine", async () => {
   await user.click(button("Finish setup"));
   expect(here()).toBe("/welcome");
   await screen.findByRole("heading", { level: 2, name: "How should golem think?" });
+});
+
+async function atReady(hooks?: Hooks | Error) {
+  const view = mount(RUNNING_LISTING, { path: "/welcome?step=ready", ...(hooks === undefined ? {} : { hooks }) });
+  await heading(/golem is ready|Almost ready/);
+  return view;
+}
+
+test("Ready offers Claude Code when it is found, with the hooks off until pressed", async () => {
+  const { fake, user } = await atReady();
+  expect(await screen.findByText("Claude Code found · 128 sessions")).toBeTruthy();
+  expect(screen.getByText("adds golem's hooks to Claude Code's settings.json")).toBeTruthy();
+  await user.click(button("Start chatting"));
+  expect(fake.raw.claudeHooksInstall).not.toHaveBeenCalled();
+  expect(fake.raw.setClaudeSettings).not.toHaveBeenCalled();
+});
+
+test("Ready: the switch saves show_sessions, the button installs the hooks and then reads On", async () => {
+  const { fake, user } = await atReady();
+  await screen.findByText("Claude Code found · 128 sessions");
+  await user.click(screen.getByRole("switch", { name: "Show its sessions in golem" }));
+  await waitFor(() => expect(fake.raw.setClaudeSettings).toHaveBeenCalledWith({ show_sessions: false }));
+  expect(fake.raw.claudeHooksInstall).not.toHaveBeenCalled();
+  fake.raw.claudeHooksStatus.mockResolvedValue({ found: true, installed: true, session_count: 128 });
+  await user.click(button("Turn on live status and questions"));
+  await waitFor(() => expect(fake.raw.claudeHooksInstall).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText("On")).toBeTruthy();
+  expect(button("Remove hooks")).toBeTruthy();
+});
+
+test("Ready has no Claude Code card when it is not found", async () => {
+  await atReady({ found: false, installed: false });
+  await wait();
+  expect(screen.queryByText(/Claude Code found/)).toBeNull();
+});
+
+test("Ready has no Claude Code card when the check fails", async () => {
+  await atReady(new Error("boom"));
+  await wait();
+  expect(screen.queryByText(/Claude Code found/)).toBeNull();
 });

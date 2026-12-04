@@ -21,6 +21,7 @@ import type { KeyProvider } from "../setup/setup-form.tsx";
 import { toolsSummary } from "../setup/tools-summary.ts";
 import { useSetupActions } from "../setup/use-setup-actions.ts";
 import { useTools } from "../setup/use-tools.ts";
+import { ClaudeOffer } from "./claude-card.tsx";
 import type { EngineChoice, OllamaPhase } from "./engine-step.tsx";
 import type { ReadyModel } from "./ready-step.tsx";
 import { finishWelcome, leaveWelcome, setPendingModel, setPullSpeed, useWelcomeProgress } from "./welcome-store.ts";
@@ -303,6 +304,7 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
         app: { offer: installOffer(appInstall.snapshot), host: location.host, onInstall: () => void appInstall.install() },
         fromSend: from === "send",
         onStart: () => void start(),
+        claude: <ClaudeOffer />,
       }}
     />
   );

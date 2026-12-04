@@ -30,6 +30,8 @@ export type ReadyStepProps = {
   /** The person came from a send that had no model: the button goes back to their message. */
   fromSend: boolean;
   onStart: () => void;
+  /** The Claude Code card, above the button; absent when Claude Code is not here. */
+  claude?: ReactNode;
 };
 
 function Line({ mark, name, waitWord, children }: { mark: CardMark; name: string; waitWord?: string; children: ReactNode }) {
@@ -45,7 +47,7 @@ function Line({ mark, name, waitWord, children }: { mark: CardMark; name: string
 const MODEL_MARK: Record<ReadyModel["kind"], CardMark> = { ready: "ok", downloading: "spin", failed: "fail", none: "attn" };
 
 /** Ready: what was set up, and the way into the chat. While the default model downloads it says `Almost ready.` and still lets the person start. */
-export function ReadyStep({ engine, model, tools, toolsSkipped, keepNote, app, fromSend, onStart }: ReadyStepProps) {
+export function ReadyStep({ engine, model, tools, toolsSkipped, keepNote, app, fromSend, onStart, claude }: ReadyStepProps) {
   const waiting = model.kind === "downloading";
   const lede = [
     waiting ? `${model.id} is still downloading. Start a chat now and golem answers once it's there, or wait here.` : null,
@@ -74,6 +76,7 @@ export function ReadyStep({ engine, model, tools, toolsSkipped, keepNote, app, f
           {tools}
         </Line>
       </ul>
+      {claude}
       <div className="flex items-center justify-center gap-2.5">
         <Button kind="ink" onClick={onStart}>
           {fromSend ? "Back to your message" : "Start chatting"}
