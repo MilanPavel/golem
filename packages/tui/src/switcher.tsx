@@ -3,7 +3,8 @@ import { Box, Text } from "ink";
 import { ROUTINE_MARK } from "@golem/view";
 
 import { FORK_TAG, type SwitcherRow } from "./switcher.ts";
-import { CLAY } from "./theme.ts";
+import { CLAUDE_TITLE_MARK } from "./claude-session.ts";
+import { CLAUDE_COLOR, CLAY } from "./theme.ts";
 
 /** The session list in place of the transcript. The first line is the key hint. */
 export function SwitcherView({
@@ -26,7 +27,7 @@ export function SwitcherView({
       </Text>
       {rows.length === 0 ? <Text dimColor>{empty}</Text> : null}
       {rows.flatMap((row) => {
-        const mark = row.routine ? `${ROUTINE_MARK} ` : "";
+        const mark = (row.routine ? `${ROUTINE_MARK} ` : "") + (row.claude ? CLAUDE_TITLE_MARK : "");
         const squares = (row.helpers.length > 0 ? row.helpers.length + 1 : 0) + (row.fork ? FORK_TAG.length + 1 : 0);
         const pad = " ".repeat(Math.max(1, columns - mark.length - row.title.length - squares - row.age.length - 5));
         const line = (
@@ -38,7 +39,8 @@ export function SwitcherView({
             >
               {` ${row.waiting ? "?" : row.queued ? "◌" : row.running ? "●" : "○"} `}
             </Text>
-            {row.routine ? <Text dimColor>{mark}</Text> : null}
+            {row.routine ? <Text dimColor>{`${ROUTINE_MARK} `}</Text> : null}
+            {row.claude ? <Text color={CLAUDE_COLOR}>{CLAUDE_TITLE_MARK}</Text> : null}
             <Text bold={row.current}>{row.title}</Text>
             {row.fork ? <Text dimColor>{` ${FORK_TAG}`}</Text> : null}
             {row.helpers.length > 0 ? (

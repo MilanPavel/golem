@@ -110,6 +110,8 @@ export type KeyPlace = {
   review?: boolean;
   /** Its draft is open in the editor. */
   reviewEdit?: boolean;
+  /** The open session is a Claude Code session: read-only, and its questions answer with y or n. */
+  claude?: boolean;
 };
 
 export type ScrollToward = "up" | "down" | "start" | "end";
@@ -139,6 +141,7 @@ export type KeyEffect =
   | { kind: "approve"; decision: "allow" | "allow_session" | "allow_always" | "deny" }
   | { kind: "consent"; answer: "session" | "once" | "local" }
   | { kind: "consent-show" }
+  | { kind: "claude-copy" }
   | { kind: "helper-ask"; answer: HelperAskAnswer }
   | { kind: "helpers-run"; run: boolean; cheaper?: boolean }
   | { kind: "ask-next" }
@@ -182,6 +185,7 @@ type KeyWhen = {
   askPages?: boolean;
   review?: boolean;
   reviewEdit?: boolean;
+  claude?: boolean;
 };
 
 export type KeyBinding = {
@@ -250,6 +254,7 @@ export const KEYS: readonly KeyBinding[] = [
   ...helperAskKeys(),
   ...useHelpersKeys(),
   ...approvalKeys(),
+  ...claudeKeys(),
   ...checksKeys(),
   ...consentKeys(),
   {
@@ -612,12 +617,21 @@ function approvalKeys(): KeyBinding[] {
     description: string,
     press: { name?: PressName; input?: string },
     decision: "allow" | "allow_session" | "allow_always" | "deny",
+    claude?: boolean,
   ): KeyBinding => ({
     id,
     label,
     contexts: ["approval"],
     description,
-    when: { ...press, overlay: false, switcher: false, approval: true, approvalEdit: false, useHelpers: false },
+    when: {
+      ...press,
+      overlay: false,
+      switcher: false,
+      approval: true,
+      approvalEdit: false,
+      useHelpers: false,
+      ...(claude === undefined ? {} : { claude }),
+    },
     run: () => ({ kind: "approve", decision }),
   });
   const scroll = (
@@ -648,6 +662,7 @@ function approvalKeys(): KeyBinding[] {
       "Allows the call, and this tool for the rest of the session.",
       { input: "s" },
       "allow_session",
+      false,
     ),
     answer(
       "approve-always",
@@ -655,6 +670,7 @@ function approvalKeys(): KeyBinding[] {
       "Allows the call, and writes a rule to ~/.golem/config.toml so it never asks again.",
       { input: "w" },
       "allow_always",
+      false,
     ),
     answer("deny", "d", "Denies the waiting tool call. Esc does the same.", { input: "d" }, "deny"),
     {
@@ -662,10 +678,34 @@ function approvalKeys(): KeyBinding[] {
       label: "e",
       contexts: ["approval"],
       description: "Opens the call's arguments as JSON to edit, then allow once.",
-      when: { input: "e", overlay: false, switcher: false, approval: true, approvalEdit: false, useHelpers: false },
+      when: { input: "e", overlay: false, switcher: false, approval: true, approvalEdit: false, useHelpers: false, claude: false },
       run: () => ({ kind: "edit-args" }),
     },
     answer("deny-esc", "Esc", "Denies the waiting tool call.", { name: "escape" }, "deny"),
+  ];
+}
+
+/** A Claude Code session is read-only: y and n answer its question, and c copies it to a golem chat. */
+function claudeKeys(): KeyBinding[] {
+  const answer = (id: string, input: string, description: string, decision: "allow" | "deny"): KeyBinding => ({
+    id,
+    label: input,
+    contexts: ["approval"],
+    description,
+    when: { input, overlay: false, switcher: false, approval: true, approvalEdit: false, useHelpers: false, claude: true },
+    run: () => ({ kind: "approve", decision }),
+  });
+  return [
+    answer("claude-allow", "y", "While a Claude Code session asks: allows the call, by Claude Code's rules.", "allow"),
+    answer("claude-deny", "n", "While a Claude Code session asks: denies the call.", "deny"),
+    {
+      id: "claude-copy",
+      label: "c",
+      contexts: ["composer"],
+      description: "In a read-only Claude Code session: copies it to a golem chat.",
+      when: { input: "c", overlay: false, switcher: false, approval: false, claude: true, draftEmpty: true, connected: true },
+      run: () => ({ kind: "claude-copy" }),
+    },
   ];
 }
 
@@ -860,7 +900,8 @@ export function pressKey(place: KeyPlace, press: Press): KeyEffect {
     place.connected &&
     !place.busy &&
     !place.overlay &&
-    !place.switcher
+    !place.switcher &&
+    place.claude !== true
   ) {
     return { kind: "insert", text: press.input };
   }
@@ -1052,6 +1093,9 @@ function whenMatches(when: KeyWhen, place: KeyPlace, press: Press): boolean {
     return false;
   }
   if (when.review !== undefined && when.review !== (place.review === true)) {
+    return false;
+  }
+  if (when.claude !== undefined && when.claude !== (place.claude === true)) {
     return false;
   }
   if (when.reviewEdit !== undefined && when.reviewEdit !== (place.reviewEdit === true)) {
