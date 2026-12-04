@@ -246,6 +246,7 @@ export function fakeClient() {
     forkSession: vi.fn<PageClient["forkSession"]>(async () => ({ session_id: "s_fork" }) as never),
     closeSession: vi.fn<PageClient["closeSession"]>(async () => ({}) as never),
     sendMessage: vi.fn<PageClient["sendMessage"]>(async () => ({}) as never),
+    continueClaude: vi.fn<PageClient["continueClaude"]>(async (sessionId) => ({ session_id: sessionId })),
     cancelRun: vi.fn<PageClient["cancelRun"]>(async () => ({}) as never),
     stopHelper: vi.fn<PageClient["stopHelper"]>(async () => ({ stopped: true })),
     respondApproval: vi.fn<PageClient["respondApproval"]>(async () => ({}) as never),

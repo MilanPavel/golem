@@ -14,6 +14,7 @@ import { hasMod, modShortcut } from "../../ui/platform.ts";
 import type { SessionModel, SessionView } from "../../store/session-store.ts";
 import { closeHelperNotOf, closeHelperOf, Transcript, useHelperOpen } from "../chat/index.ts";
 import { ClaudeDock, SessionDock } from "../composer/index.ts";
+import { NewSessionModelChip } from "./model-chip-new.tsx";
 import { TodoList, useDrawerOpen } from "../drawer/index.ts";
 import { ChangesTab, checksBadge, ChecksTab, FilesTab, hasSteps, StepsTab, Workbench, WORKBENCH_ID, type WorkbenchTab } from "../workbench/index.ts";
 import { closeModelDialog, ModelDialog, useModelDialogOpen } from "../models/index.ts";
@@ -51,7 +52,7 @@ export function TranscriptSlot({ id }: { id: string }) {
 /** The meter, the composer, and the key hints. */
 export function DockSlot({ id }: { id: string }) {
   const claude = claudeOf(useSessionList().find((session) => session.session_id === id));
-  return claude === null ? <SessionDock key={id} sessionId={id} /> : <ClaudeDock key={id} sessionId={id} />;
+  return claude === null ? <SessionDock key={id} sessionId={id} /> : <ClaudeDock key={id} sessionId={id} golemModel={<NewSessionModelChip />} />;
 }
 
 /** The one model dialog of the session. The model chip and `/model` open it; it closes with the session. */
