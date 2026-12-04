@@ -1,4 +1,7 @@
 export const CLAY = "#C4783A";
+// Claude's mark, the one a Claude Code session shows (the web and iPhone draw the same mark in #D97757).
+export const CLAUDE_MARK = "✻";
+export const CLAUDE_COLOR = "#D97757";
 export const LOGO_BODY = "#9C6B3C";
 export const LOGO_EYE = "#2A1408";
 export const QUESTION_BG = "#2A241C";
