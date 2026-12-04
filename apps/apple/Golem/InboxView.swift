@@ -46,11 +46,6 @@ struct InboxView: View {
                 Text(Self.dateLine(Date())).font(.subheadline).foregroundStyle(Theme.muted).padding(.top, 8)
                 Text(Self.greeting(Date())).font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
                 macPill
-                if let stale = model.staleText {
-                    Text("Last known \u{b7} \(stale)")
-                        .font(.footnote).foregroundStyle(Theme.muted).padding(.top, 6)
-                        .accessibilityIdentifier("inbox.stale")
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             mascot(inbox)
@@ -58,11 +53,14 @@ struct InboxView: View {
     }
 
     private var macPill: some View {
-        let connected = model.connection == .connected
-        let text = model.banner?.cause == .noNetwork
-            ? "No network" : ConnectionHeader.describe(model.connection, mac: model.macName)
+        let line = LinkLine(model.linkStatus.display)
+        // A drop shorter than the wait shows nothing, so until then the pill keeps saying connected.
+        let held = model.connection == .macUnreachable || model.connection == .relayUnreachable
+        let shown: ConnectionState = held ? .connected : model.connection
+        let connected = shown == .connected
+        let text = line?.text ?? ConnectionHeader.describe(shown, mac: model.macName)
         return HStack(spacing: 6) {
-            Circle().fill(connected ? Theme.ok : Theme.warn).frame(width: 8, height: 8)
+            Circle().fill(line?.color ?? (connected ? Theme.ok : Theme.warn)).frame(width: 8, height: 8)
             Text(text).font(.caption).foregroundStyle(Theme.ink).accessibilityIdentifier("connection.state")
         }
         .padding(.vertical, 4)

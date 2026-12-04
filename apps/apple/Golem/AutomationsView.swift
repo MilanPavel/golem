@@ -31,6 +31,7 @@ struct AutomationsView: View {
         let rows = automationRows(dots)
         return VStack(alignment: .leading, spacing: 0) {
             Text("Automations").font(.largeTitle.weight(.bold)).foregroundStyle(Theme.ink).padding(.top, 4)
+            LinkSubline(status: model.linkStatus)
             Text("Today").sectionStyle().padding(.top, 18).padding(.bottom, 8)
             DayRibbon(dots: dots, now: now)
             if dots.isEmpty {

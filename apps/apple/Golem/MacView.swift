@@ -72,7 +72,10 @@ struct MacView: View {
                     .foregroundStyle(state.awake ? Color.green : Color.orange)
                     .accessibilityIdentifier("mac.state")
             }
-            if let line = detailLine {
+            if model.linkStatus.isDown, let banner = model.banner {
+                Text("\(banner.title). \(banner.detail)").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("mac.why")
+            } else if let line = detailLine {
                 Text(line).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("mac.detail")
             }
         }

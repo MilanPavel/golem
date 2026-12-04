@@ -99,6 +99,7 @@ struct SessionListView: View {
                 .font(.system(size: 34, weight: .bold))
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
+            LinkSubline(status: model.linkStatus).padding(.vertical, -8)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
                 TextField("Search chats", text: $query)

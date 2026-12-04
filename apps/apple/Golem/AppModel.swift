@@ -181,10 +181,22 @@ enum Badge {
 final class AppModel {
     private(set) var screen: Screen
     private(set) var macName = ""
-    private(set) var connection: ConnectionState = .stopped(.stopped)
+    private(set) var connection: ConnectionState = .stopped(.stopped) { didSet { syncLinkStatus() } }
     private(set) var listError: String?
     /// Whether the phone itself has a network. It tells "no network" from "can't reach the relay".
-    private(set) var networkAvailable = true
+    private(set) var networkAvailable = true { didSet { syncLinkStatus() } }
+    /// How a lost link reads on screen: the sublines, the capsule and the Mac tab's dot.
+    let linkStatus = LinkStatus(capsuleTime: AppModel.capsuleTime)
+
+    private static var capsuleTime: Duration {
+        #if DEBUG
+        // `-uiTestCapsuleSeconds N` keeps the capsule up longer, for a slow test to see it.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let at = arguments.firstIndex(of: "-uiTestCapsuleSeconds"), at + 1 < arguments.count,
+           let seconds = Int(arguments[at + 1]) { return .seconds(seconds) }
+        #endif
+        return LinkStatus.capsuleTime
+    }
     /// When the Inbox was last read from, or pushed to by, the Mac.
     private(set) var lastUpdated: Date?
     /// What `daemon.status` last said, and when the Mac answered.
@@ -455,6 +467,7 @@ final class AppModel {
     /// reads them from the session's events first; a tap while one is loading is ignored.
     func present(item: InboxItem) {
         guard let link, item.kind == .approval, item.callId != nil, !openingApproval else { return }
+        if connection != .connected { linkStatus.noteActionNeedsMac() }
         // Its answer is queued; there is nothing to decide until the Mac has dealt with it.
         if let callId = item.callId, link.pendingAnswers.isWaiting(callId: callId) { return }
         openingApproval = true
@@ -484,7 +497,9 @@ final class AppModel {
         if decision == .deny { await sheet.deny() } else { await sheet.allowOnce() }
         switch sheet.phase {
         case .answered, .answeredElsewhere: return .sent
-        case .queued: return .queued
+        case .queued:
+            linkStatus.noteActionNeedsMac()
+            return .queued
         default: return .failed
         }
     }
@@ -569,6 +584,15 @@ final class AppModel {
     }
 
     // MARK: - Offline
+
+    private func syncLinkStatus() {
+        switch connection {
+        case .stopped: linkStatus.update(.up)
+        case .connected: linkStatus.update(networkAvailable ? .up : .offline)
+        case .connecting: linkStatus.update(networkAvailable ? .reconnecting : .offline)
+        case .macUnreachable, .relayUnreachable: linkStatus.update(.offline)
+        }
+    }
 
     /// The banner for the connection now, or nil when all is well.
     var banner: OfflineBanner? {
