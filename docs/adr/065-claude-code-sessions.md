@@ -53,7 +53,7 @@ New methods:
 
 `claude.hook` is local because only `golem hook`, on the Unix socket, calls it. `claude.continue` is `device` so the iPhone can use it. The other `claude.*` methods change settings files, so they are for the browser and not for a phone.
 
-Until its ticket lands, each handler answers one error: code `-32029` with `data.reason = "not_ready"`.
+Until its ticket lands, each handler answers one error: code `-32030` with `data.reason = "not_ready"`.
 
 ### Hooks report live state and carry questions
 

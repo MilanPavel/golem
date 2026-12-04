@@ -131,6 +131,20 @@ EDIT_METHODS = frozenset(
 CHANGE_METHODS = frozenset({"changes.commit", "changes.revert", "helper.apply"})
 """The RPC methods that write files for a change set."""
 
+CLAUDE_CODE_METHODS = frozenset(
+    {
+        "claude.hook",
+        "claude.settings.get",
+        "claude.settings.set",
+        "claude.hooks.status",
+        "claude.hooks.install",
+        "claude.hooks.remove",
+        "claude.continue",
+    }
+)
+"""The RPC methods for Claude Code sessions on this machine (ADR-065). A serve golem has no
+shell, so it refuses them: Claude Code is a local program that runs its own tools."""
+
 LOCAL_MODEL_METHODS = frozenset(
     {
         "ollama.install",
@@ -369,6 +383,8 @@ def refused(caps: Capabilities, method: str) -> str | None:
         return "this golem is in serve mode: its settings are read-only"
     if not caps.shell and method in CHANGE_METHODS:
         return "this golem is in serve mode: it does not write files"
+    if not caps.shell and method in CLAUDE_CODE_METHODS:
+        return "this golem is in serve mode: it shows no Claude Code sessions"
     if not caps.local_models and method in LOCAL_MODEL_METHODS:
         return "this golem is in serve mode: it runs no local model server"
     if not caps.devices and method in DEVICE_METHODS:
@@ -396,6 +412,7 @@ def secret_store(caps: Capabilities | None = None) -> SecretStore:
 __all__ = [
     "APP_METHODS",
     "CHANGE_METHODS",
+    "CLAUDE_CODE_METHODS",
     "DEVICE_METHODS",
     "EDIT_METHODS",
     "LOCAL_MODEL_METHODS",

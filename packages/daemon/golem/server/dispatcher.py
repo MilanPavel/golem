@@ -60,7 +60,7 @@ HELPER_CONFLICT = -32027
 ASK_CANCELLED = -32028
 """``workflow.propose`` stopped by ``workflow.propose.cancel``; the page does not show an error."""
 
-NOT_READY = -32029
+NOT_READY = -32030
 """A ``claude.*`` method whose ticket has not landed yet (ADR-065).
 
 ``data.reason`` is ``not_ready``.

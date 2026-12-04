@@ -15,6 +15,7 @@ from golem.config import load_settings
 from golem.modes import (
     APP_METHODS,
     CHANGE_METHODS,
+    CLAUDE_CODE_METHODS,
     DEVICE_METHODS,
     EDIT_METHODS,
     LOCAL_MODEL_METHODS,
@@ -182,7 +183,9 @@ async def test_serve_reports_its_mode(short_home: Path, clean_env: None) -> None
 
 
 async def test_personal_is_unchanged(short_home: Path, clean_env: None) -> None:
-    for method in EDIT_METHODS | CHANGE_METHODS | LOCAL_MODEL_METHODS | DEVICE_METHODS:
+    for method in (
+        EDIT_METHODS | CHANGE_METHODS | CLAUDE_CODE_METHODS | LOCAL_MODEL_METHODS | DEVICE_METHODS
+    ):
         assert refused(PERSONAL, method) is None
     assert Policy(None).ask_denied is False
     app, task = await start_daemon(short_home)
@@ -212,7 +215,14 @@ def test_no_module_but_modes_and_config_compares_the_mode() -> None:
 
 
 def test_every_method_is_refused_or_allowed_in_serve() -> None:
-    groups = [EDIT_METHODS, CHANGE_METHODS, LOCAL_MODEL_METHODS, DEVICE_METHODS, SERVE_METHODS]
+    groups = [
+        EDIT_METHODS,
+        CHANGE_METHODS,
+        CLAUDE_CODE_METHODS,
+        LOCAL_MODEL_METHODS,
+        DEVICE_METHODS,
+        SERVE_METHODS,
+    ]
     for name in standard_methods():
         homes = sum(name in group for group in groups)
         assert homes == 1, (
@@ -229,3 +239,8 @@ def test_an_app_may_call_only_methods_a_serve_golem_answers() -> None:
     assert not any(name.startswith("serve.key.") for name in APP_METHODS)
     assert "session.create" not in APP_METHODS
     assert "connection.identify_app" not in APP_METHODS
+
+
+def test_serve_refuses_claude_code() -> None:
+    for method in sorted(CLAUDE_CODE_METHODS):
+        assert refused(SERVE, method) is not None
