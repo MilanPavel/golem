@@ -280,6 +280,22 @@ struct ConnectionTests {
         await rig.shutdown()
     }
 
+    @Test func aLinkBusyWithAReplayIsNotDeclaredDeadWhileFramesArrive() async throws {
+        let rig = try await Rig.make()
+        await rig.connection.start()
+        await eventually("connected") { await rig.connection.state == .connected }
+        await rig.mac.emit(session: "big")
+        _ = try await rig.connection.attach(sessionID: "big")
+        // The ping replies wait behind the replay; the events keep coming, for longer than the link timeout.
+        await rig.mac.setAnswerPings(false)
+        for _ in 0..<25 {
+            await rig.mac.emit(session: "big")
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        #expect(await rig.connection.state == .connected)
+        await rig.shutdown()
+    }
+
     @Test func theMacAcceptsThePingsSoAQuietLinkStaysUp() async throws {
         let rig = try await Rig.make()
         let states = await rig.connection.states()

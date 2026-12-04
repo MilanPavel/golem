@@ -1,13 +1,14 @@
 import GolemKit
 import SwiftUI
 
-/// The Chats tab: the Mac's sessions grouped by folder, with a search field and filter chips.
+/// The Chats tab: the Mac's sessions grouped by time, with a search field and filter chips.
 struct SessionListView: View {
     let model: AppModel
     @State private var path: [SessionRoute] = []
     @State private var newTask: NewTaskModel?
     @State private var query = ""
     @State private var filter: ChatFilter = .all
+    @State private var source: ChatSource = .all
     @State private var renaming: InboxSession?
 
     var body: some View {
@@ -63,8 +64,17 @@ struct SessionListView: View {
         return filter
     }
 
+    /// The source that is on: with no Claude Code session left, it falls back to Everywhere.
+    private var shownSource: ChatSource {
+        hasClaudeSessions(model.sessions.sessions) ? source : .all
+    }
+
+    private func sections(now: Double) -> [ChatSection] {
+        chatSections(model.sessions.sessions, query: query, filter: shownFilter, source: shownSource, now: now)
+    }
+
     private func list(now: Double) -> some View {
-        let sections = chatSections(model.sessions.sessions, query: query, filter: shownFilter)
+        let sections = sections(now: now)
         return List {
             Section {
                 header
@@ -74,7 +84,7 @@ struct SessionListView: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             ForEach(sections, id: \.id) { section in
-                folderSection(section, now: now)
+                timeSection(section, now: now)
             }
             footer
         }
@@ -108,6 +118,10 @@ struct SessionListView: View {
                 chip("All", .all, id: "all")
                 chip("Needs you", .needsYou, id: "needs")
                 chip("Running", .running, id: "running")
+                if hasClaudeSessions(model.sessions.sessions) {
+                    sourceChip("golem", .golem, id: "golem")
+                    sourceChip("Claude Code", .claudeCode, id: "claude")
+                }
                 ForEach(chatFolders(model.sessions.sessions), id: \.self) { folder in
                     chip(folderName(folder), .folder(folder), id: "folder.\(folderName(folder))")
                 }
@@ -116,8 +130,16 @@ struct SessionListView: View {
     }
 
     private func chip(_ title: String, _ value: ChatFilter, id: String) -> some View {
-        let on = shownFilter == value
-        return Button { filter = value } label: {
+        chipButton(title, on: shownFilter == value, id: id) { filter = value }
+    }
+
+    /// A source chip turns the source on; tapping it again goes back to Everywhere.
+    private func sourceChip(_ title: String, _ value: ChatSource, id: String) -> some View {
+        chipButton(title, on: shownSource == value, id: "source.\(id)") { source = shownSource == value ? .all : value }
+    }
+
+    private func chipButton(_ title: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Text(title)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(on ? Theme.paper : Theme.ink)
@@ -131,13 +153,18 @@ struct SessionListView: View {
         .accessibilityIdentifier("chats.chip.\(id)")
     }
 
-    private func folderSection(_ section: ChatSection, now: Double) -> some View {
+    private func timeSection(_ section: ChatSection, now: Double) -> some View {
         Section {
             ForEach(section.sessions) { session in
                 row(session, now: now)
             }
         } header: {
-            FolderHeader(path: section.path)
+            Text(section.label.rawValue)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.muted)
+                .textCase(nil)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("chats.section.\(section.label.rawValue)")
         }
     }
 
@@ -173,7 +200,7 @@ struct SessionListView: View {
             Text(error).foregroundStyle(Theme.bad).listRowBackground(Color.clear)
         } else if model.sessions.sessions.isEmpty, model.connection == .connected {
             Text("The Mac has no sessions yet.").foregroundStyle(Theme.muted).listRowBackground(Color.clear)
-        } else if chatSections(model.sessions.sessions, query: query, filter: shownFilter).isEmpty {
+        } else if sections(now: nowMilliseconds(Date())).isEmpty {
             Text("No chats match.")
                 .foregroundStyle(Theme.muted)
                 .listRowBackground(Color.clear)
@@ -182,43 +209,16 @@ struct SessionListView: View {
     }
 }
 
-/// A folder's color square with its initial, its name and its path.
-private struct FolderHeader: View {
-    let path: String?
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(initial)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(color, in: RoundedRectangle(cornerRadius: 7))
-            Text(name)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-            Spacer()
-            Text(shown)
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.muted)
-                .lineLimit(1)
-                .truncationMode(.head)
-        }
-        .textCase(nil)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("chats.section.\(name)")
-    }
-
-    private var name: String { path.map(folderName) ?? "No folder" }
-    private var initial: String { path.map(folderInitial) ?? "?" }
-    private var shown: String { path.map(folderPath) ?? "" }
-    private var color: Color { path.map { Color(hex: folderColor($0)) } ?? Theme.muted }
-}
-
 private struct ChatRow: View {
     let session: InboxSession
     let title: String
     let age: String
+
+    /// The folder, then what the session is doing.
+    private func subtitle(_ preview: String) -> String {
+        let folder = session.cwd.map { folderName($0) } ?? ""
+        return [folder, preview].filter { !$0.isEmpty }.joined(separator: " \u{b7} ")
+    }
 
     var body: some View {
         let status = chatStatus(session)
@@ -230,12 +230,10 @@ private struct ChatRow: View {
                     .font(.system(size: 14.5, weight: .semibold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
-                if !preview.isEmpty {
-                    Text(preview)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
-                }
+                Text(subtitle(preview))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 4) {

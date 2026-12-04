@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Chats tab against the fake Mac's `folders` scenario: five chats in three folders.
+/// The Chats tab against the fake Mac's `folders` scenario: six chats in three folders.
 final class ChatsUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -18,16 +18,40 @@ final class ChatsUITests: XCTestCase {
 
     private func row(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.buttons["chats.row.\(id)"] }
 
-    func testSectionsFollowTheFoldersAndRowsAreSortedByStatus() {
+    func testSectionsFollowTimeAndRowsAreNewestFirst() {
         let app = launch()
-        for name in ["golem", "golem-docs", "notes"] {
+        for name in ["Today", "Yesterday", "Previous 7 days"] {
             XCTAssertTrue(app.otherElements["chats.section.\(name)"].exists || app.staticTexts["chats.section.\(name)"].exists, name)
         }
-        // golem: Running (f2) comes before Idle (f1).
-        XCTAssertLessThan(row(app, "f2").frame.minY, row(app, "f1").frame.minY)
+        // Today: Running f2 (1 min) is newest, then Needs you f4 (3 min), then Idle f1 (40 min).
+        XCTAssertLessThan(row(app, "f2").frame.minY, row(app, "f4").frame.minY)
+        XCTAssertLessThan(row(app, "f4").frame.minY, row(app, "f1").frame.minY)
+        XCTAssertLessThan(row(app, "f1").frame.minY, row(app, "f5").frame.minY)
         XCTAssertTrue(row(app, "f4").label.contains("Needs you"))
         XCTAssertTrue(row(app, "f2").label.contains("Running"))
         XCTAssertTrue(row(app, "f5").label.contains("Idle"))
+        XCTAssertTrue(row(app, "f1").label.contains("golem"), "the folder shows on the row")
+    }
+
+    func testTheClaudeCodeSourceChipShowsOnlyClaudeCodeRows() {
+        let app = launch()
+        app.buttons["chats.chip.source.claude"].tap()
+        XCTAssertTrue(row(app, "f6").waitForExistence(timeout: 5))
+        XCTAssertFalse(row(app, "f1").exists)
+        XCTAssertFalse(row(app, "f2").exists)
+        app.buttons["chats.chip.source.golem"].tap()
+        XCTAssertTrue(row(app, "f1").waitForExistence(timeout: 5))
+        XCTAssertFalse(row(app, "f6").exists)
+        app.buttons["chats.chip.source.golem"].tap()
+        XCTAssertTrue(row(app, "f6").waitForExistence(timeout: 5))
+    }
+
+    func testALongClaudeCodeSessionOpensWithoutTheUnreachableOverlay() {
+        let app = launch()
+        row(app, "f6").tap()
+        XCTAssertTrue(app.staticTexts["session.msg.a40"].waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertFalse(app.staticTexts["Your Mac is not reachable."].exists)
     }
 
     func testChipsFilter() {

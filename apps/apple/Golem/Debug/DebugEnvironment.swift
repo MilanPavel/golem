@@ -66,7 +66,7 @@ enum FakeScenario: String {
     case automations
     /// One task running, with todos and two helpers: the running-task bar and its sheet.
     case runbar
-    /// Five chats in three folders: one runs, one waits, three are idle.
+    /// Six chats in three folders: one runs, one waits, three are idle, and one (`f6`) is a long Claude Code session.
     case folders
     /// The Mac cannot be reached.
     case disconnected
@@ -117,6 +117,7 @@ final class FakeLink: MacLink {
             chat("f3", "Write the release notes", "idle", in: "/Users/me/code/golem-docs", minutesAgo: 120),
             waiting,
             chat("f5", "Plan the week", "idle", in: "/Users/me/notes", minutesAgo: 60 * 30),
+            Self.claude(chat("f6", "claude sessions", "idle", in: "/Users/me/code/golem", minutesAgo: 60 * 24 * 3)),
         ]
     }
 

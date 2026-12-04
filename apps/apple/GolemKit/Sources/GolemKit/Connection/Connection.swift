@@ -38,6 +38,9 @@ public actor Connection {
     private var assembler = LineAssembler()
     private var channelOpen = false
     private var heartbeat: Task<Void, Never>?
+    /// When the last frame from the Mac arrived. A long replay keeps the link busy, so a `ping` reply
+    /// waits behind it; frames still coming are as good a sign of life as the reply.
+    private var lastFrameAt = Date.distantPast
     private var watchdog: Task<Void, Never>?
     private var reachedConnected = false
 
@@ -314,6 +317,7 @@ public actor Connection {
 
     private func handleFrame(_ data: Data) throws {
         guard let frame = RelayWire.parseFrame(data), frame.sid == sid else { return }
+        lastFrameAt = Date()
         if initiator != nil {
             guard let (_, ready) = try initiator?.readMessage2(frame.noise) else { return }
             initiator = nil
@@ -417,14 +421,22 @@ public actor Connection {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
                 guard !Task.isCancelled else { return }
+                if await self.frameSeen(within: interval) { continue }
                 do {
                     _ = try await self.heartbeatPing(token: token, timeout: timeout)
                 } catch {
+                    // A reply stuck behind a long replay is no dead link while frames still arrive.
+                    let slow = error as? ConnectionError == .timedOut
+                    if slow, await self.frameSeen(within: timeout) { continue }
                     await self.linkDied(token: token)
                     return
                 }
             }
         }
+    }
+
+    private func frameSeen(within seconds: Double) -> Bool {
+        Date().timeIntervalSince(lastFrameAt) < seconds
     }
 
     private func heartbeatPing(token: Int, timeout: Double) async throws -> Data {
