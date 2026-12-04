@@ -149,7 +149,8 @@ public final class ApprovalSheetModel {
     /// A phone with neither Face ID nor a passcode cannot save a rule or allow a risky tool.
     public var canProve: Bool { authenticator.isAvailable() }
     public var showsAllowOnce: Bool { !onceNeedsProof || canProve }
-    public var showsAlwaysAllow: Bool { canProve }
+    /// Claude Code keeps its own rules: golem saves none for it, so there is no "Always allow".
+    public var showsAlwaysAllow: Bool { canProve && !request.fromClaude }
     public var ruleNote: String { alwaysAllowNote(request, deviceName: deviceName) }
 
     /// Whether the buttons are off: an answer is on its way.

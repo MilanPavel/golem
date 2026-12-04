@@ -68,6 +68,27 @@ public struct InboxPending: Codable, Equatable {
     }
 }
 
+/// Where a mirrored session came from (`external` in the summary). The transcript path and the source
+/// id never go to the phone, so only the tool and its state are read.
+public struct InboxExternal: Codable, Sendable, Equatable {
+    /// `claude-code`.
+    public var tool: String?
+    /// `working`, `waiting`, `idle` or `ended`.
+    public var live: String?
+    public var readOnly: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case tool, live
+        case readOnly = "read_only"
+    }
+
+    public init(tool: String? = nil, live: String? = nil, readOnly: Bool? = nil) {
+        self.tool = tool
+        self.live = live
+        self.readOnly = readOnly
+    }
+}
+
 /// The part of a session summary the Inbox and the session list read.
 public struct InboxSession: Codable, Equatable, Identifiable {
     public var sessionId: String
@@ -86,14 +107,22 @@ public struct InboxSession: Codable, Equatable, Identifiable {
     public var waitLine: String?
     public var helpersRunning: Int?
     public var helpersWaiting: Int?
+    /// Who started the session: `user`, `cli`, `claude-code` and so on. An older daemon leaves it out.
+    public var origin: String?
+    /// Set on a mirrored session only.
+    public var external: InboxExternal?
 
     public var id: String { sessionId }
+
+    /// A Claude Code session that golem mirrors. The phone reads it and never writes to it.
+    public var isClaudeCode: Bool { origin == "claude-code" || external?.tool == "claude-code" }
 
     enum CodingKeys: String, CodingKey {
         case title, status, pending, step, cwd
         case sessionId = "session_id", pendingItems = "pending_items", parentSessionId = "parent_session_id"
         case updatedAt = "updated_at", createdAt = "created_at", waitLine = "wait_line"
         case helpersRunning = "helpers_running", helpersWaiting = "helpers_waiting"
+        case origin, external
     }
 
     public init(
@@ -156,6 +185,10 @@ public struct InboxItem: Equatable, Identifiable {
     public var sent: [String]
     /// For a paid question: what does not go.
     public var notSent: [String]
+    /// The question comes from a Claude Code session.
+    public var fromClaude: Bool = false
+    /// The session's folder, when the Mac says it.
+    public var cwd: String?
 
     public var id: String { "\(sessionId)/\(callId ?? "consent")/\(since)" }
 }
@@ -205,9 +238,16 @@ private func fileName(_ path: String) -> String {
     return name.isEmpty ? path : name
 }
 
-private func headline(_ pending: InboxPending) -> String {
+/// Claude Code's tool names as golem's tools are called, so one rule reads both.
+let claudeToolNames: [String: String] = [
+    "Bash": "shell", "Edit": "edit_file", "MultiEdit": "edit_file", "Write": "write_file", "Read": "read_file",
+    "Glob": "glob", "Grep": "grep", "LS": "list_dir", "WebFetch": "web_fetch", "WebSearch": "web_search",
+]
+
+private func headline(_ pending: InboxPending, claude: Bool = false) -> String {
     if pending.kind == .consent { return "Use a paid model for this message?" }
-    let name = pending.name ?? ""
+    let raw = pending.name ?? ""
+    let name = claude ? claudeToolNames[raw] ?? raw : raw
     let subject = oneLine(pending.subject)
     if name == "edit_file" && !subject.isEmpty {
         let counts = pending.added != nil && pending.removed != nil ? " +\(pending.added!) \u{2212}\(pending.removed!)" : ""
@@ -267,7 +307,7 @@ public func inboxItems(_ sessions: [InboxSession], now: Double) -> [InboxItem] {
                 sessionTitle: title ?? untitled,
                 kind: pending.kind,
                 callId: approval ? pending.callId : nil,
-                headline: headline(pending),
+                headline: headline(pending, claude: session.isClaudeCode),
                 source: approval ? pending.source : nil,
                 since: pending.since,
                 age: ageText(pending.since, now: now),
@@ -277,7 +317,9 @@ public func inboxItems(_ sessions: [InboxSession], now: Double) -> [InboxItem] {
                 count: max(1, pending.count ?? 1),
                 answerSessionId: helper?.sessionId ?? session.sessionId,
                 sent: approval ? [] : pending.sent ?? [],
-                notSent: approval ? [] : pending.notSent ?? []
+                notSent: approval ? [] : pending.notSent ?? [],
+                fromClaude: session.isClaudeCode,
+                cwd: session.cwd
             ))
         }
     }

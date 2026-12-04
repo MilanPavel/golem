@@ -83,6 +83,31 @@ final class InboxUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["approval.title"].exists)
     }
 
+    func testAClaudeCodeQuestionShowsItsMarkAndAFolderAndAllows() {
+        let app = launch("claude")
+        let top = any(app, "deck.top")
+        XCTAssertTrue(top.waitForExistence(timeout: 10))
+        XCTAssertTrue(top.label.contains("Claude Code"))
+        XCTAssertTrue(top.label.contains("Claude Code \u{b7} golem"))
+        XCTAssertTrue(top.label.contains("README.md"))
+        XCTAssertTrue(app.buttons["deck.allow"].waitForExistence(timeout: 5))
+        top.swipeRight()
+        XCTAssertTrue(any(app, "inbox.empty").waitForExistence(timeout: 10))
+    }
+
+    func testAClaudeCodeChatCarriesTheMarkAndOpensWithoutAComposer() {
+        let app = launch("claude")
+        XCTAssertTrue(app.tabBars.buttons["Chats"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Chats"].tap()
+        let row = app.buttons["chats.row.cc2"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Claude Code"))
+        row.tap()
+        XCTAssertTrue(any(app, "session.readonly").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Continue on your Mac"].exists)
+        XCTAssertFalse(app.textFields["session.composer"].exists)
+    }
+
     func testASwipeLeftDeniesTheTopCard() {
         let app = launch("needs")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Needs you \u{b7} 2")).firstMatch.waitForExistence(timeout: 10))

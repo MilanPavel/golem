@@ -56,6 +56,8 @@ enum FakeScenario: String {
     case empty
     /// Two sessions wait for an approval.
     case needs
+    /// Claude Code: one session asks to read a file (a swipe allows it), another is idle.
+    case claude
     /// A safe read waits first (a swipe allows it), then a shell command (a swipe is refused).
     case safe
     /// One run in progress and one finished today, nothing waiting.
@@ -118,6 +120,27 @@ final class FakeLink: MacLink {
         ]
     }
 
+    /// Two mirrored Claude Code sessions in `/Users/me/code/golem`: one asks to read a file, one is idle.
+    private nonisolated static func claudeChats() -> [InboxSession] {
+        let pending = InboxPending(
+            kind: .approval, since: iso(120), callId: "call-cc1", name: "Read", subject: "README.md",
+            source: "Claude Code's rules")
+        let asking = InboxSession(
+            sessionId: "cc1", title: "iPhone timeline #2233 follow-up", status: "waiting", pending: pending,
+            updatedAt: iso(120))
+        let quiet = InboxSession(sessionId: "cc2", title: "Claude sessions plan", status: "idle", updatedAt: iso(3600))
+        return [asking, quiet].map { claude($0) }
+    }
+
+    /// The session as a mirrored Claude Code session in the golem folder.
+    private nonisolated static func claude(_ row: InboxSession) -> InboxSession {
+        var session = row
+        session.cwd = "/Users/me/code/golem"
+        session.origin = "claude-code"
+        session.external = InboxExternal(tool: "claude-code", live: "idle", readOnly: true)
+        return session
+    }
+
     private nonisolated static func approval(_ id: String, title: String, subject: String, minutesAgo: Double) -> InboxSession {
         InboxSession(
             sessionId: id, title: title, status: "waiting",
@@ -165,6 +188,8 @@ final class FakeLink: MacLink {
                 Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 4),
                 Self.approval("s2", title: "Upgrade httpx", subject: "uv lock --upgrade", minutesAgo: 1),
             ])
+        case .claude:
+            list.replace(with: Self.claudeChats())
         case .safe:
             list.replace(with: [
                 InboxSession(
@@ -260,6 +285,12 @@ final class FakeLink: MacLink {
                 sessionId: item.answerSessionId, callId: "call-s4", name: "read_file", subject: "README.md",
                 path: "README.md", folder: "~/code/shop", origin: item.sessionTitle, source: "rule: read")
         }
+        if item.callId == "call-cc1" {
+            return ApprovalRequest(
+                sessionId: item.answerSessionId, callId: "call-cc1", name: "Read", subject: "README.md",
+                path: "README.md", folder: "~/code/golem", origin: item.sessionTitle, source: "Claude Code's rules",
+                fromClaude: true)
+        }
         let command = Self.commands[item.callId ?? ""] ?? "true"
         return ApprovalRequest(
             sessionId: item.answerSessionId, callId: item.callId ?? "", name: "shell", command: command, subject: command,
@@ -323,6 +354,10 @@ enum DebugApprovals {
             sessionId: "s1", callId: "call-mcp", name: "mcp__linear__create_issue",
             argsText: "{\n  \"team\": \"Web\",\n  \"title\": \"NPE in checkout\"\n}", folder: "~/code/shop",
             origin: "NPE in checkout", source: "built-in default")),
+        ("claude", "Claude Code command", ApprovalRequest(
+            sessionId: "cc1", callId: "call-claude", name: "Bash", command: "git push -u origin fix/timeline-midnight",
+            subject: "git push -u origin fix/timeline-midnight", folder: "~/code/golem",
+            origin: "iPhone timeline #2233 follow-up", source: "Claude Code's rules", fromClaude: true)),
         ("elsewhere", "Answered on the Mac", ApprovalRequest(
             sessionId: "s1", callId: "call-elsewhere", name: "read_file", subject: "README.md", path: "README.md",
             folder: "~/code/shop", origin: "Upgrade httpx", source: "built-in default")),

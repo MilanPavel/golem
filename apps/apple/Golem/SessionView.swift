@@ -59,6 +59,7 @@ struct SessionScreen: View {
         VStack(spacing: 1) {
             Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             HStack(spacing: 4) {
+                if session?.isClaudeCode == true { ClaudeMarkView(size: 11) }
                 if let folder = session?.cwd {
                     Circle().fill(Color(hex: folderColor(folder))).frame(width: 7, height: 7)
                     Text("\(folderName(folder)) \u{b7} \(statusWord)")
@@ -95,7 +96,11 @@ struct SessionScreen: View {
             TranscriptList(
                 model: model, detail: detail, sessionID: route.sessionID, title: title, folder: session?.cwd,
                 onBranch: { messageID in branchChat(detail, at: messageID) }, onDiff: { diffTool = $0 })
-            Composer(detail: detail, folder: session?.cwd)
+            if session?.isClaudeCode == true {
+                ReadOnlyBar()
+            } else {
+                Composer(detail: detail, folder: session?.cwd)
+            }
         }
         .task { await detail.run() }
         .toolbar {
