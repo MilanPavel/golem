@@ -146,7 +146,7 @@ struct ApprovalCard: View {
         case .answeredElsewhere?: return ApprovalSheetModel.answeredElsewhereText
         default: break
         }
-        return tool.approval?.answer.map { approvalAnswerText($0.decision, fromPhone: false) }
+        return tool.approval?.answer.map { approvalAnswerText($0.decision, fromPhone: false, elsewhere: $0.elsewhere) }
     }
 
     var body: some View {

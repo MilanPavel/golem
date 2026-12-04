@@ -1055,6 +1055,11 @@ test("approval.resolved records each decision as the answer", () => {
   assert.equal(always.messages[0]?.tools?.[0]?.approval?.answer?.rule, "edit_file(x) → allow");
 });
 
+test("approval.resolved answered_in terminal marks the answer as answered elsewhere", () => {
+  const state = approvalEvents({ decision: "deny", answered_in: "terminal" }).reduce(reduceChat, emptyChat);
+  assert.deepEqual(state.messages[0]?.tools?.[0]?.approval?.answer, { decision: "deny", rule: null, edited: false, elsewhere: true });
+});
+
 test("approval.resolved with edited arguments marks the answer edited", () => {
   const state = approvalEvents({ decision: "allow", args: { path: "y" } }).reduce(reduceChat, emptyChat);
   const tool = state.messages[0]?.tools?.[0];

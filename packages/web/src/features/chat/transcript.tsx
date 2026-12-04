@@ -1,4 +1,4 @@
-import { BUILD_TEXT, turnFooterLine, canTryStronger, lastQuestion, NO_STRONGER_NOTICE, STRONGER_ACTION, strongerLabel, helperLine, isDelegate, openPlan, displayToolName, groupTurns, stepCount, stepMark, summarizeSteps, turnFooter, LIVE_OUTPUT_CHARS, thinkingLine, unreadCallNotice, writingLabel, REPLY_CUT_NOTE, type ChatMessage, type ChatState, type Detail, type HelperBatch, type IsLocal, isLocalFrom, type StepMark, type ToolBlock, type WritingBlock, noticesAfter, type ChatNotice, turnSources, type TurnSource, checksOf, checksSummary, turnRoutedNote, sessionModelOf, type SessionModelRef, rewoundLine, UNDO_WAIT } from "@golem/view";
+import { ANSWERED_ELSEWHERE, BUILD_TEXT, turnFooterLine, canTryStronger, lastQuestion, NO_STRONGER_NOTICE, STRONGER_ACTION, strongerLabel, helperLine, isDelegate, openPlan, displayToolName, groupTurns, stepCount, stepMark, summarizeSteps, turnFooter, LIVE_OUTPUT_CHARS, thinkingLine, unreadCallNotice, writingLabel, REPLY_CUT_NOTE, type ChatMessage, type ChatState, type Detail, type HelperBatch, type IsLocal, isLocalFrom, type StepMark, type ToolBlock, type WritingBlock, noticesAfter, type ChatNotice, turnSources, type TurnSource, checksOf, checksSummary, turnRoutedNote, sessionModelOf, type SessionModelRef, rewoundLine, UNDO_WAIT } from "@golem/view";
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useConfig, useDataList, usePageActions, usePageActionsOrNull, usePulls, useSession, useSessionList, useModelList, useTurnCards } from "../../store/page-context.tsx";
 import type { PageActions } from "../../store/page.ts";
@@ -50,6 +50,9 @@ function ToolResult({ tool }: { tool: ToolBlock }) {
         </span>
       );
     case "failed":
+      if (tool.approval?.answer?.elsewhere === true) {
+        return <span className="whitespace-nowrap text-muted">{ANSWERED_ELSEWHERE}</span>;
+      }
       if (tool.approval?.answer?.decision === "deny") {
         return (
           <span className="whitespace-nowrap text-deny">

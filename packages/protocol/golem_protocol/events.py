@@ -1114,6 +1114,10 @@ class ApprovalResolvedData(BaseModel):
     ``allow_always`` wrote an allow rule, and ``rule`` names it. ``args`` are
     the arguments the user edited the call to, when they did. ``device`` is the id of the
     paired phone that answered, and null for an answer from a browser or a terminal.
+    ``answered_in`` is ``"terminal"`` when nobody answered in golem: a Claude Code question
+    that timed out, was answered in Claude Code's terminal, lost its hook or was left by a
+    restart. ``decision`` is then ``deny`` for a client that does not know the field, and a
+    client that does shows "Answered in the terminal", not "Denied".
     """
 
     model_config = _CONFIG
@@ -1125,6 +1129,7 @@ class ApprovalResolvedData(BaseModel):
     rule: str | None = None
     args: dict[str, Any] | None = None
     device: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    answered_in: Literal["terminal"] | None = None
 
 
 class SessionCreatedEvent(BaseModel):

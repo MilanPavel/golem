@@ -170,6 +170,7 @@ private let editDiff = "--- a/src/cart.ts\n+++ b/src/cart.ts\n@@ -10,3 +10,3 @@\
     #expect(approvalAnswerText(.allow, fromPhone: true) == "Allowed once from the iPhone")
     #expect(approvalAnswerText(.deny, fromPhone: true) == "Denied from the iPhone")
     #expect(approvalAnswerText(.allowAlways, fromPhone: false) == "Always allowed")
+    #expect(approvalAnswerText(.deny, fromPhone: false, elsewhere: true) == "Answered in the terminal")
 }
 
 @Test func theModelAndDurationComeFromTheEvents() {

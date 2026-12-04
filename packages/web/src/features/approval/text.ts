@@ -1,4 +1,4 @@
-import type { ApprovalAnswer, ToolBlock, ApprovalChoice } from "@golem/view";
+import { ANSWERED_ELSEWHERE, type ApprovalAnswer, type ToolBlock, type ApprovalChoice } from "@golem/view";
 import { squeezeArgs } from "../chat/format.ts";
 
 /** What the question is about: a file's name (the path in `full`), the daemon's subject, or the arguments. */
@@ -23,6 +23,7 @@ function squeezeSubject(subject: string): string {
 
 /** The line under an answered approval, without its mark. */
 export function verdictText(answer: ApprovalAnswer): string {
+  if (answer.elsewhere === true) return ANSWERED_ELSEWHERE;
   switch (answer.decision) {
     case "allow":
       return answer.edited ? "Allowed once, with edited arguments" : "Allowed once";
@@ -59,6 +60,7 @@ export function keyDecision(key: string): ApprovalChoice | null {
 /** What the chip in the steps says after the tool's name: `this chat`, `always`, `once`, `denied`, or `not answered`. */
 export function chipText(answer: ApprovalAnswer | undefined): string {
   if (answer === undefined) return "not answered";
+  if (answer.elsewhere === true) return "answered in the terminal";
   switch (answer.decision) {
     case "allow":
       return answer.edited ? "once · edited" : "once";

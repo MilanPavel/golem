@@ -11,7 +11,7 @@
 * The hook waits up to ``wait_seconds`` for that answer. No answer in time, a hook whose process
   went away, or a later hook or tool result of the same session (the terminal answered) ends the
   question: ``approval.resolved`` and ``run.completed`` are logged, and the hook answers nothing,
-  so Claude Code asks in the terminal.
+  so Claude Code asks in the terminal. The log says ``answered_in="terminal"``, not a denial.
 
 An open question lives in this process only. After a restart :meth:`ClaudeQuestions.recover`
 ends the ones left in the log, because the hook that asked is gone.
@@ -272,15 +272,15 @@ class ClaudeQuestions:
     async def _end(
         self,
         question: _Question,
-        decision: ApprovalDecision = "deny",
+        decision: ApprovalDecision | None = None,
         rule: str | None = None,
         device: str | None = None,
     ) -> None:
         """Log the end of the question once: ``approval.resolved``, then ``run.completed``.
 
-        With no answer from golem, the log says ``deny`` because the protocol has no word for
-        "answered in the terminal" (``approval.resolved`` has no note); the transcript lines that
-        follow show what the terminal chose."""
+        With no answer from golem (``decision`` None) the log says ``answered_in="terminal"``,
+        with ``deny`` as the decision for a client that does not know the field; the transcript
+        lines that follow show what the terminal chose."""
         if self._open.get(question.session_id) is not question:
             return
         del self._open[question.session_id]
@@ -291,10 +291,11 @@ class ClaudeQuestions:
             ApprovalResolvedData(
                 call_id=question.call_id,
                 name=question.name,
-                decision=decision,
+                decision="deny" if decision is None else decision,
                 subject=question.subject,
                 rule=rule,
                 device=device,
+                answered_in="terminal" if decision is None else None,
             ),
         )
         await self._log.emit(
@@ -321,6 +322,7 @@ class ClaudeQuestions:
                             name=waiting.name,
                             decision="deny",
                             subject=waiting.subject,
+                            answered_in="terminal",
                         ),
                     )
                 await self._log.emit(session_id, run_id, "run.completed", EmptyEventData())

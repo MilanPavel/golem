@@ -29,6 +29,8 @@ public struct ApprovalAnswer {
     public var decision: Decision
     public var rule: String?
     public var edited: Bool
+    /// True when nobody answered in golem and the terminal did (a Claude Code question). `decision` is then `deny`.
+    public var elsewhere: Bool = false
 }
 
 /// The question asked about a tool call, and the answer once there is one.
@@ -297,7 +299,7 @@ extension ChatState {
     private mutating func resolveApproval(_ event: ApprovalResolvedEvent) {
         let edited = event.data.args
         updateTool(event.data.callID) { tool in
-            let answer = ApprovalAnswer(decision: event.data.decision, rule: event.data.rule, edited: edited != nil)
+            let answer = ApprovalAnswer(decision: event.data.decision, rule: event.data.rule, edited: edited != nil, elsewhere: event.data.answeredIn == .terminal)
             var approval = tool.approval ?? ToolApproval(source: "", subject: event.data.subject)
             approval.answer = answer
             if let edited { tool.args = edited }

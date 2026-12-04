@@ -577,3 +577,18 @@ test("a running delegate call says what its helper does", () => {
   assert.equal(rows[0]?.startsWith("▾ delegate · explorer · qwen3:27b"), true);
   assert.equal(rows[2], "    ↳ reading src/router.py…");
 });
+
+test("a question answered in the terminal reads so, dim, and never denied", () => {
+  const tool: ToolBlock = {
+    callId: "c1",
+    name: "Bash",
+    args: { command: "git push" },
+    status: "done",
+    approval: { source: "Claude Code's rules", subject: "git push", answer: { decision: "deny", rule: null, edited: false, elsewhere: true } },
+  };
+  const spans = toolLines(tool, 80, false).flat();
+  const shown = spans.map((span) => span.text).join("");
+  assert.match(shown, /Answered in the terminal/);
+  assert.doesNotMatch(shown, /denied/i);
+  assert.equal(spans.find((span) => span.text.includes("Answered in the terminal"))?.dim, true);
+});

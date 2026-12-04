@@ -466,6 +466,17 @@ private func event(_ type: String, seq: Int, session: String = "s1", run: String
     #expect(tool.args["cmd"]?.value as? String == "pwd")
 }
 
+@Test func aQuestionAnsweredInTheTerminalIsMarkedElsewhere() throws {
+    var state = emptyChat
+    state.apply(try event("run.started", seq: 1, data: "{}"))
+    state.apply(try event("message.started", seq: 2, data: #"{"message_id":"m1","role":"assistant"}"#))
+    state.apply(try event("tool.requested", seq: 3, data: #"{"call_id":"c1","message_id":"m1","name":"Bash","args":{"command":"ls"}}"#))
+    state.apply(try event("approval.needed", seq: 4, data: #"{"call_id":"c1","name":"Bash","args":{"command":"ls"},"source":"rule"}"#))
+    state.apply(try event("approval.resolved", seq: 5, data: #"{"call_id":"c1","name":"Bash","decision":"deny","answered_in":"terminal"}"#))
+    let answer = try #require(state.messages[0].tools?.first?.approval?.answer)
+    #expect(answer.elsewhere && answer.decision == .deny)
+}
+
 @Test func aFailedRunShowsItsMessageAndAShutdownCancelIsNoticed() throws {
     var state = emptyChat
     state.apply(try event("run.started", seq: 1, data: "{}"))

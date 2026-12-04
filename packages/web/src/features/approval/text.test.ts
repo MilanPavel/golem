@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { APPROVAL_KEYS, approvalKey, approvalTarget, keyDecision, verdictText } from "./text.ts";
+import { APPROVAL_KEYS, approvalKey, approvalTarget, chipText, keyDecision, verdictText } from "./text.ts";
 
 test("the target is the file name, the subject, or the arguments", () => {
   expect(approvalTarget({ path: "a/b/c.ts" }, "x")).toEqual({ short: "c.ts", full: "a/b/c.ts" });
@@ -18,6 +18,8 @@ test("a subject that says nothing is no target", () => {
 test("verdicts and keys", () => {
   expect(verdictText({ decision: "allow_always", rule: null, edited: false })).toBe("Always allowed");
   expect(verdictText({ decision: "deny", rule: null, edited: false })).toBe("Denied");
+  expect(verdictText({ decision: "deny", rule: null, edited: false, elsewhere: true })).toBe("Answered in the terminal");
+  expect(chipText({ decision: "deny", rule: null, edited: false, elsewhere: true })).toBe("answered in the terminal");
   expect(keyDecision("Enter")).toBe("allow");
   expect(keyDecision("x")).toBeNull();
 });
