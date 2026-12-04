@@ -30,14 +30,17 @@ public struct ApprovalRequest: Equatable, Identifiable, Sendable {
     public var source: String
     /// For an MCP tool: whether its server marks it read-only. Nil when the app does not know.
     public var mcpReadOnly: Bool?
+    /// The question comes from Claude Code: its tool names are mapped, and no rule is saved for it.
+    public var fromClaude: Bool
 
     public var id: String { "\(sessionId)/\(callId)" }
 
     public init(
         sessionId: String, callId: String, name: String, command: String? = nil, subject: String? = nil,
         diff: String? = nil, argsText: String = "", path: String? = nil, folder: String? = nil, origin: String,
-        helper: String? = nil, source: String = "", mcpReadOnly: Bool? = nil
+        helper: String? = nil, source: String = "", mcpReadOnly: Bool? = nil, fromClaude: Bool = false
     ) {
+        self.fromClaude = fromClaude
         self.sessionId = sessionId
         self.callId = callId
         self.name = name
@@ -56,7 +59,7 @@ public struct ApprovalRequest: Equatable, Identifiable, Sendable {
     /// From an `approval.needed` event as the transcript holds it.
     public init(
         pending: PendingApproval, sessionId: String, origin: String, folder: String?, helper: String? = nil,
-        subject: String? = nil, mcpReadOnly: Bool? = nil
+        subject: String? = nil, mcpReadOnly: Bool? = nil, fromClaude: Bool = false
     ) {
         func text(_ key: String) -> String? {
             guard let value = pending.args[key]?.value as? String, !value.isEmpty else { return nil }
@@ -65,15 +68,23 @@ public struct ApprovalRequest: Equatable, Identifiable, Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let json = (try? encoder.encode(pending.args)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
-        let isShell = pending.name == "shell" || pending.name == "shell_unsandboxed"
+        let name = fromClaude ? claudeToolNames[pending.name] ?? pending.name : pending.name
+        let isShell = name == "shell" || name == "shell_unsandboxed"
+        let path = text("path") ?? (fromClaude ? text("file_path") : nil)
         self.init(
             sessionId: sessionId, callId: pending.callId, name: pending.name,
             command: isShell ? text("command") : nil,
-            subject: subject ?? text("command") ?? text("path"),
+            subject: subject ?? text("command") ?? path,
             diff: pending.diff.flatMap { $0.isEmpty ? nil : $0 },
-            argsText: pending.args.isEmpty ? "" : json, path: text("path"), folder: folder, origin: origin,
-            helper: helper, source: pending.source, mcpReadOnly: mcpReadOnly
+            argsText: pending.args.isEmpty ? "" : json, path: path, folder: folder, origin: origin,
+            helper: helper, source: pending.source, mcpReadOnly: mcpReadOnly, fromClaude: fromClaude
         )
+    }
+
+    /// The line over the sheet: `Claude Code · golem` for a Claude Code question, else who asks.
+    public var originLine: String {
+        guard fromClaude else { return helper.map { "\(origin) \u{b7} \($0)" } ?? origin }
+        return folder.map { "Claude Code \u{b7} \(folderName($0))" } ?? "Claude Code"
     }
 
     /// What the monospace block shows: the command, else the diff, else the arguments.
@@ -105,7 +116,7 @@ func isInside(path: String, folder: String) -> Bool {
 /// on a path outside the folder, an MCP tool its server does not mark read-only, and a tool the app
 /// does not recognise. The lock-screen action (14.6.2) calls this too.
 public func isRiskyApproval(_ request: ApprovalRequest) -> Bool {
-    let name = request.name
+    let name = request.fromClaude ? claudeToolNames[request.name] ?? request.name : request.name
     if readTools.contains(name) { return false }
     if name == "shell" || name == "shell_unsandboxed" { return true }
     if name == "write_file" || name == "edit_file" {
@@ -145,7 +156,8 @@ extension ApprovalRequest {
     public init(item: InboxItem, folder: String?) {
         self.init(
             sessionId: item.answerSessionId, callId: item.callId ?? "", name: "tool", subject: item.headline,
-            folder: folder, origin: item.sessionTitle, helper: item.helper?.name, source: item.source ?? "")
+            folder: folder, origin: item.sessionTitle, helper: item.helper?.name, source: item.source ?? "",
+            fromClaude: item.fromClaude)
     }
 }
 
@@ -185,6 +197,7 @@ public enum ApprovalRequestLoader {
         if !wasFollowed { try? await connection.detach(sessionID: sessionId) }
         guard let pending else { return nil }
         return ApprovalRequest(
-            pending: pending, sessionId: sessionId, origin: item.sessionTitle, folder: folder, helper: item.helper?.name)
+            pending: pending, sessionId: sessionId, origin: item.sessionTitle, folder: folder, helper: item.helper?.name,
+            fromClaude: item.fromClaude)
     }
 }

@@ -368,16 +368,32 @@ private struct DeckCardView: View {
     }
 
     private var who: some View {
+        HStack(spacing: 8) {
+            if item?.fromClaude == true {
+                ClaudeBadge()
+            } else {
+                iconBadge
+            }
+            Text(whoText).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+        }
+    }
+
+    private var iconBadge: some View {
+        Image(systemName: icon)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.clay)
+            .frame(width: 24, height: 24)
+            .background(Theme.claySoft, in: RoundedRectangle(cornerRadius: 7))
+    }
+
+    /// `Claude Code · golem` for a Claude Code question, else the session and the rule that asks.
+    private var whoText: String {
+        if let item, item.fromClaude {
+            return item.cwd.map { "Claude Code \u{b7} \(folderName($0))" } ?? "Claude Code"
+        }
         let name = item?.sessionTitle ?? "Review"
         let source = item?.source.flatMap { $0.isEmpty ? nil : " \u{b7} \($0)" } ?? ""
-        return HStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.clay)
-                .frame(width: 24, height: 24)
-                .background(Theme.claySoft, in: RoundedRectangle(cornerRadius: 7))
-            Text("\(name)\(source)").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
-        }
+        return "\(name)\(source)"
     }
 
     private var icon: String {
@@ -408,9 +424,16 @@ private struct DeckCardView: View {
 
     private var wordsForCard: DeckWords {
         switch card {
-        case .item(let item): DeckWords(headline: item.headline)
+        case .item(let item): item.fromClaude ? claudeWords(item) : DeckWords(headline: item.headline)
         case .review(let run): DeckWords(headline: "Read the draft of \(runName(run))")
         }
+    }
+
+    /// The mock's card: the session's title, with the command under it.
+    private func claudeWords(_ item: InboxItem) -> DeckWords {
+        var words = DeckWords(headline: item.headline)
+        words.title = item.sessionTitle
+        return words
     }
 
     private var ageLine: String? {

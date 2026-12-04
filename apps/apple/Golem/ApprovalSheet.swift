@@ -12,7 +12,7 @@ struct ApprovalSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(request.helper.map { "\(request.origin) \u{b7} \($0)" } ?? request.origin)
+                    Text(request.originLine)
                         .font(.caption.weight(.semibold))
                         .textCase(.uppercase)
                         .foregroundStyle(.secondary)
@@ -106,7 +106,7 @@ struct ApprovalSheet: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("approval.rule")
-            } else if !model.canProve {
+            } else if !model.canProve && !model.request.fromClaude {
                 Text("This phone has no Face ID or passcode, so it cannot save a rule or allow this tool.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

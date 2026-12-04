@@ -150,15 +150,22 @@ struct SessionListView: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("chats.row.\(session.sessionId)")
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("Archive", systemImage: "archivebox") {
-                Task { await model.archive(sessionID: session.sessionId) }
+            // A Claude Code session is read from its transcript: golem renames and archives none of it.
+            if !session.isClaudeCode {
+                rowActions(session)
             }
-            .tint(Theme.muted)
-            Button("Rename", systemImage: "pencil") {
-                renaming = session
-            }
-            .tint(Theme.clay)
         }
+    }
+
+    @ViewBuilder private func rowActions(_ session: InboxSession) -> some View {
+        Button("Archive", systemImage: "archivebox") {
+            Task { await model.archive(sessionID: session.sessionId) }
+        }
+        .tint(Theme.muted)
+        Button("Rename", systemImage: "pencil") {
+            renaming = session
+        }
+        .tint(Theme.clay)
     }
 
     @ViewBuilder private var footer: some View {
@@ -217,6 +224,7 @@ private struct ChatRow: View {
         let status = chatStatus(session)
         let preview = chatPreview(session)
         return HStack(spacing: 12) {
+            if session.isClaudeCode { ClaudeBadge(side: 26) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 14.5, weight: .semibold))
