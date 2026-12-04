@@ -83,6 +83,15 @@ from golem.server.chat_edit import (
     chat_suggestion_dismiss,
     chat_suggestions,
 )
+from golem.server.claude_rpc import (
+    claude_continue,
+    claude_hook,
+    claude_hooks_install,
+    claude_hooks_remove,
+    claude_hooks_status,
+    claude_settings_get,
+    claude_settings_set,
+)
 from golem.server.data_rpc import (
     data_add,
     data_browse,
@@ -324,6 +333,13 @@ from golem_protocol.commands import (
     ChatSetParams,
     ChatSuggestionDismissParams,
     ChatSuggestionsParams,
+    ClaudeContinueParams,
+    ClaudeHookParams,
+    ClaudeHooksInstallParams,
+    ClaudeHooksRemoveParams,
+    ClaudeHooksStatusParams,
+    ClaudeSettingsGetParams,
+    ClaudeSettingsSetParams,
     ConfigAllowance,
     ConfigGetParams,
     ConfigGetResult,
@@ -2831,4 +2847,21 @@ def standard_methods() -> dict[str, Method]:
             True,
             serve_webhook_deliveries,
         ),
+        "claude.hook": Method("claude.hook", ClaudeHookParams, True, claude_hook),
+        "claude.settings.get": Method(
+            "claude.settings.get", ClaudeSettingsGetParams, True, claude_settings_get
+        ),
+        "claude.settings.set": Method(
+            "claude.settings.set", ClaudeSettingsSetParams, True, claude_settings_set
+        ),
+        "claude.hooks.status": Method(
+            "claude.hooks.status", ClaudeHooksStatusParams, True, claude_hooks_status
+        ),
+        "claude.hooks.install": Method(
+            "claude.hooks.install", ClaudeHooksInstallParams, True, claude_hooks_install
+        ),
+        "claude.hooks.remove": Method(
+            "claude.hooks.remove", ClaudeHooksRemoveParams, True, claude_hooks_remove
+        ),
+        "claude.continue": Method("claude.continue", ClaudeContinueParams, True, claude_continue),
     }

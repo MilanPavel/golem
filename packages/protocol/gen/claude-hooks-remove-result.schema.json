@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "ClaudeHooksStatus": {
+      "additionalProperties": false,
+      "description": "``found`` is true when Claude Code's config folder exists, and ``session_count`` is how\nmany sessions are in it (the row \"Found · N sessions\"). ``installed`` is true when every\nhook golem needs is in Claude Code's settings file. ``missing`` names the hook events that\nare not. ``settings_path`` is the file golem edits, null when Claude Code is not found on\nthis Mac. ``cli_found`` is true when ``claude`` is on the PATH, which a continue in Claude\nCode needs.",
+      "properties": {
+        "cli_found": {
+          "default": false,
+          "title": "Cli Found",
+          "type": "boolean"
+        },
+        "found": {
+          "default": false,
+          "title": "Found",
+          "type": "boolean"
+        },
+        "installed": {
+          "title": "Installed",
+          "type": "boolean"
+        },
+        "missing": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Missing",
+          "type": "array"
+        },
+        "session_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Session Count",
+          "type": "integer"
+        },
+        "settings_path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Settings Path"
+        }
+      },
+      "required": [
+        "installed"
+      ],
+      "title": "ClaudeHooksStatus",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "$ref": "#/$defs/ClaudeHooksStatus"
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "title": "ClaudeHooksRemoveResult",
+  "type": "object"
+}

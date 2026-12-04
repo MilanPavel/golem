@@ -1,0 +1,23 @@
+{
+  "additionalProperties": false,
+  "description": "``claude.hook`` (ADR-065): one event from a Claude Code hook. ``golem hook`` sends it with\nthe hook's stdin JSON as ``payload``. The Unix socket only.\n\n``event`` is the hook's name, such as ``PermissionRequest`` or ``Stop``. ``payload`` is\nwhat Claude Code wrote to the hook's stdin, as it is.",
+  "properties": {
+    "event": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Event",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    }
+  },
+  "required": [
+    "event",
+    "payload"
+  ],
+  "title": "ClaudeHookParams",
+  "type": "object"
+}

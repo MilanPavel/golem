@@ -4,6 +4,7 @@ public enum MethodAccess {
     public static let device: Set<String> = [
         "approval.respond",
         "artifact.read",
+        "claude.continue",
         "daemon.status",
         "hello",
         "helpers.respond",
@@ -49,6 +50,12 @@ public enum MethodAccess {
         "chat.set",
         "chat.suggestion_dismiss",
         "chat.suggestions",
+        "claude.continue",
+        "claude.hooks.install",
+        "claude.hooks.remove",
+        "claude.hooks.status",
+        "claude.settings.get",
+        "claude.settings.set",
         "config.get",
         "config.raw.get",
         "config.raw.set",
@@ -230,6 +237,7 @@ public enum MethodAccess {
     public static let localOnly: Set<String> = [
         "auth.remove",
         "auth.set",
+        "claude.hook",
         "config.raw.set_protected",
         "connection.identify",
         "connection.identify_app",

@@ -328,6 +328,37 @@ class PendingItem(BaseModel):
     key: str | None = Field(default=None, min_length=1)
 
 
+ClaudeContinueVia = Literal["claude-code", "golem"]
+"""Where an ended Claude Code session goes on: ``claude -p --resume`` or a copy in a golem chat."""
+
+ExternalLive = Literal["working", "waiting", "idle", "ended"]
+"""Where a session of another tool stands: a run is going (``working``), it waits for an answer
+(``waiting``), it is open and quiet (``idle``), or its process is gone (``ended``)."""
+
+
+class ExternalSession(BaseModel):
+    """Where a mirrored session came from (ADR-065). Set on a session whose ``origin`` is
+    ``claude-code``, left out on every other.
+
+    ``source_id`` is the tool's own session id. ``transcript_path`` is the file golem reads, and
+    ``cwd`` the folder the tool ran in. Neither leaves the Mac through the relay. ``live`` is the
+    state the hooks reported, or ``ended`` once the tool's process is gone. ``read_only`` is true
+    while golem may not write to the session: always for a session that goes on in the tool, and
+    until a chat is copied. ``last_via`` is the last Continue choice made for this session, null
+    before the first; the switch starts on it.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tool: Literal["claude-code"]
+    source_id: str = Field(min_length=1)
+    transcript_path: str = Field(min_length=1)
+    cwd: str | None = Field(default=None, min_length=1)
+    live: ExternalLive
+    read_only: bool = True
+    last_via: ClaudeContinueVia | None = None
+
+
 class SessionSummary(BaseModel):
     """One session as ``session.list`` reports it.
 
@@ -338,7 +369,10 @@ class SessionSummary(BaseModel):
     folder, null for a session that has not been given one. ``forked_from`` is
     the id of the session this one was forked from, null for a session that is
     not a fork. An older daemon leaves it out. ``origin`` is who started the
-    session: ``user``, ``cli``, ``routine:<name>``. A session never changes it.
+    session: ``user``, ``cli``, ``routine:<name>``, or ``claude-code`` for a Claude Code session
+    that golem mirrors (ADR-065). A session never changes it.
+    ``external`` says where a mirrored session came from. Null for every other session. An older
+    daemon leaves it out.
     ``route`` is the session's route mode. An older daemon leaves it out.
     ``plan_first`` is true while the session is in plan first (``session.set_plan``).
     ``local_only`` is true while the session's folder stays on this Mac: only a local model
@@ -395,6 +429,7 @@ class SessionSummary(BaseModel):
     step: str | None = Field(default=None, min_length=1, max_length=200)
     trimmed_at: str | None = Field(default=None, min_length=1)
     branch: str | None = Field(default=None, min_length=1)
+    external: ExternalSession | None = None
 
     @model_validator(mode="after")
     def _pending_is_not_a_batch(self) -> Self:
@@ -2991,6 +3026,167 @@ class ServeUserExportResult(BaseModel):
 
     items: list[dict[str, Any]]
     next: str | None = None
+
+
+ClaudeHookDecision = Literal["allow", "deny", "ask"]
+"""What golem tells Claude Code about a permission question: yes, no, or "ask in the terminal"."""
+
+
+class ClaudeHookParams(BaseModel):
+    """``claude.hook`` (ADR-065): one event from a Claude Code hook. ``golem hook`` sends it with
+    the hook's stdin JSON as ``payload``. The Unix socket only.
+
+    ``event`` is the hook's name, such as ``PermissionRequest`` or ``Stop``. ``payload`` is
+    what Claude Code wrote to the hook's stdin, as it is.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    event: str = Field(min_length=1, max_length=64)
+    payload: dict[str, Any]
+
+
+class ClaudeHookResult(BaseModel):
+    """``decision`` is set only when golem answers a permission question. Null means "no
+    opinion": Claude Code goes on and asks in the terminal. ``message`` is the reason shown to
+    the model after a ``deny``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    decision: ClaudeHookDecision | None = None
+    message: str | None = Field(default=None, max_length=2000)
+
+
+ClaudeQuestionTimeout = Literal[0, 15, 30, 120]
+"""Seconds golem waits for an answer to a Claude Code question before the terminal asks. 0 is
+"Never": golem holds the question until it is answered, and the terminal never takes over."""
+
+
+class ClaudeSettings(BaseModel):
+    """The ``[claude_code]`` section as a page edits it (ADR-065, step 24.4).
+
+    ``show_sessions`` mirrors Claude Code sessions into Sessions. ``config_dir`` is the Claude
+    Code folder to read: null follows ``CLAUDE_CONFIG_DIR``, else ``~/.claude``.
+    ``answer_questions`` lets golem answer Claude Code's permission questions (needs the
+    hooks). ``send_to_phone`` lets the paired iPhone see them and answer. ``continue_in`` is
+    where the choice "Continue" starts. ``wait_seconds`` is how long golem waits for an answer
+    before the terminal asks; 0 is "Never": golem holds the question until it is answered, and
+    the terminal never takes over.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    show_sessions: bool = True
+    config_dir: str | None = Field(default=None, min_length=1)
+    answer_questions: bool = True
+    send_to_phone: bool = True
+    continue_in: ClaudeContinueVia = "claude-code"
+    wait_seconds: ClaudeQuestionTimeout = 30
+
+
+class ClaudeSettingsGetParams(BaseModel):
+    """``claude.settings.get``. No parameters."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class ClaudeSettingsGetResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    settings: ClaudeSettings
+
+
+class ClaudeSettingsSetParams(BaseModel):
+    """``claude.settings.set``. Writes the whole section."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    settings: ClaudeSettings
+
+
+class ClaudeSettingsSetResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    settings: ClaudeSettings
+
+
+class ClaudeHooksStatusParams(BaseModel):
+    """``claude.hooks.status``. No parameters."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class ClaudeHooksStatus(BaseModel):
+    """``found`` is true when Claude Code's config folder exists, and ``session_count`` is how
+    many sessions are in it (the row "Found · N sessions"). ``installed`` is true when every
+    hook golem needs is in Claude Code's settings file. ``missing`` names the hook events that
+    are not. ``settings_path`` is the file golem edits, null when Claude Code is not found on
+    this Mac. ``cli_found`` is true when ``claude`` is on the PATH, which a continue in Claude
+    Code needs."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    found: bool = False
+    session_count: int = Field(default=0, ge=0)
+    installed: bool
+    missing: list[str] = Field(default_factory=list[str], max_length=32)
+    settings_path: str | None = Field(default=None, min_length=1)
+    cli_found: bool = False
+
+
+class ClaudeHooksStatusResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: ClaudeHooksStatus
+
+
+class ClaudeHooksInstallParams(BaseModel):
+    """``claude.hooks.install``. Adds golem's hooks to Claude Code's settings file and leaves
+    every other entry as it is."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class ClaudeHooksInstallResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: ClaudeHooksStatus
+
+
+class ClaudeHooksRemoveParams(BaseModel):
+    """``claude.hooks.remove``. Takes out only the hooks golem added."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class ClaudeHooksRemoveResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: ClaudeHooksStatus
+
+
+class ClaudeContinueParams(BaseModel):
+    """``claude.continue`` (ADR-065): go on with a mirrored Claude Code session.
+
+    With ``via`` ``claude-code``, golem runs ``claude -p --resume`` for ``text`` and the session
+    stays the same. With ``via`` ``golem``, the session is copied into a new golem chat that
+    sends ``text`` to ``model_profile`` (null for the default). Only an ended session can go on.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    session_id: str = Field(min_length=1)
+    text: str = Field(min_length=1, max_length=200_000)
+    via: ClaudeContinueVia
+    model_profile: str | None = Field(default=None, min_length=1)
+
+
+class ClaudeContinueResult(BaseModel):
+    """``session_id`` is the same id for ``claude-code`` and the new chat for ``golem``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    session_id: str = Field(min_length=1)
 
 
 class DeviceChanged(BaseModel):

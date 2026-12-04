@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``claude.hooks.install``. Adds golem's hooks to Claude Code's settings file and leaves\nevery other entry as it is.",
+  "properties": {},
+  "title": "ClaudeHooksInstallParams",
+  "type": "object"
+}

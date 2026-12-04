@@ -247,6 +247,13 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "serve.user.delete": "local",
     "serve.user.export": "local",
     "serve.webhook.deliveries": "local",
+    "claude.hook": "local",
+    "claude.settings.get": "browser",
+    "claude.settings.set": "browser",
+    "claude.hooks.status": "browser",
+    "claude.hooks.install": "browser",
+    "claude.hooks.remove": "browser",
+    "claude.continue": "device",
 }
 
 BROWSER_METHODS: Final[frozenset[str]] = frozenset(
