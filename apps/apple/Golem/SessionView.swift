@@ -188,7 +188,9 @@ private struct TranscriptList: View {
             .overlay {
                 switch detail.load {
                 case .loading where detail.chat.messages.isEmpty: ProgressView()
-                case .failed(let message): ContentUnavailableView(message, systemImage: "exclamationmark.triangle")
+                case .failed(let message) where detail.chat.messages.isEmpty:
+                    ContentUnavailableView(message, systemImage: "exclamationmark.triangle")
+                        .background(Theme.paper)
                 default: EmptyView()
                 }
             }

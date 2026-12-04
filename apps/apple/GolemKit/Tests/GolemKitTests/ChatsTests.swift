@@ -51,25 +51,51 @@ private let fixtures = [
     #expect(chatStatus(chat("x", "idle", cwd: nil, at: "")) == .idle)
 }
 
-@Test func sectionsFollowFoldersNewestFirstAndFolderlessLast() {
-    let sections = chatSections(fixtures)
-    #expect(sections.map(\.path) == ["/Users/me/code/shop", "/Users/me/notes", nil])
+private let utc: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    return calendar
+}()
+private let noon = parseTime("2026-11-21T12:30:00Z")!
+
+private func sections(_ rows: [InboxSession], query: String = "", filter: ChatFilter = .all, source: ChatSource = .all) -> [ChatSection] {
+    chatSections(rows, query: query, filter: filter, source: source, now: noon, calendar: utc)
 }
 
-@Test func rowsAreNeedsYouRunningIdleDoneThenNewest() {
-    let shop = chatSections(fixtures)[0].sessions.map(\.sessionId)
-    #expect(shop == ["c", "b", "g", "a", "f"])
+private func ids(_ sections: [ChatSection]) -> [String] { sections.flatMap(\.sessions).map(\.sessionId) }
+
+@Test func sectionsGroupByTimeNewestFirst() {
+    let rows = fixtures + [
+        chat("y", "idle", cwd: nil, at: "2026-11-20T10:00:00Z"),
+        chat("w", "idle", cwd: nil, at: "2026-11-16T10:00:00Z"),
+        chat("o", "idle", cwd: nil, at: "2026-10-01T10:00:00Z"),
+    ]
+    let result = sections(rows)
+    #expect(result.map(\.label) == [.today, .yesterday, .previousWeek, .earlier])
+    #expect(ids(result) == ["f", "e", "g", "d", "a", "b", "c", "y", "w", "o"])
 }
 
 @Test func filtersAndSearchNarrowTheSections() {
-    #expect(chatSections(fixtures, filter: .needsYou).flatMap(\.sessions).map(\.sessionId) == ["c"])
-    #expect(chatSections(fixtures, filter: .running).flatMap(\.sessions).map(\.sessionId) == ["b"])
-    #expect(chatSections(fixtures, filter: .folder("/Users/me/notes")).map(\.path) == ["/Users/me/notes"])
-    #expect(chatSections(fixtures, query: "  D ").flatMap(\.sessions).map(\.sessionId) == ["d"])
+    #expect(ids(sections(fixtures, filter: .needsYou)) == ["c"])
+    #expect(ids(sections(fixtures, filter: .running)) == ["b"])
+    #expect(ids(sections(fixtures, filter: .folder("/Users/me/notes"))) == ["d"])
+    #expect(ids(sections(fixtures, query: "  D ")) == ["d"])
     // The folder's name matches too.
-    #expect(chatSections(fixtures, query: "NOTES").flatMap(\.sessions).map(\.sessionId) == ["d"])
-    #expect(chatSections(fixtures, query: "zzz").isEmpty)
-    #expect(chatSections([]).isEmpty)
+    #expect(ids(sections(fixtures, query: "NOTES")) == ["d"])
+    #expect(sections(fixtures, query: "zzz").isEmpty)
+    #expect(sections([]).isEmpty)
+}
+
+@Test func theSourceFilterSplitsClaudeCodeFromGolem() {
+    var claude = chat("cc", "idle", cwd: "/Users/me/code/shop", at: "2026-11-21T09:30:00Z")
+    claude.external = InboxExternal(tool: "claude-code", live: "idle", readOnly: true)
+    let rows = fixtures + [claude]
+    #expect(hasClaudeSessions(rows))
+    #expect(!hasClaudeSessions(fixtures))
+    #expect(ids(sections(rows, source: .claudeCode)) == ["cc"])
+    #expect(!ids(sections(rows, source: .golem)).contains("cc"))
+    #expect(ids(sections(rows, source: .golem)).count == fixtures.count)
+    #expect(ids(sections(rows)).count == rows.count)
 }
 
 @Test func theFolderChipsAreNewestFirstEachOnce() {

@@ -6,6 +6,7 @@ import GolemKit
 /// task the way the daemon does, with events. For the UI tests.
 ///
 /// - `s1`: a long transcript (40 questions). A new message arrives a few seconds after it is opened.
+/// - `f6`: a long Claude Code session whose `attach` fails as a dropped link does, after its replay.
 /// - `s2`: a short one with a tool step and todos.
 /// - `f1`: a chat that reads folded: a work log of five steps, an edit with a diff, answers to branch from.
 /// - `f2`: a run that waits on a read-only call (Allow once answers it in place). `f4`: one that waits on a shell
@@ -20,6 +21,7 @@ actor FakeSessionChannel: SessionChannel {
 
     init() {
         log["s1"] = Self.long()
+        log["f6"] = Self.long(session: "f6")
         log["s2"] = Self.short()
         log["s3"] = Self.blocks()
         log["f1"] = Self.folded()
@@ -43,6 +45,8 @@ actor FakeSessionChannel: SessionChannel {
     func attach(sessionId: String) async throws {
         attached.insert(sessionId)
         for event in log[sessionId] ?? [] { publish(event) }
+        // A 20 MB session: the replay arrives, then the link drops before the reply to `attach` does.
+        if sessionId == "f6" { throw SessionFailure.failed("Your Mac is not reachable.") }
         if sessionId == "s1" {
             Task {
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
@@ -175,25 +179,25 @@ actor FakeSessionChannel: SessionChannel {
         event(session, "message.completed", run, message(id, role: "assistant", text: text))
     }
 
-    private static func long() -> [GolemEvent] {
+    private static func long(session: String = "s1") -> [GolemEvent] {
         var events: [GolemEvent] = []
         for index in 1...40 {
             let run = "run-\(index)"
-            events.append(event("s1", "message.completed", run, message("q\(index)", role: "user", text: "Question \(index)")))
-            events.append(event("s1", "run.started", run, [:]))
-            events.append(event("s1", "message.started", run, ["message_id": "a\(index)", "role": "assistant"]))
+            events.append(event(session, "message.completed", run, message("q\(index)", role: "user", text: "Question \(index)")))
+            events.append(event(session, "run.started", run, [:]))
+            events.append(event(session, "message.started", run, ["message_id": "a\(index)", "role": "assistant"]))
             if index % 3 == 0 {
-                events.append(event("s1", "tool.requested", run, [
+                events.append(event(session, "tool.requested", run, [
                     "call_id": "c\(index)", "message_id": "a\(index)", "name": "read_file", "args": ["path": "notes.txt"],
                 ]))
-                events.append(event("s1", "tool.completed", run, [
+                events.append(event(session, "tool.completed", run, [
                     "call_id": "c\(index)", "duration_ms": 3, "failed": false, "preview": "1| a", "summary": "42 lines",
                     "truncated": false,
                 ]))
             }
-            events.append(event("s1", "message.completed", run, message(
+            events.append(event(session, "message.completed", run, message(
                 "a\(index)", role: "assistant", text: "Answer \(index). It has **bold** words and enough text to wrap onto a second line of the screen.")))
-            events.append(event("s1", "run.completed", run, [:]))
+            events.append(event(session, "run.completed", run, [:]))
         }
         return events
     }

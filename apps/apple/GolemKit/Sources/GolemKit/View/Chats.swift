@@ -92,11 +92,20 @@ public enum ChatFilter: Hashable, Sendable {
     case folder(String)
 }
 
+/// Where a session came from, as the Mac's source filter has it: Everywhere, golem, or Claude Code.
+public enum ChatSource: Hashable, Sendable {
+    case all, golem, claudeCode
+}
+
 public struct ChatSection: Equatable {
-    /// The folder's path; nil for sessions without one.
-    public var path: String?
+    public var label: TimeGroupLabel
     public var sessions: [InboxSession]
-    public var id: String { path ?? "" }
+    public var id: String { label.rawValue }
+}
+
+/// Whether any session is a Claude Code one. The source filter shows only then.
+public func hasClaudeSessions(_ sessions: [InboxSession]) -> Bool {
+    sessions.contains { $0.isClaudeCode }
 }
 
 /// The folders sessions ran in, for the chips: newest first, each once. Sessions without a folder add none.
@@ -104,10 +113,13 @@ public func chatFolders(_ sessions: [InboxSession]) -> [String] {
     recentFolders(sessions, limit: .max)
 }
 
-/// The sections of the list. A session stays when its title (or its folder's name) holds `query`, ignoring
-/// case, and the filter lets it through. Sections come newest first, the folderless one last; inside, the
-/// sessions are Needs you, Running, Idle, Done, and the newest first within each.
-public func chatSections(_ sessions: [InboxSession], query: String = "", filter: ChatFilter = .all) -> [ChatSection] {
+/// The sections of the list, by when each session changed: Today, Yesterday, Previous 7 days, Earlier, the
+/// newest first inside each. A session stays when its title (or its folder's name) holds `query`, ignoring
+/// case, and the filter and the source let it through.
+public func chatSections(
+    _ sessions: [InboxSession], query: String = "", filter: ChatFilter = .all, source: ChatSource = .all,
+    now: Double = Date().timeIntervalSince1970 * 1000, calendar: Calendar = .current
+) -> [ChatSection] {
     let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
     func passes(_ session: InboxSession) -> Bool {
         switch filter {
@@ -116,31 +128,17 @@ public func chatSections(_ sessions: [InboxSession], query: String = "", filter:
         case .running: if chatStatus(session) != .running { return false }
         case .folder(let path): if session.cwd != path { return false }
         }
+        switch source {
+        case .all: break
+        case .golem: if session.isClaudeCode { return false }
+        case .claudeCode: if !session.isClaudeCode { return false }
+        }
         guard !needle.isEmpty else { return true }
         let title = (session.title ?? "Untitled session").lowercased()
         let folder = session.cwd.map { folderName($0).lowercased() } ?? ""
         return title.contains(needle) || folder.contains(needle)
     }
-    func time(_ session: InboxSession) -> Double { session.updatedAt.flatMap(parseTime) ?? -.infinity }
-    typealias Entry = (offset: Int, element: InboxSession)
-    func before(_ left: Entry, _ right: Entry) -> Bool {
-        let x = chatStatus(left.element), y = chatStatus(right.element)
-        if x != y { return x < y }
-        let a = time(left.element), b = time(right.element)
-        return a == b ? left.offset < right.offset : a > b
-    }
-    var buckets: [String: [Entry]] = [:]
-    for entry in sessions.enumerated() where passes(entry.element) {
-        buckets[entry.element.cwd ?? "", default: []].append(entry)
-    }
-    let built = buckets.map { key, entries -> (newest: Double, section: ChatSection) in
-        let sorted = entries.sorted(by: before)
-        let newest = entries.map { time($0.element) }.max() ?? -.infinity
-        return (newest, ChatSection(path: key.isEmpty ? nil : key, sessions: sorted.map(\.element)))
-    }
-    return built.sorted { left, right in
-        let x = left.section.path == nil, y = right.section.path == nil
-        if x != y { return y }
-        return left.newest == right.newest ? left.section.id < right.section.id : left.newest > right.newest
-    }.map(\.section)
+    let kept = sessions.filter(passes)
+    return groupByTime(kept, now: now, calendar: calendar, updatedAt: \.updatedAt)
+        .map { ChatSection(label: $0.label, sessions: $0.items) }
 }
