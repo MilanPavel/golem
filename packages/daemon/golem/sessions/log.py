@@ -280,7 +280,12 @@ class SessionLog:
             return await self._last(session_id)
 
     async def watch(
-        self, limit: int, target: SummaryTarget, *, hide_claude: bool = False
+        self,
+        limit: int,
+        target: SummaryTarget,
+        *,
+        hide_claude: bool = False,
+        claude_root: str | None = None,
     ) -> list[SessionActivity]:
         """Send ``target`` every later summary, then read the newest ``limit`` sessions.
 
@@ -288,7 +293,7 @@ class SessionLog:
         tells the client which one to keep.
         """
         self._bus.watch(target)
-        return await self._records.recent(limit, hide_claude=hide_claude)
+        return await self._records.recent(limit, hide_claude=hide_claude, claude_root=claude_root)
 
     async def pending(self, activity: SessionActivity) -> PendingItem | None:
         """What the waiting run of a session waits for. Idle sessions read nothing."""

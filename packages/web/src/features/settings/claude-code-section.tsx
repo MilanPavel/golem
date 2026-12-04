@@ -52,11 +52,26 @@ function sessionsText(count: number): string {
   return `${count} ${count === 1 ? "session" : "sessions"}`;
 }
 
-/** The first card of the page: is Claude Code here, where, and how many sessions. Not found: where golem looks, and a field for another folder. */
+/** The folder of a settings file, with `~` for the home folder. Null when the daemon named no file. */
+export function folderOf(settingsPath: string | null | undefined): string | null {
+  if (settingsPath === null || settingsPath === undefined || settingsPath === "") return null;
+  const cut = settingsPath.lastIndexOf("/");
+  const folder = cut > 0 ? settingsPath.slice(0, cut) : settingsPath;
+  return folder.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
+}
+
+/** The first card of the page: is Claude Code here, where, and how many sessions. A "Change…" link, or the not-found state, opens a field for another folder. */
 function Found({ settings, hooks, onChange }: Pick<ClaudeCodeViewProps, "settings" | "hooks" | "onChange">) {
-  const [folder, setFolder] = useState(settings.config_dir ?? "");
+  const read = folderOf(hooks?.settings_path) ?? settings.config_dir ?? "~/.claude";
+  const [folder, setFolder] = useState(settings.config_dir ?? (hooks?.found === true ? read : ""));
+  const [editing, setEditing] = useState(false);
   if (hooks === null) return <p className="text-sm text-muted">Looking for Claude Code…</p>;
-  const save = () => onChange({ config_dir: folder.trim() === "" ? null : folder.trim() });
+  const open = !hooks.found || editing;
+  const fromEnv = hooks.found && settings.config_dir === null && read !== "~/.claude";
+  const save = () => {
+    onChange({ config_dir: folder.trim() === "" ? null : folder.trim() });
+    setEditing(false);
+  };
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-ink">
@@ -64,9 +79,23 @@ function Found({ settings, hooks, onChange }: Pick<ClaudeCodeViewProps, "setting
         {hooks.found ? (
           <>
             {" · "}
-            <Code>{settings.config_dir ?? "~/.claude"}</Code>
+            <Code>{read}</Code>
+            {fromEnv ? (
+              <>
+                {" from "}
+                <Code>CLAUDE_CONFIG_DIR</Code>
+              </>
+            ) : null}
             {" · "}
             {sessionsText(hooks.session_count ?? 0)}
+            {editing ? null : (
+              <>
+                {" · "}
+                <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={() => setEditing(true)}>
+                  Change…
+                </button>
+              </>
+            )}
           </>
         ) : null}
       </p>
@@ -75,7 +104,7 @@ function Found({ settings, hooks, onChange }: Pick<ClaudeCodeViewProps, "setting
           golem looks in <Code>CLAUDE_CONFIG_DIR</Code> or <Code>~/.claude</Code>. If yours is somewhere else, set the folder here.
         </p>
       )}
-      {hooks.found && settings.config_dir === null ? null : (
+      {open ? (
         <form
           className="flex max-w-column items-center gap-2"
           onSubmit={(event) => {
@@ -87,8 +116,21 @@ function Found({ settings, hooks, onChange }: Pick<ClaudeCodeViewProps, "setting
           <Button type="submit" size="sm">
             Use this folder
           </Button>
+          {editing ? (
+            <Button
+              size="sm"
+              kind="ghost"
+              onClick={() => {
+                setEditing(false);
+                setFolder(settings.config_dir ?? read);
+              }}
+            >
+              Cancel
+            </Button>
+          ) : null}
         </form>
-      )}
+      ) : null}
+      {editing ? <p className="text-xs text-muted">Leave it empty to go back to CLAUDE_CONFIG_DIR or ~/.claude. Sessions from another folder are hidden, not deleted.</p> : null}
     </div>
   );
 }
@@ -141,11 +183,11 @@ export function ClaudeCodeView({ settings, hooks, note, error, onChange, onHooks
         >
           {installed ? (
             <>
-              Hooks are in Claude Code&apos;s <Code>settings.json</Code>.
+              Hooks are in Claude Code&apos;s <Code>settings.json</Code>. Hooks are per folder.
             </>
           ) : (
             <>
-              Adds golem&apos;s hooks to Claude Code&apos;s <Code>settings.json</Code>. A backup is kept.
+              Adds golem&apos;s hooks to Claude Code&apos;s <Code>settings.json</Code>. A backup is kept. Hooks are per folder.
             </>
           )}
         </Row>

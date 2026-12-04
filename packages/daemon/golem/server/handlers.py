@@ -798,11 +798,18 @@ async def _session_list(ctx: RequestContext, params: SessionListParams) -> Sessi
         if principal is not None:
             raise RpcCallError(INVALID_PARAMS, "watch lists every session; leave out principal")
         found = await sessions.watch(
-            params.limit, ctx.connection, hide_claude=not await _shows_claude(ctx)
+            params.limit,
+            ctx.connection,
+            hide_claude=not await _shows_claude(ctx),
+            claude_root=_claude_root(ctx),
         )
     else:
         found = await sessions.recent(
-            params.limit, params.cwd, principal, hide_claude=not await _shows_claude(ctx)
+            params.limit,
+            params.cwd,
+            principal,
+            hide_claude=not await _shows_claude(ctx),
+            claude_root=_claude_root(ctx),
         )
     summaries: list[SessionSummary] = []
     for item in found:
@@ -2497,6 +2504,13 @@ async def _writable(ctx: RequestContext, session_id: str) -> None:
     """Refuse a write to a mirrored Claude Code session: golem only reads it."""
     if await _sessions(ctx).is_claude(session_id):
         raise RpcCallError(INVALID_PARAMS, READ_ONLY, {"reason": "read_only"})
+
+
+def _claude_root(ctx: RequestContext) -> str | None:
+    """The folder of the Claude Code transcripts listed now, None when nothing mirrors them.
+    Sessions mirrored from another folder stay stored but are not listed."""
+    mirror = ctx.state.claude_mirror
+    return None if mirror is None else str(mirror.folder / "projects")
 
 
 async def _shows_claude(ctx: RequestContext) -> bool:

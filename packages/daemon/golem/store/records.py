@@ -365,21 +365,28 @@ class SessionRecords:
         principal: str | None = None,
         *,
         hide_claude: bool = False,
+        claude_root: str | None = None,
     ) -> list[SessionActivity]:
         """Open sessions with the newest activity first. Closed ones stay in the log.
 
         With ``cwd``, only the sessions in that folder. The headless session of a workflow run
         (origin ``workflow:*``) is never listed; it opens by its id. With ``principal``, only that
         person's sessions; None lists every one. With ``hide_claude``, the mirrored Claude Code
-        sessions are left out (``[claude_code] show_sessions = false``).
+        sessions are left out (``[claude_code] show_sessions = false``). With ``claude_root``, only
+        the Claude Code sessions whose transcript is under that folder are listed; the others
+        stay stored and come back when their folder is chosen again.
         """
+        root = None if claude_root is None else claude_root.rstrip("/") + "/"
         rows = await self._database.fetch_all(
             f"{_ACTIVITY} WHERE s.closed_at IS NULL AND s.parent_session_id IS NULL"
             " AND COALESCE(s.origin, 'user') NOT LIKE 'workflow:%'"
             " AND (? IS NULL OR s.cwd = ?) AND (? IS NULL OR s.principal = ?)"
             " AND (? = 0 OR COALESCE(s.origin, 'user') != 'claude-code')"
+            " AND (? IS NULL OR COALESCE(s.origin, 'user') != 'claude-code'"
+            "  OR substr((SELECT c.transcript_path FROM claude_sources c"
+            "   WHERE c.session_id = s.session_id), 1, length(?)) = ?)"
             " ORDER BY s.updated_at DESC, s.session_id DESC LIMIT ?",
-            (cwd, cwd, principal, principal, int(hide_claude), limit),
+            (cwd, cwd, principal, principal, int(hide_claude), root, root, root, limit),
         )
         return [_activity(row) for row in rows]
 

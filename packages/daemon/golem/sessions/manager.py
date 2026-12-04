@@ -903,17 +903,27 @@ class SessionManager:
         principal: str | None = None,
         *,
         hide_claude: bool = False,
+        claude_root: str | None = None,
     ) -> list[SessionActivity]:
         """Sessions with the newest activity first; with ``cwd``, only those in that folder, and
         with ``principal``, only that person's. ``hide_claude`` leaves out the mirrored Claude
-        Code sessions."""
-        return await self._records.recent(limit, cwd, principal, hide_claude=hide_claude)
+        Code sessions; ``claude_root`` keeps only those whose transcript is under that folder."""
+        return await self._records.recent(
+            limit, cwd, principal, hide_claude=hide_claude, claude_root=claude_root
+        )
 
     async def watch(
-        self, limit: int, target: SummaryTarget, *, hide_claude: bool = False
+        self,
+        limit: int,
+        target: SummaryTarget,
+        *,
+        hide_claude: bool = False,
+        claude_root: str | None = None,
     ) -> list[SessionActivity]:
         """Like :meth:`recent`, and ``target`` gets each later change as a summary."""
-        return await self._events.watch(limit, target, hide_claude=hide_claude)
+        return await self._events.watch(
+            limit, target, hide_claude=hide_claude, claude_root=claude_root
+        )
 
     async def is_claude(self, session_id: str) -> bool:
         """True for a mirrored Claude Code session: golem may only read it (ADR-065)."""
