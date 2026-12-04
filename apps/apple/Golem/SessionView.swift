@@ -52,6 +52,8 @@ struct SessionScreen: View {
             ToolbarItem(placement: .principal) { header }
         }
         .navigationDestination(item: $branch) { SessionScreen(model: model, route: $0) }
+        // What was read is kept on the phone, so the list can tell which chats open without the Mac.
+        .onDisappear { Task { await model.refreshSavedChats() } }
     }
 
     /// The title, then the folder's dot and the state, as the mock's chat header has them.
@@ -103,7 +105,7 @@ struct SessionScreen: View {
             if session?.isClaudeCode == true {
                 ReadOnlyBar()
             } else {
-                Composer(detail: detail, folder: session?.cwd)
+                Composer(detail: detail, folder: session?.cwd, link: model.linkStatus)
             }
         }
         .task { await detail.run() }
@@ -195,6 +197,13 @@ private struct TranscriptList: View {
             .overlay {
                 switch detail.load {
                 case .loading where detail.chat.messages.isEmpty: ChatSkeleton()
+                case .failed(let message) where detail.chat.messages.isEmpty && message == SessionFailure.unreachableMessage:
+                    // No link, and no copy of this chat on the phone: say so rather than wait for the Mac.
+                    ContentUnavailableView(
+                        OfflineState.notSaved, systemImage: "iphone.slash",
+                        description: Text("Open it once while your Mac is online and it stays here."))
+                        .background(Theme.paper)
+                        .accessibilityIdentifier("session.notSaved")
                 case .failed(let message) where detail.chat.messages.isEmpty:
                     ContentUnavailableView(message, systemImage: "exclamationmark.triangle")
                         .background(Theme.paper)
@@ -354,6 +363,7 @@ private struct TodosView: View {
 private struct Composer: View {
     @Bindable var detail: SessionDetailModel
     let folder: String?
+    let link: LinkStatus
 
     var body: some View {
         VStack(spacing: 7) {
@@ -366,7 +376,10 @@ private struct Composer: View {
             ContextRow(
                 model: detail.chat.model, folder: folder.map { folderPath($0) },
                 canStop: detail.chat.busy && detail.chat.runId != nil,
-                onStop: { Task { await detail.cancelRun() } })
+                onStop: {
+                    link.noteActionNeedsMac()
+                    Task { await detail.cancelRun() }
+                })
             replyBox
         }
         .padding(.vertical, 8)
@@ -380,6 +393,7 @@ private struct Composer: View {
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .accessibilityIdentifier("session.composer")
             Button {
+                link.noteActionNeedsMac()
                 Task { await detail.send() }
             } label: {
                 Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)

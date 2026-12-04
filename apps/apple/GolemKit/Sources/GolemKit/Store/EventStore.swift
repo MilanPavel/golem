@@ -15,6 +15,17 @@ public struct StoredEvent: Sendable, Equatable {
     }
 }
 
+/// One saved screen of data: the JSON of a list as the Mac last sent it, and when this phone took it.
+public struct StoredSnapshot: Sendable, Equatable {
+    public let json: Data
+    public let takenAt: Date
+
+    public init(json: Data, takenAt: Date) {
+        self.json = json
+        self.takenAt = takenAt
+    }
+}
+
 /// How much the store keeps: the most recent chats, and a size, whichever limit is hit first.
 public struct StoreLimits: Sendable, Equatable {
     public var maxChats: Int
@@ -86,6 +97,18 @@ public final class EventStore: @unchecked Sendable {
         }
     }
 
+    /// Keeps the last data of a screen (the chat list, the runs) under a name, replacing the one before.
+    /// Snapshots are small and few, so the chat limits do not touch them.
+    public func saveSnapshot(name: String, json: Data, at date: Date = Date()) async {
+        await onQueue { [self] in
+            run(
+                """
+                INSERT INTO snapshots (name, json, taken_at) VALUES (?, ?, ?)
+                ON CONFLICT (name) DO UPDATE SET json = excluded.json, taken_at = excluded.taken_at
+                """, [.text(name), .blob(json), .real(date.timeIntervalSince1970)])
+        }
+    }
+
     /// Forgets one chat's copy.
     public func drop(sessionID: String) async {
         await onQueue { [self] in
@@ -122,6 +145,19 @@ public final class EventStore: @unchecked Sendable {
                 out.append(StoredEvent(seq: Int(sqlite3_column_int64(statement, 0)), json: json))
             }
             return out
+        }
+    }
+
+    /// A saved screen's data and when it was taken, or nil when none was saved under this name.
+    public func snapshot(name: String) async -> StoredSnapshot? {
+        await onQueue { [self] in
+            var found: StoredSnapshot?
+            query("SELECT json, taken_at FROM snapshots WHERE name = ?", [.text(name)]) { statement in
+                let size = Int(sqlite3_column_bytes(statement, 0))
+                let json = sqlite3_column_blob(statement, 0).map { Data(bytes: $0, count: size) } ?? Data()
+                found = StoredSnapshot(json: json, takenAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)))
+            }
+            return found
         }
     }
 
@@ -184,6 +220,9 @@ public final class EventStore: @unchecked Sendable {
         ) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS sessions (
             session_id TEXT PRIMARY KEY, last_seq INTEGER NOT NULL, bytes INTEGER NOT NULL, touched REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS snapshots (
+            name TEXT PRIMARY KEY, json BLOB NOT NULL, taken_at REAL NOT NULL
         );
         """
         guard sqlite3_exec(db, schema, nil, nil, nil) == SQLITE_OK else {

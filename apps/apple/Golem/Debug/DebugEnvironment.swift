@@ -78,23 +78,44 @@ enum FakeScenario: String {
     case offline
     /// One chat (`s7`) whose full replay takes three seconds, so only a copy kept on the phone opens at once.
     case cached
+    /// Starts with no link and a saved copy: a chat list (`s2` is kept on the phone, `s9` is not), Home's
+    /// approval and one run today.
+    case stored
 }
 
 /// A Mac that is connected and has two sessions, or whatever the scenario says.
 @MainActor
 final class FakeLink: MacLink {
     private let scenario: FakeScenario
-    private let sessionChannelFake = FakeSessionChannel()
+    private let sessionChannelFake: FakeSessionChannel
     let pendingAnswers: PendingAnswers
 
     // Called from the app model, on the main actor.
     nonisolated init(scenario: FakeScenario = .empty) {
         self.scenario = scenario
+        sessionChannelFake = FakeSessionChannel(reachable: scenario != .stored)
         pendingAnswers = MainActor.assumeIsolated { PendingAnswers() }
     }
 
     var sessionChannel: any SessionChannel { sessionChannelFake }
     var eventStore: EventStore? { sessionChannelFake.store }
+
+    /// The `stored` scenario: what the phone saved the last time the Mac answered.
+    func prepareStore() async {
+        guard scenario == .stored, let store = sessionChannelFake.store else { return }
+        FakeSessionChannel.keepShortChat(in: store)
+        let chats = [
+            Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 90),
+            Self.chat("s2", "Upgrade httpx", "idle", in: "/Users/me/code/golem", minutesAgo: 60),
+            Self.chat("s9", "Porto trip ideas", "idle", in: "/Users/me/notes", minutesAgo: 60 * 26),
+        ]
+        let runs = [
+            RunLike(
+                sessionId: "run2", kind: "routine", routine: "morning-brief", trigger: "schedule", status: .succeeded,
+                startedAt: Self.iso(300), endedAt: Self.iso(240), summary: "Three PRs need a look.")
+        ]
+        await store.save(chats: chats, runs: runs, at: Date().addingTimeInterval(-3600))
+    }
 
     private nonisolated static func iso(_ secondsAgo: TimeInterval) -> String {
         ISO8601DateFormatter().string(from: Date().addingTimeInterval(-secondsAgo))
@@ -158,7 +179,7 @@ final class FakeLink: MacLink {
         let scenario = scenario
         return AsyncStream { continuation in
             continuation.yield(.connecting)
-            continuation.yield(scenario == .disconnected ? .macUnreachable : .connected)
+            continuation.yield(scenario == .disconnected || scenario == .stored ? .macUnreachable : .connected)
             guard scenario == .asleep || scenario == .offline else {
                 continuation.finish()
                 return
@@ -204,6 +225,8 @@ final class FakeLink: MacLink {
                     updatedAt: Self.iso(300)),
                 Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 1),
             ])
+        case .stored:
+            throw SessionFailure.failed(SessionFailure.unreachableMessage)
         case .cached:
             list.replace(with: [InboxSession(sessionId: "s7", title: "Cached chat", status: "idle", updatedAt: Self.iso(60))])
         case .activity, .automations, .disconnected:

@@ -27,6 +27,12 @@ protocol MacLink: AnyObject {
     var pendingAnswers: PendingAnswers { get }
     /// The phone's copy of the chats it opened. Nil when it could not be made.
     var eventStore: EventStore? { get }
+    /// Called before the phone's copy is read at launch. A debug link seeds it here; the real one does nothing.
+    func prepareStore() async
+}
+
+extension MacLink {
+    func prepareStore() async {}
 }
 
 /// What the Mac tells about itself.
@@ -181,7 +187,12 @@ enum Badge {
 final class AppModel {
     private(set) var screen: Screen
     private(set) var macName = ""
-    private(set) var connection: ConnectionState = .stopped(.stopped) { didSet { syncLinkStatus() } }
+    private(set) var connection: ConnectionState = .stopped(.stopped) {
+        didSet {
+            syncLinkStatus()
+            if oldValue == .connected, connection != .connected { saveSnapshotAtDrop() }
+        }
+    }
     private(set) var listError: String?
     /// Whether the phone itself has a network. It tells "no network" from "can't reach the relay".
     private(set) var networkAvailable = true { didSet { syncLinkStatus() } }
@@ -199,6 +210,12 @@ final class AppModel {
     }
     /// When the Inbox was last read from, or pushed to by, the Mac.
     private(set) var lastUpdated: Date?
+    /// When the lists on screen were taken: the Mac's last answer, or the saved copy read at launch.
+    private(set) var snapshotDate: Date?
+    /// The chats with a copy on the phone.
+    private(set) var savedChats: Set<String> = []
+    /// Whether the Mac answered since launch. After that the saved copy is older than what is on screen.
+    private var wasLive = false
     /// What `daemon.status` last said, and when the Mac answered.
     private(set) var macInfo: MacInfo?
     private(set) var macAnsweredAt: Date?
@@ -317,6 +334,7 @@ final class AppModel {
             return
         }
         self.link = link
+        showSavedCopy(from: link)
         let runBar = runBar
         let shared = SharedSessionChannel(link.sessionChannel) { id in Task { @MainActor in runBar.noteStarted(sessionID: id) } }
         sharedChannel = shared
@@ -342,10 +360,13 @@ final class AppModel {
 
     func refresh() async {
         guard let link else { return }
+        var read = false
         do {
             try await link.refresh(into: sessions)
             lastUpdated = environment.now()
             listError = nil
+            read = true
+            wasLive = true
         } catch {
             listError = "The Mac's sessions could not be read."
         }
@@ -354,6 +375,48 @@ final class AppModel {
         await refreshMacInfo()
         // A Mac that does not answer `run.list` leaves Running and Today empty; the rest still works.
         try? await link.refresh(into: runs)
+        // The lists are kept for the next time there is no link. Nothing on screen shows it happen.
+        if read { await saveSnapshot(at: environment.now()) }
+        await refreshSavedChats()
+    }
+
+    /// Draws the lists saved the last time the Mac answered, so every tab has something before the link is up
+    /// and while it is down. Skipped when the Mac has answered already.
+    private func showSavedCopy(from link: any MacLink) {
+        Task { [weak self] in
+            await link.prepareStore()
+            guard let store = link.eventStore else { return }
+            let snapshot = await store.loadOfflineSnapshot()
+            let saved = Set(await store.sessionIDs())
+            guard let self, self.link === link else { return }
+            self.savedChats = saved
+            guard let snapshot, !self.wasLive else { return }
+            self.sessions.replace(with: snapshot.chats)
+            self.runs.replace(with: snapshot.runs)
+            self.snapshotDate = snapshot.takenAt
+            self.lastUpdated = self.lastUpdated ?? snapshot.takenAt
+            self.linkStatus.seedLastUp(snapshot.takenAt)
+        }
+    }
+
+    /// Keeps the lists on screen as the newest snapshot.
+    private func saveSnapshot(at date: Date) async {
+        guard let store = link?.eventStore else { return }
+        snapshotDate = date
+        await store.save(chats: sessions.sessions, runs: runs.runs, at: date)
+    }
+
+    /// The Mac went away: what summaries brought since the last read is kept too.
+    private func saveSnapshotAtDrop() {
+        guard wasLive else { return }
+        let date = environment.now()
+        Task { await saveSnapshot(at: date) }
+    }
+
+    /// Reads which chats the phone keeps, after one was opened or the Mac answered.
+    func refreshSavedChats() async {
+        guard let store = link?.eventStore else { return }
+        savedChats = Set(await store.sessionIDs())
     }
 
     /// Reads the Mac's version and default model. A Mac that does not answer keeps what was read before.
@@ -447,6 +510,9 @@ final class AppModel {
         sessions.replace(with: [])
         runs.replace(with: [])
         lastUpdated = nil
+        snapshotDate = nil
+        savedChats = []
+        wasLive = false
         dismissApproval()
         environment.setBadge(0)
         connection = .stopped(.stopped)
@@ -532,7 +598,12 @@ final class AppModel {
 
     /// The model for the new-task screen, with the folders sessions ran in. Nil without a link to the Mac.
     func newTask() -> NewTaskModel? {
-        link.map { NewTaskModel(folders: recentFolders(sessions.sessions), channel: sharedChannel ?? $0.sessionChannel) }
+        // A new task starts on the Mac. Without it the button stays, and a tap says why nothing opens.
+        if isOffline {
+            linkStatus.noteActionNeedsMac()
+            return nil
+        }
+        return link.map { NewTaskModel(folders: recentFolders(sessions.sessions), channel: sharedChannel ?? $0.sessionChannel) }
     }
 
     /// Renames a session on the Mac, then shows the title the Mac stored.
@@ -592,6 +663,17 @@ final class AppModel {
         case .connecting: linkStatus.update(networkAvailable ? .reconnecting : .offline)
         case .macUnreachable, .relayUnreachable: linkStatus.update(.offline)
         }
+    }
+
+    /// Whether the link is down and the subline says so. Until then the tabs show their data as if live.
+    var isOffline: Bool {
+        if case .offline = linkStatus.display { return true }
+        return false
+    }
+
+    /// What the screens need to draw without a link: the time of the saved lists and the chats kept.
+    var offline: OfflineState {
+        OfflineState(isOffline: isOffline, updated: snapshotDate ?? lastUpdated, saved: savedChats)
     }
 
     /// The banner for the connection now, or nil when all is well.

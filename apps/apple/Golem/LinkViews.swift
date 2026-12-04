@@ -10,7 +10,7 @@ struct LinkLine: Equatable {
         switch display {
         case .none: return nil
         case .reconnecting: self = LinkLine(text: "Reconnecting\u{2026}", color: Theme.warn)
-        case .offline(let date): self = LinkLine(text: "Offline \u{b7} as of \(MacState.clock(date))", color: Theme.muted)
+        case .offline(let date): self = LinkLine(text: offlineLine(updated: date), color: Theme.muted)
         case .restored: self = LinkLine(text: "Connected", color: Theme.ok)
         }
     }
@@ -68,7 +68,7 @@ struct LinkCapsule: View {
     private var capsule: some View {
         HStack(spacing: 8) {
             if !reduceMotion { ProgressView().controlSize(.mini).tint(.white) }
-            Text("Reconnecting to your Mac").font(.footnote.weight(.semibold))
+            Text(status.capsuleText).font(.footnote.weight(.semibold))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
@@ -76,7 +76,7 @@ struct LinkCapsule: View {
         .background(Color.black.opacity(0.82), in: Capsule())
         .overlay(Capsule().stroke(Color.white.opacity(0.18)))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Reconnecting to your Mac")
+        .accessibilityLabel(status.capsuleText)
     }
 }
 

@@ -23,7 +23,11 @@ actor FakeSessionChannel: SessionChannel {
     nonisolated let store: EventStore? = try? EventStore(
         url: FileManager.default.temporaryDirectory.appendingPathComponent("golem-ui-\(UUID().uuidString)/events.sqlite"))
 
-    init() {
+    /// False for a Mac that cannot be reached: every call fails as it does without a link.
+    private let reachable: Bool
+
+    init(reachable: Bool = true) {
+        self.reachable = reachable
         log["s7"] = Self.cachedChat()
         log["s1"] = Self.long()
         log["f6"] = Self.long(session: "f6")
@@ -35,6 +39,14 @@ actor FakeSessionChannel: SessionChannel {
         log["run1"] = Self.runningRoutine()
         log["run2"] = Self.morningBrief()
         log["rb1"] = Self.runningWithHelpers()
+    }
+
+    /// Puts the events of `s2` in the phone's copy, as if the chat had been opened before.
+    nonisolated static func keepShortChat(in store: EventStore) {
+        for event in short() {
+            guard let seq = event.seq, let json = stash.withLock({ $0[seq] }) else { continue }
+            store.record(sessionID: "s2", seq: seq, json: json)
+        }
     }
 
     func events() -> AsyncStream<GolemEvent> {
@@ -53,6 +65,7 @@ actor FakeSessionChannel: SessionChannel {
 
     /// Replays what came after `afterSeq`. The whole of `s7` takes three seconds, as a long chat does over the relay.
     func attach(sessionId: String, afterSeq: Int) async throws -> SessionAttach {
+        guard reachable else { throw SessionFailure.failed(SessionFailure.unreachableMessage) }
         attached.insert(sessionId)
         if sessionId == "s7", afterSeq == 0 { try? await Task.sleep(nanoseconds: 3_000_000_000) }
         for event in log[sessionId] ?? [] where (event.seq ?? 0) > afterSeq { publish(event) }
