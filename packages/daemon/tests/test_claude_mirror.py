@@ -298,3 +298,61 @@ async def test_a_mirrored_session_refuses_writes_and_close_deletes_the_mirror(
     finally:
         await client.close()
         await stop_daemon(app, task)
+
+
+async def test_listing_keeps_only_sessions_under_the_given_folder(rig: _Rig) -> None:
+    rig.write("c0ffee.jsonl", LINES)
+    await rig.mirror().scan()
+    mine = str(rig.home / ".claude" / "projects")
+    assert len(await rig.records.recent(50, claude_root=mine)) == 1
+    assert len(await rig.records.recent(50, claude_root=mine + "/")) == 1
+    other = str(rig.home / ".claude-other" / "projects")
+    assert await rig.records.recent(50, claude_root=other) == []
+    assert len(await rig.records.recent(50)) == 1
+
+
+async def test_changing_the_folder_swaps_the_listed_sessions_without_a_restart(
+    short_home: Path,
+) -> None:
+    work = short_home / "work-claude"
+    for folder in (short_home / ".claude", work):
+        projects = folder / "projects" / "-Users-me-shop"
+        projects.mkdir(parents=True)
+        shutil.copy(FIXTURE, projects / "c0ffee.jsonl")
+    # A second transcript in the work folder only, so the two folders differ.
+    shutil.copy(FIXTURE, work / "projects" / "-Users-me-shop" / "decaf.jsonl")
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+
+    async def wait_for(count: int) -> list[dict[str, Any]]:
+        sessions: list[dict[str, Any]] = []
+        for _ in range(100):
+            sessions = await _listed(client)
+            if len(sessions) == count:
+                break
+            await asyncio.sleep(0.05)
+        return sessions
+
+    try:
+        await client.call("hello", HELLO)
+        got = _result(await client.call("claude.settings.get", {}))["settings"]
+        home_folder = {**got, "config_dir": str(short_home / ".claude")}
+        await client.call("claude.settings.set", {"settings": home_folder})
+        [first] = await wait_for(1)
+        assert first["external"]["transcript_path"].startswith(str(short_home / ".claude"))
+
+        await client.call("claude.settings.set", {"settings": {**got, "config_dir": str(work)}})
+        now = await wait_for(2)
+        names = ("c0ffee.jsonl", "decaf.jsonl")
+        assert {s["external"]["transcript_path"] for s in now} == {
+            str(work / "projects" / "-Users-me-shop" / name) for name in names
+        }
+        status = _result(await client.call("claude.hooks.status", {}))["status"]
+        assert status["found"] is True and status["session_count"] == 2
+
+        await client.call("claude.settings.set", {"settings": home_folder})
+        [back] = await wait_for(1)
+        assert back["external"]["transcript_path"].startswith(str(short_home / ".claude"))
+    finally:
+        await client.close()
+        await stop_daemon(app, task)

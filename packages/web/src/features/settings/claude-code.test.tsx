@@ -82,6 +82,39 @@ test("not found says where golem looks and a folder is saved as config_dir", asy
   await waitFor(() => expect(fake.raw.setClaudeSettings).toHaveBeenCalledWith({ config_dir: "/Users/me/.claude-work" }));
 });
 
+test("the Found line shows the folder golem reads and says when it comes from CLAUDE_CONFIG_DIR", async () => {
+  mount((raw) =>
+    raw.claudeHooksStatus.mockResolvedValue({ found: true, installed: false, missing: [], session_count: 3, settings_path: "/Users/me/.claude-personal/settings.json", cli_found: true }),
+  );
+  expect(await screen.findByText("Found")).toBeTruthy();
+  const line = screen.getByText(/3 sessions/).textContent ?? "";
+  expect(line).toContain("~/.claude-personal");
+  expect(line).toContain("from CLAUDE_CONFIG_DIR");
+  expect(line).not.toContain("128");
+});
+
+test("Change… opens the field prefilled; Save sets config_dir, empty clears it, Cancel closes it", async () => {
+  const { fake, user } = mount();
+  await user.click(await screen.findByRole("button", { name: "Change…" }));
+  const field = screen.getByRole("textbox", { name: "Claude Code folder" }) as HTMLInputElement;
+  expect(field.value).toBe("~/.claude");
+  await user.clear(field);
+  await user.type(field, "/Users/me/.claude-work");
+  await user.click(screen.getByRole("button", { name: "Use this folder" }));
+  await waitFor(() => expect(fake.raw.setClaudeSettings).toHaveBeenCalledWith({ config_dir: "/Users/me/.claude-work" }));
+  expect(screen.queryByRole("textbox", { name: "Claude Code folder" })).toBeNull();
+
+  await user.click(await screen.findByRole("button", { name: "Change…" }));
+  await user.clear(screen.getByRole("textbox", { name: "Claude Code folder" }));
+  await user.click(screen.getByRole("button", { name: "Use this folder" }));
+  await waitFor(() => expect(fake.raw.setClaudeSettings).toHaveBeenLastCalledWith({ config_dir: null }));
+
+  await user.click(await screen.findByRole("button", { name: "Change…" }));
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("textbox", { name: "Claude Code folder" })).toBeNull();
+  expect(screen.getByText(/Hooks are per folder/)).toBeTruthy();
+});
+
 test("a daemon that is not ready shows the defaults and a quiet note", async () => {
   const { RpcError } = await import("@golem/client");
   mount((raw) => {
