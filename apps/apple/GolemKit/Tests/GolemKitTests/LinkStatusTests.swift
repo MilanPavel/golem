@@ -26,7 +26,7 @@ struct LinkStatusTests {
         #expect(!status.capsuleVisible)
         try await Task.sleep(for: .milliseconds(60))
         #expect(status.display == .none)
-        try await Task.sleep(for: .milliseconds(200))
+        await waitUntil { status.display == .reconnecting }
         #expect(status.display == .reconnecting)
         #expect(status.capsuleVisible)
         #expect(status.announcement?.text == "Connection to your Mac lost")
@@ -57,7 +57,8 @@ struct LinkStatusTests {
         status.noteActionNeedsMac()
         #expect(!status.capsuleVisible)
         status.update(.offline)
-        try await Task.sleep(for: .milliseconds(450))
+        await waitUntil { status.isDown }
+        await waitUntil { !status.capsuleVisible }
         #expect(!status.capsuleVisible)
         status.noteActionNeedsMac()
         #expect(status.capsuleVisible)

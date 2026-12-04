@@ -180,7 +180,7 @@ struct SessionDetailTests {
         model.draft = "hello"
         await model.send()
         #expect(model.draft == "hello")
-        #expect(model.actionError == "Your Mac is not reachable.")
+        #expect(model.actionError == SessionFailure.notSentMessage)
         #expect(!model.isSending)
         await rig.shutdown()
     }

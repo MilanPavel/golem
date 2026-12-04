@@ -81,6 +81,12 @@ enum FakeScenario: String {
     /// Starts with no link and a saved copy: a chat list (`s2` is kept on the phone, `s9` is not), Home's
     /// approval and one run today.
     case stored
+    /// Like `stored`, then the link comes back some seconds after a message is queued (`-uiTestOnlineAfterQueue N`,
+    /// 8 by default): a message typed offline is pending, then sent.
+    case outbox
+
+    /// Whether the phone starts with no link and a saved copy.
+    var startsOffline: Bool { self == .stored || self == .outbox }
 }
 
 /// A Mac that is connected and has two sessions, or whatever the scenario says.
@@ -93,7 +99,7 @@ final class FakeLink: MacLink {
     // Called from the app model, on the main actor.
     nonisolated init(scenario: FakeScenario = .empty) {
         self.scenario = scenario
-        sessionChannelFake = FakeSessionChannel(reachable: scenario != .stored)
+        sessionChannelFake = FakeSessionChannel(reachable: !scenario.startsOffline)
         pendingAnswers = MainActor.assumeIsolated { PendingAnswers() }
     }
 
@@ -102,7 +108,7 @@ final class FakeLink: MacLink {
 
     /// The `stored` scenario: what the phone saved the last time the Mac answered.
     func prepareStore() async {
-        guard scenario == .stored, let store = sessionChannelFake.store else { return }
+        guard scenario.startsOffline, let store = sessionChannelFake.store else { return }
         FakeSessionChannel.keepShortChat(in: store)
         let chats = [
             Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 90),
@@ -115,6 +121,14 @@ final class FakeLink: MacLink {
                 startedAt: Self.iso(300), endedAt: Self.iso(240), summary: "Three PRs need a look.")
         ]
         await store.save(chats: chats, runs: runs, at: Date().addingTimeInterval(-3600))
+    }
+
+    /// Seconds between the first queued message and the link coming back, from `-uiTestOnlineAfterQueue`.
+    private nonisolated static var onlineAfterQueue: Double {
+        let arguments = ProcessInfo.processInfo.arguments
+        if let at = arguments.firstIndex(of: "-uiTestOnlineAfterQueue"), at + 1 < arguments.count,
+           let seconds = Double(arguments[at + 1]) { return seconds }
+        return 8
     }
 
     private nonisolated static func iso(_ secondsAgo: TimeInterval) -> String {
@@ -179,7 +193,19 @@ final class FakeLink: MacLink {
         let scenario = scenario
         return AsyncStream { continuation in
             continuation.yield(.connecting)
-            continuation.yield(scenario == .disconnected || scenario == .stored ? .macUnreachable : .connected)
+            continuation.yield(scenario == .disconnected || scenario.startsOffline ? .macUnreachable : .connected)
+            if scenario == .outbox {
+                // The Mac comes back a while after the first message is queued, so the test sees it pending.
+                let store = eventStore
+                let channel = sessionChannelFake
+                Task {
+                    while let store, await store.outbox().isEmpty { try? await Task.sleep(nanoseconds: 100_000_000) }
+                    try? await Task.sleep(nanoseconds: UInt64(Self.onlineAfterQueue * 1_000_000_000))
+                    channel.setReachable(true)
+                    continuation.yield(.connected)
+                }
+                return
+            }
             guard scenario == .asleep || scenario == .offline else {
                 continuation.finish()
                 return
@@ -225,8 +251,11 @@ final class FakeLink: MacLink {
                     updatedAt: Self.iso(300)),
                 Self.approval("s1", title: "Fix the flaky test", subject: "rm -rf build", minutesAgo: 1),
             ])
-        case .stored:
-            throw SessionFailure.failed(SessionFailure.unreachableMessage)
+        case .stored, .outbox:
+            guard scenario == .outbox, sessionChannelFake.isReachable else {
+                throw SessionFailure.failed(SessionFailure.unreachableMessage)
+            }
+            list.replace(with: [Self.chat("s2", "Upgrade httpx", "idle", in: "/Users/me/code/golem", minutesAgo: 60)])
         case .cached:
             list.replace(with: [InboxSession(sessionId: "s7", title: "Cached chat", status: "idle", updatedAt: Self.iso(60))])
         case .activity, .automations, .disconnected:

@@ -24,10 +24,16 @@ actor FakeSessionChannel: SessionChannel {
         url: FileManager.default.temporaryDirectory.appendingPathComponent("golem-ui-\(UUID().uuidString)/events.sqlite"))
 
     /// False for a Mac that cannot be reached: every call fails as it does without a link.
-    private let reachable: Bool
+    private nonisolated let reachableFlag: OSAllocatedUnfairLock<Bool>
+    private var reachable: Bool { reachableFlag.withLock { $0 } }
+    /// Texts the phone sent to this Mac, in order, so a test can tell a message went out once.
+    private(set) var sentTexts: [String] = []
+
+    nonisolated var isReachable: Bool { reachableFlag.withLock { $0 } }
+    nonisolated func setReachable(_ value: Bool) { reachableFlag.withLock { $0 = value } }
 
     init(reachable: Bool = true) {
-        self.reachable = reachable
+        reachableFlag = OSAllocatedUnfairLock(initialState: reachable)
         log["s7"] = Self.cachedChat()
         log["s1"] = Self.long()
         log["f6"] = Self.long(session: "f6")
@@ -85,6 +91,9 @@ actor FakeSessionChannel: SessionChannel {
     }
 
     func send(sessionId: String, text: String) async throws -> String {
+        // Nothing leaves a phone that has no link, as the real channel says.
+        guard reachable else { throw SessionFailure.failed(SessionFailure.notSentMessage) }
+        sentTexts.append(text)
         counter += 1
         let run = "reply-\(counter)"
         let id = "reply-\(counter)"

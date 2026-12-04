@@ -81,6 +81,12 @@ public enum SessionFailure: Error, Equatable {
 
     /// Whether the call failed only because the Mac could not be reached.
     public var isUnreachable: Bool { message == Self.unreachableMessage }
+
+    /// What a send says when the link was already down: nothing left the phone, so it is safe to send again.
+    public static let notSentMessage = "Your Mac is not reachable. Nothing was sent."
+
+    /// Whether the send failed before anything left the phone.
+    public var isNotSent: Bool { message == Self.notSentMessage }
 }
 
 /// The session calls over the connection.
@@ -114,6 +120,8 @@ public struct ConnectionSessionChannel: SessionChannel {
 
     public func send(sessionId: String, text: String) async throws -> String {
         let params = MessageSendParams(cwd: nil, sessionID: sessionId, skill: nil, stronger: nil, text: text)
+        // Without a link nothing is written, which the outbox needs to know: it may send this one again.
+        guard await connection.state == .connected else { throw SessionFailure.failed(SessionFailure.notSentMessage) }
         do {
             return try await connection.call("message.send", params, as: MessageSendResult.self).runID
         } catch {
@@ -210,6 +218,11 @@ public final class SessionDetailModel {
 
     @ObservationIgnored private let channel: any SessionChannel
     @ObservationIgnored private let store: EventStore?
+    /// Messages typed while the Mac could not be reached wait here. Nil sends only live.
+    @ObservationIgnored private let outbox: MessageOutbox?
+    /// The attach failed for want of a link, so it is made again when the link is back.
+    @ObservationIgnored private var awaitingLink = false
+    @ObservationIgnored private var isLinking = false
     @ObservationIgnored private let batchSize: Int
     @ObservationIgnored private let tick: Duration
     /// Events read but not yet folded into the transcript.
@@ -234,12 +247,13 @@ public final class SessionDetailModel {
 
     public init(
         sessionID: String, title: String, channel: any SessionChannel, store: EventStore? = nil,
-        batchSize: Int = 500, tick: Duration = .milliseconds(500)
+        batchSize: Int = 500, tick: Duration = .milliseconds(500), outbox: MessageOutbox? = nil
     ) {
         self.sessionID = sessionID
         self.title = title
         self.channel = channel
         self.store = store
+        self.outbox = outbox
         self.batchSize = batchSize
         self.tick = tick
         transcript = TranscriptModel(sessionID: sessionID)
@@ -313,7 +327,8 @@ public final class SessionDetailModel {
             finishAttach(info)
         } catch {
             guard !Task.isCancelled else { return }
-            if after > 0, (error as? SessionFailure)?.isUnreachable == true {
+            awaitingLink = (error as? SessionFailure)?.isUnreachable == true
+            if after > 0, awaitingLink {
                 // No link: the copy on the phone is all there is, and it is kept. It reads as it did.
                 isCaughtUp = true
                 load = .ready
@@ -323,6 +338,21 @@ public final class SessionDetailModel {
                 fail(error)
             }
         }
+    }
+
+    /// The link came back. A chat whose attach failed for want of it attaches now, after the last `seq` read,
+    /// so the Mac's new events reach the open screen without leaving it.
+    public func linkRestored() async {
+        guard awaitingLink, !isLinking else { return }
+        awaitingLink = false
+        isLinking = true
+        defer { isLinking = false }
+        if seen == 0 {
+            // Nothing was read: it is the first read of a chat that was never kept.
+            load = .loading
+            replayEnd = nil
+        }
+        await attach(after: seen)
     }
 
     /// Waits until the reader has taken every event up to `seq`. Bounded, in case an event never decodes.
@@ -430,8 +460,18 @@ public final class SessionDetailModel {
         isSending = true
         actionError = nil
         defer { isSending = false }
+        // No link: the message is saved and goes out when the Mac is back.
+        if let outbox, !outbox.isOnline {
+            await outbox.enqueue(sessionID: sessionID, text: text)
+            draft = ""
+            return
+        }
         do {
             try await channel.send(sessionId: sessionID, text: text)
+            draft = ""
+        } catch let failure as SessionFailure where failure.isNotSent && outbox != nil {
+            // The link went down a moment ago; nothing left the phone.
+            await outbox?.enqueue(sessionID: sessionID, text: text)
             draft = ""
         } catch let failure as SessionFailure {
             actionError = failure.message
@@ -439,6 +479,13 @@ public final class SessionDetailModel {
             actionError = "The message did not reach your Mac."
         }
     }
+
+    /// This chat's messages that wait for the Mac, or failed to go.
+    public var outgoing: [OutgoingMessage] { outbox?.messages(for: sessionID) ?? [] }
+
+    public func retryOutgoing(_ id: String) async { await outbox?.retry(id: id) }
+
+    public func deleteOutgoing(_ id: String) async { await outbox?.delete(id: id) }
 
     /// Stops the running turn.
     public func cancelRun() async {
@@ -472,8 +519,12 @@ public final class SessionDetailModel {
     /// A token that changes whenever the transcript grows, so a screen can follow the bottom.
     public var growth: Int {
         let last = chat.messages.last
-        let tools = chat.messages.reduce(0) { $0 + ($1.tools?.count ?? 0) }
-        return chat.messages.count * 1_000_003 + (last?.text.utf8.count ?? 0) * 31 + tools + (chat.busy ? 1 : 0)
+        let tools: Int = chat.messages.reduce(0) { $0 + ($1.tools?.count ?? 0) }
+        let count: Int = chat.messages.count * 1_000_003
+        let length: Int = (last?.text.utf8.count ?? 0) * 31
+        let busy: Int = chat.busy ? 1 : 0
+        let waiting: Int = outgoing.count * 17
+        return count + length + tools + busy + waiting
     }
 }
 
