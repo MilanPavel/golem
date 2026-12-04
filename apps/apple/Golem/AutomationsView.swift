@@ -22,6 +22,7 @@ struct AutomationsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .refreshable { await model.refresh() }
         }
+        .runBarInset(model)
     }
 
     private func content(now: Date) -> some View {

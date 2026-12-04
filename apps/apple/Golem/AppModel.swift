@@ -184,6 +184,10 @@ final class AppModel {
     private(set) var macAnsweredAt: Date?
     let sessions = SessionListModel()
     let runs = RunsModel()
+    /// The running-task bar above the tabs.
+    let runBar = RunBarModel()
+    /// A chat the bar asked to open; the Chats tab takes it and clears it.
+    var openChatRequest: SessionRoute?
     /// The approval sheet that is open, if any. Whoever lists approvals sets it with `present(approval:)`.
     private(set) var presentedApproval: ApprovalSheetModel?
     /// The review card that is open, if any. Only set while `ReviewFeature` is on.
@@ -197,6 +201,8 @@ final class AppModel {
     private var pairingTask: Task<Void, Never>?
     private var pairingLink: PairLink?
     private var link: (any MacLink)?
+    /// The Mac's session calls, shared so the bar and a chat can follow one session together.
+    private var sharedChannel: SharedSessionChannel?
     private var linkTask: Task<Void, Never>?
     private var summaryTask: Task<Void, Never>?
     private var runsTask: Task<Void, Never>?
@@ -291,6 +297,10 @@ final class AppModel {
             return
         }
         self.link = link
+        let runBar = runBar
+        let shared = SharedSessionChannel(link.sessionChannel) { id in Task { @MainActor in runBar.noteStarted(sessionID: id) } }
+        sharedChannel = shared
+        runBar.connect(shared)
         let states = link.start()
         let summaries = link.summaries()
         summaryTask?.cancel()
@@ -408,6 +418,8 @@ final class AppModel {
         let old = link
         old?.pendingAnswers.clear()
         link = nil
+        sharedChannel = nil
+        runBar.connect(nil)
         Task { await old?.stop() }
         try? environment.store.forget()
         sessions.replace(with: [])
@@ -487,12 +499,12 @@ final class AppModel {
 
     /// The model for a session or run screen. Nil without a link to the Mac.
     func sessionDetail(sessionID: String, title: String) -> SessionDetailModel? {
-        link.map { SessionDetailModel(sessionID: sessionID, title: title, channel: $0.sessionChannel) }
+        link.map { SessionDetailModel(sessionID: sessionID, title: title, channel: sharedChannel ?? $0.sessionChannel) }
     }
 
     /// The model for the new-task screen, with the folders sessions ran in. Nil without a link to the Mac.
     func newTask() -> NewTaskModel? {
-        link.map { NewTaskModel(folders: recentFolders(sessions.sessions), channel: $0.sessionChannel) }
+        link.map { NewTaskModel(folders: recentFolders(sessions.sessions), channel: sharedChannel ?? $0.sessionChannel) }
     }
 
     /// Renames a session on the Mac, then shows the title the Mac stored.
@@ -520,6 +532,27 @@ final class AppModel {
         } catch {
             listError = (error as? SessionFailure)?.message ?? "The session could not be archived."
         }
+    }
+
+    // MARK: - Running task
+
+    /// The session the bar follows now: see `pickBarRun`.
+    var barSessionID: String? {
+        pickBarRun(
+            phoneStarted: runBar.phoneStarted, sessions: sessions.sessions, runs: runs.runs,
+            locallyRunning: runBar.locallyRunning, knownIdle: runBar.knownIdle)
+    }
+
+    /// The name on the bar: the session's title, a routine's name, or `New task` while the Mac has none.
+    func barTitle(for sessionID: String) -> String {
+        if let title = sessions.sessions.first(where: { $0.sessionId == sessionID })?.title, !title.isEmpty { return title }
+        if let run = runs.runs.first(where: { $0.sessionId == sessionID }) { return runName(run) }
+        return "New task"
+    }
+
+    /// Opens a session in the Chats tab.
+    func openChat(sessionID: String) {
+        openChatRequest = SessionRoute(sessionID: sessionID, title: barTitle(for: sessionID))
     }
 
     // MARK: - Offline

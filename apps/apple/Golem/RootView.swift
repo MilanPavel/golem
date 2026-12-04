@@ -73,6 +73,9 @@ struct MainTabs: View {
                     .tag(3)
             }
         }
+        // The running task is followed from here, so the bar stays while the tabs change.
+        .task(id: model.barSessionID) { await model.runBar.follow(model.barSessionID) }
+        .onChange(of: model.openChatRequest) { _, request in if request != nil { tab = 1 } }
         // One sheet for every tab, so an approval opens from the Inbox and from Chats alike.
         .approvalSheet(model)
         .reviewSheet(model)

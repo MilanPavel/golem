@@ -35,6 +35,7 @@ struct InboxView: View {
                 }, onCancel: { newTask = nil })
             }
         }
+        .runBarInset(model)
     }
 
     // MARK: Header
