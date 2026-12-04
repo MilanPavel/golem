@@ -20,6 +20,7 @@
   --color-clay: light-dark(#C4783A, #D08549);
   --color-clay-ink: light-dark(#94501E, #E6A06A);
   --color-clay-soft: light-dark(#F1E2D4, #2E2118);
+  --color-claude: light-dark(#D97757, #D97757);
   --color-slip: light-dark(#ECE3D8, #2A221B);
   --color-golem-body: light-dark(#9C6B3C, #A8733F);
   --color-golem-eye: light-dark(#2A1408, #0E0704);
@@ -75,6 +76,8 @@
   --spacing-sidebar: 16.75rem;
   /* The icon rail beside the panel: w-rail is 52 px. */
   --spacing-rail: 3.25rem;
+  /* The state corner on a session's source mark: 7 px square. */
+  --spacing-source-badge: 0.4375rem;
   --container-column: 46rem;
   /* A workflow's flow: the column of steps is 600 px, and the stage it sits in is 1010 px, so the flow rests left of centre. */
   --container-flow: 37.5rem;

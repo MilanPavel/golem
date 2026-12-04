@@ -60,6 +60,7 @@ These become `packages/web/src/styles/tokens.css` in step 10.6. The names say wh
 | `clay` | `#C4783A` | `#D08549` | The accent as a fill: send, seal, cursor, eyes |
 | `clay-ink` | `#94501E` | `#E6A06A` | The accent as text: `/commands`, the tool chip |
 | `clay-soft` | `#F1E2D4` | `#2E2118` | The current todo, the tool chip's ground |
+| `claude` | `#D97757` | `#D97757` | Claude's mark, for a session from Claude Code |
 | `slip` | `#ECE3D8` | `#2A221B` | Your messages |
 | `golem-body` | `#9C6B3C` | `#A8733F` | The figure |
 | `golem-eye` | `#2A1408` | `#0E0704` | The figure's eyes at rest |
@@ -160,6 +161,7 @@ Each shows an "In progress" panel. There is no fake data.
 | Token | Value | Use |
 |---|---|---|
 | `--spacing-rail` | 52 px (3.25 rem) | The rail's width. Ticket 17.1.2 adds it to `tokens.css` |
+| `--spacing-source-badge` | 7 px (0.4375 rem) | The state corner on a session's source mark (`SourceIcon`) |
 
 The panel keeps `--spacing-sidebar` (268 px, 16.75 rem). The breakpoints stay `--breakpoint-wide` (1100 px) and `--breakpoint-narrow` (760 px).
 
