@@ -286,7 +286,7 @@ import {
   suggestionWindow,
   type Suggestion,
 } from "./suggest.ts";
-import { frameBudget, frameColumns, layoutComposer, moveRow } from "./chrome.ts";
+import { frameBudget, frameColumns, layoutComposer, moveRow, type ComposerRow } from "./chrome.ts";
 import { peekTip, takeTip, tipCounterPath } from "./tip-counter.ts";
 import { planOffered as planOfferedAt } from "./plan-offer.ts";
 import { pruneDismissed, runsSignal, runsWaitingLabel } from "./runs-signal.ts";
@@ -607,6 +607,7 @@ import {
   QUESTION_FG,
 } from "./theme.ts";
 import { copiedHint, copyText } from "./clipboard.ts";
+import { CLAUDE_READ_ONLY_HINT, claudeHeader, isClaudeSession } from "./claude-session.ts";
 import { openUrl } from "./open-url.ts";
 import {
   copyAnswer,
@@ -1006,6 +1007,8 @@ export function App({
   upgradeRef.current = upgrade;
   const serviceText = restarting ? RESTARTING : (problem?.text ?? upgrade);
   const sessions = useSessionIndex(client, connection.status === "connected");
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
   const setupLine = bandRows === null ? null : setupBand(bandRows);
   // The chat this start opened is not one to come back to.
   const otherChats = sessions.filter((summary) => summary.session_id !== shownSession.current).length;
@@ -1386,9 +1389,11 @@ export function App({
     return count;
   }
   shownSession.current = sessionId;
-  const sessionsRef = useRef(sessions);
-  sessionsRef.current = sessions;
-  const indexedTitle = sessions.find((summary) => summary.session_id === sessionId)?.title;
+  const openSummary = sessions.find((summary) => summary.session_id === sessionId);
+  const indexedTitle = openSummary?.title;
+  // A Claude Code session is read-only: no input line, a header that says whose it is, and its own words on the question.
+  const claudeOpen = isClaudeSession(openSummary);
+  const claudeModel = /claude/i.test(openSummary?.model_profile ?? "") ? (openSummary?.model_profile ?? "") : "";
   const titleLabel = shownSessionTitle(sessionId, liveTitle, indexedTitle);
   // The meter ticks every 100 ms. The tab changes at most once a second.
   const titleState = {
@@ -5895,8 +5900,26 @@ export function App({
     setDebug(next);
   }
 
+  /** The open session is a Claude Code session (read from the live index, so keys never see a stale one). */
+  function claudeNow(): boolean {
+    return isClaudeSession(sessionsRef.current.find((summary) => summary.session_id === sessionRef.current));
+  }
+
+  /** `c`: copy the open Claude Code session into a golem chat, and follow the new chat. A refusal shows in the status line. */
+  function copyClaudeToGolem(): void {
+    const current = sessionRef.current;
+    if (current === null || !claudeNow()) {
+      return;
+    }
+    client.continueClaude(current, "", "golem").then(
+      (result) => session.switchTo(result.session_id),
+      (error: unknown) => showHint(messageOf(error)),
+    );
+  }
+
   function currentPlace(): KeyPlace {
     return {
+      claude: claudeNow(),
       overlay: keysOpen,
       help: helpOpen,
       switcher: switcherRef.current.open,
@@ -5991,6 +6014,9 @@ export function App({
         return;
       case "approve":
         answerApproval(effect.decision);
+        return;
+      case "claude-copy":
+        copyClaudeToGolem();
         return;
       case "checks":
         answerChecks(effect.on, false);
@@ -6581,7 +6607,7 @@ export function App({
     ) {
       return;
     }
-    if (connectionRef.current.status !== "connected" || sessionRef.current === null) {
+    if (connectionRef.current.status !== "connected" || sessionRef.current === null || claudeNow()) {
       return;
     }
     if (argsEditRef.current !== null) {
@@ -6623,7 +6649,9 @@ export function App({
     shown: !keysOpen && !picker.open && !mcpManager.open && !skillsManager.open && !agentsManager.open && !routinesManager.open && !runsManager.open && !dataManager.open && !workflowsManager.open && !workflowRun.open && !stepsManager.open && !memoryManager.open && !changesManager.open && !perms.open && !switcher.open,
   };
   const composer =
-    argsEdit !== null
+    claudeOpen && argsEdit === null && reviewEdit === null
+      ? claudeComposer(budget.composer)
+      : argsEdit !== null
       ? layoutComposer(argsEdit.draft.text, argsEdit.draft.cursor, columns, budget.composer, false)
       : reviewEdit !== null
         ? layoutComposer(reviewEdit.draft.text, reviewEdit.draft.cursor, columns, budget.composer, false)
@@ -6679,8 +6707,8 @@ export function App({
         mode={budget.mode}
         version={versions.text}
         versionWarn={versions.warn}
-        model={chip}
-        cwd={cwd}
+        model={claudeOpen && openSummary !== undefined ? claudeHeader(openSummary, claudeModel) : chip}
+        cwd={claudeOpen ? "" : cwd}
         columns={columns}
       />
       {keysOpen ? (
@@ -6979,6 +7007,7 @@ export function App({
           height={budget.approval}
           offset={diffOffset}
           pager={pager}
+          claude={claudeOpen}
         />
       ) : budget.approval > 0 && shownReview !== null ? (
         <HelperAskBand
@@ -7295,4 +7324,9 @@ function colorFor(state: ConnectionState): "green" | "yellow" | "red" {
     return "yellow";
   }
   return "red";
+}
+
+/** The input line of a Claude Code session: a hint in place of an input, with no cursor. */
+function claudeComposer(rows: number): ComposerRow[] {
+  return rows <= 0 ? [] : [{ prefix: "", text: CLAUDE_READ_ONLY_HINT, cursorAt: null, placeholder: true }];
 }

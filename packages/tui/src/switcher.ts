@@ -1,4 +1,5 @@
 import type { SessionSummary } from "@golem/client";
+import { CLAUDE_TITLE_MARK, claudeListState, isClaudeSession } from "./claude-session.ts";
 import { groupHelpers, helperLabel, helperRowCard, helperRowState, helperWords, isRoutineSession, isWaiting, sessionState, type HelperRowState, type HelperSquare } from "@golem/view";
 
 /** The selection is a session id, so it stays put while live summaries reorder the list. */
@@ -57,6 +58,8 @@ export type SwitcherRow = {
   waiting: boolean;
   /** A routine started the session. */
   routine: boolean;
+  /** A Claude Code session: the list draws Claude's mark before the title. */
+  claude: boolean;
   title: string;
   age: string;
   /** One square for each helper of this session that is not done. */
@@ -183,19 +186,22 @@ export function layoutSwitcher(input: {
   return sessions.slice(start, start + budget).map((summary, offset) => {
     const age = relativeAge(summary.updated_at, input.now);
     const helpers = squares.get(summary.session_id) ?? [];
+    const claude = isClaudeSession(summary);
+    const claudeState = claude ? claudeListState(summary) : null;
     return {
       lines: summary.session_id === openLead ? openLines : [],
       fork: summary.forked_from !== undefined && summary.forked_from !== null,
       sessionId: summary.session_id,
       selected: start + offset === index,
       current: summary.session_id === input.current,
-      running: summary.status === "running",
-      queued: sessionState(summary) === "queued",
-      waiting: isWaiting(summary),
+      running: claudeState === null ? summary.status === "running" : claudeState.running,
+      queued: claudeState === null && sessionState(summary) === "queued",
+      waiting: claudeState === null ? isWaiting(summary) : claudeState.waiting || isWaiting(summary),
       routine: isRoutineSession(summary),
+      claude,
       title: fit(
         summary.title ?? UNTITLED,
-        input.columns - ROW_CHROME - age.length - (isRoutineSession(summary) ? 2 : 0) - (summary.forked_from === undefined || summary.forked_from === null ? 0 : FORK_TAG.length + 1) - (helpers.length > 0 ? helpers.length + 1 : 0),
+        input.columns - ROW_CHROME - age.length - (isRoutineSession(summary) ? 2 : 0) - (claude ? CLAUDE_TITLE_MARK.length : 0) - (summary.forked_from === undefined || summary.forked_from === null ? 0 : FORK_TAG.length + 1) - (helpers.length > 0 ? helpers.length + 1 : 0),
       ),
       age,
       helpers,

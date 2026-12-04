@@ -698,6 +698,8 @@ export interface GolemClient {
     args?: Readonly<Record<string, unknown>>,
     scope?: "batch",
   ): Promise<ApprovalRespondResult>;
+  /** `claude.continue` (ADR-065): go on with a mirrored Claude Code session, in Claude Code or copied into a golem chat. Resolves to the session to follow. */
+  continueClaude(sessionId: string, text: string, via: "claude-code" | "golem", modelProfile?: string | null): Promise<{ session_id: string }>;
   /** Answer the paid step-up question a run waits on. The run goes on in the session's events. */
   answerConsent(sessionId: string, runId: string, answer: ConsentChoice): Promise<RouteConsentAnswerResult>;
   /** Set the action of rule `index` in the user's or the project's file. `cwd` names the project. */
@@ -2455,6 +2457,19 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         throw new Error("invalid approval.respond result");
       }
       return { run_id: result["run_id"] };
+    },
+    async continueClaude(sessionId: string, text: string, via: "claude-code" | "golem", modelProfile?: string | null): Promise<{ session_id: string }> {
+      await ready;
+      const result = await call("claude.continue", {
+        session_id: sessionId,
+        text,
+        via,
+        ...(modelProfile === undefined ? {} : { model_profile: modelProfile }),
+      });
+      if (!isRecord(result) || typeof result["session_id"] !== "string") {
+        throw new Error("invalid claude.continue result");
+      }
+      return { session_id: result["session_id"] };
     },
     async answerConsent(sessionId: string, runId: string, answer: ConsentChoice): Promise<RouteConsentAnswerResult> {
       await ready;

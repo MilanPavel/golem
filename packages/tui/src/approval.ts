@@ -1,5 +1,6 @@
 import { approvalQuestion, helperCardOf, isUseHelpersQuestion, type PendingApproval } from "@golem/view";
 import { type DiffTone, diffWindow, parseDiff } from "./diff-view.ts";
+import { CLAUDE_APPROVAL_KEYS, CLAUDE_RULES } from "./claude-session.ts";
 import { toolLabel } from "./layout-chat.ts";
 
 /** The question, the rule that asked, and the keys. A diff goes between the first two. */
@@ -37,6 +38,7 @@ export function approvalLines(
   rows: number = APPROVAL_ROWS,
   offset = 0,
   pager: string | null = null,
+  claude = false,
 ): ApprovalLine[] {
   const width = Math.max(1, columns);
   if (isUseHelpersQuestion(approval)) return helpersQuestionLines(approval, width, rows, pager);
@@ -46,11 +48,15 @@ export function approvalLines(
   const diffRows = Math.max(0, rows - APPROVAL_ROWS);
   const shown = diffWindow(diff, offset, diffRows, width);
   const scrolls = diff.length > diffRows && diffRows > 0;
-  const keys = `a once · s this session · w always (saves a rule) · e edit · d deny${pager === null ? "" : ` · ${pager}`}`;
+  // A Claude Code session asks by Claude Code's rules, and golem has no "this chat" to allow it in: only yes or no.
+  const keys = claude
+    ? `${CLAUDE_APPROVAL_KEYS}${pager === null ? "" : ` · ${pager}`}`
+    : `a once · s this session · w always (saves a rule) · e edit · d deny${pager === null ? "" : ` · ${pager}`}`;
+  const source = claude ? CLAUDE_RULES : approval.source;
   return [
     { text: fit(approvalQuestion(approval.name, approval.args) ?? `Allow ${call}?`, width), bold: true, tone: "question" },
     ...shown.map((line) => ({ text: line.text, tone: line.tone })),
-    { text: fit(`asked by ${approval.source}${scrolls ? ` · diff ${diff.length} lines` : ""}`, width), dim: true },
+    { text: fit(`asked by ${source}${scrolls ? ` · diff ${diff.length} lines` : ""}`, width), dim: true },
     { text: fit(scrolls ? `${keys} · ↑↓ scroll` : keys, width) },
   ];
 }
