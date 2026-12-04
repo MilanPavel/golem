@@ -35,6 +35,7 @@ import { formatCliVersion } from "./format-version.ts";
 import { DEVICES_USAGE, parseDevicesArgs, runDevicesList, runDevicesPair, runDevicesRename, runDevicesRevoke, type DevicesDeps } from "./devices.ts";
 import { DATA_HELP, parseDataArgs } from "./data-command.ts";
 import { runDataAdd, runDataDescribe, runDataExport, runDataList, runDataNotes, runDataQuery, runDataRefresh, runDataSnapshot, runQueriesList, runQueriesRemove, runQueriesRun, runQueriesSave, type DataDeps } from "./data-run.ts";
+import { parseClaudeCodeArgs, runClaudeCodeHooks, runHook } from "./hook-run.ts";
 import { parseMcpArgs, type McpArgs } from "./mcp-command.ts";
 import { planAdd } from "./add-plan.ts";
 import { exportServers } from "./mcp-export.ts";
@@ -99,6 +100,7 @@ const USAGE =
   "usage: golem [--port N] [--no-open] [--json] | golem tui\n" +
   "       golem install | golem uninstall\n" +
   "       golem --version | golem --help | golem status | golem doctor [--mcp]\n" +
+  "       golem claude-code hooks install|remove|status\n" +
   "       golem daemon install|start|stop|restart|uninstall|logs\n" +
   "       golem auth set <provider> [--no-check] | golem auth remove <provider> | golem auth list | golem models [--refresh] | golem models score --reset <ref> | golem models check <model> | golem models check --parallel [--engine <id>] <model> | golem cost\n" +
   "       golem eval routing [--days N] [--session ID]\n" +
@@ -169,6 +171,22 @@ async function run(args: string[]): Promise<number> {
   }
   if (command === "devices") {
     return runDevices(rest);
+  }
+  if (command === "hook") {
+    return runHook(rest[0] ?? "", {
+      readStdin: readHookStdin,
+      connect: (connectTimeoutMs) =>
+        connectGolem({ socketPath: resolveSocketPath(), clientName: "cli", reconnect: false, connectTimeoutMs, heartbeatMs: 60_000 }),
+      write: (text) => void process.stdout.write(text),
+    });
+  }
+  if (command === "claude-code") {
+    const parsed = parseClaudeCodeArgs(rest);
+    if (parsed.kind === "error") {
+      process.stderr.write(`${parsed.message}\n`);
+      return 1;
+    }
+    return runWithClient((client) => runClaudeCodeHooks(client, parsed.action, (line) => process.stdout.write(`${line}\n`)));
   }
   if (command === "models" && (rest.length === 0 || (rest.length === 1 && rest[0] === "--refresh"))) {
     return runModels(rest[0] === "--refresh");
@@ -338,6 +356,14 @@ function routinesDeps(): RoutinesDeps {
 }
 
 /** `golem devices list|pair|rename|revoke`: the phones paired with this Mac. */
+/** What Claude Code wrote to a hook's stdin. "" for a terminal, which has nothing to read. */
+async function readHookStdin(): Promise<string> {
+  if (process.stdin.isTTY === true) return "";
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk as Buffer));
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 async function runDevices(given: string[]): Promise<number> {
   const parsed = parseDevicesArgs(given);
   if (parsed.kind === "error") {

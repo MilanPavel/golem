@@ -216,6 +216,8 @@ import type { ModelPullCleanupResult } from "../../protocol/gen/model-pull-clean
 import type { ModelPullDone } from "../../protocol/gen/model-pull-done.ts";
 import type { ModelPullProgress } from "../../protocol/gen/model-pull-progress.ts";
 import type { ModelPullResult } from "../../protocol/gen/model-pull-result.ts";
+import type { ClaudeHookResult } from "../../protocol/gen/claude-hook-result.ts";
+import type { ClaudeHooksStatus } from "../../protocol/gen/claude-hooks-status.ts";
 import type { ModelScoreResetResult } from "../../protocol/gen/model-score-reset-result.ts";
 import type { ModelSetDefaultResult } from "../../protocol/gen/model-set-default-result.ts";
 import type { ModelStarResult } from "../../protocol/gen/model-star-result.ts";
@@ -323,6 +325,8 @@ import {
   isModelOptionsGetResult,
   isModelOptionsSaved,
   isModelOptionsSetResult,
+  isClaudeHookResult,
+  isClaudeHooksStatusResult,
   isModelScoreResetResult,
   isModelSetDefaultResult,
   isModelStarResult,
@@ -709,6 +713,14 @@ export interface GolemClient {
   /** Write `default_model` to the user's config.toml. New sessions start on it. */
   /** Starts a model's score from nothing. Usage rows stay. */
   resetModelScore(ref: string): Promise<ModelScoreResetResult>;
+  /** `claude.hook` (local socket only): one Claude Code hook event and its stdin JSON. Rejects with an `RpcError` of code -32029 until the daemon can answer. */
+  claudeHook(event: string, payload: Record<string, unknown>): Promise<ClaudeHookResult>;
+  /** `claude.hooks.status`: whether golem's hooks are in Claude Code's settings file. */
+  claudeHooksStatus(): Promise<ClaudeHooksStatus>;
+  /** `claude.hooks.install`: add golem's hooks to Claude Code's settings file, keeping every other entry. */
+  claudeHooksInstall(): Promise<ClaudeHooksStatus>;
+  /** `claude.hooks.remove`: take out only the hooks golem added. */
+  claudeHooksRemove(): Promise<ClaudeHooksStatus>;
   setDefaultModel(model: string): Promise<ModelSetDefaultResult>;
   /** Star `ref` for the model menu, or take its star away. The first change writes the whole list to `[model_menu] starred`. */
   starModel(ref: string, starred: boolean): Promise<ModelStarResult>;
@@ -1297,6 +1309,15 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       throw new Error(`invalid ${method} result`);
     }
     return result;
+  }
+
+  async function claudeHooksCall(method: string): Promise<ClaudeHooksStatus> {
+    await ready;
+    const result = await call(method, {});
+    if (!isClaudeHooksStatusResult(result)) {
+      throw new Error(`invalid ${method} result`);
+    }
+    return result.status;
   }
 
   function call(method: string, params: Record<string, unknown>): Promise<unknown> {
@@ -2462,6 +2483,23 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         throw new Error("invalid session.set_model result");
       }
       return result;
+    },
+    async claudeHook(event: string, payload: Record<string, unknown>): Promise<ClaudeHookResult> {
+      await ready;
+      const result = await call("claude.hook", { event, payload });
+      if (!isClaudeHookResult(result)) {
+        throw new Error("invalid claude.hook result");
+      }
+      return result;
+    },
+    async claudeHooksStatus(): Promise<ClaudeHooksStatus> {
+      return claudeHooksCall("claude.hooks.status");
+    },
+    async claudeHooksInstall(): Promise<ClaudeHooksStatus> {
+      return claudeHooksCall("claude.hooks.install");
+    },
+    async claudeHooksRemove(): Promise<ClaudeHooksStatus> {
+      return claudeHooksCall("claude.hooks.remove");
     },
     async resetModelScore(ref: string): Promise<ModelScoreResetResult> {
       await ready;
