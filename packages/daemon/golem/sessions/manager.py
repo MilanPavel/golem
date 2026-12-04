@@ -35,6 +35,7 @@ from langchain_core.runnables import RunnableConfig
 from golem.agents.bundled import bundled_agents_dir
 from golem.agents.model import Agent
 from golem.agents.registry import AgentRegistry
+from golem.claude_code.questions import ClaudeQuestions, QuestionNotFoundError, QuestionRuleError
 from golem.coding import apply_worker, copies, worker_result
 from golem.coding.changes import session_diff, status_of
 from golem.config import AgentSettings, ChatSettings, ModelPrice, PermissionMode, RouteMode
@@ -606,6 +607,8 @@ class SessionManager:
         """The caps of ``[budget]``. None: a turn is never held back for its cost."""
         self.devices: DeviceStore | None = None
         """The device registry. A rule a phone writes records its device here."""
+        self.claude_questions: ClaudeQuestions | None = None
+        """Holds the open permission questions of mirrored Claude Code sessions (ADR-065)."""
         self.listed_refs: Callable[[], Sequence[str]] = lambda: ()
         """The refs of the models the daemon knows of, for the candidates of a pick."""
         self.listed_models: Callable[[], Sequence[ListedModel]] = lambda: ()
@@ -4015,6 +4018,13 @@ class SessionManager:
         :class:`InvalidToolArgsError`, :class:`NotAHelperBatchError`, or
         :class:`SchemaMismatchError`.
         """
+        if self.claude_questions is not None and await self.is_claude(session_id):
+            try:
+                return await self.claude_questions.respond(session_id, call_id, decision, device)
+            except QuestionNotFoundError as exc:
+                raise ApprovalNotFoundError(call_id) from exc
+            except QuestionRuleError as exc:
+                raise RuleWriteError(str(exc)) from exc
         async with self._lock:
             if scope == "batch":
                 return await self._respond_batch(session_id, call_id, decision, device)

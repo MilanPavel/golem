@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from golem.agents.bundled import bundled_agents_dir
 from golem.agents.registry import AgentRegistry
 from golem.claude_code.mirror import ClaudeMirror
+from golem.claude_code.questions import ClaudeQuestions
 from golem.coding.changes import ChangeStore
 from golem.config import (
     DelegateSettings,
@@ -219,6 +220,8 @@ class DaemonApp:
         self._socket_check_seconds = socket_check_seconds
         self._socket_inode: int | None = None
         self._user_home = user_home
+        self._phone_ok = False
+        self._phone_checked = float("-inf")
         self._bundled_skills = bundled_skills
         self._bundled_agents = bundled_agents
         self._router = router
@@ -657,6 +660,14 @@ class DaemonApp:
                         home=self._user_home,
                     )
                     self.state.claude_mirror = mirror
+                    questions = ClaudeQuestions(
+                        ClaudeSources(database),
+                        sessions.session_log,
+                        mirror,
+                        lambda: load_settings(home=home, project_dir=home).claude_code,
+                    )
+                    self.state.claude_questions = questions
+                    sessions.claude_questions = questions
 
                 async def enable_mcp(session_id: str, scope: ToolScope, name: str) -> list[str]:
                     return await turn_on_for_model(sessions, mcp, session_id, scope, name)
@@ -746,6 +757,8 @@ class DaemonApp:
                     if self.caps.triggers:
                         watcher.start()
                     if mirror is not None:
+                        if self.state.claude_questions is not None:
+                            await self.state.claude_questions.recover()
                         mirror.apply()
                     idle: asyncio.Task[None] | None = None
                     if self.caps.local_models:
@@ -821,6 +834,7 @@ class DaemonApp:
             self.state.routines = None
             self.state.watcher = None
             self.state.claude_mirror = None
+            self.state.claude_questions = None
             if self.state.workflows is not None:
                 await self.state.workflows.aclose()
             self.state.workflows = None
@@ -962,6 +976,19 @@ class DaemonApp:
             if device is not None and not await devices.active(device):
                 connection.abort()
 
+    def _phone_sees_claude(self) -> bool:
+        """``[claude_code] send_to_phone``, read at most every 2 seconds. A phone connection
+        gets nothing about Claude Code sessions while it is off."""
+        now = time.monotonic()
+        if now - self._phone_checked >= 2.0:
+            try:
+                settings = load_settings(home=self.paths.home, project_dir=self.paths.home)
+                self._phone_ok = settings.claude_code.send_to_phone
+            except Exception:
+                self._phone_ok = False
+            self._phone_checked = now
+        return self._phone_ok
+
     def _broadcast_owner(self, notification: BaseModel) -> None:
         """Like :meth:`_broadcast`, but a paired phone's connection does not get it."""
         for connection in list(self._connections):
@@ -1000,6 +1027,7 @@ class DaemonApp:
         writer: asyncio.StreamWriter,
     ) -> None:
         connection = ClientConnection(writer)
+        connection.phone_sees_claude = self._phone_sees_claude
         self._connections.add(connection)
         log.info("client connected")
         try:
@@ -1041,6 +1069,8 @@ class DaemonApp:
             self._server.close()
         if self.state.watcher is not None:
             await self.state.watcher.aclose()
+        if self.state.claude_questions is not None:
+            await self.state.claude_questions.aclose()
         if self.state.claude_mirror is not None:
             await self.state.claude_mirror.aclose()
         if self.state.routines is not None:

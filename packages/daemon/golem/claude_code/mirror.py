@@ -26,7 +26,7 @@ import contextlib
 import logging
 import os
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -123,6 +123,11 @@ class ClaudeMirror:
         opens no run for a mirrored session: the id only groups a prompt with its answer."""
         self._working: dict[str, str] = {}
         """Session ids shown as working, by file: told again once they turn idle."""
+        self._busy = asyncio.Lock()
+        """One reader at a time: a hook may ask for a file while a pass reads it."""
+        self.on_progress: Callable[[str, list[TranscriptEvent]], Awaitable[None]] | None = None
+        """Told the session id and the events a pass just read: how an open question learns that
+        the terminal answered it (step 24.7)."""
 
     @property
     def sources(self) -> ClaudeSources:
@@ -206,13 +211,47 @@ class ClaudeMirror:
                 await self._cool(key, row, now)
                 continue
             try:
-                await self._follow(path, row, stat.st_size, stat.st_mtime, now)
+                async with self._busy:
+                    # A hook may have read the file since ``known`` was listed.
+                    row = await self._sources.get(key)
+                    await self._follow(path, row, stat.st_size, stat.st_mtime, now)
             except asyncio.CancelledError:
                 raise
             except Exception:
                 log.exception("could not read the Claude Code transcript %s; skipped", path)
         for key in [k for k, (_, at) in self._states.items() if now - at > KEEP_STATE]:
             del self._states[key]
+
+    @property
+    def folder(self) -> Path:
+        """Claude Code's folder now (see :func:`config_dir`)."""
+        return config_dir(self._settings(), self._env, self._home)
+
+    def inside(self, path: Path) -> bool:
+        """Whether ``path`` is a transcript under the config dir's ``projects`` folder."""
+        root = config_dir(self._settings(), self._env, self._home) / "projects"
+        try:
+            return path.suffix == ".jsonl" and path.resolve().is_relative_to(root.resolve())
+        except OSError:
+            return False
+
+    async def ingest(self, path: Path) -> str | None:
+        """Read one transcript now, for a hook that names it. Returns its session id, None when
+        the file is not one to mirror or there is nothing in it yet."""
+        if path.name.startswith("agent-") or not self.inside(path):
+            return None
+        key = str(path)
+        try:
+            stat = await asyncio.to_thread(path.stat)
+        except OSError:
+            return None
+        async with self._busy:
+            row = await self._sources.get(key)
+            if row is not None and row.ignored:
+                return None
+            await self._follow(path, row, stat.st_size, stat.st_mtime, self._clock())
+            row = await self._sources.get(key)
+        return None if row is None else row.session_id
 
     async def _cool(self, key: str, row: ClaudeSource, now: float) -> None:
         """A file that did not change and is no longer working: send its summary again."""
@@ -271,6 +310,8 @@ class ClaudeMirror:
             if turn is not None:
                 self._turns[session_id] = turn
             await self._label(session_id, meta)
+            if events and self.on_progress is not None:
+                await self.on_progress(session_id, events)
         await self._sources.put(ClaudeSource(key, source_id, session_id, end, mtime, size, False))
         self._states[key] = (state, now)
         if session_id is not None:

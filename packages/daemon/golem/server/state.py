@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from golem.agents.registry import AgentRegistry
 from golem.claude_code.mirror import ClaudeMirror
+from golem.claude_code.questions import ClaudeQuestions
 from golem.coding.changes import ChangeStore
 from golem.data.sources import DataSources
 from golem.evals.job import EvalJobs
@@ -73,6 +74,8 @@ class DaemonState:
     """The file watcher of the ``on`` routines, once the daemon serves."""
     claude_mirror: ClaudeMirror | None = None
     """Mirrors Claude Code's transcripts into Sessions, once the daemon serves."""
+    claude_questions: ClaudeQuestions | None = None
+    """Claude Code's hooks and permission questions (``claude.hook``), with the mirror."""
     routine_runs: RoutineRuns | None = None
     inbox_posts: InboxPosts | None = None
     query_routines: QueryRoutines | None = None

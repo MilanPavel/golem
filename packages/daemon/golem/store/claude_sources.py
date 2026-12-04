@@ -89,6 +89,24 @@ class ClaudeSources:
         )
         return None if row is None else _source(row)
 
+    async def by_source_id(self, source_id: str) -> ClaudeSource | None:
+        """The transcript of Claude Code's own session id that has a golem session, if any."""
+        row = await self._database.fetch_one(
+            f"SELECT {_COLUMNS} FROM claude_sources WHERE source_id = ?"
+            " AND session_id IS NOT NULL AND ignored = 0 ORDER BY mtime DESC LIMIT 1",
+            (source_id,),
+        )
+        return None if row is None else _source(row)
+
+    async def open_questions(self) -> list[tuple[str, str]]:
+        """``(session_id, run_id)`` of every mirrored session whose run waits for an answer."""
+        rows = await self._database.fetch_all(
+            "SELECT r.session_id, r.run_id FROM runs r JOIN sessions s"
+            " ON s.session_id = r.session_id"
+            " WHERE r.status = 'waiting' AND s.origin = 'claude-code'",
+        )
+        return [(str(row["session_id"]), str(row["run_id"])) for row in rows]
+
     async def last_turn(self, session_id: str) -> str | None:
         """The id the events of the newest prompt of the session carry, None before a prompt.
 

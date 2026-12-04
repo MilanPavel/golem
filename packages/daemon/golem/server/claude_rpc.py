@@ -1,8 +1,7 @@
 """The ``claude.*`` methods of Claude Code support (ADR-065, Phase 24).
 
-Step 24.1 fixes the names and shapes. Each handler answers one clear "not ready yet" error until
-the ticket that builds it lands: 24.7 live questions, 24.10 continue. Step 24.4 built the
-settings and step 24.6 the hooks.
+Step 24.1 fixed the names and shapes. Step 24.4 built the settings, step 24.6 the hooks, step
+24.7 the live questions and step 24.10 continue.
 """
 
 from __future__ import annotations
@@ -10,7 +9,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from typing import Any, NoReturn
+from pathlib import Path
+from typing import Any
 
 from golem.claude_code import hooks
 from golem.claude_code.resume import ContinueError, Resumer, Started, resumer_for
@@ -49,24 +49,28 @@ from golem_protocol.commands import (
 log = logging.getLogger(__name__)
 
 
-def _run(action: Callable[[], dict[str, Any]]) -> ClaudeHooksStatus:
+async def _run(ctx: RequestContext, action: Callable[[Path], dict[str, Any]]) -> ClaudeHooksStatus:
+    """Run a hooks action on Claude Code's folder: ``[claude_code].config_dir``, else
+    ``CLAUDE_CONFIG_DIR``, else ``~/.claude``."""
+    folder = hooks.claude_config_dir((await _read(ctx)).config_dir)
     try:
-        return ClaudeHooksStatus(**action())
+        return ClaudeHooksStatus(**await asyncio.to_thread(action, folder))
     except hooks.HooksError as error:
         raise RpcCallError(INTERNAL_ERROR, str(error)) from error
 
 
-def _not_ready(method: str) -> NoReturn:
-    raise RpcCallError(
-        NOT_READY,
-        f"{method} is not ready yet: Claude Code support is still being built.",
-        {"reason": "not_ready"},
-    )
-
-
 async def claude_hook(ctx: RequestContext, params: ClaudeHookParams) -> ClaudeHookResult:
-    del ctx, params
-    _not_ready("claude.hook")
+    """One hook event of Claude Code (ADR-065, step 24.7). A permission question waits here for
+    its answer, up to ``wait_seconds``. Nothing goes wrong for Claude Code: when golem cannot
+    answer, the result has no decision and the terminal asks."""
+    questions = ctx.state.claude_questions
+    if questions is None:
+        return ClaudeHookResult()
+    try:
+        return await questions.hook(params.event, params.payload, ctx.connection.gone)
+    except Exception:
+        log.exception("claude.hook %s failed; Claude Code goes on without golem", params.event)
+        return ClaudeHookResult()
 
 
 def _shown(settings: ClaudeCodeSettings) -> ClaudeSettings:
@@ -110,22 +114,22 @@ async def claude_settings_set(
 async def claude_hooks_status(
     ctx: RequestContext, params: ClaudeHooksStatusParams
 ) -> ClaudeHooksStatusResult:
-    del ctx, params
-    return ClaudeHooksStatusResult(status=_run(hooks.status))
+    del params
+    return ClaudeHooksStatusResult(status=await _run(ctx, hooks.status))
 
 
 async def claude_hooks_install(
     ctx: RequestContext, params: ClaudeHooksInstallParams
 ) -> ClaudeHooksInstallResult:
-    del ctx, params
-    return ClaudeHooksInstallResult(status=_run(hooks.install))
+    del params
+    return ClaudeHooksInstallResult(status=await _run(ctx, hooks.install))
 
 
 async def claude_hooks_remove(
     ctx: RequestContext, params: ClaudeHooksRemoveParams
 ) -> ClaudeHooksRemoveResult:
-    del ctx, params
-    return ClaudeHooksRemoveResult(status=_run(hooks.remove))
+    del params
+    return ClaudeHooksRemoveResult(status=await _run(ctx, hooks.remove))
 
 
 async def claude_continue(

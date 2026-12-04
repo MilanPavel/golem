@@ -274,6 +274,10 @@ async def test_approval_respond_passes_the_identified_device_to_the_session_mana
             seen.append({"args": args, "kwargs": kwargs})
             return "run_1"
 
+        async def is_claude(self, session_id: str) -> bool:
+            del session_id
+            return False
+
     state = cast(DaemonState, SimpleNamespace(sessions=Sessions()))
     params = ApprovalRespondParams(session_id="s1", call_id="c1", decision="allow_always")
     call = standard_methods()["approval.respond"].call

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from golem.claude_code.live import HookState, get_state
 from golem.store.records import SessionActivity, SessionRecord
 from golem_protocol.commands import ExternalLive, ExternalSession, PendingItem, SessionSummary
 from golem_protocol.events import WaitReason
@@ -39,15 +40,32 @@ QUEUED_REASONS: tuple[WaitReason, ...] = ("slot", "provider", "load")
 """The waits a summary carries. The others (``you``, ``budget``, ``team``) show in ``status``."""
 
 
-def claude_live(mtime: float | None, now: float) -> ExternalLive:
-    """``working`` while the transcript changed in the last minute, else ``idle``. The hooks of
-    step 24.7 add ``waiting`` and ``ended``."""
-    if mtime is not None and now - mtime < WORKING_SECONDS:
-        return "working"
-    return "idle"
+HOOK_STALE_SECONDS = 3600.0
+"""A hook's ``working`` older than this is not trusted: the ``Stop`` may have been missed."""
 
 
-def _external(session: SessionRecord, now: float) -> ExternalSession | None:
+def claude_live(
+    mtime: float | None,
+    now: float,
+    hook: tuple[HookState, float] | None = None,
+    waiting: bool = False,
+) -> ExternalLive:
+    """``waiting`` while a question of the session is open. Else what the last hook said
+    (``working``, ``idle`` or ``ended``), unless the transcript grew after it. With no hook:
+    ``working`` while the transcript changed in the last minute, else ``idle``."""
+    if waiting:
+        return "waiting"
+    recent = mtime is not None and now - mtime < WORKING_SECONDS
+    if hook is not None:
+        state, at = hook
+        if mtime is not None and mtime > at + 5 and recent:
+            return "working"
+        if state != "working" or now - at < HOOK_STALE_SECONDS:
+            return state
+    return "working" if recent else "idle"
+
+
+def _external(session: SessionRecord, now: float, waiting: bool) -> ExternalSession | None:
     if session.origin != CLAUDE_ORIGIN or session.claude_path is None:
         return None
     return ExternalSession(
@@ -55,7 +73,7 @@ def _external(session: SessionRecord, now: float) -> ExternalSession | None:
         source_id=session.claude_source_id or session.session_id,
         transcript_path=session.claude_path,
         cwd=session.cwd,
-        live=claude_live(session.claude_mtime, now),
+        live=claude_live(session.claude_mtime, now, get_state(session.claude_source_id), waiting),
         read_only=True,
         last_via=session.claude_via if session.claude_via in ("claude-code", "golem") else None,
     )
@@ -119,7 +137,9 @@ def summarize(
         step=shown,
         trimmed_at=session.trimmed_at,
         branch=branch,
-        external=_external(session, time.time() if now is None else now),
+        external=_external(
+            session, time.time() if now is None else now, activity.waiting and at_work
+        ),
     )
 
 
