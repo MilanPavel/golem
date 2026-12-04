@@ -62,24 +62,25 @@ struct MainTabs: View {
     }
 
     var body: some View {
-        // The banner shows on every tab when the Mac cannot be reached. It stands above the tabs: navigation bars
-        // ignore a safe area inset around a TabView, and would draw their titles over it.
-        VStack(spacing: 0) {
-            ConnectionBanner(model: model)
-            TabView(selection: $tab) {
-                InboxView(model: model, openChats: { tab = 1 })
-                    .tabItem { tabLabel("Home", icon: "TabHome", tag: 0) }
-                    .tag(0)
-                SessionListView(model: model)
-                    .tabItem { tabLabel("Chats", icon: "TabChats", tag: 1) }
-                    .tag(1)
-                AutomationsView(model: model)
-                    .tabItem { tabLabel("Automations", icon: "TabAutomations", tag: 2) }
-                    .tag(2)
-                MacView(model: model)
-                    .tabItem { tabLabel("Mac", icon: "TabMac", tag: 3) }
-                    .tag(3)
-            }
+        // A lost link never moves the layout: the sublines, the capsule and the Mac tab's dot say it in place.
+        TabView(selection: $tab) {
+            InboxView(model: model, openChats: { tab = 1 })
+                .tabItem { tabLabel("Home", icon: "TabHome", tag: 0) }
+                .tag(0)
+            SessionListView(model: model)
+                .tabItem { tabLabel("Chats", icon: "TabChats", tag: 1) }
+                .tag(1)
+            AutomationsView(model: model)
+                .tabItem { tabLabel("Automations", icon: "TabAutomations", tag: 2) }
+                .tag(2)
+            MacView(model: model)
+                .tabItem { tabLabel("Mac", icon: "TabMac", tag: 3) }
+                .tag(3)
+        }
+        .overlay { LinkCapsule(status: model.linkStatus) }
+        .overlay { LinkTabDot(status: model.linkStatus) }
+        .onChange(of: model.linkStatus.announcement) { _, line in
+            if let line { AccessibilityNotification.Announcement(line.text).post() }
         }
         .tint(Theme.clay)
         // The running task is followed from here, so the bar stays while the tabs change.

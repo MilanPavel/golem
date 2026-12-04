@@ -141,7 +141,9 @@ final class InboxUITests: XCTestCase {
         let app = launch("disconnected")
         let state = app.staticTexts["connection.state"]
         XCTAssertTrue(state.waitForExistence(timeout: 10))
-        XCTAssertEqual(state.label, "Can't reach your Mac")
+        // Nothing shows for the first 2 s; then the line says Offline, with when it was last up.
+        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "Offline \u{b7} as of"), evaluatedWith: state)
+        waitForExpectations(timeout: 10)
     }
 
     func testAnApprovalThatArrivesLaterAppearsWithoutARefresh() {

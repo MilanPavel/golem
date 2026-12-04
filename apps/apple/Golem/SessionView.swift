@@ -59,8 +59,12 @@ struct SessionScreen: View {
         VStack(spacing: 1) {
             Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             HStack(spacing: 4) {
-                if session?.isClaudeCode == true { ClaudeMarkView(size: 11) }
-                if let folder = session?.cwd {
+                if let line = LinkLine(model.linkStatus.display) {
+                    LinkLineView(line: line)
+                } else if session?.isClaudeCode == true { ClaudeMarkView(size: 11) }
+                if LinkLine(model.linkStatus.display) != nil {
+                    EmptyView()
+                } else if let folder = session?.cwd {
                     Circle().fill(Color(hex: folderColor(folder))).frame(width: 7, height: 7)
                     Text("\(folderName(folder)) \u{b7} \(statusWord)")
                 } else {
