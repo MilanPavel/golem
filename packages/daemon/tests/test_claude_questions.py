@@ -83,6 +83,10 @@ async def _summary(setup: _Setup, sid: str) -> Any:
     return summarize(activity, pending=pending, now=setup.rig.now)
 
 
+async def _resolved(setup: _Setup, sid: str) -> Any:
+    return [e for e in await setup.events(sid) if e.type == "approval.resolved"][-1].data
+
+
 async def test_a_question_becomes_a_pending_approval_and_allow_answers_it(setup: _Setup) -> None:
     task, sid, call_id = await setup.open_question()
     found = pending_approval(await setup.events(sid))
@@ -97,6 +101,7 @@ async def test_a_question_becomes_a_pending_approval_and_allow_answers_it(setup:
     assert result.decision == "allow"
     kinds = [e.type for e in await setup.events(sid)][-3:]
     assert kinds == ["approval.needed", "approval.resolved", "run.completed"]
+    assert (await _resolved(setup, sid)).answered_in is None
     after = await _summary(setup, sid)
     assert after.pending is None and after.status == "idle"
 
@@ -164,6 +169,7 @@ async def test_a_timeout_answers_nothing_and_resolves_the_event(setup: _Setup) -
     ]
     assert pending_approval(events) is None
     assert (await _summary(setup, sid)).pending is None
+    assert (await _resolved(setup, sid)).answered_in == "terminal"
 
 
 async def test_the_terminal_answering_first_resolves_the_event(setup: _Setup) -> None:
@@ -173,6 +179,7 @@ async def test_the_terminal_answering_first_resolves_the_event(setup: _Setup) ->
     await setup.questions.progressed(sid, [_completed()])
     assert (await task).decision is None
     assert pending_approval(await setup.events(sid)) is None
+    assert (await _resolved(setup, sid)).answered_in == "terminal"
 
 
 async def test_a_hook_that_went_away_ends_the_question(setup: _Setup) -> None:
@@ -184,6 +191,7 @@ async def test_a_hook_that_went_away_ends_the_question(setup: _Setup) -> None:
     gone.set()
     assert (await task).decision is None
     assert pending_approval(await setup.events(sid)) is None
+    assert (await _resolved(setup, sid)).answered_in == "terminal"
 
 
 async def test_a_restart_while_waiting_ends_the_question_cleanly(setup: _Setup) -> None:
@@ -199,6 +207,7 @@ async def test_a_restart_while_waiting_ends_the_question_cleanly(setup: _Setup) 
     await setup.rig.log.emit(sid, "r_left", "approval.needed", _needed())
     assert await fresh.recover() == 1
     assert pending_approval(await setup.events(sid)) is None
+    assert (await _resolved(setup, sid)).answered_in == "terminal"
     activity = await setup.rig.records.activity(sid)
     assert activity is not None and not activity.waiting
 

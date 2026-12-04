@@ -2,6 +2,7 @@ import type { SkillCall } from "@golem/client";
 import { Lexer, type Token, type Tokens } from "marked";
 
 import {
+  ANSWERED_ELSEWHERE,
   changesRow,
   CHECK_OUTPUT_ROWS,
   checkMark,
@@ -392,6 +393,9 @@ export function toolLines(tool: ToolBlock, width: number, expanded: boolean, det
   }
   if (tool.status === "failed" && tool.error !== undefined) {
     head.push({ text: `  ${tool.error}`, italic: true });
+  }
+  if (tool.approval?.answer?.elsewhere === true) {
+    head.push({ text: `  ${ANSWERED_ELSEWHERE}`, dim: true });
   }
   const lines = wrapSpans(head, width);
   if (tool.status === "running" && tool.output !== undefined && tool.output.length > 0) {

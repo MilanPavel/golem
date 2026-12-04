@@ -607,6 +607,7 @@ export {
   SWITCH_HINT,
   thinkingLine,
   type ApprovalAnswer,
+  ANSWERED_ELSEWHERE,
   type ChatMessage,
   type ChatNotice,
   type ChatState,

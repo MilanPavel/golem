@@ -71,7 +71,16 @@ export type PendingConsent = {
 };
 
 /** How a question about a tool call was answered. */
-export type ApprovalAnswer = { decision: ApprovalChoice; rule: string | null; edited: boolean };
+export type ApprovalAnswer = {
+  decision: ApprovalChoice;
+  rule: string | null;
+  edited: boolean;
+  /** True when nobody answered in golem and the terminal did (a Claude Code question). `decision` is then `deny`. */
+  elsewhere?: true;
+};
+
+/** What every screen says of a question that was answered in the terminal: never "Denied". */
+export const ANSWERED_ELSEWHERE = "Answered in the terminal";
 
 /** The question asked about a tool call, and the answer once there is one. */
 export type ToolApproval = { source: string; subject: string | null; answer?: ApprovalAnswer; estimate?: HelperEstimate | null };
@@ -871,6 +880,7 @@ function reduceChatEvent(state: ChatState, event: ChatEvent): ChatState {
           decision: event.data.decision,
           rule: event.data.rule ?? null,
           edited: edited !== null,
+          ...(event.data.answered_in === "terminal" ? { elsewhere: true as const } : {}),
         };
         const approval: ToolApproval = {
           ...(tool.approval ?? { source: "", subject: event.data.subject ?? null }),

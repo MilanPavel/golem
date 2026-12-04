@@ -239,9 +239,13 @@ public func approvalRisk(_ request: ApprovalRequest) -> Int {
     return 3
 }
 
+/// What the iPhone says of a question nobody answered in golem: never "Denied".
+public let answeredInTerminalText = "Answered in the terminal"
+
 /// The quiet line of an answered call: `Allowed once`, `Always allowed`, `Denied`. `fromPhone` adds
 /// ` from the iPhone`; an answer the transcript only heard about says no more than what was decided.
-public func approvalAnswerText(_ decision: Decision, fromPhone: Bool) -> String {
+public func approvalAnswerText(_ decision: Decision, fromPhone: Bool, elsewhere: Bool = false) -> String {
+    if elsewhere { return answeredInTerminalText }
     let base: String
     switch decision {
     case .deny: base = "Denied"

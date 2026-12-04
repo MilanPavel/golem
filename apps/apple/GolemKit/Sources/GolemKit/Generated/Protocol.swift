@@ -2124,8 +2124,13 @@ public enum ApprovalNeededEventType: String, Codable {
 /// ``allow_always`` wrote an allow rule, and ``rule`` names it. ``args`` are
 /// the arguments the user edited the call to, when they did. ``device`` is the id of the
 /// paired phone that answered, and null for an answer from a browser or a terminal.
+/// ``answered_in`` is ``"terminal"`` when nobody answered in golem: a Claude Code question
+/// that timed out, was answered in Claude Code's terminal, lost its hook or was left by a
+/// restart. ``decision`` is then ``deny`` for a client that does not know the field, and a
+/// client that does shows "Answered in the terminal", not "Denied".
 // MARK: - ApprovalResolvedData
 public struct ApprovalResolvedData: Codable {
+    public let answeredIn: AnsweredIn?
     public let args: [String: JSONAny]?
     public let callID: String
     public let decision: Decision
@@ -2135,6 +2140,7 @@ public struct ApprovalResolvedData: Codable {
     public let subject: String?
 
     public enum CodingKeys: String, CodingKey {
+        case answeredIn = "answered_in"
         case args = "args"
         case callID = "call_id"
         case decision = "decision"
@@ -2144,7 +2150,8 @@ public struct ApprovalResolvedData: Codable {
         case subject = "subject"
     }
 
-    public init(args: [String: JSONAny]?, callID: String, decision: Decision, device: String?, name: String, rule: String?, subject: String?) {
+    public init(answeredIn: AnsweredIn?, args: [String: JSONAny]?, callID: String, decision: Decision, device: String?, name: String, rule: String?, subject: String?) {
+        self.answeredIn = answeredIn
         self.args = args
         self.callID = callID
         self.decision = decision
@@ -2153,6 +2160,10 @@ public struct ApprovalResolvedData: Codable {
         self.rule = rule
         self.subject = subject
     }
+}
+
+public enum AnsweredIn: String, Codable {
+    case terminal = "terminal"
 }
 
 public enum Decision: String, Codable {
@@ -2198,8 +2209,13 @@ public struct ApprovalResolvedEvent: Codable {
 /// ``allow_always`` wrote an allow rule, and ``rule`` names it. ``args`` are
 /// the arguments the user edited the call to, when they did. ``device`` is the id of the
 /// paired phone that answered, and null for an answer from a browser or a terminal.
+/// ``answered_in`` is ``"terminal"`` when nobody answered in golem: a Claude Code question
+/// that timed out, was answered in Claude Code's terminal, lost its hook or was left by a
+/// restart. ``decision`` is then ``deny`` for a client that does not know the field, and a
+/// client that does shows "Answered in the terminal", not "Denied".
 // MARK: - ApprovalResolvedEventData
 public struct ApprovalResolvedEventData: Codable {
+    public let answeredIn: AnsweredIn?
     public let args: [String: JSONAny]?
     public let callID: String
     public let decision: Decision
@@ -2209,6 +2225,7 @@ public struct ApprovalResolvedEventData: Codable {
     public let subject: String?
 
     public enum CodingKeys: String, CodingKey {
+        case answeredIn = "answered_in"
         case args = "args"
         case callID = "call_id"
         case decision = "decision"
@@ -2218,7 +2235,8 @@ public struct ApprovalResolvedEventData: Codable {
         case subject = "subject"
     }
 
-    public init(args: [String: JSONAny]?, callID: String, decision: Decision, device: String?, name: String, rule: String?, subject: String?) {
+    public init(answeredIn: AnsweredIn?, args: [String: JSONAny]?, callID: String, decision: Decision, device: String?, name: String, rule: String?, subject: String?) {
+        self.answeredIn = answeredIn
         self.args = args
         self.callID = callID
         self.decision = decision
@@ -26246,6 +26264,10 @@ public struct Params: Codable {
 /// ``allow_always`` wrote an allow rule, and ``rule`` names it. ``args`` are
 /// the arguments the user edited the call to, when they did. ``device`` is the id of the
 /// paired phone that answered, and null for an answer from a browser or a terminal.
+/// ``answered_in`` is ``"terminal"`` when nobody answered in golem: a Claude Code question
+/// that timed out, was answered in Claude Code's terminal, lost its hook or was left by a
+/// restart. ``decision`` is then ``deny`` for a client that does not know the field, and a
+/// client that does shows "Answered in the terminal", not "Denied".
 ///
 /// The run waits for the user's yes to a paid model. It is paused until
 /// ``route.consent.answer``.
@@ -26522,6 +26544,7 @@ public struct ParamsData: Codable {
     public let estimateUsd: Double?
     public let source: String?
     public let subject: String?
+    public let answeredIn: AnsweredIn?
     public let decision: Decision?
     public let device: String?
     public let rule: String?
@@ -26681,6 +26704,7 @@ public struct ParamsData: Codable {
         case estimateUsd = "estimate_usd"
         case source = "source"
         case subject = "subject"
+        case answeredIn = "answered_in"
         case decision = "decision"
         case device = "device"
         case rule = "rule"
@@ -26733,7 +26757,7 @@ public struct ParamsData: Codable {
         case toBranch = "to_branch"
     }
 
-    public init(agent: Agent?, cwd: String?, forkedFrom: PurpleForkedFrom?, modelName: String?, modelProfile: String?, modelProvider: String?, origin: String?, parent: PurpleSessionParent?, principal: String?, route: RouteEnum?, traceparent: String?, allowedTools: [PurpleSessionAllowance]?, mcpServers: [String]?, paidOk: Bool?, title: String?, runID: String?, status: PurpleStatus?, summary: String?, reason: String?, detail: String?, model: String?, provider: String?, rejected: [FluffyModelRejection]?, replacesModel: String?, tier: Tier?, options: [String: Option]?, mode: DefaultPermissionModeEnum?, on: Bool?, messageID: String?, role: MessageCompletedDataRole?, text: String?, interrupted: Bool?, skill: FluffySkillCall?, thinking: String?, thinkingMS: Int?, clearedIDS: [String]?, contextWindow: Int?, estimatedTokens: Int?, index: Int?, messageBytes: [Int]?, messageChars: [Int]?, messageIDS: [String]?, numCtx: Int?, parentCallID: String?, profile: String?, summaryChars: Int?, systemBytes: Int?, systemChars: Int?, systemPromptSHA: String?, systemSections: [TentacledPromptSectionInfo]?, toolsBytes: Int?, toolsChars: Int?, toolsSHA: String?, windowEstimated: Bool?, windowPlanned: Bool?, costUsd: Double?, failed: Bool?, firstTokenMS: Int?, latencyMS: Int?, loadMS: Int?, price: FluffyCallPrice?, promptMS: Int?, replyMS: Int?, stopReason: String?, textToolCalls: TextToolCalls?, usage: FluffyTokenUsage?, waitedMS: Int?, action: ContextChangedDataAction?, afterTokens: Int?, beforeTokens: Int?, count: Int?, reloadMS: Int?, room: Int?, windowFrom: Int?, windowTo: Int?, code: Code?, hint: String?, message: String?, args: [String: JSONAny]?, callID: String?, name: String?, chars: Int?, lines: Int?, path: String?, holder: String?, line: String?, position: Int?, retryInMS: Int?, scope: ModelWaitingDataScope?, silentMS: Int?, waiting: Bool?, willRetry: Bool?, window: Int?, artifactID: String?, diff: String?, durationMS: Int?, preview: String?, rowsWithheld: Bool?, sources: [PurpleToolSource]?, table: PurpleToolTable?, truncated: Bool?, allowedUsd: Double?, askOverUsd: Double?, cheaperModel: String?, estimateUsd: Double?, source: String?, subject: String?, decision: Decision?, device: String?, rule: String?, alternatives: [Answer]?, brief: String?, caps: FluffyConsentCaps?, diffArtifactID: String?, estimatedUsd: Double?, helperID: String?, label: String?, notSent: [String]?, sent: [String]?, signal: String?, why: String?, answer: Answer?, todos: [PurpleTodo]?, planID: String?, steps: [FluffyPlanStep]?, added: Int?, changeID: String?, removed: Int?, reverts: String?, hash: String?, how: How?, checks: ChecksUnion?, checkID: String?, command: String?, round: Int?, exitCode: Int?, output: String?, pickReason: String?, wish: String?, calls: Int?, stepID: String?, capUsd: Double?, spentUsd: Double?, state: PurpleState?, helperIDS: [String]?, answerTokens: Int?, checksFailed: [String]?, checksNote: String?, files: [TentacledWorkerFile]?, modelCalls: Int?, stopped: Stopped?, tokens: Int?, workingMS: Int?, changeIDS: [String]?, fromBranch: String?, pathsCount: Int?, toBranch: String?) {
+    public init(agent: Agent?, cwd: String?, forkedFrom: PurpleForkedFrom?, modelName: String?, modelProfile: String?, modelProvider: String?, origin: String?, parent: PurpleSessionParent?, principal: String?, route: RouteEnum?, traceparent: String?, allowedTools: [PurpleSessionAllowance]?, mcpServers: [String]?, paidOk: Bool?, title: String?, runID: String?, status: PurpleStatus?, summary: String?, reason: String?, detail: String?, model: String?, provider: String?, rejected: [FluffyModelRejection]?, replacesModel: String?, tier: Tier?, options: [String: Option]?, mode: DefaultPermissionModeEnum?, on: Bool?, messageID: String?, role: MessageCompletedDataRole?, text: String?, interrupted: Bool?, skill: FluffySkillCall?, thinking: String?, thinkingMS: Int?, clearedIDS: [String]?, contextWindow: Int?, estimatedTokens: Int?, index: Int?, messageBytes: [Int]?, messageChars: [Int]?, messageIDS: [String]?, numCtx: Int?, parentCallID: String?, profile: String?, summaryChars: Int?, systemBytes: Int?, systemChars: Int?, systemPromptSHA: String?, systemSections: [TentacledPromptSectionInfo]?, toolsBytes: Int?, toolsChars: Int?, toolsSHA: String?, windowEstimated: Bool?, windowPlanned: Bool?, costUsd: Double?, failed: Bool?, firstTokenMS: Int?, latencyMS: Int?, loadMS: Int?, price: FluffyCallPrice?, promptMS: Int?, replyMS: Int?, stopReason: String?, textToolCalls: TextToolCalls?, usage: FluffyTokenUsage?, waitedMS: Int?, action: ContextChangedDataAction?, afterTokens: Int?, beforeTokens: Int?, count: Int?, reloadMS: Int?, room: Int?, windowFrom: Int?, windowTo: Int?, code: Code?, hint: String?, message: String?, args: [String: JSONAny]?, callID: String?, name: String?, chars: Int?, lines: Int?, path: String?, holder: String?, line: String?, position: Int?, retryInMS: Int?, scope: ModelWaitingDataScope?, silentMS: Int?, waiting: Bool?, willRetry: Bool?, window: Int?, artifactID: String?, diff: String?, durationMS: Int?, preview: String?, rowsWithheld: Bool?, sources: [PurpleToolSource]?, table: PurpleToolTable?, truncated: Bool?, allowedUsd: Double?, askOverUsd: Double?, cheaperModel: String?, estimateUsd: Double?, source: String?, subject: String?, answeredIn: AnsweredIn?, decision: Decision?, device: String?, rule: String?, alternatives: [Answer]?, brief: String?, caps: FluffyConsentCaps?, diffArtifactID: String?, estimatedUsd: Double?, helperID: String?, label: String?, notSent: [String]?, sent: [String]?, signal: String?, why: String?, answer: Answer?, todos: [PurpleTodo]?, planID: String?, steps: [FluffyPlanStep]?, added: Int?, changeID: String?, removed: Int?, reverts: String?, hash: String?, how: How?, checks: ChecksUnion?, checkID: String?, command: String?, round: Int?, exitCode: Int?, output: String?, pickReason: String?, wish: String?, calls: Int?, stepID: String?, capUsd: Double?, spentUsd: Double?, state: PurpleState?, helperIDS: [String]?, answerTokens: Int?, checksFailed: [String]?, checksNote: String?, files: [TentacledWorkerFile]?, modelCalls: Int?, stopped: Stopped?, tokens: Int?, workingMS: Int?, changeIDS: [String]?, fromBranch: String?, pathsCount: Int?, toBranch: String?) {
         self.agent = agent
         self.cwd = cwd
         self.forkedFrom = forkedFrom
@@ -26841,6 +26865,7 @@ public struct ParamsData: Codable {
         self.estimateUsd = estimateUsd
         self.source = source
         self.subject = subject
+        self.answeredIn = answeredIn
         self.decision = decision
         self.device = device
         self.rule = rule

@@ -241,6 +241,7 @@
     },
     {
       "data": {
+        "answered_in": null,
         "args": null,
         "call_id": "call_1",
         "decision": "allow",
@@ -643,6 +644,7 @@
     },
     {
       "data": {
+        "answered_in": null,
         "args": null,
         "call_id": "call_1",
         "decision": "allow",

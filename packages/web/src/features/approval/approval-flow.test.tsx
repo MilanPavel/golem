@@ -80,6 +80,22 @@ test("an answer from elsewhere takes the bar away, clears waiting, and leaves a 
   expect(document.querySelector("[data-approval-chip]")?.textContent).toBe("✓edit_file · this chat");
 });
 
+test("a question answered in the terminal reads so, muted, and never denied", async () => {
+  const { send } = setup();
+  await wait();
+  ask(send);
+  send("approval.resolved", { call_id: "c1", name: "edit_file", decision: "deny", answered_in: "terminal" });
+  send("tool.failed", { call_id: "c1", message: "the user denied this tool call" });
+  fireEvent.click(screen.getByRole("button", { name: /1 failed/ }));
+  const line = document.querySelector("[data-tool-status=failed]");
+  expect(line?.textContent).toContain("Answered in the terminal");
+  expect(line?.textContent).not.toMatch(/denied/i);
+  const chip = line?.querySelector("[data-approval-chip=elsewhere]");
+  expect(chip?.textContent).toBe("–edit_file · answered in the terminal");
+  expect(chip?.className).toContain("text-muted");
+  expect(chip?.getAttribute("title")).toBe("Answered in the terminal");
+});
+
 test("a denied call reads denied on the tool line, with a denied chip", async () => {
   const { send } = setup();
   await wait();
