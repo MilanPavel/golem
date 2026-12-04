@@ -6,17 +6,18 @@ import { cn } from "../../ui/cn.ts";
 import { HEADER_ROW } from "../../ui/header-row.ts";
 import { Button } from "../../ui/button.tsx";
 import { InspectIcon, LockIcon, PanelIcon } from "../../ui/icons.tsx";
+import { SourceIcon } from "../../ui/source-icon.tsx";
 import { PixelGolem } from "../../ui/pixel-golem.tsx";
 import { useChangedFiles, useNavigate, useRememberOpenedFolder, useRoute, useSession, useSessionList } from "../../store/page-context.tsx";
 import { inspectPath, sessionPath } from "../../store/router.ts";
 import { hasMod, modShortcut } from "../../ui/platform.ts";
 import type { SessionModel, SessionView } from "../../store/session-store.ts";
 import { closeHelperNotOf, closeHelperOf, Transcript, useHelperOpen } from "../chat/index.ts";
-import { SessionDock } from "../composer/index.ts";
+import { ClaudeDock, SessionDock } from "../composer/index.ts";
 import { TodoList, useDrawerOpen } from "../drawer/index.ts";
 import { ChangesTab, checksBadge, ChecksTab, FilesTab, hasSteps, StepsTab, Workbench, WORKBENCH_ID, type WorkbenchTab } from "../workbench/index.ts";
 import { closeModelDialog, ModelDialog, useModelDialogOpen } from "../models/index.ts";
-import { HelperPanel, useSessionActions } from "../sessions/index.ts";
+import { claudeOf, HelperPanel, useSessionActions } from "../sessions/index.ts";
 import { useRememberSettingsContext } from "../settings/index.ts";
 import { MenuBar, MenuButton } from "../sidebar/index.ts";
 import { LiveRunBanner } from "../runs/index.ts";
@@ -49,7 +50,8 @@ export function TranscriptSlot({ id }: { id: string }) {
 
 /** The meter, the composer, and the key hints. */
 export function DockSlot({ id }: { id: string }) {
-  return <SessionDock key={id} sessionId={id} />;
+  const claude = claudeOf(useSessionList().find((session) => session.session_id === id));
+  return claude === null ? <SessionDock key={id} sessionId={id} /> : <ClaudeDock key={id} sessionId={id} />;
 }
 
 /** The one model dialog of the session. The model chip and `/model` open it; it closes with the session. */
@@ -172,6 +174,8 @@ function InspectToggle({ open, onToggle, ref }: { open: boolean; onToggle: () =>
 export function SessionFrame({ id, children }: { id: string; children: ReactNode }) {
   const header = useSession(id, selectHeader, sameHeader);
   const summary = useSessionList().find((session) => session.session_id === id);
+  const claude = claudeOf(summary);
+  const isClaude = claude !== null;
   const remember = useRememberOpenedFolder();
   const todos = useSession(id, selectTodos);
   const [drawerOpen, setDrawerOpen] = useDrawerOpen();
@@ -187,7 +191,17 @@ export function SessionFrame({ id, children }: { id: string; children: ReactNode
               id: "changes",
               label: "Changes",
               ...(changed !== null && changed.length > 0 ? { badge: String(changed.length) } : {}),
-              render: () => <ChangesTab sessionId={id} />,
+              render: () => (
+                <>
+                  {!isClaude ? null : (
+                    <p className="mb-3 flex items-start gap-2 text-xs text-muted">
+                      <SourceIcon source="claude-code" className="mt-0.5" />
+                      <span>From Claude Code&apos;s edits in the transcript. Undo stays in Claude Code.</span>
+                    </p>
+                  )}
+                  <ChangesTab sessionId={id} />
+                </>
+              ),
             },
             { id: "files", label: "Files", render: () => <FilesTab sessionId={id} /> },
             {
@@ -206,7 +220,7 @@ export function SessionFrame({ id, children }: { id: string; children: ReactNode
         render: () => <TodoList todos={todos} />,
       },
     ],
-    [todos, hasFolder, changed, checksMark, id, hasBatches],
+    [todos, hasFolder, changed, checksMark, id, hasBatches, isClaude],
   );
   const helperOpen = useHelperOpen();
   // A helper panel belongs to the chat that opened it: it closes when the chat does.
@@ -265,7 +279,19 @@ export function SessionFrame({ id, children }: { id: string; children: ReactNode
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <TopBar title={<SessionTitle title={title || null} canFork={atMessage !== null} actions={titleActions} />}>
+        <TopBar
+          title={
+            <>
+              <SessionTitle title={title || null} canFork={atMessage !== null} readOnly={claude !== null} actions={titleActions} />
+              {!isClaude ? null : (
+                <Badge title="This session belongs to Claude Code. golem only shows it.">
+                  <SourceIcon source="claude-code" />
+                  Claude Code
+                </Badge>
+              )}
+            </>
+          }
+        >
           {localOnlyLabel(summary) === "" ? null : (
             <Badge title={LOCAL_ONLY_HINT}>
               <LockIcon className="size-3" />

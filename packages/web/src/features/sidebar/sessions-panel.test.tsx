@@ -300,3 +300,44 @@ test("only the lead in view nests its helpers, and there is no list options menu
   expect(helperRows(container)).toHaveLength(0);
   expect(screen.queryByRole("button", { name: "List options" })).toBeNull();
 });
+
+function claude(id: string, title: string, live: "working" | "waiting" | "idle" | "ended", updated = at(0, 10)): SessionSummary {
+  return session(id, title, "/Users/you/repos/golem", updated, {
+    origin: "claude-code",
+    external: { tool: "claude-code", source_id: `src-${id}`, transcript_path: `/x/${id}.jsonl`, cwd: "/Users/you/repos/golem", live, read_only: true, last_via: null },
+  });
+}
+
+test("a Claude Code session sits in the time groups with Claude's mark, its state, and a note", () => {
+  const { container } = setup([SESSIONS[0]!, claude("c1", "Timeline bug", "working"), claude("c2", "Needs an answer", "waiting"), claude("c3", "Done", "idle")]);
+  expect(headings(container)).toEqual(["Today"]);
+  const working = screen.getByRole("link", { name: /Timeline bug/ });
+  expect(within(working).getByText("Claude Code, working")).toBeTruthy();
+  expect(within(working).getByText("· in Terminal")).toBeTruthy();
+  expect(within(screen.getByRole("link", { name: /Needs an answer/ })).getByText("· needs you")).toBeTruthy();
+  const idle = screen.getByRole("link", { name: /Done/ });
+  expect(within(idle).queryByText(/^·/)).toBeNull();
+  expect(within(screen.getByRole("link", { name: /Fix the socket/ })).queryByText(/Claude Code/)).toBeNull();
+});
+
+test("the source filter shows only with Claude Code sessions, and narrows the rows", async () => {
+  const user = userEvent.setup();
+  const { unmount } = setup();
+  expect(screen.queryByRole("button", { name: /Show sessions from/ })).toBeNull();
+  unmount();
+  setup([SESSIONS[0]!, claude("c1", "Timeline bug", "idle")]);
+  await user.click(screen.getByRole("button", { name: "Show sessions from: Everywhere" }));
+  await user.click(screen.getByRole("menuitemradio", { name: "Claude Code" }));
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([expect.stringContaining("Timeline bug")]);
+  await user.click(screen.getByRole("button", { name: "Show sessions from: Claude Code" }));
+  await user.click(screen.getByRole("menuitemradio", { name: "golem" }));
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([expect.stringContaining("Fix the socket")]);
+});
+
+test("a Claude Code row's menu has Close but no Rename", async () => {
+  const user = userEvent.setup();
+  setup([claude("c1", "Timeline bug", "idle")]);
+  await user.click(screen.getByRole("button", { name: "Actions for Timeline bug" }));
+  expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "Close" })).toBeTruthy();
+});

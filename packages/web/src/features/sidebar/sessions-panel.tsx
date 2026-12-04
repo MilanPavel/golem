@@ -16,16 +16,19 @@ import {
 import { cn } from "../../ui/cn.ts";
 import { Code } from "../../ui/code.tsx";
 import { IconButton } from "../../ui/icon-button.tsx";
-import { ClockIcon, FolderIcon, MoreIcon } from "../../ui/icons.tsx";
+import { ChevronDownIcon, ClockIcon, FilterIcon, FolderIcon, MoreIcon } from "../../ui/icons.tsx";
+import { SourceIcon } from "../../ui/source-icon.tsx";
+import { ProviderIcon } from "../../ui/provider-icons.tsx";
 import { Link } from "../../ui/link.tsx";
 import { Input } from "../../ui/input.tsx";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "../../ui/menu.tsx";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../../ui/menu.tsx";
 import { HelperRowCard, SQUARE, type HelperCardActions } from "./helper-row-card.tsx";
 import { openHelper, useHelperOpen } from "../chat/index.ts";
 import { useNavigate, usePageActions, useRoute, useSessionList } from "../../store/page-context.tsx";
 import type { SessionSummary } from "../../store/session-list.ts";
 import { sessionPath } from "../../store/router.ts";
 import { CloseSessionDialog } from "../sessions/close-dialog.tsx";
+import { claudeOf, claudeRowNote, hasClaudeSessions, matchesSource, type SourceFilter } from "../sessions/claude-session.ts";
 import { folderName } from "../sessions/folder.ts";
 import { forkRows, type ForkRow } from "../sessions/fork-tree.ts";
 import { RenameField } from "../sessions/rename-field.tsx";
@@ -40,6 +43,17 @@ const DOT: Record<SessionState, string> = {
   // A ring in the running colour: the run is open, but its call has not started.
   queued: "border border-clay",
 };
+
+/** The row's lead: Claude's mark with its state corner for a Claude Code session, else the status square. */
+function SessionLead({ session }: { session: SessionSummary }) {
+  const claude = claudeOf(session);
+  if (claude === null) return <SessionDot session={session} />;
+  return (
+    <span className="inline-flex w-3.5 shrink-0 justify-center">
+      <SourceIcon source="claude-code" state={claude.live} />
+    </span>
+  );
+}
 
 function SessionDot({ session }: { session: SessionSummary }) {
   const state = sessionState(session);
@@ -174,6 +188,8 @@ function SessionRow({
   const name = session.title ?? "Untitled";
   const hasMenu = onRename !== undefined && onAskClose !== undefined;
   const routine = isRoutineSession(session);
+  const claude = claudeOf(session);
+  const liveNote = claude === null ? null : claudeRowNote(claude.live);
   const item = (
     <li
       aria-level={row.depth + 1}
@@ -189,7 +205,7 @@ function SessionRow({
     >
       {renaming && onRename ? (
         <div className="flex items-center gap-2 px-2.5 py-1">
-          <SessionDot session={session} />
+          <SessionLead session={session} />
           <RenameField
             initial={session.title ?? ""}
             label={`Rename ${name}`}
@@ -210,7 +226,7 @@ function SessionRow({
             selected && "bg-surface text-ink ring-1 ring-line ring-inset",
           )}
         >
-          <SessionDot session={session} />
+          <SessionLead session={session} />
           {row.forked ? <ForkMark row={row} /> : null}
           <span className="flex min-w-0 flex-1 flex-col">
             <span className={cn("flex min-w-0 items-center gap-1.5", hasMenu && "pr-6")}>
@@ -234,6 +250,9 @@ function SessionRow({
                   <Code tone="muted" className="truncate">{folderName(session.cwd)}</Code>
                 </span>
               ) : null}
+              {liveNote === null ? null : (
+                <span className={cn("shrink-0 text-meta", claude?.live === "waiting" ? "text-wait" : "text-faint")}>{`· ${liveNote}`}</span>
+              )}
               <HelperSquares squares={squares} />
               <time dateTime={session.updated_at} className="ml-auto shrink-0 text-meta text-faint">
                 {timeAgo(session.updated_at, now)}
@@ -266,14 +285,16 @@ function SessionRow({
                 }
               }}
             >
-              <MenuItem
-                onSelect={() => {
-                  chose.current = true;
-                  setRenaming(true);
-                }}
-              >
-                Rename
-              </MenuItem>
+              {claude === null ? (
+                <MenuItem
+                  onSelect={() => {
+                    chose.current = true;
+                    setRenaming(true);
+                  }}
+                >
+                  Rename
+                </MenuItem>
+              ) : null}
               <MenuItem
                 onSelect={() => {
                   chose.current = true;
@@ -390,6 +411,42 @@ function timeChunks(sessions: readonly SessionSummary[], now: number): { label: 
   }));
 }
 
+const SOURCE_WORDS: Record<SourceFilter, string> = { all: "Everywhere", golem: "golem", "claude-code": "Claude Code" };
+
+/** Inside the filter field: choose where the rows come from. It shows the chosen source's mark. */
+function SourceFilterButton({ value, onChange }: { value: SourceFilter; onChange: (value: SourceFilter) => void }) {
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Show sessions from: ${SOURCE_WORDS[value]}`}
+          title="Show sessions from"
+          className={cn(
+            "absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5 rounded-sm px-1.5 py-1 text-muted outline-offset-2 outline-clay hover:bg-line hover:text-ink focus-visible:outline-2 data-[state=open]:bg-line",
+            value !== "all" && "text-ink",
+          )}
+        >
+          {value === "claude-code" ? <SourceIcon source="claude-code" /> : <FilterIcon className="size-3.5" />}
+          <ChevronDownIcon className="size-3" />
+        </button>
+      </MenuTrigger>
+      <MenuContent align="end">
+        <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as SourceFilter)}>
+          <MenuRadioItem value="all">Everywhere</MenuRadioItem>
+          <MenuRadioItem value="golem">golem</MenuRadioItem>
+          <MenuRadioItem value="claude-code">
+            <span className="flex items-center gap-1.5">
+              <ProviderIcon provider="claude" width={14} height={14} className="text-claude" />
+              Claude Code
+            </span>
+          </MenuRadioItem>
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>
+  );
+}
+
 export type SessionsPanelProps = {
   sessions: readonly SessionSummary[];
   /** The session in view, if any. */
@@ -408,6 +465,7 @@ export type SessionsPanelProps = {
 export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, onNavigate, actions, helperActions }: SessionsPanelProps) {
   const [closing, setClosing] = useState<SessionSummary | null>(null);
   const [filter, setFilter] = useState("");
+  const [source, setSource] = useState<SourceFilter>("all");
   // Where focus goes when the dialog shuts: the row's menu button, or the list once the row is gone.
   const closeTrigger = useRef<HTMLButtonElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -416,25 +474,28 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
     setClosing(session);
   };
   const open = useMemo(() => sessions.filter((session) => session.status !== "closed"), [sessions]);
+  // The source button is there only while Claude Code sessions are; without any, the source filter is off too.
+  const anyClaude = useMemo(() => hasClaudeSessions(open), [open]);
+  const from: SourceFilter = anyClaude ? source : "all";
   // A helper is not a row of its own (ADR-059), and the filter reads the lead rows only.
   // The lead in view, or the lead of the helper in view, shows its helpers as rows.
   const grouped = useMemo(() => groupHelpers(open, { openId: openHelperId ?? selectedId }), [open, openHelperId, selectedId]);
   const needle = filter.trim().toLowerCase();
   const shown = useMemo(
     () =>
-      needle === ""
-        ? grouped.rows
-        : grouped.rows.filter(
-            (session) =>
-              (session.title ?? "").toLowerCase().includes(needle) ||
-              (session.cwd ? folderName(session.cwd) : "").toLowerCase().includes(needle),
-          ),
-    [grouped, needle],
+      grouped.rows.filter(
+        (session) =>
+          matchesSource(session, from) &&
+          (needle === "" ||
+            (session.title ?? "").toLowerCase().includes(needle) ||
+            (session.cwd ? folderName(session.cwd) : "").toLowerCase().includes(needle)),
+      ),
+    [grouped, needle, from],
   );
   const groups = useMemo(() => timeChunks(shown, now), [shown, now]);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex items-center gap-1">
+      <div className="relative flex items-center gap-1">
         <Input
           type="text"
           aria-label="Filter sessions"
@@ -449,8 +510,9 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
               setFilter("");
             }
           }}
-          className="py-1.5"
+          className={cn("py-1.5", anyClaude && "pr-14")}
         />
+        {anyClaude ? <SourceFilterButton value={source} onChange={setSource} /> : null}
       </div>
       <div ref={list} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-0.5 outline-none">
         {groups.length === 0 ? (

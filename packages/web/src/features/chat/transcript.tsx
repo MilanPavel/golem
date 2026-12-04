@@ -1,6 +1,6 @@
 import { BUILD_TEXT, turnFooterLine, canTryStronger, lastQuestion, NO_STRONGER_NOTICE, STRONGER_ACTION, strongerLabel, helperLine, isDelegate, openPlan, displayToolName, groupTurns, stepCount, stepMark, summarizeSteps, turnFooter, LIVE_OUTPUT_CHARS, thinkingLine, unreadCallNotice, writingLabel, REPLY_CUT_NOTE, type ChatMessage, type ChatState, type Detail, type HelperBatch, type IsLocal, isLocalFrom, type StepMark, type ToolBlock, type WritingBlock, noticesAfter, type ChatNotice, turnSources, type TurnSource, checksOf, checksSummary, turnRoutedNote, sessionModelOf, type SessionModelRef, rewoundLine, UNDO_WAIT } from "@golem/view";
-import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { useConfig, useDataList, usePageActions, usePageActionsOrNull, usePulls, useSession, useModelList, useTurnCards } from "../../store/page-context.tsx";
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useConfig, useDataList, usePageActions, usePageActionsOrNull, usePulls, useSession, useSessionList, useModelList, useTurnCards } from "../../store/page-context.tsx";
 import type { PageActions } from "../../store/page.ts";
 import type { PullsSnapshot } from "../../store/pulls.ts";
 import type { SessionModel } from "../../store/session-store.ts";
@@ -29,6 +29,8 @@ import { isPlanCard, PlanCard, type PlanActions } from "./plan-card.tsx";
 import { Markdown } from "./markdown-view.tsx";
 import { TurnSources } from "./sources-list.tsx";
 import { redoTargets, useUndo } from "../workbench/undo.tsx";
+import { claudeOf, originWhen } from "../sessions/claude-session.ts";
+import { SourceIcon } from "../../ui/source-icon.tsx";
 
 function ToolResult({ tool }: { tool: ToolBlock }) {
   switch (tool.status) {
@@ -644,7 +646,7 @@ export function TranscriptMessages({ chat, thinkingShown, detail, waiting = null
  * The scrolling column. While you are at the bottom it follows the text; once you scroll up it
  * stays where you are and offers a way back down.
  */
-export function TranscriptColumn({ chat, className, waiting = null, plan, session = null, undo, stronger, detail, thinkingShown, isLocal }: { isLocal?: IsLocal; detail?: Detail; thinkingShown?: boolean; session?: SessionModelRef | null; chat: TranscriptChat; className?: string; waiting?: string | null; plan?: Omit<PlanActions, "open">; undo?: TurnUndo; stronger?: StrongerAction }) {
+export function TranscriptColumn({ chat, className, header, waiting = null, plan, session = null, undo, stronger, detail, thinkingShown, isLocal }: { header?: ReactNode; isLocal?: IsLocal; detail?: Detail; thinkingShown?: boolean; session?: SessionModelRef | null; chat: TranscriptChat; className?: string; waiting?: string | null; plan?: Omit<PlanActions, "open">; undo?: TurnUndo; stronger?: StrongerAction }) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
@@ -684,6 +686,7 @@ export function TranscriptColumn({ chat, className, waiting = null, plan, sessio
     <div className={cn("relative flex min-h-0 flex-1 flex-col", className)}>
       <div ref={scroller} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto" data-transcript-scroller>
         <div ref={content} className="mx-auto flex max-w-column flex-col gap-8 px-5 py-7">
+          {header}
           <TranscriptMessages chat={chat} waiting={waiting} plan={plan} session={session} {...(isLocal === undefined ? {} : { isLocal })} {...(detail === undefined ? {} : { detail })} {...(thinkingShown === undefined ? {} : { thinkingShown })} {...(undo === undefined ? {} : { undo })} {...(stronger === undefined ? {} : { stronger })} />
         </div>
       </div>
@@ -716,6 +719,16 @@ export function waitingLine(busy: boolean, model: SessionModel | null, pulls: Pu
   return `waiting for ${shortName(ref)}${share === null ? "" : ` · ${Math.round(share * 100)}%`}`;
 }
 
+/** Above the first message of a session another tool owns: where it was read from. */
+export function OriginNote({ text }: { text: string }) {
+  return (
+    <p data-origin-note className="flex items-center gap-2 text-sm text-faint">
+      <SourceIcon source="claude-code" />
+      {text}
+    </p>
+  );
+}
+
 /** A session's transcript, read from the page's session store. The approval that waits is in the dock. */
 export function Transcript({ id }: { id: string }) {
   const chat = useSession(id, (view) => view.chat);
@@ -734,6 +747,8 @@ export function Transcript({ id }: { id: string }) {
     },
     onChange: () => activeComposer()?.focus(),
   };
+  const summary = useSessionList().find((session) => session.session_id === id);
+  const claude = claudeOf(summary);
   const cards = useTurnCards(id);
   const undo = useUndo(id);
   const turnUndo: TurnUndo = {
@@ -769,7 +784,7 @@ export function Transcript({ id }: { id: string }) {
       : undefined;
   return (
     <>
-      <TranscriptColumn chat={failure === null ? chat : { ...chat, error: failure }} waiting={waitingLine(chat.busy, model, pulls)} plan={plan} session={session} isLocal={isLocal} undo={turnUndo} {...(stronger === undefined ? {} : { stronger })} />
+      <TranscriptColumn chat={failure === null ? chat : { ...chat, error: failure }} waiting={waitingLine(chat.busy, model, pulls)} plan={plan} session={session} isLocal={isLocal} {...(claude === null ? { undo: turnUndo } : {})} {...(claude === null || summary === undefined ? {} : { header: <OriginNote text={`Read from Claude Code · ${originWhen(claude, summary.created_at, summary.updated_at)}`} /> })} {...(stronger === undefined ? {} : { stronger })} />
       {undo.dialogs}
     </>
   );

@@ -18,12 +18,15 @@ export type SessionTitleActions = {
 export function SessionTitle({
   title,
   canFork,
+  readOnly = false,
   actions,
   headingLevel: Heading = "h1",
 }: {
   /** The title the daemon has, null for none. */
   title: string | null;
   canFork: boolean;
+  /** A session another tool owns: no Rename and no Fork, only Close. */
+  readOnly?: boolean;
   actions: SessionTitleActions;
   /** The page has one h1. The gallery shows several titles and sets a lower level. */
   headingLevel?: "h1" | "h4";
@@ -81,18 +84,22 @@ export function SessionTitle({
                 }
               }}
             >
-              <MenuItem
-                onSelect={() => {
-                  chose.current = true;
-                  setError(null);
-                  setRenaming(true);
-                }}
-              >
-                Rename
-              </MenuItem>
-              <MenuItem disabled={!canFork} onSelect={fork}>
-                Fork
-              </MenuItem>
+              {readOnly ? null : (
+                <>
+                  <MenuItem
+                    onSelect={() => {
+                      chose.current = true;
+                      setError(null);
+                      setRenaming(true);
+                    }}
+                  >
+                    Rename
+                  </MenuItem>
+                  <MenuItem disabled={!canFork} onSelect={fork}>
+                    Fork
+                  </MenuItem>
+                </>
+              )}
               <MenuItem
                 onSelect={() => {
                   chose.current = true;

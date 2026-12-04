@@ -45,6 +45,11 @@ export const ChevronDownIcon = (props: IconProps) => (
     <path d="M4 6l4 4 4-4" />
   </Icon>
 );
+export const FilterIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M2.5 4h11M4.5 8h7M6.5 12h3" />
+  </Icon>
+);
 export const SendIcon = (props: IconProps) => (
   <Icon {...props}>
     <path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" />

@@ -189,3 +189,25 @@ test("with the panel already open on another span, the chip switches it to the l
   expect(location.search).toBe("?inspect=m_1");
   expect(screen.getAllByRole("complementary", { name: "Trace inspector" })).toHaveLength(1);
 });
+
+test("a Claude Code session is read-only: pill, origin note, no composer, no Rename or Fork", async () => {
+  const user = userEvent.setup();
+  const { fake } = await open();
+  act(() => {
+    fake.emitSummary({
+      ...summary("a", "2026-11-01T11:59:00Z", "/Users/you/repos/golem"),
+      title: "UTF-8 split",
+      origin: "claude-code",
+      external: { tool: "claude-code", source_id: "s1", transcript_path: "/x.jsonl", cwd: "/Users/you/repos/golem", live: "working", read_only: true, last_via: null },
+    });
+  });
+  const bar = screen.getByRole("banner");
+  expect(within(bar).getByTitle(/belongs to Claude Code/)).toBeTruthy();
+  expect(screen.getByText(/Read from Claude Code · started at/)).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: /message/i })).toBeNull();
+  expect(screen.getByRole("button", { name: "Copy to a golem chat" })).toBeTruthy();
+  await user.click(within(bar).getByRole("button", { name: /Session actions/ }));
+  expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "Fork" })).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "Close" })).toBeTruthy();
+});
