@@ -1,0 +1,300 @@
+"""Claude Code sessions mirrored into golem's Sessions (step 24.4)."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import shutil
+import time
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from test_server import HELLO, RpcClient, rpc_result, start_daemon, stop_daemon
+
+from golem.claude_code.mirror import ClaudeMirror, config_dir
+from golem.config import ClaudeCodeSettings
+from golem.sessions.bus import EventBus
+from golem.sessions.log import SessionLog
+from golem.sessions.summaries import summarize
+from golem.store.claude_sources import ClaudeSources
+from golem.store.database import Database
+from golem.store.events import EventLog
+from golem.store.records import SessionActivity, SessionRecords
+from golem_protocol.events import ChatEvent
+
+FIXTURE = Path(__file__).parent / "fixtures" / "claude_code" / "coding_turn.jsonl"
+LINES = FIXTURE.read_bytes().splitlines(keepends=True)
+SPLIT = 8  # lines 0..7 end on the Read tool_use; its result is line 8
+
+
+class _Target:
+    def __init__(self) -> None:
+        self.events: list[ChatEvent] = []
+
+    def deliver(self, event: ChatEvent) -> None:
+        self.events.append(event)
+
+
+class _Rig:
+    def __init__(self, database: Database, home: Path, settings: ClaudeCodeSettings) -> None:
+        self.database = database
+        self.home = home
+        self.settings = settings
+        self.bus = EventBus()
+        self.records = SessionRecords(database)
+        self.log = SessionLog(EventLog(database), self.bus, self.records)
+        self.sources = ClaudeSources(database)
+        self.now = time.time()
+
+    def mirror(self) -> ClaudeMirror:
+        """A new mirror, as after a restart: no read state in memory."""
+        return ClaudeMirror(
+            self.sources,
+            self.log,
+            self.records,
+            lambda: self.settings,
+            env={},
+            home=self.home,
+            clock=lambda: self.now,
+        )
+
+    @property
+    def projects(self) -> Path:
+        return self.home / ".claude" / "projects" / "-Users-me-shop"
+
+    def write(self, name: str, lines: list[bytes]) -> Path:
+        self.projects.mkdir(parents=True, exist_ok=True)
+        path = self.projects / name
+        with path.open("wb") as handle:
+            handle.writelines(lines)
+        os.utime(path, (self.now, self.now))
+        return path
+
+    def append(self, path: Path, lines: list[bytes]) -> None:
+        with path.open("ab") as handle:
+            handle.writelines(lines)
+        os.utime(path, (self.now + 5, self.now + 5))
+
+    async def sessions(self) -> list[SessionActivity]:
+        return await self.records.recent(50)
+
+
+@pytest.fixture
+async def rig(tmp_path: Path) -> AsyncIterator[_Rig]:
+    async with Database.open(tmp_path / "golem.db") as database:
+        yield _Rig(database, tmp_path / "home", ClaudeCodeSettings())
+
+
+def _kinds(target: _Target) -> list[str]:
+    return [event.type for event in target.events]
+
+
+async def test_a_fixture_folder_is_listed_with_origin_title_and_folder(rig: _Rig) -> None:
+    rig.write("c0ffee.jsonl", LINES)
+    rig.write("agent-abc.jsonl", LINES)  # a sub-agent file is never a session
+    await rig.mirror().scan()
+    [found] = await rig.sessions()
+    session = found.session
+    assert session.origin == "claude-code"
+    assert session.title is not None and session.title.startswith("Add a quantity field")
+    assert session.cwd is not None
+    # The times are the transcript's, so the session sorts into its day.
+    assert session.created_at.startswith("2026-12-01T09:00:0")
+    assert session.updated_at.startswith("2026-12-01T09:00:17")
+    summary = summarize(found, now=rig.now)
+    assert summary.status == "idle"
+    assert summary.external is not None
+    assert summary.external.tool == "claude-code"
+    assert summary.external.read_only is True
+    assert summary.external.live == "working"  # the file changed just now
+    assert summary.external.transcript_path.endswith("c0ffee.jsonl")
+    later = summarize(found, now=rig.now + 120).external
+    assert later is not None and later.live == "idle"
+
+
+async def test_appended_lines_are_broadcast_to_an_attached_client(rig: _Rig) -> None:
+    path = rig.write("c0ffee.jsonl", LINES[:SPLIT])
+    mirror = rig.mirror()
+    await mirror.scan()
+    [found] = await rig.sessions()
+    target = _Target()
+    await rig.log.attach(found.session.session_id, 0, target)
+    seen = len(target.events)
+    rig.append(path, LINES[SPLIT:])
+    await mirror.scan()
+    assert len(target.events) > seen
+    assert "tool.completed" in _kinds(target)
+    assert "file.changed" in _kinds(target)
+    # The session's updated time follows the transcript, not the clock.
+    [after] = await rig.sessions()
+    assert after.session.updated_at.startswith("2026-12-01T09:00:17")
+
+
+async def test_a_restart_goes_on_from_the_offset_without_repeating_events(rig: _Rig) -> None:
+    path = rig.write("c0ffee.jsonl", LINES[:SPLIT])
+    await rig.mirror().scan()
+    [found] = await rig.sessions()
+    session_id = found.session.session_id
+    before = [e.seq for e in await rig.log.stored(session_id)]
+    row = await rig.sources.get(str(path))
+    assert row is not None and row.offset == path.stat().st_size
+
+    rig.append(path, LINES[SPLIT:])
+    await rig.mirror().scan()  # a new mirror: the open Read call is not in memory
+
+    events = await rig.log.stored(session_id)
+    assert [e.seq for e in events][: len(before)] == before
+    types = [e.type for e in events]
+    assert types.count("session.created") == 1
+    # The result of the Read call that was open at the restart found its call.
+    assert types.count("tool.requested") == types.count("tool.completed") + types.count(
+        "tool.failed"
+    )
+    assert len(set(e.seq for e in events)) == len(events)
+    assert len(await rig.sessions()) == 1
+
+
+async def test_a_restart_gives_the_same_log_as_one_uninterrupted_read(
+    rig: _Rig, tmp_path: Path
+) -> None:
+    path = rig.write("c0ffee.jsonl", LINES[:SPLIT])
+    await rig.mirror().scan()
+    rig.append(path, LINES[SPLIT:])
+    await rig.mirror().scan()
+    [split] = await rig.sessions()
+
+    async with Database.open(tmp_path / "whole.db") as other:
+        whole = _Rig(other, rig.home, ClaudeCodeSettings())
+        await whole.mirror().scan()
+        [one] = await whole.sessions()
+        want = [e.type for e in await whole.log.stored(one.session.session_id)]
+    got = [e.type for e in await rig.log.stored(split.session.session_id)]
+    assert [t for t in got if t != "session.updated"] == [t for t in want if t != "session.updated"]
+
+
+async def test_a_restart_with_nothing_new_emits_nothing(rig: _Rig) -> None:
+    rig.write("c0ffee.jsonl", LINES)
+    await rig.mirror().scan()
+    [found] = await rig.sessions()
+    count = len(await rig.log.stored(found.session.session_id))
+    await rig.mirror().scan()
+    assert len(await rig.log.stored(found.session.session_id)) == count
+
+
+async def test_a_deleted_mirror_is_not_imported_again(rig: _Rig) -> None:
+    path = rig.write("c0ffee.jsonl", LINES[:SPLIT])
+    mirror = rig.mirror()
+    await mirror.scan()
+    [found] = await rig.sessions()
+    await mirror.delete(found.session.session_id)
+    rig.append(path, LINES[SPLIT:])
+    before = await rig.database.fetch_all("SELECT session_id FROM sessions", ())
+    events = await rig.database.fetch_all("SELECT COUNT(*) AS n FROM events", ())
+    await mirror.scan()
+    await rig.mirror().scan()
+    assert await rig.database.fetch_all("SELECT session_id FROM sessions", ()) == before
+    assert await rig.database.fetch_all("SELECT COUNT(*) AS n FROM events", ()) == events
+    row = await rig.sources.get(str(path))
+    assert row is not None and row.ignored
+
+
+async def test_only_the_last_thirty_days_are_imported(rig: _Rig) -> None:
+    path = rig.write("old.jsonl", LINES)
+    old = rig.now - 31 * 86400
+    os.utime(path, (old, old))
+    rig.write("new.jsonl", LINES)
+    await rig.mirror().scan()
+    [found] = await rig.sessions()
+    summary = summarize(found, now=rig.now)
+    assert summary.external is not None
+    assert summary.external.transcript_path.endswith("new.jsonl")
+
+
+async def test_a_bad_file_is_skipped_and_the_rest_are_read(rig: _Rig) -> None:
+    rig.write("a-garbage.jsonl", [b"\x00\xff not json\n", b'{"type": 5}\n'])
+    rig.write("b-good.jsonl", LINES)
+    await rig.mirror().scan()
+    assert len(await rig.sessions()) == 1
+
+
+async def test_show_sessions_false_stops_the_watcher(rig: _Rig) -> None:
+    rig.write("c0ffee.jsonl", LINES)
+    mirror = rig.mirror()
+    mirror.apply()
+    assert mirror.running
+    rig.settings = ClaudeCodeSettings(show_sessions=False)
+    mirror.apply()
+    assert not mirror.running
+    await mirror.aclose()
+
+
+def test_the_config_dir_follows_the_setting_then_the_environment_then_home(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "h"
+    plain = ClaudeCodeSettings()
+    assert config_dir(plain, {}, home) == home / ".claude"
+    assert config_dir(plain, {"CLAUDE_CONFIG_DIR": "/x/claude-work"}, home) == Path(
+        "/x/claude-work"
+    )
+    chosen = ClaudeCodeSettings(config_dir="/y/claude")
+    assert config_dir(chosen, {"CLAUDE_CONFIG_DIR": "/x"}, home) == Path("/y/claude")
+    assert ClaudeCodeSettings(config_dir="  ").config_dir is None
+
+
+def _result(response: dict[str, Any]) -> dict[str, Any]:
+    return rpc_result(response)
+
+
+async def _listed(client: RpcClient) -> list[dict[str, Any]]:
+    return _result(await client.call("session.list", {}))["sessions"]
+
+
+async def test_a_mirrored_session_refuses_writes_and_close_deletes_the_mirror(
+    short_home: Path,
+) -> None:
+    projects = short_home / ".claude" / "projects" / "-Users-me-shop"
+    projects.mkdir(parents=True)
+    shutil.copy(FIXTURE, projects / "c0ffee.jsonl")
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await client.call("hello", HELLO)
+        sessions: list[dict[str, Any]] = []
+        for _ in range(100):
+            sessions = await _listed(client)
+            if sessions:
+                break
+            await asyncio.sleep(0.05)
+        [one] = sessions
+        assert one["origin"] == "claude-code"
+        assert one["external"]["read_only"] is True
+        sid = one["session_id"]
+
+        for method, params in (
+            ("message.send", {"session_id": sid, "text": "hi"}),
+            ("session.rename", {"session_id": sid, "title": "mine"}),
+            ("session.fork", {"session_id": sid}),
+        ):
+            error: dict[str, Any] = (await client.call(method, params))["error"]  # pyright: ignore[reportAssignmentType]
+            assert error["message"] == "This session belongs to Claude Code."
+            assert error["data"] == {"reason": "read_only"}
+
+        got = _result(await client.call("claude.settings.get", {}))["settings"]
+        assert got["show_sessions"] is True and got["config_dir"] is None
+        off = {**got, "show_sessions": False}
+        saved = _result(await client.call("claude.settings.set", {"settings": off}))
+        assert saved["settings"]["show_sessions"] is False
+        assert await _listed(client) == []
+        assert "show_sessions = false" in (short_home / "config.toml").read_text("utf-8")
+        on = {**got, "show_sessions": True}
+        await client.call("claude.settings.set", {"settings": on})
+        assert len(await _listed(client)) == 1
+
+        _result(await client.call("session.close", {"session_id": sid}))
+        assert await _listed(client) == []
+    finally:
+        await client.close()
+        await stop_daemon(app, task)

@@ -116,7 +116,7 @@ from golem.sessions.runner import (
     resume_turn,
     run_turn,
 )
-from golem.sessions.summaries import cut_summary
+from golem.sessions.summaries import CLAUDE_ORIGIN, cut_summary
 from golem.sessions.titles import (
     TitleGenerator,
     choose_title,
@@ -872,16 +872,37 @@ class SessionManager:
         """Forget ``target`` everywhere, as a watcher too. Called when its connection closes."""
         self._events.detach_all(target)
 
+    @property
+    def session_log(self) -> SessionLog:
+        """The event log: the Claude Code mirror emits its events through it."""
+        return self._events
+
     async def recent(
-        self, limit: int, cwd: str | None = None, principal: str | None = None
+        self,
+        limit: int,
+        cwd: str | None = None,
+        principal: str | None = None,
+        *,
+        hide_claude: bool = False,
     ) -> list[SessionActivity]:
         """Sessions with the newest activity first; with ``cwd``, only those in that folder, and
-        with ``principal``, only that person's."""
-        return await self._records.recent(limit, cwd, principal)
+        with ``principal``, only that person's. ``hide_claude`` leaves out the mirrored Claude
+        Code sessions."""
+        return await self._records.recent(limit, cwd, principal, hide_claude=hide_claude)
 
-    async def watch(self, limit: int, target: SummaryTarget) -> list[SessionActivity]:
+    async def watch(
+        self, limit: int, target: SummaryTarget, *, hide_claude: bool = False
+    ) -> list[SessionActivity]:
         """Like :meth:`recent`, and ``target`` gets each later change as a summary."""
-        return await self._events.watch(limit, target)
+        return await self._events.watch(limit, target, hide_claude=hide_claude)
+
+    async def is_claude(self, session_id: str) -> bool:
+        """True for a mirrored Claude Code session: golem may only read it (ADR-065)."""
+        live = self._sessions.get(session_id)
+        if live is not None:
+            return live.origin == CLAUDE_ORIGIN
+        record = await self._records.get(session_id)
+        return record is not None and record.origin == CLAUDE_ORIGIN
 
     async def eval_routing(
         self, days: int, session_id: str | None, now: datetime

@@ -795,9 +795,13 @@ async def _session_list(ctx: RequestContext, params: SessionListParams) -> Sessi
     if params.watch:
         if principal is not None:
             raise RpcCallError(INVALID_PARAMS, "watch lists every session; leave out principal")
-        found = await sessions.watch(params.limit, ctx.connection)
+        found = await sessions.watch(
+            params.limit, ctx.connection, hide_claude=not await _shows_claude(ctx)
+        )
     else:
-        found = await sessions.recent(params.limit, params.cwd, principal)
+        found = await sessions.recent(
+            params.limit, params.cwd, principal, hide_claude=not await _shows_claude(ctx)
+        )
     summaries: list[SessionSummary] = []
     for item in found:
         own = await sessions.pending(item)
@@ -818,6 +822,7 @@ async def _session_list(ctx: RequestContext, params: SessionListParams) -> Sessi
 
 
 async def _session_fork(ctx: RequestContext, params: SessionForkParams) -> SessionForkResult:
+    await _writable(ctx, params.session_id)
     try:
         session_id = await _sessions(ctx).fork(params.session_id, params.at_message_id)
     except MessageNotFoundError as exc:
@@ -832,6 +837,9 @@ async def _session_fork(ctx: RequestContext, params: SessionForkParams) -> Sessi
 
 
 async def _session_close(ctx: RequestContext, params: SessionCloseParams) -> SessionCloseResult:
+    if ctx.state.claude_mirror is not None and await _sessions(ctx).is_claude(params.session_id):
+        # Deleting a mirror removes golem's copy only, and the file is not imported again.
+        await ctx.state.claude_mirror.delete(params.session_id)
     try:
         session_id = await _sessions(ctx).close(params.session_id)
     except SessionNotFoundError as exc:
@@ -840,6 +848,7 @@ async def _session_close(ctx: RequestContext, params: SessionCloseParams) -> Ses
 
 
 async def _session_rename(ctx: RequestContext, params: SessionRenameParams) -> SessionRenameResult:
+    await _writable(ctx, params.session_id)
     try:
         title = await _sessions(ctx).rename(params.session_id, params.title)
     except BlankTitleError as exc:
@@ -852,6 +861,7 @@ async def _session_rename(ctx: RequestContext, params: SessionRenameParams) -> S
 
 
 async def _message_send(ctx: RequestContext, params: MessageSendParams) -> MessageSendResult:
+    await _writable(ctx, params.session_id)
     sessions = _sessions(ctx)
     _check_cwd(params.cwd)
     try:
@@ -1279,6 +1289,7 @@ def _write_back(folder: Path, path: str, text: str | None, before: str | None) -
 
 
 async def _changes_revert(ctx: RequestContext, params: ChangesRevertParams) -> ChangesRevertResult:
+    await _writable(ctx, params.session_id)
     store = _changes(ctx)
     sessions = _sessions(ctx)
     try:
@@ -1717,6 +1728,7 @@ async def _model_list(ctx: RequestContext, params: ModelListParams) -> ModelList
 async def _session_set_model(
     ctx: RequestContext, params: SessionSetModelParams
 ) -> SessionSetModelResult:
+    await _writable(ctx, params.session_id)
     try:
         identity = await _sessions(ctx).set_model(params.session_id, params.model)
     except SessionNotFoundError as exc:
@@ -1912,6 +1924,7 @@ async def _model_options_set(
 async def _session_set_options(
     ctx: RequestContext, params: SessionSetOptionsParams
 ) -> SessionSetOptionsResult:
+    await _writable(ctx, params.session_id)
     thinks: list[str] | None = None
     if "think" in params.options:
         try:
@@ -1932,6 +1945,7 @@ async def _session_set_options(
 async def _session_set_mode(
     ctx: RequestContext, params: SessionSetModeParams
 ) -> SessionSetModeResult:
+    await _writable(ctx, params.session_id)
     try:
         mode, override = await _sessions(ctx).set_mode(params.session_id, params.mode)
     except (SessionNotFoundError, SchemaMismatchError) as exc:
@@ -1943,6 +1957,7 @@ async def _session_set_mode(
 async def _session_compact(
     ctx: RequestContext, params: SessionCompactParams
 ) -> SessionCompactResult:
+    await _writable(ctx, params.session_id)
     try:
         result = await _sessions(ctx).compact(params.session_id, params.action, params.focus)
     except (SessionNotFoundError, SchemaMismatchError) as exc:
@@ -1966,6 +1981,7 @@ async def _session_compact(
 async def _session_set_checks(
     ctx: RequestContext, params: SessionSetChecksParams
 ) -> SessionSetChecksResult:
+    await _writable(ctx, params.session_id)
     try:
         on = await _sessions(ctx).set_checks(params.session_id, params.on)
     except (SessionNotFoundError, SchemaMismatchError) as exc:
@@ -1977,6 +1993,7 @@ async def _session_set_checks(
 async def _session_set_route(
     ctx: RequestContext, params: SessionSetRouteParams
 ) -> SessionSetRouteResult:
+    await _writable(ctx, params.session_id)
     try:
         mode = await _sessions(ctx).set_route(params.session_id, params.mode)
     except (SessionNotFoundError, SchemaMismatchError) as exc:
@@ -1988,6 +2005,7 @@ async def _session_set_route(
 async def _session_set_plan(
     ctx: RequestContext, params: SessionSetPlanParams
 ) -> SessionSetPlanResult:
+    await _writable(ctx, params.session_id)
     try:
         on = await _sessions(ctx).set_plan(params.session_id, params.on)
     except (SessionNotFoundError, SchemaMismatchError) as exc:
@@ -2146,6 +2164,7 @@ async def _agents_get(ctx: RequestContext, params: AgentsGetParams) -> AgentsGet
 async def _session_set_skills(
     ctx: RequestContext, params: SessionSetSkillsParams
 ) -> SessionSetSkillsResult:
+    await _writable(ctx, params.session_id)
     both = sorted(set(params.pin) & set(params.unpin))
     if both:
         raise RpcCallError(INVALID_PARAMS, f"{both[0]} is in both pin and unpin")
@@ -2464,6 +2483,22 @@ def _key_store(router: ModelRouter, provider_name: str) -> KeyStore:
     if router.keys is None:
         raise RpcCallError(KEYCHAIN_UNAVAILABLE, "this daemon has no key store")
     return router.keys
+
+
+READ_ONLY = "This session belongs to Claude Code."
+"""Why a mirrored Claude Code session refuses a write (ADR-065)."""
+
+
+async def _writable(ctx: RequestContext, session_id: str) -> None:
+    """Refuse a write to a mirrored Claude Code session: golem only reads it."""
+    if await _sessions(ctx).is_claude(session_id):
+        raise RpcCallError(INVALID_PARAMS, READ_ONLY, {"reason": "read_only"})
+
+
+async def _shows_claude(ctx: RequestContext) -> bool:
+    paths = ctx.state.paths
+    settings = await asyncio.to_thread(load_settings, home=paths.home, project_dir=paths.home)
+    return settings.claude_code.show_sessions
 
 
 def _sessions(ctx: RequestContext) -> SessionManager:

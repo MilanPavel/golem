@@ -228,8 +228,13 @@ class SessionLog:
         run_id: str | None,
         kind: EventType,
         data: BaseModel,
+        *,
+        ts: str | None = None,
     ) -> ChatEvent:
         """Persist the next event for ``session_id``, then publish it.
+
+        ``ts`` is the time of the event when it happened earlier than now, as a Claude Code
+        transcript line did. None stamps the time of the call.
 
         The emit is shielded: cancelling the caller cannot leave an event
         half-written or a ``seq`` used but not stored.
@@ -237,7 +242,7 @@ class SessionLog:
         Raises :class:`pydantic.ValidationError` when ``data`` is not the
         payload ``kind`` carries.
         """
-        event = await asyncio.shield(self._emit(session_id, run_id, kind, data))
+        event = await asyncio.shield(self._emit(session_id, run_id, kind, data, ts))
         if self.after_emit is not None:
             try:
                 await self.after_emit(event)
@@ -274,14 +279,16 @@ class SessionLog:
             self._bus.subscribe(session_id, target)
             return await self._last(session_id)
 
-    async def watch(self, limit: int, target: SummaryTarget) -> list[SessionActivity]:
+    async def watch(
+        self, limit: int, target: SummaryTarget, *, hide_claude: bool = False
+    ) -> list[SessionActivity]:
         """Send ``target`` every later summary, then read the newest ``limit`` sessions.
 
         A summary may arrive before the list it is newer than. ``last_seq``
         tells the client which one to keep.
         """
         self._bus.watch(target)
-        return await self._records.recent(limit)
+        return await self._records.recent(limit, hide_claude=hide_claude)
 
     async def pending(self, activity: SessionActivity) -> PendingItem | None:
         """What the waiting run of a session waits for. Idle sessions read nothing."""
@@ -339,6 +346,7 @@ class SessionLog:
         run_id: str | None,
         kind: EventType,
         data: BaseModel,
+        ts: str | None = None,
     ) -> ChatEvent:
         async with self._lock(session_id):
             event = CHAT_EVENT.validate_python(
@@ -346,7 +354,7 @@ class SessionLog:
                     "seq": await self._last(session_id) + 1,
                     "session_id": session_id,
                     "run_id": run_id,
-                    "ts": datetime.now(UTC).isoformat(),
+                    "ts": ts if ts is not None else datetime.now(UTC).isoformat(),
                     "type": kind,
                     "data": data,
                 }

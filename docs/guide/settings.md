@@ -225,6 +225,19 @@ golem open <id>
 
 It opens the chat on that session, with a waiting approval on screen. `golem open <id> --notified` picks the place from `open_in`, as a click will once golem posts its own notifications (a small signed helper app is planned for that). `golem open <id> --web` always opens the page.
 
+### `[claude_code]`
+
+Claude Code sessions in Sessions. golem reads the transcripts Claude Code writes under `<config dir>/projects` and shows each as a read-only session that grows while Claude Code works. golem never writes to a transcript. The first start imports the last 30 days. Deleting a mirrored session removes golem's copy only, and the file is not imported again.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `show_sessions` | `true` | Show Claude Code sessions. `false` hides them and stops the watcher |
+| `config_dir` | unset | Claude Code's folder. Unset or empty follows `CLAUDE_CONFIG_DIR`, else `~/.claude` |
+| `answer_questions` | `true` | Answer Claude Code's permission questions from golem (needs the hooks) |
+| `send_to_phone` | `true` | Let the paired iPhone see and answer those questions |
+| `continue_in` | `"claude-code"` | Where Continue starts: `"claude-code"` or `"golem"` |
+| `wait_seconds` | `30` | How long golem waits for an answer before the terminal asks: `15`, `30`, `120`, or `0` to hold the question until it is answered |
+
 ### `[agents.explorer]`
 
 What bounds the helper that the `delegate` tool starts. A helper only reads: it never writes, runs a command or asks for approval.

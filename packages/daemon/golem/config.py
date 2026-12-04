@@ -649,6 +649,32 @@ class NotificationSettings(BaseModel):
         return value
 
 
+class ClaudeCodeSettings(BaseModel):
+    """``[claude_code]``. Claude Code sessions in golem's Sessions (ADR-065, Phase 24).
+
+    ``show_sessions`` mirrors the transcripts under ``<config_dir>/projects`` as read-only
+    sessions. ``config_dir`` is Claude Code's folder: unset or empty follows
+    ``CLAUDE_CONFIG_DIR``, else ``~/.claude``. ``answer_questions`` and ``send_to_phone`` say
+    whether golem and the paired iPhone answer Claude Code's permission questions.
+    ``continue_in`` is where "Continue" starts. ``wait_seconds`` is how long golem waits for
+    an answer before the terminal asks; 0 holds the question until it is answered.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    show_sessions: bool = True
+    config_dir: str | None = None
+    answer_questions: bool = True
+    send_to_phone: bool = True
+    continue_in: Literal["claude-code", "golem"] = "claude-code"
+    wait_seconds: Literal[0, 15, 30, 120] = 30
+
+    @field_validator("config_dir")
+    @classmethod
+    def _blank_is_unset(cls, value: str | None) -> str | None:
+        return None if value is None or value.strip() == "" else value.strip()
+
+
 INSTRUCTION_LINES_MAX = 30
 """The most instruction lines ``[chat] instructions`` may hold."""
 INSTRUCTION_CHARS_MAX = 300
@@ -1290,6 +1316,7 @@ BROWSER_SETTINGS = frozenset(
         "memory",
         "agents",
         "data",
+        "claude_code",
     }
 )
 """Top-level settings the browser may edit. Every ``GolemSettings`` field is in one list."""
@@ -1377,6 +1404,7 @@ class GolemSettings(BaseSettings):
     data: DataSettings = Field(default_factory=DataSettings)
     agents: AgentSettings = Field(default_factory=AgentSettings)
     notifications: NotificationSettings = Field(default_factory=NotificationSettings)
+    claude_code: ClaudeCodeSettings = Field(default_factory=ClaudeCodeSettings)
     serve: ServeSettings = Field(default_factory=ServeSettings)
     chat: ChatSettings = Field(default_factory=ChatSettings)
     model_menu: ModelMenuSettings = Field(default_factory=ModelMenuSettings)

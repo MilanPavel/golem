@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
-from golem.store.records import SessionActivity
-from golem_protocol.commands import PendingItem, SessionSummary
+import time
+
+from golem.store.records import SessionActivity, SessionRecord
+from golem_protocol.commands import ExternalLive, ExternalSession, PendingItem, SessionSummary
 from golem_protocol.events import WaitReason
+
+CLAUDE_ORIGIN = "claude-code"
+"""The origin of a mirrored Claude Code session (ADR-065)."""
+
+WORKING_SECONDS = 60.0
+"""A transcript changed within this many seconds is read as ``working``, else ``idle``."""
 
 SUMMARY_CHARS = 280
 """How much of the last reply ``session.completed`` carries (ADR-050)."""
@@ -31,6 +39,27 @@ QUEUED_REASONS: tuple[WaitReason, ...] = ("slot", "provider", "load")
 """The waits a summary carries. The others (``you``, ``budget``, ``team``) show in ``status``."""
 
 
+def claude_live(mtime: float | None, now: float) -> ExternalLive:
+    """``working`` while the transcript changed in the last minute, else ``idle``. The hooks of
+    step 24.7 add ``waiting`` and ``ended``."""
+    if mtime is not None and now - mtime < WORKING_SECONDS:
+        return "working"
+    return "idle"
+
+
+def _external(session: SessionRecord, now: float) -> ExternalSession | None:
+    if session.origin != CLAUDE_ORIGIN or session.claude_path is None:
+        return None
+    return ExternalSession(
+        tool="claude-code",
+        source_id=session.claude_source_id or session.session_id,
+        transcript_path=session.claude_path,
+        cwd=session.cwd,
+        live=claude_live(session.claude_mtime, now),
+        read_only=True,
+    )
+
+
 def summarize(
     activity: SessionActivity,
     local_only: bool = False,
@@ -40,6 +69,7 @@ def summarize(
     step: str | None = None,
     items: list[PendingItem] | None = None,
     branch: str | None = None,
+    now: float | None = None,
 ) -> SessionSummary:
     """The row of ``activity``. ``wait`` is the open wait of its running run, and only a running
     session carries it. ``helpers`` is ``(running, waiting)`` of a lead's helpers, None for no
@@ -47,7 +77,8 @@ def summarize(
     carries it. ``items`` is a lead's pending list, its own item and its helpers', oldest first;
     without it the list is ``pending``. ``pending`` is the first item that is not a ``batch``
     or a ``review``, because an older client reads it and knows only approval and consent.
-    ``branch`` is the branch checked out in the session's folder, None when there is none."""
+    ``branch`` is the branch checked out in the session's folder, None when there is none.
+    ``now`` is the time of a mirrored Claude Code session's ``live`` check; None reads the clock."""
     session = activity.session
     listed = items if items is not None else ([] if pending is None else [pending])
     pending = next((item for item in listed if item.kind not in ("batch", "review")), None)
@@ -87,7 +118,15 @@ def summarize(
         step=shown,
         trimmed_at=session.trimmed_at,
         branch=branch,
+        external=_external(session, time.time() if now is None else now),
     )
 
 
-__all__ = ["QUEUED_REASONS", "SUMMARY_CHARS", "SUMMARY_LINES", "cut_summary", "summarize"]
+__all__ = [
+    "CLAUDE_ORIGIN",
+    "QUEUED_REASONS",
+    "SUMMARY_CHARS",
+    "SUMMARY_LINES",
+    "cut_summary",
+    "summarize",
+]

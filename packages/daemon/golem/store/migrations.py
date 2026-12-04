@@ -585,4 +585,18 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         # Try one step (step 3.15.7): a run started again from a step that stops after it.
         "ALTER TABLE workflow_runs ADD COLUMN only_step INTEGER",
     ),
+    (
+        # Claude Code sessions (step 24.4): one row per transcript file golem mirrors.
+        # ``offset`` is the byte after the last line read, so a restart goes on from there.
+        # ``ignored`` is set when the mirror was deleted: the file is never imported again.
+        "CREATE TABLE claude_sources ("
+        " transcript_path TEXT PRIMARY KEY,"
+        " source_id TEXT,"
+        " session_id TEXT,"
+        " offset INTEGER NOT NULL DEFAULT 0,"
+        " mtime REAL,"
+        " size INTEGER,"
+        " ignored INTEGER NOT NULL DEFAULT 0)",
+        "CREATE INDEX claude_sources_session ON claude_sources (session_id)",
+    ),
 )
