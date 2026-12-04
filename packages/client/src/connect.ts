@@ -218,6 +218,7 @@ import type { ModelPullProgress } from "../../protocol/gen/model-pull-progress.t
 import type { ModelPullResult } from "../../protocol/gen/model-pull-result.ts";
 import type { ClaudeHookResult } from "../../protocol/gen/claude-hook-result.ts";
 import type { ClaudeHooksStatus } from "../../protocol/gen/claude-hooks-status.ts";
+import type { ClaudeSettings } from "../../protocol/gen/claude-settings.ts";
 import type { ModelScoreResetResult } from "../../protocol/gen/model-score-reset-result.ts";
 import type { ModelSetDefaultResult } from "../../protocol/gen/model-set-default-result.ts";
 import type { ModelStarResult } from "../../protocol/gen/model-star-result.ts";
@@ -327,6 +328,7 @@ import {
   isModelOptionsSetResult,
   isClaudeHookResult,
   isClaudeHooksStatusResult,
+  isClaudeSettingsResult,
   isModelScoreResetResult,
   isModelSetDefaultResult,
   isModelStarResult,
@@ -642,6 +644,10 @@ export interface GolemClient {
   getNotifications(): Promise<NotificationsValues>;
   setNotifications(params: NotificationsSetParams): Promise<NotificationsSetResult>;
   notifyTest(): Promise<NotifyTestResult>;
+  /** `claude.settings.get`: the `[claude_code]` settings. Rejects with an `RpcError` of code -32030 until the daemon can answer. */
+  getClaudeSettings(): Promise<ClaudeSettings>;
+  /** `claude.settings.set`: changes these keys and answers with all of them. */
+  setClaudeSettings(settings: ClaudeSettings): Promise<ClaudeSettings>;
   getRouting(): Promise<RoutingGetResult>;
   /**
    * Changes keys of the five routing tables in `config.toml`. A null removes a key. A wrong value is in the
@@ -2245,6 +2251,18 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         throw new Error("invalid notifications.set result");
       }
       return result;
+    },
+    async getClaudeSettings(): Promise<ClaudeSettings> {
+      await ready;
+      const result = await call("claude.settings.get", {});
+      if (!isClaudeSettingsResult(result)) throw new Error("invalid claude.settings.get result");
+      return result.settings;
+    },
+    async setClaudeSettings(settings: ClaudeSettings): Promise<ClaudeSettings> {
+      await ready;
+      const result = await call("claude.settings.set", { settings });
+      if (!isClaudeSettingsResult(result)) throw new Error("invalid claude.settings.set result");
+      return result.settings;
     },
     async notifyTest(): Promise<NotifyTestResult> {
       await ready;

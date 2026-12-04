@@ -202,6 +202,7 @@ export type { ModelServerStatus } from "../../protocol/gen/model-server-status.t
 export type { ModelMemory } from "../../protocol/gen/model-memory.ts";
 export type { ClaudeHookResult } from "../../protocol/gen/claude-hook-result.ts";
 export type { ClaudeHooksStatus } from "../../protocol/gen/claude-hooks-status.ts";
+export type { ClaudeSettings } from "../../protocol/gen/claude-settings.ts";
 export type { ModelOption } from "../../protocol/gen/model-option.ts";
 export type { ModelOptionsGetResult } from "../../protocol/gen/model-options-get-result.ts";
 export type { ModelOptionsSaved } from "../../protocol/gen/model-options-saved.ts";

@@ -5,6 +5,7 @@ import { installOffer } from "../../store/app-install.ts";
 import { useAppInstall, useNavigate } from "../../store/page-context.tsx";
 import { Link } from "../../ui/link.tsx";
 import { ChatSection } from "./chat-section.tsx";
+import { ClaudeCodeSection } from "./claude-code-section.tsx";
 import { ConfigSection } from "./config-section.tsx";
 import { ContextSection } from "./context-section.tsx";
 import { useSettingsBack } from "./context.ts";
@@ -65,6 +66,8 @@ function Body({ section }: { section: string }) {
       return <UsageSection />;
     case "rules":
       return <RulesSection />;
+    case "claude-code":
+      return <ClaudeCodeSection />;
     case "notifications":
       return <NotificationsSection />;
     case "config":

@@ -6,7 +6,7 @@ import { Button } from "../../ui/button.tsx";
 import { cn } from "../../ui/cn.ts";
 import { Code } from "../../ui/code.tsx";
 
-const GROUP = "mb-1 mt-4 border-b border-line pb-1 text-meta text-faint";
+export const GROUP = "mb-1 mt-4 border-b border-line pb-1 text-meta text-faint";
 const ROW = "flex flex-col gap-1 border-t border-dashed border-line py-2 first:border-t-0";
 const SEG_CLASS = "inline-flex w-fit max-w-full flex-wrap gap-0.5 rounded-md border border-line-strong bg-bg p-0.5";
 const SEG_BUTTON_CLASS =
@@ -17,7 +17,7 @@ export const TEST_SENT = "Sent. Look for the banner.";
 export const TEST_NOT_SHOWN = "Nothing was shown. golem posts banners only from the real golem home on a Mac.";
 
 /** One Tune-style row: a label and a control on one line, the explanation below. */
-function Row({ label, labelId, control, children }: { label: string; labelId: string; control: ReactNode; children: ReactNode }) {
+export function Row({ label, labelId, control, children }: { label: string; labelId: string; control: ReactNode; children: ReactNode }) {
   return (
     <li className={ROW}>
       <div className="flex items-center gap-3">
@@ -31,7 +31,7 @@ function Row({ label, labelId, control, children }: { label: string; labelId: st
   );
 }
 
-function Switch({ labelledBy, checked, disabled = false, onToggle }: { labelledBy: string; checked: boolean; disabled?: boolean; onToggle: () => void }) {
+export function Switch({ labelledBy, checked, disabled = false, onToggle }: { labelledBy: string; checked: boolean; disabled?: boolean; onToggle: () => void }) {
   return (
     <button
       type="button"
@@ -50,7 +50,7 @@ function Switch({ labelledBy, checked, disabled = false, onToggle }: { labelledB
   );
 }
 
-function Segmented({ label, choices, checked, onPick }: { label: string; choices: readonly string[]; checked: string; onPick: (choice: string) => void }) {
+export function Segmented({ label, choices, checked, onPick }: { label: string; choices: readonly string[]; checked: string; onPick: (choice: string) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className={SEG_CLASS}>
       {choices.map((choice) => (

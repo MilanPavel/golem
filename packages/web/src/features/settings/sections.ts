@@ -1,4 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
+import { ClaudeCodeIcon } from "./claude-code-section.tsx";
 import {
   SettingsAgentsIcon,
   SettingsChatIcon,
@@ -52,6 +53,7 @@ export const SECTIONS: readonly SettingsSection[] = [
   { id: "mcp", title: "MCP servers", group: "abilities", icon: SettingsMcpIcon, description: "Tool servers golem can call.", keywords: ["catalog", "import", "server", "stdio", "token", "sign in", "keychain", "replace token"] },
   { id: "skills", title: "Skills", group: "abilities", icon: SettingsSkillsIcon, description: "Instructions golem loads when a task matches.", keywords: ["project", "user", "bundled", "instructions"] },
   { id: "agents", title: "Agents", group: "abilities", icon: SettingsAgentsIcon, description: "Helpers the lead can start. Each one is a Markdown file.", keywords: ["helpers", "use helpers", "explorer", "sub-agent", "model", "limits for every helper", "finished helpers", "prompt", "definition"] },
+  { id: "claude-code", title: "Claude Code", group: "abilities", icon: ClaudeCodeIcon, description: "Sessions from Claude Code in Sessions, and its questions answered in golem.", keywords: ["claude", "hooks", "sessions", "terminal", "show in sessions", "live status and questions", "answer its questions", "if nobody answers", "send its questions to the iphone", "continue in"] },
   { id: "memory", title: "Memory", group: "abilities", icon: SettingsMemoryIcon, description: "What golem remembers between chats.", keywords: ["paid model", "scopes", "remember", "forget"] },
   { id: "devices", title: "Devices", group: "permissions", icon: SettingsDevicesIcon, description: "Phones paired with this Mac: pair one, rename it, or cut it off.", keywords: ["phone", "iphone", "pair", "qr code", "revoke", "relay"] },
   { id: "rules", title: "Tool rules", group: "permissions", icon: SettingsRulesIcon, description: "Allow, ask or deny, per tool and per path.", keywords: ["rules", "allow", "deny", "permission"] },
