@@ -172,7 +172,9 @@ struct SessionListView: View {
     private func row(_ session: InboxSession, now: Double) -> some View {
         let title = session.title ?? "Untitled session"
         return NavigationLink(value: SessionRoute(sessionID: session.sessionId, title: title)) {
-            ChatRow(session: session, title: title, age: chatAge(session, now: now))
+            ChatRow(
+                session: session, title: title, age: chatAge(session, now: now),
+                note: model.offline.note(for: session.sessionId))
         }
         .listRowBackground(Theme.card)
         .accessibilityElement(children: .combine)
@@ -197,7 +199,7 @@ struct SessionListView: View {
     }
 
     @ViewBuilder private var footer: some View {
-        if let error = model.listError {
+        if let error = model.listError, !model.isOffline {
             Text(error).foregroundStyle(Theme.bad).listRowBackground(Color.clear)
         } else if model.sessions.sessions.isEmpty, model.connection == .connected {
             Text("The Mac has no sessions yet.").foregroundStyle(Theme.muted).listRowBackground(Color.clear)
@@ -214,9 +216,12 @@ private struct ChatRow: View {
     let session: InboxSession
     let title: String
     let age: String
+    /// Why the chat cannot be read now, as it is offline and not kept on the phone. It shows greyed out.
+    var note: String?
 
     /// The folder, then what the session is doing.
     private func subtitle(_ preview: String) -> String {
+        if let note { return note }
         let folder = session.cwd.map { folderName($0) } ?? ""
         return [folder, preview].filter { !$0.isEmpty }.joined(separator: " \u{b7} ")
     }
@@ -242,6 +247,7 @@ private struct ChatRow: View {
                 Text(age).font(.system(size: 12)).foregroundStyle(Theme.muted)
             }
         }
+        .opacity(note == nil ? 1 : 0.5)
     }
 }
 

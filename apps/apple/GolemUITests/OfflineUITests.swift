@@ -31,7 +31,7 @@ final class OfflineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Needs you \u{b7} 2")).firstMatch.waitForExistence(timeout: 10))
         // The drop shows after 2 s, in the pill under the greeting. There is no banner.
         let pill = app.staticTexts["connection.state"]
-        waitFor(pill, "label BEGINSWITH %@", "Offline \u{b7} as of")
+        waitFor(pill, "label BEGINSWITH %@", "Offline \u{b7} updated")
         XCTAssertFalse(app.descendants(matching: .any)["connection.banner"].exists)
         // What was read stays.
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Needs you \u{b7} 2")).firstMatch.exists)
@@ -60,7 +60,7 @@ final class OfflineUITests: XCTestCase {
         let capsule = app.staticTexts["Reconnecting to your Mac"]
         XCTAssertTrue(capsule.waitForExistence(timeout: 15))
         XCTAssertEqual(message.frame.minY, top, accuracy: 0.5, "with the capsule up")
-        XCTAssertTrue(header.label.contains("Offline \u{b7} as of"), header.label)
+        XCTAssertTrue(header.label.contains("Offline \u{b7} updated"), header.label)
         attach(app, "disconnected")
         // The capsule fades after 3 s; the line stays; nothing moved.
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: capsule)
@@ -69,9 +69,44 @@ final class OfflineUITests: XCTestCase {
         XCTAssertTrue(header.label.contains("Offline"))
     }
 
+    /// `-uiTestScenario stored`: no link from the start, a saved copy of the lists, and one chat kept on the phone.
+    func testStartingOfflineShowsTheSavedListHomeAndAChat() {
+        let app = launch("stored")
+        // Home draws from the saved copy: the approval that waited, and the line says how old it is.
+        XCTAssertTrue(app.descendants(matching: .any)["deck.top"].firstMatch.waitForExistence(timeout: 10))
+        waitFor(app.staticTexts["connection.state"], "label BEGINSWITH %@", "Offline \u{b7} updated")
+        attach(app, "home offline")
+
+        app.tabBars.buttons["Chats"].tap()
+        let kept = app.buttons["chats.row.s2"]
+        let unsaved = app.buttons["chats.row.s9"]
+        XCTAssertTrue(kept.waitForExistence(timeout: 10))
+        XCTAssertTrue(unsaved.exists)
+        XCTAssertFalse(kept.label.contains("Not saved on this iPhone"), kept.label)
+        XCTAssertTrue(unsaved.label.contains("Not saved on this iPhone"), unsaved.label)
+        waitFor(app.staticTexts["link.subline"], "label BEGINSWITH %@", "Offline \u{b7} updated")
+        attach(app, "chats offline")
+
+        // New task stays on screen and says why nothing opens.
+        app.buttons["chats.new"].tap()
+        XCTAssertTrue(app.staticTexts["Your Mac is offline"].waitForExistence(timeout: 5))
+
+        // The saved chat reads without the Mac.
+        kept.tap()
+        XCTAssertTrue(app.staticTexts["session.msg.u1"].waitForExistence(timeout: 10))
+        attach(app, "saved chat offline")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // One that is not saved says so.
+        XCTAssertTrue(unsaved.waitForExistence(timeout: 5))
+        unsaved.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["session.notSaved"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Not saved on this iPhone"].exists)
+    }
+
     func testNoNetworkIsOfflineToo() {
         let app = launch("offline")
-        waitFor(app.staticTexts["connection.state"], "label BEGINSWITH %@", "Offline \u{b7} as of")
+        waitFor(app.staticTexts["connection.state"], "label BEGINSWITH %@", "Offline \u{b7} updated")
         app.tabBars.buttons["Mac"].tap()
         let why = app.staticTexts["mac.why"]
         XCTAssertTrue(why.waitForExistence(timeout: 5))
@@ -81,7 +116,7 @@ final class OfflineUITests: XCTestCase {
 
     func testAnAnswerGivenWhileAwayWaitsToBeSent() {
         let app = launch("asleep")
-        waitFor(app.staticTexts["connection.state"], "label BEGINSWITH %@", "Offline \u{b7} as of")
+        waitFor(app.staticTexts["connection.state"], "label BEGINSWITH %@", "Offline \u{b7} updated")
         let row = app.descendants(matching: .any)["deck.top"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()

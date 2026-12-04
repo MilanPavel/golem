@@ -75,6 +75,12 @@ public enum SessionFailure: Error, Equatable {
         case .failed(let message): message
         }
     }
+
+    /// What a call says when the link to the Mac is down.
+    public static let unreachableMessage = "Your Mac is not reachable."
+
+    /// Whether the call failed only because the Mac could not be reached.
+    public var isUnreachable: Bool { message == Self.unreachableMessage }
 }
 
 /// The session calls over the connection.
@@ -175,7 +181,7 @@ public struct ConnectionSessionChannel: SessionChannel {
 
     private static func failure(_ error: Error, _ fallback: String) -> SessionFailure {
         switch error {
-        case ConnectionError.notConnected, ConnectionError.timedOut: .failed("Your Mac is not reachable.")
+        case ConnectionError.notConnected, ConnectionError.timedOut: .failed(SessionFailure.unreachableMessage)
         case ConnectionError.rpc(_, let message): .failed(message.isEmpty ? fallback : message)
         default: .failed(fallback)
         }
@@ -307,7 +313,11 @@ public final class SessionDetailModel {
             finishAttach(info)
         } catch {
             guard !Task.isCancelled else { return }
-            if after > 0 {
+            if after > 0, (error as? SessionFailure)?.isUnreachable == true {
+                // No link: the copy on the phone is all there is, and it is kept. It reads as it did.
+                isCaughtUp = true
+                load = .ready
+            } else if after > 0 {
                 await startOver(detaching: false)
             } else {
                 fail(error)

@@ -142,7 +142,7 @@ final class InboxUITests: XCTestCase {
         let state = app.staticTexts["connection.state"]
         XCTAssertTrue(state.waitForExistence(timeout: 10))
         // Nothing shows for the first 2 s; then the line says Offline, with when it was last up.
-        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "Offline \u{b7} as of"), evaluatedWith: state)
+        expectation(for: NSPredicate(format: "label BEGINSWITH %@", "Offline \u{b7} updated"), evaluatedWith: state)
         waitForExpectations(timeout: 10)
     }
 

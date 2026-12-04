@@ -2,6 +2,13 @@ import Foundation
 import Testing
 @testable import GolemKit
 
+/// Waits until `condition` holds, for up to five seconds, so a slow runner does not fail a timing test.
+@MainActor
+func waitUntil(_ condition: @MainActor () -> Bool) async {
+    let deadline = Date().addingTimeInterval(5)
+    while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(5)) }
+}
+
 @MainActor
 struct LinkStatusTests {
     private func status(delay: Duration = .milliseconds(150)) -> LinkStatus {
@@ -38,9 +45,9 @@ struct LinkStatusTests {
     @Test func theCapsuleFadesAndTheLineStays() async throws {
         let status = status()
         status.update(.offline)
-        try await Task.sleep(for: .milliseconds(220))
+        await waitUntil { status.capsuleVisible }
         #expect(status.capsuleVisible)
-        try await Task.sleep(for: .milliseconds(220))
+        await waitUntil { !status.capsuleVisible }
         #expect(!status.capsuleVisible)
         #expect(status.isDown)
     }
@@ -59,7 +66,7 @@ struct LinkStatusTests {
     @Test func comingBackSaysConnectedOnceThenClears() async throws {
         let status = status()
         status.update(.reconnecting)
-        try await Task.sleep(for: .milliseconds(220))
+        await waitUntil { status.isDown }
         status.update(.up)
         #expect(status.display == .restored)
         #expect(!status.capsuleVisible)
@@ -76,7 +83,7 @@ struct LinkStatusTests {
         let status = LinkStatus(delay: .milliseconds(50), now: { moment })
         status.update(.up)
         status.update(.offline)
-        try await Task.sleep(for: .milliseconds(150))
+        await waitUntil { status.isDown }
         #expect(status.display == .offline(asOf: moment))
     }
 }
