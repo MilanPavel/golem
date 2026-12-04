@@ -196,7 +196,7 @@ test("Stop stops the helper through helper.stop while it works", async () => {
   expect(fake.raw.cancelRun).not.toHaveBeenCalled();
 });
 
-test("Next helper moves on in the batch and round again; esc closes the panel and detaches", async () => {
+test("Next helper moves on in the batch and round again; esc closes the panel and keeps the session", async () => {
   const user = userEvent.setup();
   const { fake } = await setup();
   const first = await openFirst(user);
@@ -208,9 +208,9 @@ test("Next helper moves on in the batch and round again; esc closes the panel an
   expect(within(panel() as HTMLElement).getByRole("heading", { name: "explorer" })).toBeTruthy();
   await user.keyboard("{Escape}");
   expect(panel()).toBeNull();
-  // The drawer's tabs are back, and the helper's session is detached.
+  // The drawer's tabs are back, and the helper's session stays attached in memory.
   expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
-  expect(fake.raw.detachSession).toHaveBeenCalledWith("h1");
+  expect(fake.raw.detachSession).not.toHaveBeenCalled();
 });
 
 test("Open as chat shows the helper full width under a banner with Back to lead, Stop and no composer", async () => {

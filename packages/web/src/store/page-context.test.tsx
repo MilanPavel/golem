@@ -48,8 +48,8 @@ test("useSession opens on mount, follows the store, and closes after the last un
   second.unmount();
   expect(fake.raw.detachSession).not.toHaveBeenCalled();
   await wait();
-  expect(fake.raw.detachSession).toHaveBeenCalledTimes(1);
-  expect(fake.raw.detachSession).toHaveBeenCalledWith("a");
+  // The chat stays attached in memory, so going back to it is instant.
+  expect(fake.raw.detachSession).not.toHaveBeenCalled();
   page.stop();
 });
 
@@ -67,7 +67,7 @@ test("strict mode's remount does not detach and attach again", async () => {
   expect(fake.raw.detachSession).not.toHaveBeenCalled();
   view.unmount();
   await wait();
-  expect(fake.raw.detachSession).toHaveBeenCalledTimes(1);
+  expect(fake.raw.detachSession).not.toHaveBeenCalled();
   page.stop();
 });
 
@@ -86,7 +86,7 @@ test("changing the id moves the attachment", async () => {
   );
   await wait();
   expect(fake.raw.attachSession.mock.calls.map((c) => c[0])).toEqual(["a", "b"]);
-  expect(fake.raw.detachSession.mock.calls.map((c) => c[0])).toEqual(["a"]);
+  expect(fake.raw.detachSession.mock.calls.map((c) => c[0])).toEqual([]);
   view.unmount();
   page.stop();
 });
