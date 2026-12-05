@@ -1,0 +1,12 @@
+{
+  "name": "@golem/desktop",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The Tauri shell: a window on golem's web page.",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

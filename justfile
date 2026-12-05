@@ -98,6 +98,25 @@ ios:
     xcodebuild test -project Golem.xcodeproj -scheme Golem \
         -destination "platform=iOS Simulator,name=${IOS_DEVICE:-iPhone 18 Pro}" -derivedDataPath build
 
+# Build the unsigned Golem.app (apps/desktop). Pass a built golem tree, or set GOLEM_TREE, else the newest under dist/; with none, builds one.
+desktop tree="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tree="{{tree}}"
+    tree="${tree:-${GOLEM_TREE:-}}"
+    [ -n "$tree" ] || tree=$(ls -td dist/golem-*/ 2>/dev/null | head -n 1 || true)
+    if [ -z "$tree" ]; then
+        tree=$(just dist | tail -n 1)
+    fi
+    [ -x "$tree/bin/golem" ] || { echo "$tree is not a golem tree (no bin/golem)" >&2; exit 1; }
+    dest=apps/desktop/src-tauri/golem
+    rm -rf "$dest/bin" "$dest/libexec"
+    # cp -c clones the files on APFS, so the copy costs no disk and almost no time. It is not on Linux.
+    cp -cR "$tree/bin" "$tree/libexec" "$dest/" 2>/dev/null || cp -R "$tree/bin" "$tree/libexec" "$dest/"
+    cd apps/desktop
+    pnpm tauri build --bundles app
+    echo "apps/desktop/src-tauri/target/release/bundle/macos/Golem.app"
+
 # Record the event logs the view package tests fold: a real daemon, a fake model, six chats.
 golden:
     uv run python packages/daemon/tests/golden.py

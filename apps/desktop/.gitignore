@@ -1,0 +1,5 @@
+# The golem tree `just desktop` copies in (the placeholder keeps the folder, so cargo builds without one), and cargo output.
+src-tauri/golem/*
+!src-tauri/golem/.gitkeep
+src-tauri/target/
+src-tauri/gen/

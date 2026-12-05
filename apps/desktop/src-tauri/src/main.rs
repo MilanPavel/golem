@@ -1,0 +1,311 @@
+// A window on golem's web page. Everything golem-specific goes through the `golem` CLI in the tree.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::io::{BufRead, BufReader, Read};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{mpsc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::webview::NewWindowResponse;
+use tauri::{
+    AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
+use tauri_plugin_opener::OpenerExt;
+
+/// What the bundled start page shows.
+#[derive(Clone, Serialize)]
+struct Status {
+    /// "starting" or "down".
+    state: &'static str,
+    message: String,
+}
+
+/// What `golem web --json` prints.
+#[derive(Deserialize)]
+struct WebLink {
+    url: String,
+}
+
+#[derive(Default)]
+struct Golem {
+    /// The page's address, with the login token, once a gateway answered.
+    url: Mutex<Option<Url>>,
+    status: Mutex<Option<Status>>,
+    /// `golem web --json`, when it started the gateway and has to keep it alive.
+    web: Mutex<Option<Child>>,
+    /// `golem-daemon serve`, started by "Start golem" and stopped on quit.
+    daemon: Mutex<Option<Child>>,
+}
+
+/// The golem tree: `GOLEM_TREE` for development, else the resource folder inside the app.
+fn tree(app: &AppHandle) -> PathBuf {
+    match std::env::var_os("GOLEM_TREE") {
+        Some(path) => PathBuf::from(path),
+        None => app.path().resource_dir().unwrap_or_default().join("golem"),
+    }
+}
+
+fn set_status(app: &AppHandle, state: &'static str, message: &str) {
+    *app.state::<Golem>().status.lock().unwrap() = Some(Status {
+        state,
+        message: message.to_string(),
+    });
+}
+
+/// Runs `golem web --json`. It reuses a gateway that runs, or starts one and stays in the foreground, so a
+/// child that is still alive is kept. Err is what it said when no daemon answered.
+fn connect(app: &AppHandle) -> Result<Url, String> {
+    let mut child = Command::new(tree(app).join("bin/golem"))
+        .args(["web", "--json"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot run golem: {e}"))?;
+    let (line_tx, line_rx) = mpsc::channel();
+    let stdout = child.stdout.take().expect("piped");
+    // The reader stays until the child closes stdout, so a foreground gateway never meets a closed pipe.
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            let _ = line_tx.send(line);
+        }
+    });
+    let (err_tx, err_rx) = mpsc::channel();
+    let mut stderr = child.stderr.take().expect("piped");
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text);
+        let _ = err_tx.send(text);
+    });
+    // Give the CLI time to print its line; it prints the line at once when a gateway runs.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let exited = child.try_wait().ok().flatten().is_some();
+        // Read after the exit check, so a line printed just before the exit is not missed.
+        if let Ok(line) = line_rx.recv_timeout(Duration::from_millis(100)) {
+            if let Ok(link) = serde_json::from_str::<WebLink>(&line) {
+                let url = Url::parse(&link.url).map_err(|e| e.to_string())?;
+                *app.state::<Golem>().web.lock().unwrap() = Some(child);
+                return Ok(url);
+            }
+        } else if exited || Instant::now() > deadline {
+            let _ = child.kill();
+            let said = err_rx
+                .recv_timeout(Duration::from_secs(1))
+                .unwrap_or_default();
+            return Err(said.trim().to_string());
+        }
+    }
+}
+
+/// Remembers the page's address and shows it in the window, when there is one.
+fn load(app: &AppHandle, url: Url) {
+    *app.state::<Golem>().url.lock().unwrap() = Some(url.clone());
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.navigate(url);
+    }
+}
+
+/// Connects and loads the page in the window. On failure the start page offers "Start golem".
+fn open_page(app: &AppHandle) {
+    match connect(app) {
+        Ok(url) => load(app, url),
+        Err(message) => set_status(app, "down", &message),
+    }
+}
+
+#[tauri::command]
+fn status(golem: State<Golem>) -> Option<Status> {
+    golem.status.lock().unwrap().clone()
+}
+
+/// "Start golem": `golem-daemon serve` as a child, only while the app is open. Then the page again.
+#[tauri::command]
+fn start_golem(app: AppHandle) {
+    std::thread::spawn(move || {
+        set_status(&app, "starting", "");
+        let daemon = Command::new(tree(&app).join("libexec/golem-daemon/golem-daemon"))
+            .arg("serve")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        match daemon {
+            Ok(child) => *app.state::<Golem>().daemon.lock().unwrap() = Some(child),
+            Err(e) => return set_status(&app, "down", &format!("cannot run golem-daemon: {e}")),
+        }
+        // The daemon needs a moment before its socket answers.
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(500));
+            if let Ok(url) = connect(&app) {
+                return load(&app, url);
+            }
+        }
+        set_status(
+            &app,
+            "down",
+            "golem did not answer. Try golem doctor in a terminal.",
+        );
+    });
+}
+
+/// True for the bundled page and for the gateway's own origin; anything else goes to the browser.
+fn is_ours(app: &AppHandle, url: &Url) -> bool {
+    if matches!(url.scheme(), "tauri" | "about") || url.host_str() == Some("tauri.localhost") {
+        return true;
+    }
+    match &*app.state::<Golem>().url.lock().unwrap() {
+        Some(ours) => {
+            url.scheme() == ours.scheme()
+                && url.host_str() == ours.host_str()
+                && url.port() == ours.port()
+        }
+        None => false,
+    }
+}
+
+/// The window, made again after it was closed (closing frees the web view). Focuses it when it exists.
+fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    let start = app.state::<Golem>().url.lock().unwrap().clone();
+    let target = start.map_or(WebviewUrl::App("index.html".into()), WebviewUrl::External);
+    let (nav, new) = (app.clone(), app.clone());
+    let built: Result<WebviewWindow, _> = WebviewWindowBuilder::new(app, "main", target)
+        .title("Golem")
+        .inner_size(1200.0, 800.0)
+        .on_navigation(move |url| {
+            let ours = is_ours(&nav, url);
+            if !ours {
+                let _ = nav.opener().open_url(url.as_str(), None::<&str>);
+            }
+            ours
+        })
+        .on_new_window(move |url, _| {
+            let _ = new.opener().open_url(url.as_str(), None::<&str>);
+            NewWindowResponse::Deny
+        })
+        .build();
+    if let Ok(window) = built {
+        let _ = window.set_focus();
+    }
+}
+
+/// Asks a child to end, so it removes its own files, and kills it when it does not within two seconds.
+fn stop(mut child: Child) {
+    #[cfg(unix)]
+    let _ = Command::new("kill").arg(child.id().to_string()).status();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline {
+        if child.try_wait().ok().flatten().is_some() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = child.kill();
+}
+
+/// The macOS menu bar. Quit is our own item: the built-in one asks the app to exit without a code, which
+/// the tray's keep-alive below cannot tell from a closed window.
+#[cfg(target_os = "macos")]
+fn menu_bar(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    use tauri::menu::{PredefinedMenuItem, Submenu};
+    let quit = MenuItem::with_id(app, "quit", "Quit Golem", true, Some("CmdOrCtrl+Q"))?;
+    let golem = Submenu::with_items(
+        app,
+        "Golem",
+        true,
+        &[
+            &PredefinedMenuItem::hide(app, None)?,
+            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
+    )?;
+    // Copy and paste only work in the web view through these items.
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
+    let window = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, None)?,
+            &PredefinedMenuItem::close_window(app, None)?,
+        ],
+    )?;
+    Menu::with_items(app, &[&golem, &edit, &window])
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_window(app)
+        }))
+        .manage(Golem::default())
+        .on_menu_event(|app, event| {
+            if event.id() == "quit" {
+                app.exit(0);
+            }
+        })
+        .invoke_handler(tauri::generate_handler![status, start_golem])
+        .setup(|app| {
+            let open = MenuItem::with_id(app, "open", "Open Golem", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let mut tray = TrayIconBuilder::new()
+                .menu(&Menu::with_items(app, &[&open, &quit])?)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "open" => show_window(app),
+                    _ => app.exit(0),
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+            #[cfg(target_os = "macos")]
+            app.set_menu(menu_bar(app.handle())?)?;
+            set_status(app.handle(), "starting", "");
+            show_window(app.handle());
+            let handle = app.handle().clone();
+            std::thread::spawn(move || open_page(&handle));
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("cannot build the app");
+
+    app.run(|app, event| match event {
+        // Closing the last window leaves the app in the tray.
+        RunEvent::ExitRequested {
+            api, code: None, ..
+        } => api.prevent_exit(),
+        RunEvent::Exit => {
+            let golem = app.state::<Golem>();
+            for child in [&golem.web, &golem.daemon] {
+                if let Some(child) = child.lock().unwrap().take() {
+                    stop(child);
+                }
+            }
+        }
+        _ => {}
+    });
+}

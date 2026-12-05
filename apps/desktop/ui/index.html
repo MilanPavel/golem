@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Golem</title>
+    <meta name="color-scheme" content="light dark" />
+    <style>
+      body { font: 14px/1.5 -apple-system, system-ui, sans-serif; margin: 0; height: 100vh; display: grid; place-items: center; text-align: center; }
+      main { max-width: 28rem; padding: 2rem; }
+      h1 { font-size: 1.1rem; font-weight: 600; margin: 0 0 0.5rem; }
+      p { margin: 0 0 1rem; opacity: 0.75; white-space: pre-wrap; }
+      button { font: inherit; padding: 0.4rem 1rem; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Starting golem…</h1>
+      <p id="message"></p>
+      <button id="start" hidden>Start golem</button>
+    </main>
+    <script>
+      const { invoke } = window.__TAURI__.core;
+      const title = document.getElementById("title");
+      const message = document.getElementById("message");
+      const start = document.getElementById("start");
+
+      // The shell keeps the state: "starting" or "down". When the page is up, it navigates away.
+      async function refresh() {
+        const status = await invoke("status");
+        const down = status.state === "down";
+        title.textContent = down ? "golem is not running" : "Starting golem…";
+        message.textContent = status.message;
+        start.hidden = !down;
+      }
+
+      start.addEventListener("click", () => {
+        start.hidden = true;
+        title.textContent = "Starting golem…";
+        invoke("start_golem");
+      });
+
+      refresh();
+      setInterval(refresh, 500);
+    </script>
+  </body>
+</html>
