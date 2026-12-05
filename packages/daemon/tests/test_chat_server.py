@@ -1050,3 +1050,17 @@ async def test_policy_update_and_remove_edit_the_user_rules(short_home: Path) ->
     finally:
         await client.close()
         await stop_daemon(app, task)
+
+
+async def test_daemon_shutdown_stops_the_daemon_without_a_signal(short_home: Path) -> None:
+    app, task = await start_daemon(short_home)
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        assert "result" in await client.call("hello", HELLO)
+        status = rpc_result(await client.call("daemon.status"))
+        assert status["sandbox"] in ("sandbox-exec", "none")
+        assert rpc_result(await client.call("daemon.shutdown")) == {"draining": True}
+        await asyncio.wait_for(task, timeout=10)
+    finally:
+        await client.close()
+        await stop_daemon(app, task)

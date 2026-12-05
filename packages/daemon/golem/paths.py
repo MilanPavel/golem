@@ -6,6 +6,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from golem.platform import Endpoint, current
+
 _HOME_ENV = "GOLEM_HOME"
 _APP_ENV = "GOLEM_APP"
 _RUN_ENV = "GOLEM_RUN"
@@ -171,6 +173,11 @@ class GolemPaths:
         return self.run_dir / "golem.sock"
 
     @property
+    def endpoint(self) -> Endpoint:
+        """Where this daemon listens, as the current platform names it."""
+        return current().endpoint(self.socket_path)
+
+    @property
     def pid_file(self) -> Path:
         return self.run_dir / "golem.pid"
 
@@ -192,8 +199,9 @@ class GolemPaths:
 def resolve_paths(home: Path | None = None) -> GolemPaths:
     """Resolve the golem folders.
 
-    Home: explicit ``home``, then ``GOLEM_HOME``, then ``~/.golem``. Definition root:
-    ``GOLEM_APP``, else home. Run folder: ``GOLEM_RUN``, else ``<home>/run``.
+    Home: explicit ``home``, then ``GOLEM_HOME``, then the platform's default (``~/.golem``, or
+    ``%LOCALAPPDATA%\\golem`` on Windows). Definition root: ``GOLEM_APP``, else home. Run folder:
+    ``GOLEM_RUN``, else ``<home>/run``.
     """
     env = os.environ.get(_HOME_ENV, "").strip()
     if home is not None:
@@ -201,7 +209,7 @@ def resolve_paths(home: Path | None = None) -> GolemPaths:
     elif env:
         root = _normalize(Path(env))
     else:
-        root = Path.home() / ".golem"
+        root = current().default_home()
     app = _env_path(_APP_ENV)
     return GolemPaths(root, None if app == root else app, _env_path(_RUN_ENV))
 

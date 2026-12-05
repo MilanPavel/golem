@@ -10,10 +10,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import sys
 from collections.abc import Iterable
 from pathlib import Path
 
+from golem.platform import current
 from golem.tools.sandbox import SECRET_DIRS
 from golem_protocol.commands import DirEntry, FsListDirsResult
 
@@ -140,8 +140,8 @@ class DialogBusyError(FolderError):
 
 
 def dialog_supported() -> bool:
-    """Whether this platform can show the folder dialog (macOS only)."""
-    return sys.platform == "darwin"
+    """Whether this platform can show the folder dialog."""
+    return current().folder_dialog
 
 
 async def _run_osascript(start: str) -> tuple[int, str, str]:

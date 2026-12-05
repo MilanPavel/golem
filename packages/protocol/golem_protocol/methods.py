@@ -26,6 +26,7 @@ Access = Literal["device", "browser", "local"]
 METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "hello": "device",
     "daemon.status": "device",
+    "daemon.shutdown": "local",
     "ping": "device",
     "session.create": "device",
     "config.get": "browser",

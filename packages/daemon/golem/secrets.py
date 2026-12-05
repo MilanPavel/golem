@@ -35,6 +35,7 @@ from typing import Annotated, Literal, Protocol
 from pydantic import AfterValidator
 
 from golem.paths import resolve_paths
+from golem.platform import current
 
 SERVICE = "golem"
 # A Keychain read that takes longer than this is waiting on macOS: most likely
@@ -154,7 +155,7 @@ def _quote(text: str) -> str:
 
 
 def _uses_security() -> bool:
-    return sys.platform == "darwin"
+    return current().native_secrets
 
 
 class KeychainSecrets:

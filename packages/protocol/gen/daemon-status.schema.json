@@ -127,6 +127,15 @@
       "title": "Protocol Minor",
       "type": "integer"
     },
+    "sandbox": {
+      "default": "none",
+      "enum": [
+        "sandbox-exec",
+        "none"
+      ],
+      "title": "Sandbox",
+      "type": "string"
+    },
     "state": {
       "enum": [
         "running",

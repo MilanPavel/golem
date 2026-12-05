@@ -124,6 +124,8 @@ class DaemonState:
     data: DataSources | None = None
     """The data sources and the worker that opens them. None until the daemon serves."""
     local_servers: LocalServers | None = None
+    request_shutdown: Callable[[], None] = field(default=lambda: None)
+    """Asks the server to drain and stop (``daemon.shutdown``)."""
     apply_ollama: Callable[[], None] = field(default=lambda: None)
     """Hands the saved ``[ollama]`` table to the server manager and the call dispatcher."""
     installer: OllamaInstaller | None = None

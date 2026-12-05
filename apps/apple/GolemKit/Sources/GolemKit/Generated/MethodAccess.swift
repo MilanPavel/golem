@@ -241,6 +241,7 @@ public enum MethodAccess {
         "config.raw.set_protected",
         "connection.identify",
         "connection.identify_app",
+        "daemon.shutdown",
         "device.pair.request",
         "device.sync",
         "eval.routing",

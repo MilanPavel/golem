@@ -25,13 +25,13 @@ import os
 import re
 import signal
 import subprocess
-import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from golem.config import ShellSettings
+from golem.platform import current
 
 SANDBOX_EXEC = Path("/usr/bin/sandbox-exec")
 
@@ -69,7 +69,7 @@ _SECRET_ENV = ("_API_KEY", "_TOKEN", "_SECRET", "PASSWORD", "_PASSWD")
 @functools.cache
 def available() -> bool:
     """Whether a sandbox can be applied here. Not inside another sandbox, for one."""
-    if sys.platform != "darwin" or not SANDBOX_EXEC.exists():
+    if current().sandbox_kind != "sandbox-exec" or not SANDBOX_EXEC.exists():
         return False
     try:
         probe = subprocess.run(

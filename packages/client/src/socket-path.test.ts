@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, test } from "node:test";
 
-import { resolveSocketPath } from "./socket-path.ts";
+import { defaultGolemHome, resolveEndpoint, resolveSocketPath } from "./socket-path.ts";
 
 const original = process.env["GOLEM_HOME"];
 
@@ -31,6 +31,29 @@ test("blank GOLEM_HOME falls through to ~/.golem", () => {
     resolveSocketPath(),
     path.join(os.homedir(), ".golem", "run", "golem.sock"),
   );
+});
+
+test("resolveEndpoint names a unix endpoint, and resolveSocketPath is its address", () => {
+  process.env["GOLEM_HOME"] = "/from-env";
+  const endpoint = resolveEndpoint();
+  assert.deepEqual(endpoint, { kind: "unix", address: path.resolve("/from-env/run/golem.sock") });
+  assert.equal(resolveSocketPath(), endpoint.address);
+});
+
+test("the default home is the LOCALAPPDATA folder on Windows and ~/.golem elsewhere", () => {
+  const saved = process.env["LOCALAPPDATA"];
+  process.env["LOCALAPPDATA"] = "C:\\Users\\me\\AppData\\Local";
+  try {
+    assert.equal(defaultGolemHome("win32"), "C:\\Users\\me\\AppData\\Local\\golem");
+    assert.equal(defaultGolemHome("darwin"), path.join(os.homedir(), ".golem"));
+    assert.equal(defaultGolemHome("linux"), path.join(os.homedir(), ".golem"));
+  } finally {
+    if (saved === undefined) {
+      delete process.env["LOCALAPPDATA"];
+    } else {
+      process.env["LOCALAPPDATA"] = saved;
+    }
+  }
 });
 
 test("tilde is expanded", () => {

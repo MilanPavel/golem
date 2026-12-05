@@ -1,6 +1,8 @@
 """Protocol models shared by the daemon and its clients."""
 
 from golem_protocol.commands import (
+    DaemonShutdownParams,
+    DaemonShutdownResult,
     DaemonStatus,
     HelloParams,
     HelloResult,
@@ -21,6 +23,8 @@ __all__ = [
     "PROTOCOL_MAJOR",
     "PROTOCOL_MINOR",
     "ChatEvent",
+    "DaemonShutdownParams",
+    "DaemonShutdownResult",
     "DaemonStatus",
     "HelloParams",
     "HelloResult",

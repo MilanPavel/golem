@@ -21,6 +21,8 @@ from golem.models.pulls import PullError, PullManager
 from golem.models.router import ModelRouter
 from golem.server.dispatcher import MODEL_PULL_FAILED
 
+pytestmark = pytest.mark.usefixtures("darwin_platform")
+
 TAGS: dict[str, object] = {
     "models": [
         {"name": "qwen3:8b", "size": 5_200_000_000, "details": {}, "capabilities": ["tools"]}

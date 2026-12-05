@@ -39,14 +39,9 @@ from golem.config import OllamaSettings
 from golem.models.errors import ModelUnreachable
 from golem.models.ollama_probe import OverlapResult, probe_overlap
 from golem.net_tls import tls_context
+from golem.platform import current
 
 log = logging.getLogger(__name__)
-
-BINARIES = (
-    "/opt/homebrew/bin/ollama",
-    "/usr/local/bin/ollama",
-    "/Applications/Ollama.app/Contents/Resources/ollama",
-)
 
 _LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _DEFAULT_PORT = 11434
@@ -67,7 +62,7 @@ def binary() -> str | None:
     found = shutil.which("ollama")
     if found is not None:
         return found
-    return next((path for path in BINARIES if Path(path).exists()), None)
+    return next((path for path in current().ollama_binaries() if Path(path).exists()), None)
 
 
 def installed() -> bool:
@@ -84,7 +79,7 @@ def down(is_installed: bool) -> tuple[str, str]:
     """``(message, hint)`` for a local Ollama that does not answer."""
     if is_installed:
         return "Ollama is not running", "run ollama serve"
-    return "Ollama is not installed", "run brew install ollama"
+    return "Ollama is not installed", f"run {current().ollama_install_hint()}"
 
 
 def down_text(is_installed: bool) -> str:

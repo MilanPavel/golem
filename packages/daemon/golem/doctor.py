@@ -24,7 +24,6 @@ from typing import Literal, Protocol, cast
 import httpx
 from pydantic import ValidationError
 
-from golem import launchd
 from golem.config import GolemSettings, McpServerSettings, load_settings
 from golem.mcp.launch import Secrets, find_command
 from golem.mcp.probe import Step, probe, test_hint
@@ -39,6 +38,7 @@ from golem.models.router import (
 )
 from golem.modes import capabilities
 from golem.paths import GolemPaths
+from golem.platform import current
 from golem.secrets import (
     EnvSecrets,
     SecretStore,
@@ -103,16 +103,13 @@ class MacPlatform:
     """launchd, the local disk, and HTTP to the model servers."""
 
     def installed_program(self) -> list[str] | None:
-        destination = launchd.plist_path()
-        if not destination.is_file():
-            return None
-        return launchd.installed_program(destination) or []
+        return current().service.installed_program()
 
     def service_loaded(self) -> bool:
-        return launchd.job_loaded()
+        return current().service.loaded()
 
     def this_program(self) -> list[str]:
-        return launchd.run_command()
+        return current().service.this_program()
 
     def free_bytes(self, path: Path) -> int:
         return shutil.disk_usage(path).free
@@ -185,21 +182,25 @@ def service_check(platform: Platform) -> Check:
     program = platform.installed_program()
     if program is None:
         return Check(
-            "service", "fail", "launchd has no golem job", "golem daemon install", "service"
+            "service",
+            "fail",
+            f"{current().service.name} has no golem job",
+            "golem daemon install",
+            "service",
         )
     this = platform.this_program()
-    if not program or not launchd.same_program(program, this):
+    if not program or not current().service.same_program(program, this):
         named = program[0] if program else "nothing"
         return Check(
             "service",
             "fail",
-            f"launchd runs {named}, not this golem",
+            f"{current().service.name} runs {named}, not this golem",
             "golem daemon install",
             "service",
         )
     if not platform.service_loaded():
         return Check("service", "fail", "installed, but stopped", "golem daemon start", "service")
-    return Check("service", "ok", f"launchd runs {program[0]}", part="service")
+    return Check("service", "ok", f"{current().service.name} runs {program[0]}", part="service")
 
 
 def socket_check(paths: GolemPaths) -> Check | None:
@@ -584,10 +585,11 @@ def _ollama_down(name: str, base: str, platform: Platform, start: bool) -> Check
         return Check(name, "fail", f"not answering at {base}", f"start Ollama at {base}", "engine")
     if not platform.ollama_installed():
         # golem installs Ollama from /setup, and only starts it when it may.
+        install = current().ollama_install_hint()
         fix = (
-            "golem tui, then /setup installs it, or brew install ollama"
+            f"golem tui, then /setup installs it, or {install}"
             if start
-            else "brew install ollama && brew services start ollama"
+            else f"{install} && brew services start ollama"
         )
         return Check(name, "fail", "Ollama is not installed", fix, "engine", "install_ollama")
     if start:

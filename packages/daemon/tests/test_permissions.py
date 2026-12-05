@@ -15,6 +15,8 @@ from golem.tools import default_registry
 from golem.tools.fs import READ_ONLY_TOOLS
 from golem.tools.registry import Tool, ToolContext, ToolRegistry, ToolResult
 
+pytestmark = pytest.mark.usefixtures("darwin_platform")
+
 HOME = Path("/Users/me")
 ROOT = Path("/Users/me/code/app")
 

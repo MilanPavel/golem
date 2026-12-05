@@ -17,11 +17,12 @@ from pathlib import Path
 from typing import Any, cast
 
 from golem.paths import GolemPaths, resolve_paths
+from golem.platform import ServiceError, current
 
 LABEL = "dev.golem.daemon"
 
 
-class LaunchdError(Exception):
+class LaunchdError(ServiceError):
     """launchd is unavailable, or a launchctl command failed."""
 
 
@@ -42,7 +43,7 @@ def service_target() -> str:
 
 
 def require_darwin() -> None:
-    if sys.platform != "darwin":
+    if current().name != "darwin":
         raise LaunchdError("launchd is macOS-only")
 
 

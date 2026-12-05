@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import sys
 from pathlib import Path
 
 from golem.notify.notifier import Notice, Poster
+from golem.platform import current
 
 log = logging.getLogger("golem.notify")
 
@@ -70,7 +70,7 @@ def default_poster(home: Path) -> Poster:
 
     A home other than ``~/.golem`` is a test or a sandbox: it never posts.
     """
-    if sys.platform != "darwin" or home != (Path.home() / ".golem").resolve():
+    if not current().notifications or home != current().default_home().resolve():
         return NullPoster()
     return OsascriptPoster()
 

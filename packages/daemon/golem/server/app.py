@@ -239,6 +239,7 @@ class DaemonApp:
             secrets=secrets,
             user_home=user_home,
         )
+        self.state.request_shutdown = self.request_shutdown
         self.state.broadcast = self._broadcast
         self.state.broadcast_owner = self._broadcast_owner
         methods = standard_methods()

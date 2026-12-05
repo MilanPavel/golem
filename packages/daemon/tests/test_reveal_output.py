@@ -5,8 +5,8 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
@@ -16,7 +16,7 @@ from golem.server.dispatcher import INVALID_PARAMS
 
 
 def _as_platform(monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
-    monkeypatch.setattr("golem.folders.sys", SimpleNamespace(platform=platform))
+    monkeypatch.setattr(sys, "platform", platform)
 
 
 def _stub_open(monkeypatch: pytest.MonkeyPatch, code: int = 0) -> list[str]:

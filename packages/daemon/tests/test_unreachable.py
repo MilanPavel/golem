@@ -33,6 +33,8 @@ from golem.store.records import RunRecords, SessionRecords
 from golem.tools.registry import Tool, ToolContext, ToolRegistry, ToolResult
 from golem_protocol.events import ApprovalNeededEvent, ChatEvent, RunFailedEvent
 
+pytestmark = pytest.mark.usefixtures("darwin_platform")
+
 _REQUEST = httpx.Request("POST", "http://127.0.0.1:11434/api/chat")
 
 
