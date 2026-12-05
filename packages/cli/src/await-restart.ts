@@ -1,4 +1,13 @@
+import { serviceManager } from "@golem/client/node";
+
 import type { DaemonStatus } from "../../protocol/gen/daemon-status.ts";
+
+type Manager = ReturnType<typeof serviceManager>;
+
+/** Where the service's own output is: launchd's log file, or the journal under systemd. */
+export function serviceLogsHint(manager: Manager = serviceManager()): string {
+  return manager === "systemd" ? "journalctl --user -u golem-daemon" : "logs/launchd.stderr.log";
+}
 
 export type RestartWait = {
   /** `daemon.status`, or null while nothing answers. */
@@ -32,10 +41,10 @@ export async function awaitRestart(
   }
 }
 
-export function formatRestarted(status: DaemonStatus | null, timeoutMs: number): string {
+export function formatRestarted(status: DaemonStatus | null, timeoutMs: number, manager: Manager = serviceManager()): string {
   if (status === null) {
     const seconds = Math.round(timeoutMs / 1000);
-    return `the daemon did not come back within ${seconds} s; see golem daemon logs and logs/launchd.stderr.log`;
+    return `the daemon did not come back within ${seconds} s; see golem daemon logs and ${serviceLogsHint(manager)}`;
   }
   return `daemon ${status.version} is running (pid ${status.pid})`;
 }

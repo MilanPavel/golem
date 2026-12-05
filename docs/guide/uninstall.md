@@ -13,7 +13,7 @@ Run the steps in this order. `golem` has to be installed for steps 1 and 2, and 
 golem uninstall
 ```
 
-This removes both launchd jobs: the service (`dev.golem.daemon`) and the web page (`dev.golem.web`). `golem daemon uninstall` removes only the service, so use `golem uninstall`. Your chats and settings in `~/.golem` stay.
+This removes both background jobs: the service and the web page (launchd jobs `dev.golem.daemon` and `dev.golem.web` on a Mac, systemd user units `golem-daemon.service` and `golem-web.service` on Linux). `golem daemon uninstall` removes only the service, so use `golem uninstall`. Your chats and settings in `~/.golem` stay.
 
 ## 2. Remove your keys
 

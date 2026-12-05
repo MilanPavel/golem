@@ -8,16 +8,20 @@ import {
   INSTALLED_LINE,
   installWebJob,
   jobLoaded,
+  jobProgram,
   kickstart,
   type LaunchDeps,
   type Launched,
   NOT_INSTALLED_LINE,
   plistProgram,
   renderWebPlist,
+  renderWebUnit,
   restartWebWithDaemon,
   RUNTIME_REFUSAL,
   stablePath,
   uninstallWebJob,
+  unitProgram,
+  WEB_UNIT,
   webPlistPath,
   webProgram,
 } from "./web-launchd.ts";
@@ -57,6 +61,10 @@ function fixture(overrides: Partial<LaunchDeps> = {}, bootstrapOk = true): Fixtu
     userHome: path.join(root, "home"),
     execPath: path.join(root, "bin", "golem"),
     launchctl,
+    systemdUserDir: path.join(root, "systemd-user"),
+    systemctl: () => {
+      throw new Error("a launchd test called systemctl");
+    },
     liveGateway: () => Promise.resolve(null),
     ...overrides,
   };
@@ -156,10 +164,10 @@ test("install boots out a loaded job first", async () => {
   assert.deepEqual(f.calls[1], ["bootout", "gui/501/dev.golem.web"]);
 });
 
-test("install refuses on Linux and writes nothing", async () => {
+test("install refuses without a service manager and writes nothing", async () => {
   const f = fixture({ service: "none" });
   const got = await installWebJob(f.deps, null);
-  assert.deepEqual(got, { ok: false, out: [], err: ["golem web install is macOS-only"] });
+  assert.deepEqual(got, { ok: false, out: [], err: ["golem web install needs launchd (macOS) or systemd (Linux)"] });
   assert.equal(fs.existsSync(f.deps.launchAgentsDir), false);
   assert.deepEqual(f.calls, []);
 });
@@ -262,4 +270,88 @@ test("a web job that fails to restart is one warning, never an error", async () 
   );
   assert.equal(warnings.length, 2);
   assert.match(warnings[1] ?? "", /boom/);
+});
+
+// The Linux side: a fake systemctl, a scratch unit folder, never a real user bus.
+
+function systemdFixture(): Fixture & { systemctlCalls: string[][]; active: { value: boolean } } {
+  const f = fixture({ service: "systemd" });
+  const systemctlCalls: string[][] = [];
+  const active = { value: false };
+  f.deps.systemctl = (args) => {
+    systemctlCalls.push(args);
+    if (args[0] === "is-active") return { ok: active.value, output: "" };
+    if (args[0] === "enable") active.value = true;
+    if (args[0] === "disable") active.value = false;
+    return { ok: true, output: "" };
+  };
+  return { ...f, systemctlCalls, active };
+}
+
+test("the unit runs golem web serve, keeps it running, and logs to the web files", () => {
+  const { deps } = systemdFixture();
+  const text = renderWebUnit(deps, 7500);
+  assert.deepEqual(unitProgram(text), [deps.execPath, "web", "serve", "--port", "7500"]);
+  assert.deepEqual(jobProgram(deps, text), unitProgram(text));
+  assert.match(text, /^Restart=always$/m);
+  assert.match(text, /^WantedBy=default\.target$/m);
+  assert.match(text, new RegExp(`^Environment="GOLEM_HOME=${deps.golemHome}"$`, "m"));
+  assert.match(text, /^StandardError=append:.*web\.stderr\.log$/m);
+  assert.equal(unitProgram("[Service]\n"), null);
+});
+
+test("a unit quotes spaces, percent signs and dollars, and reads them back", () => {
+  const { deps } = systemdFixture();
+  deps.execPath = "/opt/my dir/golem 100%$";
+  assert.deepEqual(unitProgram(renderWebUnit(deps, null)), [deps.execPath, "web", "serve"]);
+});
+
+test("the job file is the unit in the user's systemd folder", () => {
+  const { deps } = systemdFixture();
+  assert.equal(webPlistPath(deps), path.join(deps.systemdUserDir, WEB_UNIT));
+});
+
+test("systemd install writes a 0600 unit, reloads, and enables it now", async () => {
+  const f = systemdFixture();
+  const got = await installWebJob(f.deps, null);
+  assert.deepEqual(got, { ok: true, out: [INSTALLED_LINE], err: [] });
+  const unit = webPlistPath(f.deps);
+  assert.equal(fs.statSync(unit).mode & 0o777, 0o600);
+  assert.deepEqual(f.systemctlCalls, [["is-active", "--quiet", WEB_UNIT], ["daemon-reload"], ["enable", "--now", WEB_UNIT]]);
+  assert.deepEqual(f.calls, []);
+  assert.equal(fs.statSync(path.join(f.deps.golemHome, "logs")).isDirectory(), true);
+});
+
+test("systemd install restarts a unit that already runs", async () => {
+  const f = systemdFixture();
+  f.active.value = true;
+  await installWebJob(f.deps, null);
+  assert.deepEqual(f.systemctlCalls.at(-1), ["restart", WEB_UNIT]);
+});
+
+test("a failed systemctl is an error with its words", async () => {
+  const f = systemdFixture();
+  f.deps.systemctl = (args) =>
+    args[0] === "enable" ? { ok: false, output: "Failed to connect to bus" } : { ok: args[0] !== "is-active", output: "" };
+  const got = await installWebJob(f.deps, null);
+  assert.deepEqual(got.err, ["systemctl --user enable failed: Failed to connect to bus"]);
+});
+
+test("systemd uninstall disables, deletes the unit, and reloads", async () => {
+  const f = systemdFixture();
+  await installWebJob(f.deps, null);
+  f.systemctlCalls.length = 0;
+  assert.deepEqual(uninstallWebJob(f.deps), { ok: true, out: [], err: [] });
+  assert.deepEqual(f.systemctlCalls, [["disable", "--now", WEB_UNIT], ["daemon-reload"]]);
+  assert.equal(fs.existsSync(webPlistPath(f.deps)), false);
+  assert.deepEqual(uninstallWebJob(f.deps).err, [NOT_INSTALLED_LINE]);
+});
+
+test("systemd kickstart restarts a running unit and is false when it is stopped", () => {
+  const f = systemdFixture();
+  assert.equal(kickstart(f.deps), false);
+  f.active.value = true;
+  assert.equal(kickstart(f.deps), true);
+  assert.deepEqual(f.systemctlCalls.at(-1), ["restart", WEB_UNIT]);
+  assert.equal(jobLoaded(f.deps), true);
 });

@@ -94,13 +94,18 @@ def test_install_requires_darwin(monkeypatch: pytest.MonkeyPatch) -> None:
         install()
 
 
-def test_cli_install_requires_darwin(
+def test_cli_install_on_linux_needs_systemd(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
+
+    def no_systemctl(*_args: object, **_kwargs: object) -> None:
+        raise FileNotFoundError
+
+    monkeypatch.setattr(subprocess, "run", no_systemctl)
     assert main(["daemon", "install"]) == 1
-    assert "macOS-only" in capsys.readouterr().err
+    assert "systemctl not found" in capsys.readouterr().err
 
 
 def test_logs_prints_the_last_50_lines(

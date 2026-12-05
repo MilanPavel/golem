@@ -1,3 +1,5 @@
+import { serviceLogsHint } from "./await-restart.ts";
+
 /** What `golem` and `golem tui` do before the page or chat opens, when no daemon answers and no launch agent exists. */
 
 export type ServiceChoice = "install" | "session" | "quit";
@@ -50,8 +52,11 @@ export const STARTED = "✓ golem's service runs, now and at every login\n";
 export const PAGE_STARTED = "✓ the web page runs, now and at every login\n";
 export const NO_PAGE = "the web page did not answer. See logs/web.stderr.log in ~/.golem.\n";
 export const SESSION_STARTED = "✓ golem's service runs until you close this window\n";
-export const NO_ANSWER =
-  "golem's service did not answer. See golem daemon logs, or logs/launchd.stderr.log in ~/.golem.\n";
+export function noAnswer(manager?: Parameters<typeof serviceLogsHint>[0]): string {
+  const where = serviceLogsHint(manager);
+  const place = where.startsWith("logs/") ? `${where} in ~/.golem` : where;
+  return `golem's service did not answer. See golem daemon logs, or ${place}.\n`;
+}
 export const SESSION_NO_ANSWER = "golem's service did not answer. See golem daemon logs.\n";
 
 /** What a window daemon that never answered said, then where to look. */
@@ -85,7 +90,7 @@ export async function gateService(gate: Gate): Promise<GateResult> {
       return { kind: "exit", code: 1 };
     }
     if (!(await gate.waitUntilAnswers(() => false))) {
-      gate.write(NO_ANSWER);
+      gate.write(noAnswer());
       return { kind: "exit", code: 1 };
     }
     gate.write(STARTED);

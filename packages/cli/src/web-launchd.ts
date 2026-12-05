@@ -2,17 +2,21 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { serviceManager } from "@golem/client/node";
-import { basename, dirname, join, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, sep } from "node:path";
 
 /**
- * The web page's launchd job, `dev.golem.web`. It runs `golem web serve` at login and keeps it
- * running. The daemon's own job is written in Python (`golem/launchd.py`); this one lives in the
- * CLI because the gateway is part of the `golem` binary.
+ * The web page's job: a launchd agent `dev.golem.web` on macOS, a systemd user unit
+ * `golem-web.service` on Linux. It runs `golem web serve` at login and keeps it running. The
+ * daemon's own job is written in Python (`golem/launchd.py`, `golem/systemd.py`); this one lives
+ * in the CLI because the gateway is part of the `golem` binary. Nothing here needs root.
  */
 
 type ServiceKind = ReturnType<typeof serviceManager>;
 
 export const WEB_LABEL = "dev.golem.web";
+
+/** The systemd user unit of the web job: the Linux twin of `WEB_LABEL`. */
+export const WEB_UNIT = "golem-web.service";
 
 /** Retry delay, so a job that exits 75 because a foreground gateway runs retries slowly. */
 const THROTTLE_SECONDS = 10;
@@ -25,7 +29,7 @@ export interface Launched {
 
 /** Everything the job code touches outside itself. Tests pass fakes: no real job is ever loaded. */
 export interface LaunchDeps {
-  /** The service manager of this system. Only launchd has a job writer so far (8.2 adds systemd). */
+  /** The service manager of this system: launchd (macOS) or systemd (Linux) can hold the job. */
   service: ServiceKind;
   uid: number;
   /** The user's `~/Library/LaunchAgents`. */
@@ -37,8 +41,23 @@ export interface LaunchDeps {
   /** The running `golem` program. */
   execPath: string;
   launchctl(args: string[]): Launched;
+  /** The user's `~/.config/systemd/user` (or under `XDG_CONFIG_HOME`). */
+  systemdUserDir: string;
+  /** `systemctl --user` with these arguments. */
+  systemctl(args: string[]): Launched;
   /** The gateway that already runs, if any. */
   liveGateway(): Promise<{ port: number; pid: number } | null>;
+}
+
+function run(command: string, args: string[]): Launched {
+  const result = spawnSync(command, args, { encoding: "utf8" });
+  if (result.error !== undefined) return { ok: false, output: `${command} not found` };
+  return { ok: result.status === 0, output: `${result.stderr ?? ""}${result.stdout ?? ""}`.trim() };
+}
+
+function configHome(): string {
+  const base = process.env["XDG_CONFIG_HOME"] ?? "";
+  return base !== "" && isAbsolute(base) ? base : join(homedir(), ".config");
 }
 
 export function realLaunchDeps(
@@ -52,15 +71,16 @@ export function realLaunchDeps(
     golemHome,
     userHome: homedir(),
     execPath: process.execPath,
-    launchctl: (args) => {
-      const result = spawnSync("launchctl", args, { encoding: "utf8" });
-      return { ok: result.status === 0, output: `${result.stderr ?? ""}${result.stdout ?? ""}`.trim() };
-    },
+    launchctl: (args) => run("launchctl", args),
+    systemdUserDir: join(configHome(), "systemd", "user"),
+    systemctl: (args) => run("systemctl", ["--user", ...args]),
     liveGateway,
   };
 }
 
-export function webPlistPath(deps: Pick<LaunchDeps, "launchAgentsDir">): string {
+/** The file that holds the job: the plist on macOS, the unit on Linux. */
+export function webPlistPath(deps: Pick<LaunchDeps, "launchAgentsDir" | "systemdUserDir" | "service">): string {
+  if (deps.service === "systemd") return join(deps.systemdUserDir, WEB_UNIT);
   return join(deps.launchAgentsDir, `${WEB_LABEL}.plist`);
 }
 
@@ -155,14 +175,62 @@ export function plistProgram(xml: string): string[] | null {
   return parts.length > 0 ? parts : null;
 }
 
-/** launchd has the job loaded. */
+function quoteUnit(word: string): string {
+  const escaped = word.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%").replaceAll("$", "$$$$");
+  return `"${escaped}"`;
+}
+
+function unquoteUnit(word: string): string {
+  return word.replace(/\\(.)/g, "$1").replaceAll("%%", "%").replaceAll("$$", "$");
+}
+
+/** The systemd user unit, the Linux twin of `renderWebPlist`. Output goes to the same log files. */
+export function renderWebUnit(deps: LaunchDeps, port: number | null): string {
+  const logs = join(deps.golemHome, "logs");
+  const home = deps.golemHome.replaceAll("%", "%%");
+  return [
+    "[Unit]",
+    "Description=golem web page",
+    "",
+    "[Service]",
+    "Type=simple",
+    `ExecStart=${webProgram(deps.execPath, port).map(quoteUnit).join(" ")}`,
+    "WorkingDirectory=%h",
+    `Environment=${quoteUnit(`GOLEM_HOME=${home}`)}`,
+    "Restart=always",
+    `RestartSec=${THROTTLE_SECONDS}`,
+    `StandardOutput=append:${join(logs, "web.stdout.log")}`,
+    `StandardError=append:${join(logs, "web.stderr.log")}`,
+    "",
+    "[Install]",
+    "WantedBy=default.target",
+    "",
+  ].join("\n");
+}
+
+/** `ExecStart` of a unit this module wrote, or null when it has none. */
+export function unitProgram(text: string): string[] | null {
+  const line = /^ExecStart=(.*)$/m.exec(text);
+  if (line === null) return null;
+  const parts = [...(line[1] ?? "").matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => unquoteUnit(m[1] ?? ""));
+  return parts.length > 0 ? parts : null;
+}
+
+/** The command the job file names, whichever service manager wrote it. */
+export function jobProgram(deps: Pick<LaunchDeps, "service">, text: string): string[] | null {
+  return deps.service === "systemd" ? unitProgram(text) : plistProgram(text);
+}
+
+/** The service manager has the job loaded (launchd) or running (systemd). */
 export function jobLoaded(deps: LaunchDeps): boolean {
+  if (deps.service === "systemd") return deps.systemctl(["is-active", "--quiet", WEB_UNIT]).ok;
   return deps.launchctl(["print", target(deps)]).ok;
 }
 
-/** `launchctl kickstart -k`: swaps the running gateway for a new one. False when the job is not loaded. */
+/** Swaps the running gateway for a new one. False when the job is not loaded. */
 export function kickstart(deps: LaunchDeps): boolean {
   if (!jobLoaded(deps)) return false;
+  if (deps.service === "systemd") return deps.systemctl(["restart", WEB_UNIT]).ok;
   return deps.launchctl(["kickstart", "-k", target(deps)]).ok;
 }
 
@@ -185,9 +253,33 @@ export function runsOnRuntime(execPath: string): boolean {
 export const INSTALLED_LINE = "golem web: the page now starts at login · golem opens it";
 export const NOT_INSTALLED_LINE = "the web service is not installed";
 
-/** Writes the plist and bootstraps the job. Reloads it when it is already loaded. */
+function failed(command: string, result: Launched): string {
+  return `${command} failed${result.output.length > 0 ? `: ${result.output}` : ""}`;
+}
+
+/** Reloads and bootstraps the launchd job. Returns the failure line, or null. */
+function bootstrapJob(deps: LaunchDeps, plist: string): string | null {
+  if (jobLoaded(deps)) deps.launchctl(["bootout", target(deps)]);
+  const booted = deps.launchctl(["bootstrap", `gui/${deps.uid}`, plist]);
+  return booted.ok ? null : failed("launchctl bootstrap", booted);
+}
+
+/** Enables and starts the systemd unit; restarts it when it already runs. Returns the failure line, or null. */
+function enableUnit(deps: LaunchDeps): string | null {
+  const wasLoaded = jobLoaded(deps);
+  const steps = [["daemon-reload"], ["enable", "--now", WEB_UNIT], ...(wasLoaded ? [["restart", WEB_UNIT]] : [])];
+  for (const args of steps) {
+    const result = deps.systemctl(args);
+    if (!result.ok) return failed(`systemctl --user ${args[0] ?? ""}`, result);
+  }
+  return null;
+}
+
+/** Writes the job file and starts the job. Reloads it when it is already loaded. */
 export async function installWebJob(deps: LaunchDeps, port: number | null): Promise<JobResult> {
-  if (deps.service !== "launchd") return { ok: false, out: [], err: ["golem web install is macOS-only"] };
+  if (deps.service === "none") {
+    return { ok: false, out: [], err: ["golem web install needs launchd (macOS) or systemd (Linux)"] };
+  }
   if (runsOnRuntime(deps.execPath)) {
     return { ok: false, out: [], err: [RUNTIME_REFUSAL] };
   }
@@ -195,17 +287,14 @@ export async function installWebJob(deps: LaunchDeps, port: number | null): Prom
   try {
     mkdirSync(join(deps.golemHome, "logs"), { recursive: true, mode: 0o700 });
     mkdirSync(dirname(plist), { recursive: true });
-    writeFileSync(plist, renderWebPlist(deps, port), { mode: 0o600 });
+    const text = deps.service === "systemd" ? renderWebUnit(deps, port) : renderWebPlist(deps, port);
+    writeFileSync(plist, text, { mode: 0o600 });
     chmodSync(plist, 0o600);
   } catch (error) {
     return { ok: false, out: [], err: [`golem web install: ${error instanceof Error ? error.message : String(error)}`] };
   }
-  if (jobLoaded(deps)) deps.launchctl(["bootout", target(deps)]);
-  const booted = deps.launchctl(["bootstrap", `gui/${deps.uid}`, plist]);
-  if (!booted.ok) {
-    const detail = booted.output.length > 0 ? `: ${booted.output}` : "";
-    return { ok: false, out: [], err: [`launchctl bootstrap failed${detail}`] };
-  }
+  const failure = deps.service === "systemd" ? enableUnit(deps) : bootstrapJob(deps, plist);
+  if (failure !== null) return { ok: false, out: [], err: [failure] };
   const live = await deps.liveGateway();
   const out = [INSTALLED_LINE];
   if (live !== null) {
@@ -216,17 +305,20 @@ export async function installWebJob(deps: LaunchDeps, port: number | null): Prom
 
 /** Unloads the job and deletes the plist. `run/` and the logs stay. */
 export function uninstallWebJob(deps: LaunchDeps): JobResult {
-  if (deps.service !== "launchd") return { ok: false, out: [], err: ["golem web uninstall is macOS-only"] };
-  if (jobLoaded(deps)) {
-    const gone = deps.launchctl(["bootout", target(deps)]);
+  if (deps.service === "none") {
+    return { ok: false, out: [], err: ["golem web uninstall needs launchd (macOS) or systemd (Linux)"] };
+  }
+  const systemd = deps.service === "systemd";
+  const plist = webPlistPath(deps);
+  if (systemd ? existsSync(plist) : jobLoaded(deps)) {
+    const gone = systemd ? deps.systemctl(["disable", "--now", WEB_UNIT]) : deps.launchctl(["bootout", target(deps)]);
     if (!gone.ok) {
-      const detail = gone.output.length > 0 ? `: ${gone.output}` : "";
-      return { ok: false, out: [], err: [`launchctl bootout failed${detail}`] };
+      return { ok: false, out: [], err: [failed(systemd ? "systemctl --user disable" : "launchctl bootout", gone)] };
     }
   }
-  const plist = webPlistPath(deps);
   if (!existsSync(plist)) return { ok: true, out: [], err: [NOT_INSTALLED_LINE] };
   unlinkSync(plist);
+  if (systemd) deps.systemctl(["daemon-reload"]);
   return { ok: true, out: [], err: [] };
 }
 

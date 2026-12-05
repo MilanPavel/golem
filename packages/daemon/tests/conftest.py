@@ -69,3 +69,19 @@ def darwin_platform() -> Iterator[None]:
 
     with use(DarwinPlatform()):
         yield
+
+
+@pytest.fixture
+def linux_platform() -> Iterator[None]:
+    """Pin the Linux platform, with a systemd service whose systemctl is a fake that succeeds."""
+    import subprocess
+
+    from golem.platform import use
+    from golem.platform.linux import LinuxPlatform
+    from golem.systemd import SystemdService
+
+    def runner(args: list[str]) -> "subprocess.CompletedProcess[str]":
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    with use(LinuxPlatform(SystemdService(runner))):
+        yield

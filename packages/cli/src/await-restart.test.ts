@@ -55,3 +55,8 @@ test("the report names the new version, or where to look", () => {
   assert.equal(formatRestarted(status(9), 10_000), "daemon 0.2.0 is running (pid 9)");
   assert.match(formatRestarted(null, 10_000), /did not come back within 10 s; see golem daemon logs/);
 });
+
+test("the restart failure names the logs of the service manager", () => {
+  assert.match(formatRestarted(null, 10_000, "launchd"), /logs\/launchd\.stderr\.log$/);
+  assert.match(formatRestarted(null, 10_000, "systemd"), /journalctl --user -u golem-daemon$/);
+});

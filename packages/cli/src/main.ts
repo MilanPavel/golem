@@ -77,7 +77,7 @@ import {
   installWebJob,
   jobLoaded,
   kickstart,
-  plistProgram,
+  jobProgram,
   restartWebWithDaemon,
   uninstallWebJob,
   webPlistPath,
@@ -1276,7 +1276,7 @@ async function webJobCheck(): Promise<Check> {
   const plist = existsSync(path);
   let program: string[] | null = null;
   try {
-    program = plist ? plistProgram(readFileSync(path, "utf8")) : null;
+    program = plist ? jobProgram(deps, readFileSync(path, "utf8")) : null;
   } catch {
     program = null;
   }
@@ -1287,6 +1287,7 @@ async function webJobCheck(): Promise<Check> {
     program: program?.[0] ?? null,
     programExists: program !== null && existsSync(program[0] ?? ""),
     loaded: plist && jobLoaded(deps),
+    manager: deps.service === "systemd" ? "systemd" : "launchd",
     live: found === null ? null : { port: found.port, version: found.health.version },
   });
 }

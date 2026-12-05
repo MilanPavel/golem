@@ -81,6 +81,8 @@ export interface WebJobFacts {
   program: string | null;
   programExists: boolean;
   loaded: boolean;
+  /** Who keeps the job: `launchd` (the default) or `systemd`. */
+  manager?: "launchd" | "systemd";
   /** The gateway `run/web.json` names, when its `/healthz` answers. */
   live: { port: number; version: string | undefined } | null;
 }
@@ -119,7 +121,7 @@ export function webCheck(facts: WebJobFacts): Check {
   return {
     name: "web",
     status: "ok",
-    detail: `launchd keeps the page at http://127.0.0.1:${facts.live.port} · version ${facts.live.version}`,
+    detail: `${facts.manager ?? "launchd"} keeps the page at http://127.0.0.1:${facts.live.port} · version ${facts.live.version}`,
   };
 }
 
