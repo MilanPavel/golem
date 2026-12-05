@@ -5096,6 +5096,31 @@ public struct CostTotals: Codable {
     }
 }
 
+/// ``daemon.shutdown``. No fields.
+// MARK: - DaemonShutdownParams
+public struct DaemonShutdownParams: Codable {
+
+    public init() {
+    }
+}
+
+/// The daemon accepted the request and is draining: it answers running calls, then exits.
+///
+/// A service manager that restarts a daemon that stops (launchd ``KeepAlive``) restarts it
+/// unless the job is unloaded first; this call only stops the process.
+// MARK: - DaemonShutdownResult
+public struct DaemonShutdownResult: Codable {
+    public let draining: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case draining = "draining"
+    }
+
+    public init(draining: Bool) {
+        self.draining = draining
+    }
+}
+
 /// Result of ``daemon.status``.
 ///
 /// ``model_profile``, ``model_provider``, and ``model_name`` describe the
@@ -5112,6 +5137,7 @@ public struct DaemonStatus: Codable {
     public let pid: Int
     public let protocolMajor: Int
     public let protocolMinor: Int
+    public let sandbox: Sandbox?
     public let state: DaemonStatusState
     public let uptimeSeconds: Double
     public let version: String
@@ -5125,12 +5151,13 @@ public struct DaemonStatus: Codable {
         case pid = "pid"
         case protocolMajor = "protocol_major"
         case protocolMinor = "protocol_minor"
+        case sandbox = "sandbox"
         case state = "state"
         case uptimeSeconds = "uptime_seconds"
         case version = "version"
     }
 
-    public init(localServers: [LocalServerElement]?, mode: DaemonStatusMode?, modelName: String?, modelProfile: String?, modelProvider: String?, pid: Int, protocolMajor: Int, protocolMinor: Int, state: DaemonStatusState, uptimeSeconds: Double, version: String) {
+    public init(localServers: [LocalServerElement]?, mode: DaemonStatusMode?, modelName: String?, modelProfile: String?, modelProvider: String?, pid: Int, protocolMajor: Int, protocolMinor: Int, sandbox: Sandbox?, state: DaemonStatusState, uptimeSeconds: Double, version: String) {
         self.localServers = localServers
         self.mode = mode
         self.modelName = modelName
@@ -5139,6 +5166,7 @@ public struct DaemonStatus: Codable {
         self.pid = pid
         self.protocolMajor = protocolMajor
         self.protocolMinor = protocolMinor
+        self.sandbox = sandbox
         self.state = state
         self.uptimeSeconds = uptimeSeconds
         self.version = version
@@ -5184,6 +5212,11 @@ public enum Owner: String, Codable {
 public enum DaemonStatusMode: String, Codable {
     case personal = "personal"
     case serve = "serve"
+}
+
+public enum Sandbox: String, Codable {
+    case none = "none"
+    case sandboxExec = "sandbox-exec"
 }
 
 public enum DaemonStatusState: String, Codable {

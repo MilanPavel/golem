@@ -16,6 +16,8 @@ from golem.permissions.policy import Policy
 from golem.tools import default_registry, sandbox, shell
 from golem.tools.registry import ToolContext, ToolError, ToolResult
 
+pytestmark = pytest.mark.usefixtures("darwin_platform")
+
 needs_sandbox = pytest.mark.skipif(not sandbox.available(), reason="needs macOS sandbox-exec")
 
 

@@ -15,8 +15,12 @@ from pathlib import Path
 from typing import Literal
 
 from golem.config import PermissionMode, PolicyRule, RuleAction
+from golem.platform import current
 
 DEFAULT_SOURCE = "built-in default"
+
+SANDBOXED_TOOL = "shell"
+"""The tool whose ``allow`` rules rest on the sandbox: without one, they ask."""
 
 NAMED_ONLY = frozenset({"shell_unsandboxed"})
 """Tools an ``allow`` rule covers only when it names them, so ``tool = "*"`` never does."""
@@ -106,8 +110,15 @@ def check(call: Call, rules: Sequence[Rule], *, home: Path) -> Decision:
     """The first rule that matches ``call`` decides. With none, the call asks."""
     for rule in rules:
         if rule.ignored is None and matches(rule.rule, call, home=home):
-            return Decision(rule.rule.action, rule.source)
+            action = rule.rule.action
+            if action == "allow" and call.tool == SANDBOXED_TOOL and not _has_sandbox():
+                action = "ask"  # nothing confines the command, so the user decides each time
+            return Decision(action, rule.source)
     return Decision("ask", DEFAULT_SOURCE)
+
+
+def _has_sandbox() -> bool:
+    return current().sandbox_kind != "none"
 
 
 def matches(rule: PolicyRule, call: Call, *, home: Path) -> bool:

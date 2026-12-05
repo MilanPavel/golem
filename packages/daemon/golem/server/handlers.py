@@ -286,6 +286,7 @@ from golem.skills.index import build_index
 from golem.skills.invoke import SkillInvokeError
 from golem.skills.pinned import SkillPinError
 from golem.skills.registry import listed_skill
+from golem.tools import sandbox
 from golem.tools.paths import NO_FOLDER, writable
 from golem.tools.registry import ToolError, ToolScope
 from golem.tools.write import DIFF_CHARS, Change, apply, diff_counts, diff_text
@@ -357,6 +358,8 @@ from golem_protocol.commands import (
     CostModelRow,
     CostRoleRow,
     CostTotals,
+    DaemonShutdownParams,
+    DaemonShutdownResult,
     DaemonStatus,
     DataAddParams,
     DataBrowseKeepParams,
@@ -683,7 +686,15 @@ async def _status(ctx: RequestContext, params: _EmptyParams) -> DaemonStatus:
         model_provider=provider,
         model_name=name,
         local_servers=await _local_servers(ctx),
+        sandbox="sandbox-exec" if sandbox.available() else "none",
     )
+
+
+async def _shutdown(ctx: RequestContext, params: DaemonShutdownParams) -> DaemonShutdownResult:
+    """Stop the daemon without a signal: ``golem daemon stop`` where signals do not exist."""
+    del params
+    asyncio.get_running_loop().call_soon(ctx.state.request_shutdown)
+    return DaemonShutdownResult(draining=True)
 
 
 async def _local_servers(ctx: RequestContext) -> list[LocalServer]:
@@ -2542,6 +2553,7 @@ def standard_methods() -> dict[str, Method]:
     return {
         "hello": Method("hello", HelloParams, False, _hello),
         "daemon.status": Method("daemon.status", _EmptyParams, True, _status),
+        "daemon.shutdown": Method("daemon.shutdown", DaemonShutdownParams, True, _shutdown),
         "ping": Method("ping", PingParams, True, _ping),
         "session.create": Method("session.create", SessionCreateParams, True, _session_create),
         "config.get": Method("config.get", ConfigGetParams, True, _config_get),

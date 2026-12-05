@@ -1,0 +1,15 @@
+{
+  "additionalProperties": false,
+  "description": "The daemon accepted the request and is draining: it answers running calls, then exits.\n\nA service manager that restarts a daemon that stops (launchd ``KeepAlive``) restarts it\nunless the job is unloaded first; this call only stops the process.",
+  "properties": {
+    "draining": {
+      "title": "Draining",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "draining"
+  ],
+  "title": "DaemonShutdownResult",
+  "type": "object"
+}

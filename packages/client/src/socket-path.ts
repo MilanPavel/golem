@@ -1,10 +1,19 @@
 import os from "node:os";
 import path from "node:path";
 
-/** Same precedence as ``golem.paths.resolve_paths``: argument, then ``GOLEM_HOME``, then ``~/.golem``. */
+/** The default golem home: `~/.golem`, or `%LOCALAPPDATA%\golem` on Windows. Same rule as the daemon's platform module. */
+export function defaultGolemHome(platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") {
+    const local = process.env["LOCALAPPDATA"]?.trim() ?? "";
+    return path.win32.join(local.length > 0 ? local : path.win32.join(os.homedir(), "AppData", "Local"), "golem");
+  }
+  return path.join(os.homedir(), ".golem");
+}
+
+/** Same precedence as ``golem.paths.resolve_paths``: argument, then ``GOLEM_HOME``, then the platform default. */
 export function resolveGolemHome(home?: string): string {
   const fromEnv = process.env["GOLEM_HOME"]?.trim() ?? "";
-  const selected = home ?? (fromEnv.length > 0 ? fromEnv : path.join(os.homedir(), ".golem"));
+  const selected = home ?? (fromEnv.length > 0 ? fromEnv : defaultGolemHome());
   return resolveHome(selected);
 }
 
@@ -14,8 +23,16 @@ export function resolveRunDir(home?: string): string {
   return fromEnv.length > 0 ? resolveHome(fromEnv) : path.join(resolveGolemHome(home), "run");
 }
 
+/** Where the daemon listens. `address` is what `net.connect` takes: a socket path, or a Windows pipe name. */
+export type Endpoint = { kind: "unix" | "pipe"; address: string };
+
+export function resolveEndpoint(home?: string): Endpoint {
+  return { kind: "unix", address: path.join(resolveRunDir(home), "golem.sock") };
+}
+
+/** The address of {@link resolveEndpoint}. Kept for the callers that only connect. */
 export function resolveSocketPath(home?: string): string {
-  return path.join(resolveRunDir(home), "golem.sock");
+  return resolveEndpoint(home).address;
 }
 
 function resolveHome(input: string): string {

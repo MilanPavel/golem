@@ -108,6 +108,27 @@ class DaemonStatus(BaseModel):
     model_provider: str | None = Field(default=None, min_length=1)
     model_name: str | None = Field(default=None, min_length=1)
     local_servers: list[LocalServer] = Field(default_factory=list[LocalServer])
+    sandbox: Literal["sandbox-exec", "none"] = "none"
+    """How a shell command is confined here. ``none`` means no sandbox: a shell rule that says
+    ``allow`` then asks, and the TUI shows ``no sandbox``."""
+
+
+class DaemonShutdownParams(BaseModel):
+    """``daemon.shutdown``. No fields."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class DaemonShutdownResult(BaseModel):
+    """The daemon accepted the request and is draining: it answers running calls, then exits.
+
+    A service manager that restarts a daemon that stops (launchd ``KeepAlive``) restarts it
+    unless the job is unloaded first; this call only stops the process.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    draining: bool
 
 
 class PingParams(BaseModel):
@@ -9022,6 +9043,8 @@ __all__ = [
     "CostModelRow",
     "CostRoleRow",
     "CostTotals",
+    "DaemonShutdownParams",
+    "DaemonShutdownResult",
     "DaemonStatus",
     "DataAddParams",
     "DataAddResult",

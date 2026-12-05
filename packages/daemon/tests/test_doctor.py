@@ -24,6 +24,8 @@ from golem.paths import GolemPaths, resolve_paths
 from golem.secrets import MemorySecrets, SecretStoreError
 from golem_protocol.commands import McpServer
 
+pytestmark = pytest.mark.usefixtures("darwin_platform")
+
 THIS = ["/opt/homebrew/opt/golem/libexec/golem-daemon/golem-daemon", "run"]
 
 

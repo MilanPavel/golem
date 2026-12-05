@@ -2,7 +2,7 @@
 
 ``run`` runs the daemon (``serve`` still works, for a service installed before the rename).
 ``serve-check`` checks an app folder for ``golem serve check``, and starts nothing.
-``daemon install|start|stop|restart|uninstall`` talk to launchd.
+``daemon install|start|stop|restart|uninstall`` talk to the platform's service manager.
 ``daemon logs`` prints ``logs/golem.jsonl``. ``doctor`` prints the install
 checks as JSON for ``golem doctor``. ``skills check <path>`` validates skills
 without a daemon. ``coding bench <model>`` measures how often a model's edits apply.
@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import cast
 
 from golem import __version__
-from golem.launchd import LaunchdError, install, restart, start, stop, uninstall
 from golem.paths import resolve_paths
+from golem.platform import ServiceError, current
 
 _LOG_TAIL = 50
 
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         result = args.func(args)
-    except LaunchdError as exc:
+    except ServiceError as exc:
         print(exc, file=sys.stderr)
         return 1
     return int(result)
@@ -72,7 +72,7 @@ def _parser() -> argparse.ArgumentParser:
     worker = sub.add_parser("data-worker")  # hidden: the daemon starts it, see golem.data.client
     worker.set_defaults(func=_data_worker)
 
-    daemon = sub.add_parser("daemon", help="manage the launchd agent")
+    daemon = sub.add_parser("daemon", help="manage the background service")
     daemon_sub = daemon.add_subparsers(dest="action", required=True)
 
     install_cmd = daemon_sub.add_parser("install", help="write the plist and load it")
@@ -248,27 +248,27 @@ def _serve_measure(args: argparse.Namespace) -> int:
 
 
 def _install(_args: argparse.Namespace) -> int:
-    install()
+    current().service.install()
     return 0
 
 
 def _start(_args: argparse.Namespace) -> int:
-    start()
+    current().service.start()
     return 0
 
 
 def _stop(_args: argparse.Namespace) -> int:
-    stop()
+    current().service.stop()
     return 0
 
 
 def _restart(_args: argparse.Namespace) -> int:
-    restart()
+    current().service.restart()
     return 0
 
 
 def _uninstall(_args: argparse.Namespace) -> int:
-    uninstall()
+    current().service.uninstall()
     return 0
 
 
@@ -306,7 +306,7 @@ def _logs(args: argparse.Namespace) -> int:
 
 def tail_logs(*, follow: bool | None) -> int:
     """Print the last log lines. Follow when ``follow`` is true or stdout is a terminal."""
-    path = resolve_paths().log_file
+    path = current().service.log_file(resolve_paths().home)
     if not path.is_file():
         print(f"log file not found: {path}", file=sys.stderr)
         return 1

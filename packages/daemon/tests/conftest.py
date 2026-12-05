@@ -59,3 +59,13 @@ def short_home() -> Iterator[Path]:
         yield root
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.fixture
+def darwin_platform() -> Iterator[None]:
+    """Pin the macOS platform, for tests whose texts and rules are the macOS ones."""
+    from golem.platform import use
+    from golem.platform.darwin import DarwinPlatform
+
+    with use(DarwinPlatform()):
+        yield

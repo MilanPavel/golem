@@ -15,6 +15,8 @@ from golem.server.dispatcher import INVALID_PARAMS, SESSION_NOT_FOUND
 from golem.tools import default_registry
 from golem_protocol import events
 
+pytestmark = pytest.mark.usefixtures("darwin_platform")
+
 READ_ONLY = {
     "read_file",
     "list_dir",

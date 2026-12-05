@@ -199,6 +199,7 @@ SERVE_METHODS = frozenset(
         "config.raw.get",
         "connection.identify_app",
         "cost.get",
+        "daemon.shutdown",
         "daemon.status",
         "data.browse",
         "data.browse.keep",

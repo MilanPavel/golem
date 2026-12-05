@@ -13,6 +13,7 @@ export type ModelProvider = string | null;
 export type Pid1 = number;
 export type ProtocolMajor = number;
 export type ProtocolMinor = number;
+export type Sandbox = 'sandbox-exec' | 'none';
 export type State = 'running' | 'draining';
 export type UptimeSeconds = number;
 export type Version = string;
@@ -34,6 +35,7 @@ export interface DaemonStatus {
   pid: Pid1;
   protocol_major: ProtocolMajor;
   protocol_minor: ProtocolMinor;
+  sandbox?: Sandbox;
   state: State;
   uptime_seconds: UptimeSeconds;
   version: Version;

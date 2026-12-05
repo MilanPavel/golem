@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``daemon.shutdown``. No fields.",
+  "properties": {},
+  "title": "DaemonShutdownParams",
+  "type": "object"
+}

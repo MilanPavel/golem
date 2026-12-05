@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import sys
 from pathlib import Path
-from types import SimpleNamespace
 from typing import cast
 
 import pytest
@@ -244,7 +244,7 @@ async def test_a_session_folder_that_does_not_exist_is_refused(
 
 
 def _as_platform(monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
-    monkeypatch.setattr("golem.folders.sys", SimpleNamespace(platform=platform))
+    monkeypatch.setattr(sys, "platform", platform)
 
 
 def _stub_dialog(monkeypatch: pytest.MonkeyPatch, reply: tuple[int, str, str]) -> list[str]:
