@@ -181,8 +181,15 @@ jobs:
       # into the bundle, so Gatekeeper's per-file ticket for the tree still applies to its copy.
       - name: Build the app
         if: runner.os == 'macOS'
+        env:
+          # The public half of the updater key (a variable, not a secret). Without it the app is built
+          # with its updater off.
+          GOLEM_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: |
           set -euo pipefail
+          # The app's own version is the tag's; the updater compares it with the feed's.
+          GOLEM_APP_VERSION=$(sh scripts/version.sh)
+          export GOLEM_APP_VERSION
           tree=$(ls -d "$PWD"/dist/golem-*/ | head -n 1)
           just desktop "${tree%/}"
           app="$PWD/apps/desktop/src-tauri/target/release/bundle/macos/Golem.app"
@@ -197,6 +204,40 @@ jobs:
           set -euo pipefail
           sh scripts/package_app.sh sign "$APP"
           python3 scripts/check_app.py size "$APP" --max-extra-mb 15
+
+      # The app updates itself from a signed `.app.tar.gz` and a `latest.json` feed (docs/ops/release.md,
+      # Updates inside the app). Made from the app as signed above, so the update is the DMG's app. Without
+      # the updater key pair the release still goes out, without the feed, and says so.
+      - name: Sign the update archive and make the feed
+        if: runner.os == 'macOS'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$TAURI_UPDATER_PUBKEY" ]; then
+            echo "::notice title=No update feed::The secret TAURI_SIGNING_PRIVATE_KEY or the variable TAURI_UPDATER_PUBKEY is not set, so this release has no latest.json and installed apps will not update to it. See docs/ops/release.md, Updates inside the app."
+            exit 0
+          fi
+          version=$(sh scripts/version.sh)
+          out="$RUNNER_TEMP/update"
+          mkdir -p "$out"
+          archive="$out/Golem-$version-darwin-arm64.app.tar.gz"
+          COPYFILE_DISABLE=1 tar -czf "$archive" -C "$(dirname "$APP")" Golem.app
+          (cd apps/desktop && pnpm tauri signer sign "$archive")
+          python3 scripts/update_feed.py "$version" "$GITHUB_REPOSITORY" "$archive" "$archive.sig" \
+            --notes "$RUNNER_TEMP/notes.md" > "$out/latest.json"
+          echo "UPDATE_DIR=$out" >> "$GITHUB_ENV"
+
+      - name: Keep the update archive and feed for the draft release
+        if: runner.os == 'macOS' && env.UPDATE_DIR != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-darwin-arm64
+          path: ${{ env.UPDATE_DIR }}
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Make the DMG
         if: runner.os == 'macOS'
@@ -286,6 +327,13 @@ jobs:
           name: dmg-darwin-arm64
           path: ${{ runner.temp }}/archives
 
+      # Present only when the updater key pair is set; the release goes out without a feed otherwise.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: update-*
+          path: ${{ runner.temp }}/archives
+          merge-multiple: true
+
       # Only a notarized DMG gets the stable name that the download link and the cask use,
       # and only a notarized one is released without a warning.
       - name: The DMG's names and notes
@@ -312,6 +360,11 @@ jobs:
           set -eu
           files=$(ls "$RUNNER_TEMP"/archives/golem-*.tar.gz "$RUNNER_TEMP"/archives/golem-*.tar.gz.sha256 \
             "$RUNNER_TEMP"/archives/Golem-*.dmg "$RUNNER_TEMP"/archives/Golem-*.dmg.sha256)
+          # The update archive, its signature and the feed, when the updater key pair is set.
+          for f in "$RUNNER_TEMP"/archives/Golem-*.app.tar.gz "$RUNNER_TEMP"/archives/Golem-*.app.tar.gz.sig \
+            "$RUNNER_TEMP"/archives/latest.json; do
+            [ -f "$f" ] && files="$files $f"
+          done
           state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo missing)
           case "$state" in
             missing)

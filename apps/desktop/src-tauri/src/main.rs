@@ -6,6 +6,7 @@ mod cli_link;
 mod first_run;
 mod lifecycle;
 mod tray;
+mod updater;
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
@@ -228,7 +229,7 @@ fn stop(mut child: Child) {
 }
 
 /// Ends the gateway and the daemon this app started, and forgets them for the next launch.
-fn stop_children(app: &AppHandle) {
+pub(crate) fn stop_children(app: &AppHandle) {
     let golem = app.state::<Golem>();
     for child in [&golem.web, &golem.daemon] {
         if let Some(child) = lifecycle::lock(child).take() {
@@ -296,6 +297,11 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tray::hotkey_plugin())
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(
+            tauri_plugin_updater::Builder::new()
+                .pubkey(updater::PUBKEY.unwrap_or_default())
+                .build(),
+        )
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             lifecycle::second_launch(app, &args)
         }))
@@ -315,6 +321,7 @@ fn main() {
         .setup(|app| {
             tray::setup(app.handle())?;
             tray::register_hotkey(app.handle());
+            updater::start(app.handle());
             let links = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
                 for url in event.urls() {

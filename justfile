@@ -114,7 +114,10 @@ desktop tree="":
     # cp -c clones the files on APFS, so the copy costs no disk and almost no time. It is not on Linux.
     cp -cR "$tree/bin" "$tree/libexec" "$dest/" 2>/dev/null || cp -R "$tree/bin" "$tree/libexec" "$dest/"
     cd apps/desktop
-    pnpm tauri build --bundles app
+    # A release sets GOLEM_APP_VERSION (the app's version, which the updater compares) and GOLEM_UPDATER_PUBKEY.
+    config='{}'
+    [ -z "${GOLEM_APP_VERSION:-}" ] || config="{\"version\":\"$GOLEM_APP_VERSION\"}"
+    pnpm tauri build --bundles app --config "$config"
     echo "apps/desktop/src-tauri/target/release/bundle/macos/Golem.app"
 
 # Record the event logs the view package tests fold: a real daemon, a fake model, six chats.

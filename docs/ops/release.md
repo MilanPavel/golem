@@ -103,6 +103,24 @@ A browser download of a self-signed DMG is blocked by Gatekeeper, which is why o
 
 The cask `golem-app` (`packaging/homebrew/golem-app.rb.in`, rendered by `scripts/render_formula.sh <version> <sha256> <owner/repo> golem-app.rb.in`) goes to `Casks/golem-app.rb` in the same tap pull request as the formula. The formula is unchanged, except for a caveat: install the formula or the cask, not both, because they share one launchd job.
 
+### Updates inside the app
+
+The app checks for a newer release a minute after it starts, then once a day, and on the tray item "Check for updates…". It has its own key pair, not the Apple certificate: the plugin installs only an archive whose signature matches the public key built into the app.
+
+**One-time setup, by hand.** The private key never goes into the repository.
+
+1. On your Mac: `cd apps/desktop && pnpm tauri signer generate -w ~/golem-updater.key` (choose a password). It prints the public key and writes the private key file.
+2. In the repository settings add the secret `TAURI_SIGNING_PRIVATE_KEY` (the content of `~/golem-updater.key`), the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the variable (not secret) `TAURI_UPDATER_PUBKEY` (the public key line, from `~/golem-updater.key.pub`).
+3. Keep the key file safe. A user's app trusts only this key, so losing it means every installed app needs a manual download of a build with a new key.
+
+**What a release does.** After signing the app, the `build` job makes `Golem-<version>-darwin-arm64.app.tar.gz` from the same `Golem.app` as the DMG, signs it with `pnpm tauri signer sign` (`.sig`), and writes `latest.json` with `scripts/update_feed.py` (the version, the release notes, the archive's URL and signature for `darwin-aarch64`). The `draft` job uploads all three with the DMG. The app is built with `GOLEM_UPDATER_PUBKEY` (compiled in) and with the tag as its own version, which the updater compares with the feed.
+
+**Without the key pair** the release still goes out: the update step prints a notice and makes no archive and no `latest.json`, and the app of that release has the updater off (the tray says "Updates are off in this build"). Installed apps do not update to it.
+
+**Channels.** The app reads `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`. GitHub's "latest" never names a prerelease, so a prerelease (a `-` in the tag) uploads its own `latest.json` that the stable feed never reaches; the app also refuses a prerelease version from the stable feed. To test an update, install version N, publish N+1 as a prerelease, and start the app with `GOLEM_UPDATE_URL=https://github.com/<owner>/<repo>/releases/download/v<N+1>/latest.json` (https only; this also allows the prerelease).
+
+**After an install.** The new app is on disk, the old one still runs. The app asks `golem status --json` every 30 seconds until no turn runs and nothing waits for the user, then runs `golem daemon restart` (the new daemon; the gateway comes back with the app). The tray then shows "Update ready: restart Golem"; the click waits for a quiet daemon again, stops the app's own daemon and gateway, and starts the new app. Chats are kept: they live in `~/.golem`. The hint that tells a user of another install about a newer version is #830, not part of this.
+
 ### When something goes wrong
 
 | What happened | What to do |

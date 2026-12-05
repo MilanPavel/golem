@@ -14,7 +14,8 @@
     }
   },
   "plugins": {
-    "deep-link": { "desktop": { "schemes": ["golem"] } }
+    "deep-link": { "desktop": { "schemes": ["golem"] } },
+    "updater": { "pubkey": "", "endpoints": [] }
   },
   "bundle": {
     "active": true,
