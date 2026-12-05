@@ -26,6 +26,40 @@ public struct StoredSnapshot: Sendable, Equatable {
     }
 }
 
+/// Where a message typed offline stands.
+public enum OutgoingState: String, Sendable, Equatable {
+    /// Saved on the phone, waiting for the Mac.
+    case pending
+    /// Handed to the link; the Mac has not answered yet. A message found in this state after a restart may
+    /// have reached the Mac, so it is never sent again on its own.
+    case sending
+    /// The Mac refused it, or the link dropped while it was on its way.
+    case failed
+}
+
+/// One message typed while the Mac could not be reached, kept in the outbox until the Mac has it.
+public struct OutgoingMessage: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let sessionID: String
+    public let text: String
+    public var state: OutgoingState
+    /// Why it failed, for the line under it.
+    public var error: String?
+    public let createdAt: Date
+
+    public init(
+        id: String = UUID().uuidString, sessionID: String, text: String, state: OutgoingState = .pending,
+        error: String? = nil, createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.sessionID = sessionID
+        self.text = text
+        self.state = state
+        self.error = error
+        self.createdAt = createdAt
+    }
+}
+
 /// How much the store keeps: the most recent chats, and a size, whichever limit is hit first.
 public struct StoreLimits: Sendable, Equatable {
     public var maxChats: Int
@@ -109,6 +143,37 @@ public final class EventStore: @unchecked Sendable {
         }
     }
 
+    /// Adds a message to the end of the outbox.
+    public func outboxAdd(_ message: OutgoingMessage) async {
+        await onQueue { [self] in
+            run(
+                "INSERT OR IGNORE INTO outbox (id, session_id, text, state, error, created) VALUES (?, ?, ?, ?, ?, ?)",
+                [.text(message.id), .text(message.sessionID), .text(message.text), .text(message.state.rawValue),
+                 .text(message.error ?? ""), .real(message.createdAt.timeIntervalSince1970)])
+        }
+    }
+
+    /// Changes where a message stands.
+    public func outboxSet(id: String, state: OutgoingState, error: String? = nil) async {
+        await onQueue { [self] in
+            run("UPDATE outbox SET state = ?, error = ? WHERE id = ?", [.text(state.rawValue), .text(error ?? ""), .text(id)])
+        }
+    }
+
+    /// Forgets a message: the Mac has it, or the person deleted it.
+    public func outboxRemove(id: String) async {
+        await onQueue { [self] in run("DELETE FROM outbox WHERE id = ?", [.text(id)]) }
+    }
+
+    /// After a restart: a message that was on its way may have arrived, so it becomes `failed` and the person
+    /// decides. Returns how many there were.
+    @discardableResult
+    public func outboxInterrupt(error: String) async -> Int {
+        await onQueue { [self] in
+            run("UPDATE outbox SET state = 'failed', error = ? WHERE state = 'sending'", [.text(error)])
+        }
+    }
+
     /// Forgets one chat's copy.
     public func drop(sessionID: String) async {
         await onQueue { [self] in
@@ -158,6 +223,25 @@ public final class EventStore: @unchecked Sendable {
                 found = StoredSnapshot(json: json, takenAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)))
             }
             return found
+        }
+    }
+
+    /// The outbox, oldest first.
+    public func outbox() async -> [OutgoingMessage] {
+        await onQueue { [self] in
+            var out: [OutgoingMessage] = []
+            query("SELECT id, session_id, text, state, error, created FROM outbox ORDER BY n", []) { statement in
+                let error = String(cString: sqlite3_column_text(statement, 4))
+                out.append(
+                    OutgoingMessage(
+                        id: String(cString: sqlite3_column_text(statement, 0)),
+                        sessionID: String(cString: sqlite3_column_text(statement, 1)),
+                        text: String(cString: sqlite3_column_text(statement, 2)),
+                        state: OutgoingState(rawValue: String(cString: sqlite3_column_text(statement, 3))) ?? .failed,
+                        error: error.isEmpty ? nil : error,
+                        createdAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 5))))
+            }
+            return out
         }
     }
 
@@ -223,6 +307,10 @@ public final class EventStore: @unchecked Sendable {
         );
         CREATE TABLE IF NOT EXISTS snapshots (
             name TEXT PRIMARY KEY, json BLOB NOT NULL, taken_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS outbox (
+            n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, session_id TEXT NOT NULL, text TEXT NOT NULL,
+            state TEXT NOT NULL, error TEXT NOT NULL, created REAL NOT NULL
         );
         """
         guard sqlite3_exec(db, schema, nil, nil, nil) == SQLITE_OK else {

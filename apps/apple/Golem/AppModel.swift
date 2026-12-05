@@ -190,6 +190,7 @@ final class AppModel {
     private(set) var connection: ConnectionState = .stopped(.stopped) {
         didSet {
             syncLinkStatus()
+            if let outbox { let up = connection == .connected; Task { await outbox.linkChanged(up: up) } }
             if oldValue == .connected, connection != .connected { saveSnapshotAtDrop() }
         }
     }
@@ -240,6 +241,8 @@ final class AppModel {
     private var link: (any MacLink)?
     /// The Mac's session calls, shared so the bar and a chat can follow one session together.
     private var sharedChannel: SharedSessionChannel?
+    /// Messages typed while the Mac could not be reached; they go out when it is back.
+    private(set) var outbox: MessageOutbox?
     private var linkTask: Task<Void, Never>?
     private var summaryTask: Task<Void, Never>?
     private var runsTask: Task<Void, Never>?
@@ -338,6 +341,9 @@ final class AppModel {
         let runBar = runBar
         let shared = SharedSessionChannel(link.sessionChannel) { id in Task { @MainActor in runBar.noteStarted(sessionID: id) } }
         sharedChannel = shared
+        let outbox = MessageOutbox(store: link.eventStore, channel: shared)
+        self.outbox = outbox
+        Task { await outbox.load() }
         runBar.connect(shared)
         let states = link.start()
         let summaries = link.summaries()
@@ -504,6 +510,7 @@ final class AppModel {
         if let store = old?.eventStore { Task { await store.destroy() } }
         link = nil
         sharedChannel = nil
+        outbox = nil
         runBar.connect(nil)
         Task { await old?.stop() }
         try? environment.store.forget()
@@ -592,7 +599,8 @@ final class AppModel {
     func sessionDetail(sessionID: String, title: String) -> SessionDetailModel? {
         link.map {
             SessionDetailModel(
-                sessionID: sessionID, title: title, channel: sharedChannel ?? $0.sessionChannel, store: $0.eventStore)
+                sessionID: sessionID, title: title, channel: sharedChannel ?? $0.sessionChannel, store: $0.eventStore,
+                outbox: outbox)
         }
     }
 

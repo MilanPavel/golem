@@ -109,6 +109,10 @@ struct SessionScreen: View {
             }
         }
         .task { await detail.run() }
+        // A chat opened without a link attaches when the link is back, and what waited is sent.
+        .onChange(of: model.connection == .connected) { _, up in
+            if up { Task { await detail.linkRestored() } }
+        }
         .toolbar {
             if detail.result != nil, !detail.chat.busy {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -161,6 +165,9 @@ private struct TranscriptList: View {
                         TurnView(
                             model: model, turn: turn, sessionID: sessionID, title: title, folder: folder,
                             onBranch: onBranch, onDiff: onDiff)
+                    }
+                    ForEach(detail.outgoing) { message in
+                        OutgoingRow(message: message, detail: detail)
                     }
                     Status(detail: detail)
                     TodosView(todos: detail.chat.todos)
@@ -311,6 +318,54 @@ private struct TurnView: View {
     }
 }
 
+/// A message typed while the Mac could not be reached: faded while it waits, with what is to happen to it under
+/// it. When it failed, the person picks Retry or Delete.
+private struct OutgoingRow: View {
+    let message: OutgoingMessage
+    let detail: SessionDetailModel
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            Text(markdownText(message.text))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 13).padding(.vertical, 9)
+                .background(
+                    Theme.clay.opacity(message.state == .failed ? 0.4 : 0.6),
+                    in: UnevenRoundedRectangle(
+                        topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+                .accessibilityIdentifier("session.outgoing.\(message.id)")
+            switch message.state {
+            case .pending:
+                caption(OutboxWords.saved, id: "session.outgoing.saved")
+            case .sending:
+                caption(OutboxWords.sending, id: "session.outgoing.sending")
+            case .failed:
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text("\(OutboxWords.notSent) \u{b7}").foregroundStyle(Theme.bad)
+                        Button("Retry") { Task { await detail.retryOutgoing(message.id) } }
+                            .accessibilityIdentifier("session.outgoing.retry")
+                        Text("/")
+                        Button("Delete", role: .destructive) { Task { await detail.deleteOutgoing(message.id) } }
+                            .accessibilityIdentifier("session.outgoing.delete")
+                    }
+                    if let error = message.error {
+                        Text(error).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
+                    }
+                }
+                .font(.system(size: 11.5))
+                .accessibilityIdentifier("session.outgoing.failed")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.leading, 40)
+    }
+
+    private func caption(_ text: String, id: String) -> some View {
+        Text(text).font(.system(size: 11.5)).foregroundStyle(Theme.muted).accessibilityIdentifier(id)
+    }
+}
+
 /// What golem is doing now, and a failure or notice of the last run.
 private struct Status: View {
     let detail: SessionDetailModel
@@ -393,7 +448,7 @@ private struct Composer: View {
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .accessibilityIdentifier("session.composer")
             Button {
-                link.noteActionNeedsMac()
+                // Offline, the message is saved and the bubble says so; the capsule is for what needs the Mac.
                 Task { await detail.send() }
             } label: {
                 Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
