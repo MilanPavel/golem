@@ -2,6 +2,7 @@
 # Build a relocatable tree: dist/golem-<version>-<os>-<arch>/.
 # libexec/golem-daemon is a PyInstaller one-folder build. bin/golem is the compiled CLI.
 # GOLEM_SIGN_IDENTITY (and GOLEM_SIGN_KEYCHAIN) sign it with a certificate; unset is ad-hoc.
+# GOLEM_SIGN_HARDENED=1 adds the hardened runtime and a timestamp, for Developer ID.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
