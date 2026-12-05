@@ -3,6 +3,8 @@
 **Date**: 2026-10-21
 **Status**: accepted
 
+> **Superseded in part, 2026-12-05.** Releases can now be signed with a Developer ID Application certificate, with the hardened runtime and a secure timestamp, and notarized (ticket 25.3, Phase 25). `MACOS_SIGN_MODE=devid` selects it. `selfsigned` stays the default until the secrets exist, and keeps working. A Developer ID signature carries an Apple Team ID, so the Keychain's partition list names the team and no longer a `cdhash`, and a browser download opens without a Gatekeeper block. The designated requirement changes once, from the self-signed certificate to the team's. The daemon still reads its keys through `/usr/bin/security`, so the switch shows no new Keychain dialog for them. The "Developer ID now" option below is no longer rejected. PyInstaller's own `codesign_identity` is still not used: `sign_dist.py` signs every library with the same team, which is what library validation checks. Entitlements: the daemon needs none; `bin/golem` needs `allow-jit` and `allow-unsigned-executable-memory`, or Bun runs in its interpreter, about 50 times slower. Details in `docs/ops/release.md`.
+
 ## The idea
 
 The Keychain trusts a program by its code signature. An ad-hoc signature is a hash of the file, so every build is a new program, and macOS asks about every stored key again after each upgrade. A certificate gives every build the same designated requirement: `identifier "dev.golem.daemon" and certificate leaf = H"<sha1>"`. One certificate signs every release for as long as golem ships this way.

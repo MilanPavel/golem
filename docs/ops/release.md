@@ -108,7 +108,7 @@ Without signing, a password dialog would appear after every upgrade, once for ev
 
 That is the reason for the certificate. There is one more, smaller reason to sign at all: on Apple Silicon, macOS refuses to run a program file without a valid signature, even an ad-hoc one. `bun build --compile` leaves `bin/golem` with a broken signature, so every build is re-signed just so it starts.
 
-Neither reason is about proving to Apple who made golem. That needs a paid Apple Developer ID and notarization, which come later. Until then, golem uses a **self-signed** certificate: one we made ourselves. macOS does not have to trust it. It only has to recognise it again on the next release. So every release must be signed with the **same** certificate ([ADR-021](../adr/021-release-signing.md)).
+Neither reason is about proving to Apple who made golem. That is what a paid Apple Developer ID and notarization do ([Developer ID and notarization](#developer-id-and-notarization)). Until the repository has them, golem uses a **self-signed** certificate: one we made ourselves. macOS does not have to trust it. It only has to recognise it again on the next release. So every release must be signed with the **same** certificate ([ADR-021](../adr/021-release-signing.md)).
 
 ### What it means for users
 
@@ -155,14 +155,14 @@ Two environment variables choose the certificate:
 A local build is ad-hoc unless you set them. Even then it is re-signed, because `bun build --compile` leaves `bin/golem` with a signature that does not match the file.
 
 **What is left out, on purpose.**
-- No *hardened runtime*. Apple needs it only for notarization, and with a certificate that has no Apple team it makes macOS refuse to load PyInstaller's libraries. This is also why golem does not use PyInstaller's own signing option: it turns the hardened runtime on.
-- No timestamp (`--timestamp=none`). A timestamp needs Apple's server and only matters for notarization.
-- No notarization. Gatekeeper ignores a self-signed certificate. `curl` and Homebrew downloads are not checked by Gatekeeper, but an archive downloaded in a browser is blocked until the user allows it ([Installing today](run.md#_6-installing-today)). Developer ID and notarization come later. Switching changes the signing rule once. Keys do not depend on it, because `security` guards them.
+- With the self-signed certificate: no *hardened runtime*. With a certificate that has no Apple team it makes macOS refuse to load PyInstaller's libraries. This is also why golem does not use PyInstaller's own signing option: it turns the hardened runtime on.
+- With the self-signed certificate: no timestamp (`--timestamp=none`) and no notarization. Gatekeeper ignores a self-signed certificate. `curl` and Homebrew downloads are not checked by Gatekeeper, but an archive downloaded in a browser is blocked until the user allows it ([Installing today](run.md#_6-installing-today)). Developer ID, below, fixes both. Switching changes the signing rule once. Keys do not depend on it, because `security` guards them.
 
 **Checking a tree.** `just check-signature [tree] [--identity-hash <sha1>]` fails if any of these is false:
 - every Mach-O file passes `codesign --verify --strict`;
 - both programs carry their identifiers;
-- with `--identity-hash`, both are signed by that certificate.
+- with `--identity-hash`, both are signed by that certificate;
+- with `--team-id <id>` (Developer ID), every Mach-O file also has the hardened runtime and a secure timestamp, and both programs carry that Team ID.
 
 It prints one line per program, with the signer or `ad-hoc`:
 
@@ -195,6 +195,53 @@ Without these settings a release fails at "Import the signing certificate". It n
 ### What the release does with it
 
 The `build` job decodes the `.p12` into a temporary keychain with a random password, and allows only `codesign` to use the key. It adds that keychain to the search list: codesign does not find a certificate outside the list, even with `--keychain`. It then sets `GOLEM_SIGN_IDENTITY` and `GOLEM_SIGN_KEYCHAIN` for `just dist`. The keychain is deleted at the end, even when the job fails. Both `build` and `verify` run `check-signature --identity-hash "$MACOS_SIGN_IDENTITY"`, so a release signed by any other certificate, or ad-hoc, is never published.
+
+### Developer ID and notarization
+
+With `MACOS_SIGN_MODE=devid` a release is signed with a **Developer ID Application** certificate, with the hardened runtime and Apple's timestamp, and notarized. A browser download then opens without a Gatekeeper block, and the signature carries your Apple Team ID.
+
+**One-time setup** (the Account Holder of the paid Apple Developer account does the first step):
+
+1. developer.apple.com, **Certificates, IDs & Profiles > Certificates > +**, choose **Developer ID Application**, and upload a certificate signing request (Keychain Access > Certificate Assistant > Request a Certificate from a Certificate Authority, saved to disk). Download the `.cer`, double-click it, then in Keychain Access > My Certificates export the certificate with its private key as a `.p12` with a password.
+2. appstoreconnect.apple.com, **Users and Access > Integrations > App Store Connect API > Team Keys**, generate a key with the **Developer** role. Download the `.p8` once: Apple will not show it again. Note the **Key ID** and the **Issuer ID** shown above the list.
+3. In the golem repository, **Settings > Secrets and variables > Actions** (repository secrets and variables, not environment ones):
+
+   | Kind | Name | Value |
+   |---|---|---|
+   | Secret | `MACOS_DEVID_P12_BASE64` | `base64 < developer-id.p12 \| pbcopy`, then paste |
+   | Secret | `MACOS_DEVID_P12_PASSWORD` | the `.p12` password |
+   | Secret | `APPLE_API_KEY_ID` | the Key ID |
+   | Secret | `APPLE_API_ISSUER` | the Issuer ID |
+   | Secret | `APPLE_API_KEY_P8_BASE64` | `base64 < AuthKey_<id>.p8 \| pbcopy`, then paste |
+   | Variable | `MACOS_TEAM_ID` | your 10-character Team ID (developer.apple.com, Membership details) |
+   | Variable | `MACOS_SIGN_MODE` | `devid` (set this last; without it releases stay self-signed) |
+
+4. Store the `.p12`, its password and the `.p8` in a password manager.
+
+A release in `devid` mode fails at "Import the signing certificate" and names every missing secret or variable. It never falls back to self-signed.
+
+**What the release does.** `just dist` signs with `GOLEM_SIGN_HARDENED=1`: `--options runtime --timestamp` on every Mach-O file, libraries first. `bin/golem` gets `packaging/macos/golem.entitlements`:
+
+| Entitlement | Why |
+|---|---|
+| `com.apple.security.cs.allow-jit` | Bun's JavaScriptCore compiles JavaScript to machine code. Without it Bun falls back to its interpreter: a test loop took 11 s instead of 0.2 s. |
+| `com.apple.security.cs.allow-unsigned-executable-memory` | Bun's JIT also writes executable memory outside `MAP_JIT`. |
+
+`golem-daemon` needs no entitlement. The hardened runtime turns on library validation, which accepts a library signed by the same team, and `sign_dist.py` signs every library of the tree with the same identity. Add an entitlement only when `just smoke-dist` fails without it.
+
+Then the `build` job checks the tree (`check-signature --team-id`), zips it, and runs `scripts/notarize.sh`: `xcrun notarytool submit --wait` with the API key. A tree of bare programs cannot be stapled, so Gatekeeper finds the ticket online by each file's code hash. The release still ships the `.tar.gz`. The `verify` job checks the Team ID again on the downloaded archive.
+
+**Try it on your Mac.** With the certificate in your login keychain:
+
+```bash
+GOLEM_SIGN_HARDENED=1 GOLEM_SIGN_IDENTITY="Developer ID Application: <name> (<team>)" just dist
+just check-signature "" --team-id <team>
+ditto -c -k --keepParent dist/golem-<version>-darwin-arm64 /tmp/golem.zip
+APPLE_API_KEY_ID=... APPLE_API_ISSUER=... APPLE_API_KEY_P8_BASE64="$(base64 < AuthKey_<id>.p8)" sh scripts/notarize.sh /tmp/golem.zip
+just smoke-dist
+```
+
+`GOLEM_SIGN_TIMESTAMP=none` skips Apple's timestamp server for a test without a network. A release never sets it.
 
 ### Signing a local build the same way
 
@@ -237,4 +284,4 @@ If the token is missing or has expired, the release is still published, and only
 | Both repositories are **public** | Homebrew downloads the formula and the archive without logging in |
 | The build is **signed with a stable identity** ([Signing](#signing)) | Without it, the Keychain asks again after every upgrade |
 | The Mac is **Apple Silicon** (M1 or newer) | Only a `darwin-arm64` build exists. The formula refuses to install on an Intel Mac |
-| **Notarization** (Apple's malware scan) is not needed | Homebrew downloads formulae with `curl`, which does not mark files as "downloaded from the internet", so Gatekeeper does not block them |
+| **Notarization** (Apple's malware scan) is not needed for Homebrew | Homebrew downloads formulae with `curl`, which does not mark files as "downloaded from the internet", so Gatekeeper does not block them. A browser download needs `MACOS_SIGN_MODE=devid` ([Developer ID](#developer-id-and-notarization)) |
