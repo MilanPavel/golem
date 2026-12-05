@@ -2,6 +2,12 @@
 
 What changed in each release of golem, newest first. `just release` writes each section from the commit messages on `main` ([CONTRIBUTING.md](CONTRIBUTING.md)), and the release pull request is the place to edit it. The GitHub release shows the same section. How a release is made is in [docs/sre.md](docs/sre.md), section 5.
 
+## [0.24.1] - 2026-12-05
+
+### Fixes
+
+- **daemon:** a call that got a free model slot records no wait ([#2304](https://github.com/MilanPavel/golem/pull/2304)) ([#2305](https://github.com/MilanPavel/golem/pull/2305))
+
 ## [0.24.0] - 2026-12-04
 
 ### Features
