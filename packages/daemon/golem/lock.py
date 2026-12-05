@@ -1,17 +1,17 @@
 """PID lockfile for the daemon process.
 
-``fcntl.flock`` on ``run/golem.pid`` is the lock. The file also stores the pid
-so a second start can name the holder. The flock decides whether anyone is
+``flock`` (``msvcrt.locking`` on Windows) on ``run/golem.pid`` is the lock. The file also
+stores the pid so a second start can name the holder. The flock decides whether anyone is
 alive: a pid check would mistake a reused pid for the old daemon.
 """
 
 from __future__ import annotations
 
-import fcntl
 import os
 from pathlib import Path
 
 from golem.paths import GolemPaths
+from golem.platform import filelock
 
 
 class DaemonAlreadyRunning(Exception):
@@ -42,12 +42,14 @@ class DaemonLock:
         if self._fd is not None:
             return
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self._path, os.O_CREAT | os.O_RDWR | os.O_CLOEXEC, 0o600)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        fd = os.open(
+            self._path,
+            os.O_CREAT | os.O_RDWR | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0),
+            0o600,
+        )
+        if not filelock.try_lock(fd):
             os.close(fd)
-            raise DaemonAlreadyRunning(_read_pid(self._path)) from None
+            raise DaemonAlreadyRunning(_read_pid(self._path))
         os.ftruncate(fd, 0)
         os.write(fd, f"{os.getpid()}\n".encode())
         os.fsync(fd)
@@ -61,7 +63,7 @@ class DaemonLock:
             return
         self._fd = None
         try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            filelock.unlock(fd)
         finally:
             os.close(fd)
 

@@ -80,6 +80,7 @@ from golem.notify import (
 from golem.pairing import PairingManager
 from golem.paths import GolemPaths, bind_paths, resolve_paths
 from golem.permissions.policy import Policy
+from golem.platform import tcp
 from golem.routine_query import DataQueryRoutines
 from golem.routine_scheduler import RoutineScheduler
 from golem.routine_watcher import FileWatcher
@@ -271,7 +272,8 @@ class DaemonApp:
         the bind. SIGTERM and SIGINT drain in-flight handlers, then unlink
         the socket and release the lock.
         """
-        assert_socket_path_fits(self.paths.socket_path)
+        if self.paths.endpoint.kind == "unix":
+            assert_socket_path_fits(self.paths.socket_path)
         self._lock.acquire()
         loop = asyncio.get_running_loop()
         installed: list[signal.Signals] = []
@@ -1097,6 +1099,8 @@ class DaemonApp:
         self._unlink_socket()
 
     async def _listen(self) -> asyncio.Server:
+        if self.paths.endpoint.kind == "tcp":
+            return await tcp.listen(self.paths.socket_path, self._on_client, limit=MAX_LINE_BYTES)
         # umask is process-global. Hold it only across the bind.
         previous = os.umask(0o177)
         try:

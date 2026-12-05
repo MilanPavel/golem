@@ -10,9 +10,8 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createConnection } from "node:net";
 
-import { GOLEM_VERSION, resolveSocketPath } from "@golem/client/node";
+import { GOLEM_VERSION, connectEndpoint, resolveSocketPath } from "@golem/client/node";
 import { bearerKey, callDaemon, daemonReadiness, parseKeyLimits, startServeListener, unixAppDaemon, v1Routes, type ServeListener, type ServeLogEvent } from "@golem/gateway/serve";
 
 import type { DaemonCommand } from "./daemon-locator.ts";
@@ -279,7 +278,7 @@ export function runServeMeasure(daemon: DaemonCommand, measure: MeasureArgs, env
 
 function socketAnswers(path: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = createConnection(path);
+    const socket = connectEndpoint(path);
     socket.once("connect", () => {
       socket.destroy();
       resolve(true);

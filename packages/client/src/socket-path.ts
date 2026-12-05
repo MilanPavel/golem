@@ -23,11 +23,16 @@ export function resolveRunDir(home?: string): string {
   return fromEnv.length > 0 ? resolveHome(fromEnv) : path.join(resolveGolemHome(home), "run");
 }
 
-/** Where the daemon listens. `address` is what `net.connect` takes: a socket path, or a Windows pipe name. */
-export type Endpoint = { kind: "unix" | "pipe"; address: string };
+/**
+ * Where the daemon listens. `unix`: `address` is a socket path. `tcp` (Windows, ADR-067): `address`
+ * is the connection file that names a loopback port and a token. `pipe` is reserved. Open any of
+ * them with `connectEndpoint`.
+ */
+export type Endpoint = { kind: "unix" | "pipe" | "tcp"; address: string };
 
-export function resolveEndpoint(home?: string): Endpoint {
-  return { kind: "unix", address: path.join(resolveRunDir(home), "golem.sock") };
+export function resolveEndpoint(home?: string, platform: NodeJS.Platform = process.platform): Endpoint {
+  const file = path.join(resolveRunDir(home), "golem.sock");
+  return { kind: platform === "win32" ? "tcp" : "unix", address: file };
 }
 
 /** The address of {@link resolveEndpoint}. Kept for the callers that only connect. */

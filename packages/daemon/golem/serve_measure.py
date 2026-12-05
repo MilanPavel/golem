@@ -38,6 +38,8 @@ from golem.models.keys import ProviderKeys
 from golem.models.router import ModelRouter
 from golem.modes import capabilities, secret_store
 from golem.paths import GolemPaths, bind_paths, resolve_paths
+from golem.platform import current
+from golem.platform.tcp import open_endpoint
 from golem.server.dispatcher import MODEL_NOT_CONFIGURED
 
 SET_SUFFIX = ".toml"
@@ -361,7 +363,7 @@ class _Client:
 
     @classmethod
     async def connect(cls, path: Path) -> _Client:
-        reader, writer = await asyncio.open_unix_connection(os.fspath(path))
+        reader, writer = await open_endpoint(current().endpoint(path))
         return cls(reader, writer)
 
     async def _read(self) -> None:
