@@ -39,6 +39,7 @@ from golem.models.router import (
 from golem.modes import capabilities
 from golem.paths import GolemPaths
 from golem.platform import current
+from golem.platform.tcp import open_endpoint
 from golem.secrets import (
     EnvSecrets,
     SecretStore,
@@ -427,7 +428,7 @@ def live_mcp(paths: GolemPaths) -> list[McpServer] | None:
     """The servers the running daemon has, or None when it does not answer."""
 
     async def ask() -> list[McpServer]:
-        reader, writer = await asyncio.open_unix_connection(str(paths.socket_path))
+        reader, writer = await open_endpoint(paths.endpoint)
 
         async def call(number: int, method: str, params: Mapping[str, object]) -> object:
             request = {"jsonrpc": "2.0", "id": number, "method": method, "params": params}

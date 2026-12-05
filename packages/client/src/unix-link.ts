@@ -1,14 +1,13 @@
-import net from "node:net";
-
+import { connectEndpoint } from "./endpoint-socket.ts";
 import type { Dial, Link } from "./link.ts";
 
-/** A dial that connects to the daemon's Unix socket. */
+/** A dial that connects to the daemon: its Unix socket, or on Windows its loopback port. */
 export function unixDial(socketPath: string): Dial {
   return () => unixLink(socketPath);
 }
 
 function unixLink(socketPath: string): Link {
-  const socket = net.createConnection(socketPath);
+  const socket = connectEndpoint(socketPath);
   const decoder = new TextDecoder("utf-8");
   const openListeners: Array<() => void> = [];
   const lineListeners: Array<(line: string) => void> = [];

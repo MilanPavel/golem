@@ -62,6 +62,16 @@ def short_home() -> Iterator[Path]:
 
 
 @pytest.fixture
+def windows_platform() -> Iterator[None]:
+    """Pin the Windows platform: the Run key service and the loopback transport."""
+    from golem.platform import use
+    from golem.platform.windows import WindowsPlatform
+
+    with use(WindowsPlatform()):
+        yield
+
+
+@pytest.fixture
 def darwin_platform() -> Iterator[None]:
     """Pin the macOS platform, for tests whose texts and rules are the macOS ones."""
     from golem.platform import use
