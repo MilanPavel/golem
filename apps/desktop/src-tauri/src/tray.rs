@@ -327,6 +327,9 @@ fn build_menu(app: &AppHandle, line: &WatchLine, paused: bool) -> tauri::Result<
     for (id, text) in crate::first_run::menu_items() {
         menu.append(&label(id, text.into(), true)?)?;
     }
+    for (id, text, enabled) in crate::updater::menu_items() {
+        menu.append(&label(id, text, enabled)?)?;
+    }
     let quit = if cfg!(target_os = "windows") {
         "Exit"
     } else {
@@ -370,6 +373,9 @@ fn on_menu(app: &AppHandle, id: &str) {
         }
         "quit" => app.exit(0),
         other => {
+            if crate::updater::on_menu(app, other) {
+                return;
+            }
             crate::first_run::on_menu_event(app, other);
         }
     }
@@ -416,6 +422,12 @@ fn apply_menu_only(app: &AppHandle, line: WatchLine) {
             let _ = tray.set_menu(Some(menu));
         }
     });
+}
+
+/// Rebuilds the menu from the line we have, for state that lives outside the watch (updates).
+pub fn refresh_menu(app: &AppHandle) {
+    let line = app_state(app).line.clone();
+    apply_menu_only(app, line);
 }
 
 /// Opens the window at `path` of the golem page (the base address carries the sign-in token).
