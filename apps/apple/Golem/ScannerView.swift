@@ -107,6 +107,7 @@ private struct ScannerRepresentable: UIViewControllerRepresentable {
         var onLink: (String) -> Void
         var setProblem: (ScannerProblem?) -> Void = { _ in }
         private var startTask: Task<Void, Never>?
+        private var startToken: UUID?
         private var handled = false
         private var closed = false
         /// A start failed for this stretch of being active; do not retry until the app comes back.
@@ -132,9 +133,11 @@ private struct ScannerRepresentable: UIViewControllerRepresentable {
 
         private func start(_ scanner: DataScannerViewController) {
             log.info("start requested")
+            let token = UUID()
+            startToken = token
             startTask = Task { @MainActor [weak self, weak scanner] in
                 guard let self, let scanner else { return }
-                defer { self.startTask = nil }
+                defer { if self.startToken == token { self.startTask = nil; self.startToken = nil } }
                 var status = AVCaptureDevice.authorizationStatus(for: .video)
                 log.info("access status \(status.rawValue)")
                 if status == .notDetermined {
@@ -179,6 +182,7 @@ private struct ScannerRepresentable: UIViewControllerRepresentable {
         }
 
         private func stop(_ scanner: DataScannerViewController) {
+            startToken = nil
             startTask?.cancel()
             startTask = nil
             if scanner.isScanning {
