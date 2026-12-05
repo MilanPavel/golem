@@ -88,6 +88,7 @@ The `build` job, after the archive, runs `just desktop` with the tree it just si
 |---|---|
 | Sign the app | `scripts/package_app.sh sign`: checks the signatures inside the tree (`sign_dist.py check`), then signs the bundle. The tree is not signed again, so its entitlements stay. The shell needs none. In `devid` mode: hardened runtime and Apple's timestamp |
 | Size budget | `scripts/check_app.py size`: fails when the app is more than 15 MB larger than its tree. Today the shell adds 3.6 MB. Prints both sizes |
+| Memory budget (manual) | The tray-only app stays under 40 MB of footprint. Check by hand on a Mac: start `Golem.app/Contents/MacOS/golem-desktop --hidden` with a scratch `GOLEM_HOME`, wait 10 s, run `footprint <pid>` (expect about 23 MB, no WebKit helper processes, no `golem web` child), then quit. Not in CI: the runner has no GUI session for a tray |
 | DMG | `scripts/package_app.sh dmg`: `Golem.app` and an Applications link, lzma-compressed (about 61 MB for a 178 MB app) |
 | Notarize (`devid`) | `scripts/notarize.sh` on the DMG, then `xcrun stapler staple` and `validate`. The checksum is made after stapling |
 
