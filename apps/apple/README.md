@@ -31,7 +31,7 @@ It runs `xcodegen`, builds the app for the Simulator with signing off, runs Gole
 cd apps/apple && xcodegen && open Golem.xcodeproj
 ```
 
-Pick the Golem scheme and a Simulator, then Run. The Simulator has no camera, so the pairing screen has a **Paste pair link** button (debug builds only).
+Pick the Golem scheme and a Simulator, then Run. The Simulator has no camera, so the pairing screen has a **Paste pair link** button, which is also the way in when the camera cannot be used.
 
 ### Pair with a local relay, end to end
 
