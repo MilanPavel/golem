@@ -343,9 +343,54 @@ jobs:
         if: steps.filter.outputs.run == 'true'
         run: python3 scripts/smoke_image.py golem:ci
 
+  # The desktop app's Rust (apps/desktop): build and clippy on macOS, the one platform it ships on. It is
+  # a part of the required check, so it always runs; the filter step skips the build on a pull request
+  # that leaves the app alone. No golem tree is needed: the resource folder holds a placeholder.
+  desktop:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Does this change touch the desktop app?
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --depth=1 origin "$BASE_SHA"
+          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(apps/desktop/|\.github/workflows/ci\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The desktop app is untouched, so it is not built."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache cargo
+        if: steps.filter.outputs.run == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Build
+        if: steps.filter.outputs.run == 'true'
+        working-directory: apps/desktop/src-tauri
+        run: cargo build --locked
+
+      - name: Clippy and format
+        if: steps.filter.outputs.run == 'true'
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo fmt --check
+
   check:
     if: always()
-    needs: [gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux, golem-image]
+    needs: [gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux, golem-image, desktop]
     runs-on: ubuntu-24.04
     steps:
       - name: Every part passed
