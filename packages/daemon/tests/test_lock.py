@@ -29,7 +29,8 @@ def test_acquire_writes_pid_and_mode(short_home: Path) -> None:
     lock.acquire()
     try:
         assert paths.pid_file.read_text(encoding="utf-8").strip() == str(os.getpid())
-        assert paths.pid_file.stat().st_mode & 0o777 == 0o600
+        if sys.platform != "win32":  # POSIX modes do not apply on Windows
+            assert paths.pid_file.stat().st_mode & 0o777 == 0o600
     finally:
         lock.release()
 

@@ -25,19 +25,23 @@ test("GOLEM_HOME is used when no home is passed", () => {
   assert.equal(resolveSocketPath(), path.resolve("/from-env/run/golem.sock"));
 });
 
-test("blank GOLEM_HOME falls through to ~/.golem", () => {
+test("blank GOLEM_HOME falls through to the platform default home", () => {
   process.env["GOLEM_HOME"] = "  ";
-  assert.equal(
-    resolveSocketPath(),
-    path.join(os.homedir(), ".golem", "run", "golem.sock"),
-  );
+  assert.equal(resolveSocketPath(), path.join(defaultGolemHome(), "run", "golem.sock"));
 });
 
 test("resolveEndpoint names a unix endpoint, and resolveSocketPath is its address", () => {
   process.env["GOLEM_HOME"] = "/from-env";
-  const endpoint = resolveEndpoint();
+  const endpoint = resolveEndpoint(undefined, "linux");
   assert.deepEqual(endpoint, { kind: "unix", address: path.resolve("/from-env/run/golem.sock") });
-  assert.equal(resolveSocketPath(), endpoint.address);
+  assert.equal(resolveSocketPath(), path.resolve("/from-env/run/golem.sock"));
+});
+
+test("resolveEndpoint names a tcp endpoint on Windows, and resolveSocketPath is its address there", () => {
+  process.env["GOLEM_HOME"] = "/from-env";
+  const endpoint = resolveEndpoint(undefined, "win32");
+  assert.deepEqual(endpoint, { kind: "tcp", address: path.resolve("/from-env/run/golem.sock") });
+  if (process.platform === "win32") assert.equal(resolveSocketPath(), endpoint.address);
 });
 
 test("the default home is the LOCALAPPDATA folder on Windows and ~/.golem elsewhere", () => {

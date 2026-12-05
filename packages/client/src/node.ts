@@ -4,6 +4,7 @@ import { unixDial } from "./unix-link.ts";
 
 export * from "./index.ts";
 export { unixDial } from "./unix-link.ts";
+export { connectEndpoint, readConnectionFile, type ConnectionFile } from "./endpoint-socket.ts";
 export { defaultGolemHome, resolveEndpoint, resolveGolemHome, resolveSocketPath } from "./socket-path.ts";
 export type { Endpoint } from "./socket-path.ts";
 export {

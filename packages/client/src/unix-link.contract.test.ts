@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer, type Socket } from "node:net";
+import { type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { linkContract, makePeer, queue, type Peer, type Rig } from "./link-contract.ts";
+import { listenEndpoint } from "./test-endpoint.ts";
 import { unixDial } from "./unix-link.ts";
 
 async function unixRig(): Promise<Rig> {
@@ -11,7 +12,7 @@ async function unixRig(): Promise<Rig> {
   const socketPath = path.join(dir, "s.sock");
   const peers = queue<Peer>();
   const sockets = new Set<Socket>();
-  const server = createServer((socket) => {
+  const server = await listenEndpoint(socketPath, (socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => {
@@ -34,7 +35,6 @@ async function unixRig(): Promise<Rig> {
     });
     peers.push(peer);
   });
-  await new Promise<void>((resolve) => server.listen(socketPath, resolve));
   return {
     dial: unixDial(socketPath),
     accept: peers.next,

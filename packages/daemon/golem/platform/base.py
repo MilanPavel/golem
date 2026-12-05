@@ -16,9 +16,13 @@ class ServiceError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class Endpoint:
-    """Where the daemon listens. ``unix`` is a socket path, ``pipe`` a Windows pipe name."""
+    """Where the daemon listens.
 
-    kind: Literal["unix", "pipe"]
+    ``unix`` is a socket path, ``pipe`` a Windows pipe name, and ``tcp`` a connection file that
+    names a loopback port and a token (ADR-067). ``address`` is a path for ``unix`` and ``tcp``.
+    """
+
+    kind: Literal["unix", "pipe", "tcp"]
     address: str
 
     @property

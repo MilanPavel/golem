@@ -27,6 +27,8 @@ from golem.models.ollama import LocalServers
 from golem.models.pulls import PullManager
 from golem.models.router import ModelRouter
 from golem.paths import resolve_paths
+from golem.platform import current
+from golem.platform.tcp import open_endpoint
 from golem.secrets import SecretStore
 from golem.server.app import DaemonApp, SocketPathTooLong, assert_socket_path_fits
 from golem.server.dispatcher import (
@@ -61,7 +63,7 @@ class RpcClient:
 
     @classmethod
     async def connect(cls, path: Path) -> RpcClient:
-        reader, writer = await asyncio.open_unix_connection(os.fspath(path))
+        reader, writer = await open_endpoint(current().endpoint(path))
         return cls(reader, writer)
 
     async def call(

@@ -388,6 +388,51 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo fmt --check
 
+  # The parts of golem that must run on Windows (ADR-067): the platform seam, the loopback transport,
+  # the pid lock, and the TypeScript client. NOT part of the required check yet: it is not in `check`'s
+  # needs, and `continue-on-error` keeps a failure from turning the run red. Most of the Python suite
+  # is not Windows-ready, so only the files named here run. Add the job to `check` once it has been
+  # green for a while, and grow the list.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      # The setup action's steps, but the Python sync skips `cryptography`: uv.lock has only Linux
+      # wheels for 50.0.2, and building it from source needs OpenSSL. The daemon imports it (relay
+      # keys), so an older release with a Windows wheel goes in next, outside uv.lock. Test-only.
+      - uses: extractions/setup-just@v4
+        with:
+          just-version: "1.58.0"
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.11.31"
+          enable-cache: true
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+      - name: Sync Python
+        shell: bash
+        run: |
+          uv sync --all-packages --frozen --no-install-package cryptography
+          uv pip install --only-binary :all: "cryptography>=44,<50"
+      - name: Install Node dependencies
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: Python platform tests
+        shell: bash
+        run: uv run --no-sync pytest packages/daemon/tests/test_platform.py packages/daemon/tests/test_platform_windows.py packages/daemon/tests/test_lock.py packages/daemon/tests/test_paths.py
+
+      - name: Client tests
+        timeout-minutes: 10
+        shell: bash
+        run: pnpm --filter @golem/client test
+
   check:
     if: always()
     needs: [gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux, golem-image, desktop]

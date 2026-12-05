@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { createServer, type Socket } from "node:net";
+import { type Socket } from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { PROTOCOL_MAJOR } from "../../protocol/gen/version.ts";
 import { connectGolem, type ChatEvent, type ConnectionState, type SessionSummary } from "./node.ts";
 import { mergeSummary } from "./session-index.ts";
+import { listenEndpoint } from "./test-endpoint.ts";
 import { formatWireLine } from "./wire.ts";
 
 interface FakeOptions {
@@ -122,6 +124,8 @@ function write(socket: Socket, body: unknown): void {
 // directory is "/c-XXXXXX/s.sock"; keep margin. A long repo path (a git worktree) falls
 // back to a short temp dir.
 function makeSocketDir(repoRoot: string): string {
+  // Windows has no sockaddr_un limit here: the "socket" is a connection file for loopback TCP.
+  if (process.platform === "win32") return mkdtempSync(path.join(tmpdir(), "golem-c-"));
   const root = path.join(repoRoot, ".test-socks");
   if (Buffer.byteLength(root) + 40 <= 103) {
     mkdirSync(root, { recursive: true });
@@ -135,10 +139,7 @@ async function listen(
 ): Promise<{ socketPath: string; close: () => Promise<void> }> {
   const dir = makeSocketDir(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.."));
   const socketPath = path.join(dir, "s.sock");
-  const server = createServer(handler);
-  await new Promise<void>((resolve) => {
-    server.listen(socketPath, () => resolve());
-  });
+  const server = await listenEndpoint(socketPath, handler);
   return {
     socketPath,
     close: () =>
