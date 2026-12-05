@@ -589,7 +589,7 @@ def _ollama_down(name: str, base: str, platform: Platform, start: bool) -> Check
         fix = (
             f"golem tui, then /setup installs it, or {install}"
             if start
-            else f"{install} && brew services start ollama"
+            else f"{install} && {current().ollama_start_hint()}"
         )
         return Check(name, "fail", "Ollama is not installed", fix, "engine", "install_ollama")
     if start:
@@ -604,7 +604,7 @@ def _ollama_down(name: str, base: str, platform: Platform, start: bool) -> Check
         name,
         "fail",
         f"not answering at {base}, and [ollama] start is false",
-        "brew services start ollama, or open the Ollama app",
+        current().ollama_start_hint(),
         "engine",
         "start_ollama",
     )

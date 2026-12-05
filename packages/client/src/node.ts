@@ -6,6 +6,17 @@ export * from "./index.ts";
 export { unixDial } from "./unix-link.ts";
 export { defaultGolemHome, resolveEndpoint, resolveGolemHome, resolveSocketPath } from "./socket-path.ts";
 export type { Endpoint } from "./socket-path.ts";
+export {
+  clipboardProgram,
+  findOnPath,
+  isWebAddress,
+  launch,
+  openProgram,
+  openUrl,
+  revealProgram,
+  serviceManager,
+  type Program,
+} from "./desktop.ts";
 export { readStartError, type StartError } from "./start-error.ts";
 
 type Transport = { socketPath: string; dial?: never } | { dial: Dial; socketPath?: never };

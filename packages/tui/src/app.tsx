@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -554,6 +553,7 @@ import {
   shownSessionTitle,
   startedAtMs,
   helpersLabel,
+  sandboxLabel,
   statusLabel,
   statusSegments,
   uptimeRefreshMs,
@@ -608,7 +608,7 @@ import {
 } from "./theme.ts";
 import { copiedHint, copyText } from "./clipboard.ts";
 import { CLAUDE_READ_ONLY_HINT, claudeHeader, isClaudeSession } from "./claude-session.ts";
-import { openUrl } from "./open-url.ts";
+import { launch, openProgram, openUrl, revealProgram } from "@golem/client/node";
 import {
   copyAnswer,
   copyCode,
@@ -720,6 +720,7 @@ export function App({
   sessionModelRef.current = sessionModel;
   const [daemonModel, setDaemonModel] = useState<ModelInfo | null>(null);
   const [daemonVersion, setDaemonVersion] = useState("");
+  const [daemonSandbox, setDaemonSandbox] = useState<string | null>(null);
   const [daemonStartedAt, setDaemonStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [liveTitle, setLiveTitle] = useState<{ sessionId: string; title: string } | null>(null);
@@ -1425,6 +1426,7 @@ export function App({
       changedFiles: sessionId === null ? 0 : changedPaths(changesState).length,
       localOnly: localOnlyLabel(sessions.find((summary) => summary.session_id === sessionId)),
       uptimeSeconds,
+      sandbox: sandboxLabel(daemonSandbox),
       freshLines: followed.fresh,
       alert: alertLabel(chat.down, mcpAlert(mcp.servers)),
       runs: runsWaitingLabel(runsSignalNow.count),
@@ -1623,6 +1625,7 @@ export function App({
         const at = Date.now();
         setNow(at);
         setDaemonVersion(statusResult.version);
+        setDaemonSandbox(statusResult.sandbox ?? null);
         setDaemonStartedAt(startedAtMs(at, statusResult.uptime_seconds));
         setDaemonModel({
           profile: statusResult.model_profile ?? null,
@@ -3823,11 +3826,8 @@ export function App({
   }
 
   function openDownloadPage(): void {
-    try {
-      spawn("open", [OLLAMA_DOWNLOAD_URL], { stdio: "ignore", detached: true }).unref();
-    } catch {
-      // The panel still names the page.
-    }
+    // The panel still names the page, so a failure to open it says nothing.
+    launch(openProgram(OLLAMA_DOWNLOAD_URL));
   }
 
   function onOllamaKey(ui: SetupUi, window: SetupWindow & { view: "panel" }, key: SetupKey): void {
@@ -5703,16 +5703,9 @@ export function App({
 
   /** Show a file in Finder, or its folder in the desktop's file manager. */
   function revealInFolder(file: string): void {
-    const [bin, args] =
-      process.platform === "darwin" ? (["open", ["-R", file]] as const) : (["xdg-open", [dirname(file)]] as const);
-    const failed = () => setChat((state) => ({ ...state, notice: `could not open ${dirname(file)}` }));
-    try {
-      const child = spawn(bin, args, { stdio: "ignore", detached: true });
-      child.on("error", failed);
-      child.unref();
-    } catch {
-      failed();
-    }
+    launch(revealProgram(file), () =>
+      setChat((state) => ({ ...state, notice: `could not open ${dirname(file)}` })),
+    );
   }
 
   function onTunePress(press: Press): void {
@@ -7068,6 +7061,7 @@ export function App({
           offset={diffOffset}
           pager={pager}
           claude={claudeOpen}
+          unsandboxed={daemonSandbox === "none"}
         />
       ) : budget.approval > 0 && shownReview !== null ? (
         <HelperAskBand

@@ -61,3 +61,34 @@ def test_shell_allow_asks_without_a_sandbox(tmp_path: Path) -> None:
         other = Call(tool="file_read")
         rules.append(Rule(PolicyRule(tool="file_read", action="allow"), "test"))
         assert check(other, rules, home=tmp_path).action == "allow"
+
+
+def _found(_name: str) -> str | None:
+    return "/usr/bin/notify-send"
+
+
+def _missing(_name: str) -> str | None:
+    return None
+
+
+def test_the_poster_and_start_hint_follow_the_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from golem.notify import NotifySendPoster, NullPoster, OsascriptPoster, default_poster
+    from golem.platform.darwin import DarwinPlatform
+
+    home = tmp_path / ".golem"
+    home.mkdir()
+    with use(FakePlatform(home=home, notifications=True, notifier="osascript")):
+        assert isinstance(default_poster(home), OsascriptPoster)
+    with use(FakePlatform(home=home, notifications=True, notifier="notify-send")):
+        assert isinstance(default_poster(home), NotifySendPoster)
+    with use(FakePlatform(home=home)):
+        assert isinstance(default_poster(home), NullPoster)
+    assert "brew services" in DarwinPlatform().ollama_start_hint()
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr("shutil.which", _found)
+    assert current().notifier == "notify-send"
+    assert "systemctl" in current().ollama_start_hint()
+    monkeypatch.setattr("shutil.which", _missing)
+    assert current().notifications is False

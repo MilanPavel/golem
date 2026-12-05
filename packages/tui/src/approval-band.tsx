@@ -14,6 +14,7 @@ export function ApprovalBand({
   offset,
   pager = null,
   claude = false,
+  unsandboxed = false,
 }: {
   approval: PendingApproval;
   /** The call's arguments open in the editor, which replaces the diff. */
@@ -25,10 +26,12 @@ export function ApprovalBand({
   pager?: string | null;
   /** The question is a Claude Code session's: its rules ask, and there is no "allow in this chat". */
   claude?: boolean;
+  /** The daemon has no sandbox for shell commands, so each one asks. */
+  unsandboxed?: boolean;
 }) {
   return (
     <Box flexDirection="column" width={columns} height={height} flexShrink={0} overflow="hidden">
-      {(edit === null ? approvalLines(approval, columns, height, offset, pager, claude) : argsEditLines(approval, edit, columns))
+      {(edit === null ? approvalLines(approval, columns, height, offset, pager, claude, unsandboxed) : argsEditLines(approval, edit, columns))
         .slice(0, height)
         .map((line, index) => (
           <Text

@@ -1,4 +1,4 @@
-"""The things that show a notice: macOS ``osascript``, or nothing."""
+"""The things that show a notice: macOS ``osascript``, Linux ``notify-send``, or nothing."""
 
 from __future__ import annotations
 
@@ -65,14 +65,43 @@ class OsascriptPoster:
             return False
 
 
+class NotifySendPoster:
+    """Linux: ``notify-send`` (libnotify), with no click: the body ends with ``golem open <id>``."""
+
+    name = "notify-send"
+
+    async def post(self, notice: Notice) -> bool:
+        try:
+            process = await asyncio.create_subprocess_exec(
+                "notify-send",
+                "--app-name=golem",
+                "--",
+                notice.title,
+                with_open_hint(notice),
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            async with asyncio.timeout(_TIMEOUT_SECONDS):
+                return await process.wait() == 0
+        except (OSError, TimeoutError):
+            log.warning("notify-send could not post a notification", exc_info=True)
+            return False
+
+
 def default_poster(home: Path) -> Poster:
-    """The macOS poster for the real golem home, and nothing anywhere else.
+    """The platform's poster for the real golem home, and nothing anywhere else.
 
     A home other than ``~/.golem`` is a test or a sandbox: it never posts.
     """
-    if not current().notifications or home != current().default_home().resolve():
+    platform = current()
+    if not platform.notifications or home != platform.default_home().resolve():
         return NullPoster()
-    return OsascriptPoster()
+    if platform.notifier == "osascript":
+        return OsascriptPoster()
+    if platform.notifier == "notify-send":
+        return NotifySendPoster()
+    return NullPoster()
 
 
-__all__ = ["NullPoster", "OsascriptPoster", "default_poster", "with_open_hint"]
+__all__ = ["NotifySendPoster", "NullPoster", "OsascriptPoster", "default_poster", "with_open_hint"]

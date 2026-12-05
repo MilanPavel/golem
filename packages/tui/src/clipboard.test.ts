@@ -5,10 +5,12 @@ import { clipboardCommand, copiedHint, copyText, osc52, overSsh, type ClipboardC
 
 const PBCOPY: ClipboardCommand = { command: "/usr/bin/pbcopy", args: [] };
 
-test("a Mac with pbcopy uses it, and other systems have no command yet", () => {
+test("each system has its clipboard program", () => {
   assert.deepEqual(clipboardCommand("darwin", (file) => file === "/usr/bin/pbcopy"), PBCOPY);
   assert.equal(clipboardCommand("darwin", () => false), null);
-  assert.equal(clipboardCommand("linux", () => true), null);
+  assert.equal(clipboardCommand("linux", () => false, { PATH: "/usr/bin" }), null);
+  assert.equal(clipboardCommand("linux", (file) => file === "/usr/bin/xclip", { PATH: "/usr/bin" })?.command, "xclip");
+  assert.equal(clipboardCommand("win32", () => false, {})?.command, "clip.exe");
 });
 
 test("SSH is seen from either variable", () => {

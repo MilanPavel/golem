@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { serviceManager } from "@golem/client/node";
 import { basename, dirname, join, sep } from "node:path";
 
 /**
@@ -8,6 +9,8 @@ import { basename, dirname, join, sep } from "node:path";
  * running. The daemon's own job is written in Python (`golem/launchd.py`); this one lives in the
  * CLI because the gateway is part of the `golem` binary.
  */
+
+type ServiceKind = ReturnType<typeof serviceManager>;
 
 export const WEB_LABEL = "dev.golem.web";
 
@@ -22,7 +25,8 @@ export interface Launched {
 
 /** Everything the job code touches outside itself. Tests pass fakes: no real job is ever loaded. */
 export interface LaunchDeps {
-  platform: string;
+  /** The service manager of this system. Only launchd has a job writer so far (8.2 adds systemd). */
+  service: ServiceKind;
   uid: number;
   /** The user's `~/Library/LaunchAgents`. */
   launchAgentsDir: string;
@@ -42,7 +46,7 @@ export function realLaunchDeps(
   liveGateway: LaunchDeps["liveGateway"],
 ): LaunchDeps {
   return {
-    platform: process.platform,
+    service: serviceManager(),
     uid: process.getuid?.() ?? 0,
     launchAgentsDir: join(homedir(), "Library", "LaunchAgents"),
     golemHome,
@@ -183,7 +187,7 @@ export const NOT_INSTALLED_LINE = "the web service is not installed";
 
 /** Writes the plist and bootstraps the job. Reloads it when it is already loaded. */
 export async function installWebJob(deps: LaunchDeps, port: number | null): Promise<JobResult> {
-  if (deps.platform !== "darwin") return { ok: false, out: [], err: ["golem web install is macOS-only"] };
+  if (deps.service !== "launchd") return { ok: false, out: [], err: ["golem web install is macOS-only"] };
   if (runsOnRuntime(deps.execPath)) {
     return { ok: false, out: [], err: [RUNTIME_REFUSAL] };
   }
@@ -212,7 +216,7 @@ export async function installWebJob(deps: LaunchDeps, port: number | null): Prom
 
 /** Unloads the job and deletes the plist. `run/` and the logs stay. */
 export function uninstallWebJob(deps: LaunchDeps): JobResult {
-  if (deps.platform !== "darwin") return { ok: false, out: [], err: ["golem web uninstall is macOS-only"] };
+  if (deps.service !== "launchd") return { ok: false, out: [], err: ["golem web uninstall is macOS-only"] };
   if (jobLoaded(deps)) {
     const gone = deps.launchctl(["bootout", target(deps)]);
     if (!gone.ok) {
