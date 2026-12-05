@@ -4,6 +4,7 @@
 #[allow(dead_code)]
 mod cli_link;
 mod first_run;
+mod tray;
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
@@ -13,11 +14,11 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
 use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
+use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 
 /// What the bundled start page shows.
@@ -286,6 +287,9 @@ fn menu_bar(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tray::hotkey_plugin())
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_window(app)
         }))
@@ -303,18 +307,14 @@ fn main() {
             first_run::owner
         ])
         .setup(|app| {
-            let open = MenuItem::with_id(app, "open", "Open Golem", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let mut tray = TrayIconBuilder::new()
-                .menu(&Menu::with_items(app, &[&open, &quit])?)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => show_window(app),
-                    _ => app.exit(0),
-                });
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
-            }
-            tray.build(app)?;
+            tray::setup(app.handle())?;
+            tray::register_hotkey(app.handle());
+            let links = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                for url in event.urls() {
+                    tray::open_link(&links, url.as_str());
+                }
+            });
             #[cfg(target_os = "macos")]
             app.set_menu(menu_bar(app.handle())?)?;
             set_status(app.handle(), "starting", "");
@@ -336,6 +336,7 @@ fn main() {
             api, code: None, ..
         } => api.prevent_exit(),
         RunEvent::Exit => {
+            tray::shutdown(app);
             stop_children(app);
         }
         _ => {}

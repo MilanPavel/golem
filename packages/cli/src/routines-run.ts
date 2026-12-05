@@ -26,12 +26,12 @@ export interface RoutinesDeps {
 }
 
 export const ROUTINES_USAGE =
-  "usage: golem routines [list] | golem routines run <name> [--folder <dir>] [--wait] | golem routines pause <name> | golem routines resume <name> | golem routines edit";
+  "usage: golem routines [list] | golem routines run <name> [--folder <dir>] [--wait] | golem routines pause <name>|--all | golem routines resume <name>|--all | golem routines edit";
 
 export type RoutinesParse =
   | { kind: "list" }
   | { kind: "run"; name: string; folder?: string; wait: boolean }
-  | { kind: "pause" | "resume"; name: string }
+  | { kind: "pause" | "resume"; name: string | null }
   | { kind: "edit" }
   | { kind: "error"; message: string };
 
@@ -42,7 +42,7 @@ export function parseRoutinesArgs(given: readonly string[], cwd: string): Routin
   if (sub === undefined || sub === "list") return rest.length === 0 ? { kind: "list" } : fail();
   if (sub === "edit") return rest.length === 0 ? { kind: "edit" } : fail();
   if (sub === "pause" || sub === "resume") {
-    if (rest.includes("--all")) return fail(`golem routines ${sub} --all is not offered yet: ${sub} one routine by name`);
+    if (rest.length === 1 && rest[0] === "--all") return { kind: sub, name: null };
     const [name, ...extra] = rest;
     return name === undefined || name.startsWith("-") || extra.length > 0 ? fail() : { kind: sub, name };
   }
@@ -143,8 +143,16 @@ export async function runRoutinesRun(client: RoutinesClient, args: { name: strin
 }
 
 /** `golem routines pause|resume <name>`: writes `enabled` in the routine's `config.toml`. */
-export async function runRoutinesPause(client: RoutinesClient, name: string, paused: boolean, deps: RoutinesDeps): Promise<number> {
+export async function runRoutinesPause(client: RoutinesClient, name: string | null, paused: boolean, deps: RoutinesDeps): Promise<number> {
   try {
+    if (name === null) {
+      // `--all`: every routine of `config.toml` whose switch is not already as asked (the desktop tray's "Pause routines").
+      const listed = await client.listRoutines();
+      const changing = listed.routines.filter((routine) => routine.source === "user" && (routine.config.enabled !== false) === paused);
+      for (const routine of changing) await client.updateRoutine(routine.config.name, { enabled: !paused });
+      deps.write(`${paused ? "paused" : "resumed"} ${changing.length} ${changing.length === 1 ? "routine" : "routines"}`);
+      return 0;
+    }
     await client.updateRoutine(name, { enabled: !paused });
     deps.write(`${paused ? "paused" : "resumed"} ${name}`);
     return 0;

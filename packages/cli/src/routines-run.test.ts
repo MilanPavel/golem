@@ -82,8 +82,18 @@ test("the arguments parse, and the ones that do not fit are errors", () => {
   for (const bad of [["run"], ["run", "a", "b"], ["run", "a", "--x"], ["pause"], ["list", "x"], ["edit", "x"], ["nope"]]) {
     assert.equal(parseRoutinesArgs(bad, "/w").kind, "error", bad.join(" "));
   }
-  const all = parseRoutinesArgs(["pause", "--all"], "/w");
-  assert.equal(all.kind === "error" && /not offered yet/.test(all.message), true);
+  assert.deepEqual(parseRoutinesArgs(["pause", "--all"], "/w"), { kind: "pause", name: null });
+  assert.deepEqual(parseRoutinesArgs(["resume", "--all"], "/w"), { kind: "resume", name: null });
+  assert.equal(parseRoutinesArgs(["pause", "--all", "x"], "/w").kind, "error");
+});
+
+test("pause --all pauses each routine that runs, and resume --all the paused ones", async () => {
+  const { client, calls } = fake();
+  const { deps, out } = setup();
+  assert.equal(await runRoutinesPause(client, null, true, deps), 0);
+  assert.equal(await runRoutinesPause(client, null, false, deps), 0);
+  assert.deepEqual(calls.filter((c) => c.startsWith("update")), ['update morning-brief {"enabled":false}']);
+  assert.deepEqual(out.slice(-2), ["paused 1 routine", "resumed 0 routines"]);
 });
 
 test("list prints the routines and the files that did not parse", async () => {
