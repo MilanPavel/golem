@@ -69,7 +69,8 @@ An Architecture Decision Record (ADR) is a short note of one choice: what was de
 | [063](063-data-engine.md) | SQL over your files runs in DuckDB in a worker process, read-only by construction, with its extensions installed once | proposed | 2026-11-26 |
 | [064](064-serve-mode.md) | Serve mode: one app per deployment, runs before chat, and an HTTP API that is a profile of existing standards | proposed | 2026-11-29 |
 | [065](065-claude-code-sessions.md) | Claude Code sessions are mirrored into golem as read-only sessions | proposed | 2026-12-04 |
+| [066](066-desktop-app.md) | The desktop app is a Tauri shell around the unchanged release tree, and installs without admin rights | proposed | 2026-12-05 |
 
 How the running code fits together is in [../architecture.md](../architecture.md).
 
-New records use [template.md](template.md). Number the next file `066-….md` and add a row here.
+New records use [template.md](template.md). Number the next file `067-….md` and add a row here.

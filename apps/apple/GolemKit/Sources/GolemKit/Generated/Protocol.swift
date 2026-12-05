@@ -31670,6 +31670,7 @@ public struct SetupInstall: Codable {
 }
 
 public enum SetupInstallMethod: String, Codable {
+    case app = "app"
     case dev = "dev"
     case homebrew = "homebrew"
     case script = "script"

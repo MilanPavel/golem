@@ -20,7 +20,10 @@ DAEMON_LABEL = launchd.LABEL
 
 _PID = re.compile(r"^\s*pid = (\d+)\s*$", re.MULTILINE)
 
-Method = Literal["homebrew", "script", "dev"]
+Method = Literal["homebrew", "app", "script", "dev"]
+
+KIND_MARKER = "install-kind"
+APP_RESOURCES = ("Contents", "Resources")
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,18 +51,40 @@ def _keg_prefix(executable: Path) -> Path | None:
     return None
 
 
+def is_app_tree(executable: Path) -> bool:
+    """True when ``executable`` is in the desktop app's release tree.
+
+    That is a path inside ``<name>.app/Contents/Resources/``, or a tree whose
+    ``libexec/install-kind`` file says ``app`` (the app's build writes it).
+    """
+    resolved = executable.resolve()
+    parts = resolved.parts
+    for index in range(len(parts) - 2):
+        if parts[index].endswith(".app") and parts[index + 1 : index + 3] == APP_RESOURCES:
+            return True
+    for parent in resolved.parents:
+        if parent.name == "libexec":
+            try:
+                return (parent / KIND_MARKER).read_text(encoding="utf-8").strip() == "app"
+            except OSError:
+                return False
+    return False
+
+
 def install_facts(
     *,
     frozen: bool | None = None,
     executable: Path | None = None,
     which: Callable[[str], str | None] = shutil.which,
 ) -> Install:
-    """How this golem was installed: a Homebrew keg, a downloaded build, or a checkout."""
+    """How this golem was installed: a keg, the desktop app, a download, or a checkout."""
     is_frozen = bool(getattr(sys, "frozen", False)) if frozen is None else frozen
     program = executable if executable is not None else Path(sys.executable)
     if not is_frozen:
         return Install("dev", __version__, which("golem"), str(program))
     daemon = launchd.stable_path(program)
+    if is_app_tree(program):
+        return Install("app", __version__, which("golem"), str(daemon))
     prefix = _keg_prefix(program)
     if prefix is not None:
         link = prefix / "bin" / "golem"

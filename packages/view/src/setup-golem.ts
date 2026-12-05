@@ -22,6 +22,7 @@ export type GolemBlock = {
 
 const METHOD_WORDS: Record<NonNullable<SetupStatusResult["install"]>["method"], string> = {
   homebrew: "Homebrew",
+  app: "Desktop app",
   script: "Install script",
   dev: "Dev checkout",
 };

@@ -72,6 +72,28 @@ def test_install_method_follows_how_golem_runs(tmp_path: Path) -> None:
     assert (dev.method, dev.binary) == ("dev", None)
 
 
+def test_install_method_app_follows_the_bundle_path_or_the_marker(tmp_path: Path) -> None:
+    bundle = tmp_path / "Golem.app" / "Contents" / "Resources" / "libexec" / "golem-daemon"
+    bundle.mkdir(parents=True)
+    daemon = bundle / "golem-daemon"
+    daemon.write_text("", encoding="utf-8")
+    inside = install_info.install_facts(frozen=True, executable=daemon, which=lambda _n: None)
+    assert inside.method == "app"
+
+    tree = tmp_path / "golem"
+    exe = tree / "libexec" / "golem-daemon" / "golem-daemon"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("", encoding="utf-8")
+    plain = install_info.install_facts(frozen=True, executable=exe, which=lambda _n: None)
+    assert plain.method == "script"
+    (tree / "libexec" / "install-kind").write_text("app\n", encoding="utf-8")
+    marked = install_info.install_facts(frozen=True, executable=exe, which=lambda _n: None)
+    assert marked.method == "app"
+    (tree / "libexec" / "install-kind").write_text("homebrew\n", encoding="utf-8")
+    other = install_info.install_facts(frozen=True, executable=exe, which=lambda _n: None)
+    assert other.method == "script"
+
+
 def test_job_facts_read_the_pid_from_launchctl(tmp_path: Path) -> None:
     text = "dev.golem.web = {\n\tstate = running\n\tpid = 4833\n}\n"
     plist = tmp_path / "x.plist"

@@ -25,6 +25,7 @@
         "method": {
           "enum": [
             "homebrew",
+            "app",
             "script",
             "dev"
           ],

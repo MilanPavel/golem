@@ -6,4 +6,4 @@ which connection receives an event is a break too.
 """
 
 PROTOCOL_MAJOR = 2
-PROTOCOL_MINOR = 211
+PROTOCOL_MINOR = 212

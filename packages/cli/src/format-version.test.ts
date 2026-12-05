@@ -8,4 +8,6 @@ test("golem --version prints the CLI version, and the daemon version when it ans
   assert.equal(formatCliVersion("0.0.0-dev", ""), "golem 0.0.0-dev");
   assert.equal(formatCliVersion("0.0.0-dev", "0.0.0-dev"), "golem 0.0.0-dev\ndaemon 0.0.0-dev");
   assert.equal(formatCliVersion("0.1.0", "0.1.0"), "golem 0.1.0\ndaemon 0.1.0");
+  assert.equal(formatCliVersion("0.1.0", "0.1.0", "app"), "golem 0.1.0\ndaemon 0.1.0\ninstall app");
+  assert.equal(formatCliVersion("0.1.0", null, "app"), "golem 0.1.0\ninstall app");
 });
