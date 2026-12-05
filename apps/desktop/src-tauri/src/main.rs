@@ -4,6 +4,7 @@
 #[allow(dead_code)]
 mod cli_link;
 mod first_run;
+mod lifecycle;
 mod tray;
 
 use std::io::{BufRead, BufReader, Read};
@@ -185,6 +186,11 @@ pub(crate) fn show_window(app: &AppHandle) {
         return;
     }
     let start = app.state::<Golem>().url.lock().unwrap().clone();
+    if start.is_none() {
+        // No gateway yet (started hidden, or ended when the last window closed): connect, then navigate.
+        set_status(app, "starting", "");
+        lifecycle::ensure_page(app);
+    }
     let target = start.map_or(WebviewUrl::App("index.html".into()), WebviewUrl::External);
     let (nav, new) = (app.clone(), app.clone());
     let built: Result<WebviewWindow, _> = WebviewWindowBuilder::new(app, "main", target)
@@ -225,7 +231,7 @@ fn stop(mut child: Child) {
 fn stop_children(app: &AppHandle) {
     let golem = app.state::<Golem>();
     for child in [&golem.web, &golem.daemon] {
-        if let Some(child) = child.lock().unwrap().take() {
+        if let Some(child) = lifecycle::lock(child).take() {
             stop(child);
         }
     }
@@ -290,8 +296,8 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tray::hotkey_plugin())
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_window(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            lifecycle::second_launch(app, &args)
         }))
         .manage(Golem::default())
         .on_menu_event(|app, event| {
@@ -318,27 +324,33 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.set_menu(menu_bar(app.handle())?)?;
             set_status(app.handle(), "starting", "");
-            show_window(app.handle());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 // A daemon left by a killed app must not outlive it.
                 first_run::reap_orphans(&handle);
-                open_page(&handle);
+                lifecycle::reaped();
             });
+            // Hidden: tray only, no web view and no gateway until the user opens the window.
+            if !lifecycle::is_hidden(&std::env::args().collect::<Vec<_>>()) {
+                show_window(app.handle());
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("cannot build the app");
 
-    app.run(|app, event| match event {
-        // Closing the last window leaves the app in the tray.
-        RunEvent::ExitRequested {
-            api, code: None, ..
-        } => api.prevent_exit(),
-        RunEvent::Exit => {
-            tray::shutdown(app);
-            stop_children(app);
+    app.run(|app, event| {
+        lifecycle::on_run_event(app, &event);
+        match event {
+            // Closing the last window leaves the app in the tray.
+            RunEvent::ExitRequested {
+                api, code: None, ..
+            } => api.prevent_exit(),
+            RunEvent::Exit => {
+                tray::shutdown(app);
+                stop_children(app);
+            }
+            _ => {}
         }
-        _ => {}
     });
 }

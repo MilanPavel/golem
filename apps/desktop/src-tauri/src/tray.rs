@@ -238,6 +238,9 @@ fn watch(app: &AppHandle) {
 
 /// Takes a new line: remembers it, tells about new items, and rebuilds the menu on the main thread.
 fn apply(app: &AppHandle, line: WatchLine) {
+    if crate::lifecycle::exiting() {
+        return;
+    }
     let (fresh, paused) = {
         let mut state = app_state(app);
         let fresh = unseen(&mut state.seen, &line);
@@ -249,6 +252,10 @@ fn apply(app: &AppHandle, line: WatchLine) {
     }
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
+        // A rebuild queued before Quit must not touch a tray that is going away.
+        if crate::lifecycle::exiting() {
+            return;
+        }
         if let (Some(tray), Ok(menu)) = (
             handle.tray_by_id(TRAY_ID),
             build_menu(&handle, &line, paused),
@@ -398,6 +405,10 @@ fn apply_menu_only(app: &AppHandle, line: WatchLine) {
     let paused = app_state(app).paused;
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
+        // A rebuild queued before Quit must not touch a tray that is going away.
+        if crate::lifecycle::exiting() {
+            return;
+        }
         if let (Some(tray), Ok(menu)) = (
             handle.tray_by_id(TRAY_ID),
             build_menu(&handle, &line, paused),
@@ -413,6 +424,8 @@ pub fn open_path(app: &AppHandle, path: &str) {
     if let Some(mut url) = base {
         url.set_path(path);
         crate::load(app, url);
+    } else {
+        crate::lifecycle::set_pending(path);
     }
     crate::show_window(app);
 }
