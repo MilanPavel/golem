@@ -6,6 +6,7 @@ The systemd user unit (8.2) and a bubblewrap sandbox plug in here.
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -56,12 +57,16 @@ class NoService:
 class LinuxPlatform:
     name = "linux"
     sandbox_kind: SandboxKind = "none"
-    notifications = False
+    notifier: str
+    notifications: bool
     native_secrets = False
     folder_dialog = False
 
     def __init__(self) -> None:
         self._service = NoService()
+        # `notify-send` (libnotify) is the one poster here; without it the answer is none.
+        self.notifier = "notify-send" if shutil.which("notify-send") is not None else "none"
+        self.notifications = self.notifier != "none"
 
     @property
     def service(self) -> ServiceManager:
@@ -78,3 +83,6 @@ class LinuxPlatform:
 
     def ollama_install_hint(self) -> str:
         return "curl -fsSL https://ollama.com/install.sh | sh"
+
+    def ollama_start_hint(self) -> str:
+        return "ollama serve, or systemctl --user start ollama"

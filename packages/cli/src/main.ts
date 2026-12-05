@@ -8,6 +8,7 @@ import {
   connectGolem,
   GOLEM_VERSION,
   KEY_UNCHECKED,
+  openUrl,
   readStartError,
   resolveGolemHome,
   resolveSocketPath,
@@ -813,16 +814,7 @@ async function runAuth(given: string[]): Promise<number> {
 
 /** Open an address in the default browser. The address is printed too, so a failure here costs nothing. */
 function openInBrowser(url: string): void {
-  if (!/^https?:\/\//.test(url)) return;
-  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? null : "xdg-open";
-  if (command === null) return;
-  try {
-    const child = spawn(command, [url], { stdio: "ignore", detached: true });
-    child.on("error", () => undefined);
-    child.unref();
-  } catch {
-    // The address is on screen.
-  }
+  openUrl(url);
 }
 
 async function runMcp(given: string[]): Promise<number> {

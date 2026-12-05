@@ -50,7 +50,7 @@ function fixture(overrides: Partial<LaunchDeps> = {}, bootstrapOk = true): Fixtu
     return { ok: true, output: "" };
   };
   const deps: LaunchDeps = {
-    platform: "darwin",
+    service: "launchd",
     uid: 501,
     launchAgentsDir: path.join(root, "LaunchAgents"),
     golemHome: path.join(root, "golem"),
@@ -157,7 +157,7 @@ test("install boots out a loaded job first", async () => {
 });
 
 test("install refuses on Linux and writes nothing", async () => {
-  const f = fixture({ platform: "linux" });
+  const f = fixture({ service: "none" });
   const got = await installWebJob(f.deps, null);
   assert.deepEqual(got, { ok: false, out: [], err: ["golem web install is macOS-only"] });
   assert.equal(fs.existsSync(f.deps.launchAgentsDir), false);

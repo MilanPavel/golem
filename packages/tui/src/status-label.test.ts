@@ -19,6 +19,7 @@ import {
   skillsLabel,
   startedAtMs,
   STATUS_PRIORITY,
+  sandboxLabel,
   statusLabel,
   statusSegments,
   uptimeRefreshMs,
@@ -408,4 +409,20 @@ test("the status line says helpers running over total while a batch is open, and
   assert.equal(helpersLabel({ a: batch("a", ["done"]), b: batch("b", ["running", "done"]) }), "helpers 1/2");
   const segments = statusSegments({ connection: "connected", title: "t", model: "m", folder: "f", messageCount: null, uptimeSeconds: null, helpers: "helpers 2/5" });
   assert.ok(segments.some((part) => part.id === "helpers" && part.text === "helpers 2/5"));
+});
+
+test("no sandbox shows only when the daemon says none", () => {
+  assert.equal(sandboxLabel("none"), "no sandbox");
+  assert.equal(sandboxLabel("sandbox-exec"), "");
+  assert.equal(sandboxLabel(null), "");
+  const shown = statusSegments({
+    connection: "c",
+    title: "t",
+    model: "m",
+    folder: "f",
+    messageCount: null,
+    uptimeSeconds: null,
+    sandbox: "no sandbox",
+  });
+  assert.equal(shown.find((segment) => segment.id === "sandbox")?.text, "no sandbox");
 });

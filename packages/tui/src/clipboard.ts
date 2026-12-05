@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+
+import { clipboardProgram, type Program } from "@golem/client/node";
 
 /**
  * Copying text to the clipboard, for `/copy` and the selection.
@@ -7,25 +8,22 @@ import { existsSync } from "node:fs";
  * `pbcopy` comes first, because it says whether the copy worked. OSC 52 asks
  * the terminal to copy instead: it works over SSH, where `pbcopy` would fill
  * the other machine's clipboard, but the terminal never answers, and some
- * terminals ignore it. 8.1 adds Linux and Windows to {@link clipboardCommand}.
+ * terminals ignore it. The program per system comes from `clipboardProgram` in
+ * `@golem/client/node`, the one place that checks the OS.
  */
 
 export type ClipboardWay = "command" | "osc52";
 
 /** A program that reads the text on stdin and puts it on the clipboard. */
-export type ClipboardCommand = { command: string; args: string[] };
-
-const PBCOPY = "/usr/bin/pbcopy";
+export type ClipboardCommand = Program;
 
 /** The clipboard program for this machine, or null when there is none. */
 export function clipboardCommand(
-  platform: NodeJS.Platform = process.platform,
-  exists: (file: string) => boolean = existsSync,
+  platform?: NodeJS.Platform,
+  exists?: (file: string) => boolean,
+  env?: NodeJS.ProcessEnv,
 ): ClipboardCommand | null {
-  if (platform === "darwin" && exists(PBCOPY)) {
-    return { command: PBCOPY, args: [] };
-  }
-  return null;
+  return clipboardProgram(platform, exists, env);
 }
 
 /** True when golem runs over SSH, so this machine's clipboard is not the user's. */

@@ -53,6 +53,7 @@ class DarwinPlatform:
     name = "darwin"
     sandbox_kind: SandboxKind = "sandbox-exec"
     notifications = True
+    notifier = "osascript"
     native_secrets = True
     folder_dialog = True
 
@@ -78,3 +79,6 @@ class DarwinPlatform:
 
     def ollama_install_hint(self) -> str:
         return "brew install ollama"
+
+    def ollama_start_hint(self) -> str:
+        return "brew services start ollama, or open the Ollama app"

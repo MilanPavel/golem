@@ -39,6 +39,7 @@ export function approvalLines(
   offset = 0,
   pager: string | null = null,
   claude = false,
+  unsandboxed = false,
 ): ApprovalLine[] {
   const width = Math.max(1, columns);
   if (isUseHelpersQuestion(approval)) return helpersQuestionLines(approval, width, rows, pager);
@@ -53,10 +54,11 @@ export function approvalLines(
     ? `${CLAUDE_APPROVAL_KEYS}${pager === null ? "" : ` · ${pager}`}`
     : `a once · s this session · w always (saves a rule) · e edit · d deny${pager === null ? "" : ` · ${pager}`}`;
   const source = claude ? CLAUDE_RULES : approval.source;
+  const shellNote = unsandboxed && approval.name === "shell" ? " · no sandbox here, every shell command asks" : "";
   return [
     { text: fit(approvalQuestion(approval.name, approval.args) ?? `Allow ${call}?`, width), bold: true, tone: "question" },
     ...shown.map((line) => ({ text: line.text, tone: line.tone })),
-    { text: fit(`asked by ${source}${scrolls ? ` · diff ${diff.length} lines` : ""}`, width), dim: true },
+    { text: fit(`asked by ${source}${shellNote}${scrolls ? ` · diff ${diff.length} lines` : ""}`, width), dim: true },
     { text: fit(scrolls ? `${keys} · ↑↓ scroll` : keys, width) },
   ];
 }

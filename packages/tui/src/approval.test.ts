@@ -86,3 +86,11 @@ test("a pager ends the keys line when several questions wait", () => {
   const lines = approvalLines(pending({ name: "read_file", args: { path: "notes.txt" } }), 120, APPROVAL_ROWS, 0, "1 of 2 · tab next");
   assert.equal(lines.at(-1)?.text, "a once · s this session · w always (saves a rule) · e edit · d deny · 1 of 2 · tab next");
 });
+
+test("without a sandbox the shell question says every shell command asks", () => {
+  const shell = pending({ name: "shell", args: { command: "ls" } });
+  const text = (lines: ReturnType<typeof approvalLines>) => lines.map((line) => line.text).join("\n");
+  assert.ok(text(approvalLines(shell, 120, APPROVAL_ROWS, 0, null, false, true)).includes("every shell command asks"));
+  assert.ok(!text(approvalLines(shell, 120)).includes("no sandbox"));
+  assert.ok(!text(approvalLines(pending({}), 120, APPROVAL_ROWS, 0, null, false, true)).includes("no sandbox"));
+});

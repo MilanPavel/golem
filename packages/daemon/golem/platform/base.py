@@ -66,6 +66,8 @@ class Platform(Protocol):
     sandbox_kind: SandboxKind
     notifications: bool
     """True when the daemon can post a desktop notification."""
+    notifier: str
+    """The program that posts it, such as ``osascript`` or ``notify-send``, or ``none``."""
     native_secrets: bool
     """True when API keys live in the system keychain."""
     folder_dialog: bool
@@ -88,4 +90,8 @@ class Platform(Protocol):
 
     def ollama_install_hint(self) -> str:
         """The shell command that installs Ollama."""
+        ...
+
+    def ollama_start_hint(self) -> str:
+        """What the user does to start an installed Ollama by hand."""
         ...

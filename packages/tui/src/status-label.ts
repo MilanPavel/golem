@@ -79,6 +79,7 @@ export const STATUS_PRIORITY = {
   title: 80,
   model: 60,
   local: 59,
+  sandbox: 59,
   route: 59,
   mode: 58,
   plan: 59,
@@ -255,6 +256,11 @@ export function contextTone(context: LiveContext | null): StatusTone {
   return level === "full" ? "alert" : level === "high" ? "warn" : "dim";
 }
 
+/** `no sandbox` when shell commands run unconfined, empty when the daemon confines them or has not said. */
+export function sandboxLabel(sandbox: string | null): string {
+  return sandbox === "none" ? "no sandbox" : "";
+}
+
 export function statusSegments(input: {
   connection: string;
   title: string;
@@ -291,6 +297,8 @@ export function statusSegments(input: {
   helpers?: string;
   /** `local only` while the session's folder stays on this Mac. */
   localOnly?: string;
+  /** `no sandbox` when the daemon confines shell commands by nothing (`daemon.status.sandbox` is `none`). */
+  sandbox?: string;
 }): StatusSegment[] {
   return [
     segment("connection", input.connection, STATUS_PRIORITY.connection, "connection", true),
@@ -304,6 +312,7 @@ export function statusSegments(input: {
     segment("helpers", input.helpers ?? "", STATUS_PRIORITY.helpers, "fresh"),
     segment("plan", input.plan === true ? "◇ plan" : "", STATUS_PRIORITY.plan, "fresh"),
     segment("local", input.localOnly ?? "", STATUS_PRIORITY.local, "warn"),
+    segment("sandbox", input.sandbox ?? "", STATUS_PRIORITY.sandbox, "warn"),
     segment("tune", input.tune ?? "", STATUS_PRIORITY.tune, "dim"),
     segment("skills", skillsLabel(input.skills ?? [], input.skippedSkills ?? []), STATUS_PRIORITY.skills, "dim"),
     segment("notes", input.notes === undefined || input.notes === "" ? "" : `💬 ${input.notes}`, STATUS_PRIORITY.notes, "warn"),

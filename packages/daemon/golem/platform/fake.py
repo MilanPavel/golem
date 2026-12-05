@@ -58,11 +58,13 @@ class FakePlatform:
     name: str = "fake"
     sandbox_kind: SandboxKind = "none"
     notifications: bool = False
+    notifier: str = "none"
     native_secrets: bool = False
     folder_dialog: bool = False
     home: Path = Path("/fake/home/.golem")
     pipe: str | None = None
     install_hint: str = "fake-install ollama"
+    start_hint: str = "fake-start ollama"
     binaries: tuple[str, ...] = ()
     fake_service: FakeService = field(default_factory=FakeService)
 
@@ -83,3 +85,6 @@ class FakePlatform:
 
     def ollama_install_hint(self) -> str:
         return self.install_hint
+
+    def ollama_start_hint(self) -> str:
+        return self.start_hint

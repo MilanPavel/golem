@@ -251,7 +251,10 @@ def test_a_stopped_ollama_golem_may_not_start_fails_with_a_fix(tmp_path: Path) -
     ("config", "fix"),
     [
         ("", "golem tui, then /setup installs it, or brew install ollama"),
-        ("[ollama]\nstart = false\n", "brew install ollama && brew services start ollama"),
+        (
+            "[ollama]\nstart = false\n",
+            "brew install ollama && brew services start ollama, or open the Ollama app",
+        ),
     ],
 )
 def test_without_ollama_installed_the_fix_installs_it(
