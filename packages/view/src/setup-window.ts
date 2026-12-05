@@ -273,8 +273,8 @@ function options<T>(choices: readonly Choice<T>[], selected: number): SetupLine[
 
 // Service
 
-/** Who runs the service when it answers: launchd, this window, or someone else (a checkout's `uv run`). */
-export type ServiceRunner = "launchd" | "window" | "other";
+/** Who runs the service when it answers: the service manager, this window, or someone else (a checkout's `uv run`). */
+export type ServiceRunner = "service" | "window" | "other";
 
 export type ServiceChoice = "install" | "session" | "keep" | "remove" | "retry" | "log" | "quit";
 
@@ -315,7 +315,7 @@ export function serviceChoices(state: ServiceState): Choice<ServiceChoice>[] {
           { id: "session", label: "Only while this terminal is open", detail: "" },
         ];
       }
-      if (state.runner === "launchd") {
+      if (state.runner === "service") {
         return [
           { id: "keep", label: "Keep it", detail: "" },
           { id: "session", label: "Only while a terminal is open", detail: "" },
@@ -344,7 +344,7 @@ export function serviceChoices(state: ServiceState): Choice<ServiceChoice>[] {
 }
 
 const RUNNER_TEXT: Record<ServiceRunner, string> = {
-  launchd: "Service is running and starts at login.",
+  service: "Service is running and starts at login.",
   window: "Service is running while this terminal is open.",
   other: "Service is running, started by hand.",
 };
@@ -433,7 +433,7 @@ export function pressService(state: ServiceState, key: PanelKey, now: number): {
   }
   if (key === "back") {
     // Esc on the question to remove goes back to the question; elsewhere the window decides.
-    return state.phase === "confirm" ? { state: askService("launchd"), effect: none } : { state, effect: none };
+    return state.phase === "confirm" ? { state: askService("service"), effect: none } : { state, effect: none };
   }
   const choices = serviceChoices(state);
   if (key !== "enter") {
@@ -447,7 +447,7 @@ export function pressService(state: ServiceState, key: PanelKey, now: number): {
       return { state: { phase: "starting", how: "session", agent: false, since: now }, effect: { kind: "session" } };
     case "keep":
       return state.phase === "confirm"
-        ? { state: askService("launchd"), effect: none }
+        ? { state: askService("service"), effect: none }
         : { state, effect: { kind: "done" } };
     case "remove":
       return state.phase === "confirm"
@@ -628,7 +628,7 @@ export function serviceRow(runner: ServiceRunner | null, version: string): Setup
   if (runner === null) {
     return { part: "service", name: "service", state: "fail", detail: "not running", action: null };
   }
-  const how = runner === "launchd" ? "starts at login" : runner === "window" ? "this terminal only" : "started by hand";
+  const how = runner === "service" ? "starts at login" : runner === "window" ? "this terminal only" : "started by hand";
   const shown = version.length > 0 ? ` · ${version}` : "";
   return { part: "service", name: "service", state: "ok", detail: `running · ${how}${shown}` };
 }

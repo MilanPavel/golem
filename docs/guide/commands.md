@@ -72,7 +72,7 @@ golem has commands in two places: `golem …` in your shell, and `/…` inside t
 | `golem ask --detach "<prompt>"` | Starts the session and prints its id at once. The work goes on without this window. Open it later with `golem open <id>` |
 | `golem open <id> [--web \| --notified]` | Opens the terminal chat on that session. With `--web`, opens the web page at that session. With `--notified`, opens the place `[notifications] open_in` names (the web page by default, the terminal when the web service is not installed). A notification banner shows this command, because clicking the banner does not open golem |
 | `golem web` | The same as `golem`, kept as an alias |
-| `golem web install` / `uninstall` | Keeps the web page running at login (a launchd job), or removes that job |
+| `golem web install` / `uninstall` | Keeps the web page running at login (a launchd job on a Mac, a systemd user unit on Linux), or removes that job |
 | `golem web logout` | Signs every browser out of the web UI |
 
 `golem` and `golem web` take three options:

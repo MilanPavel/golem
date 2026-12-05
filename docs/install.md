@@ -4,7 +4,21 @@ A step-by-step guide for a new user. It takes about five minutes, plus the model
 
 ## Linux
 
-Each release also has `golem-<version>-linux-x64.tar.gz` and `golem-<version>-linux-arm64.tar.gz`, with the same layout as the Mac archive: `bin/golem` and `libexec/golem-daemon/`. Unpack one and run `bin/golem`. They are for servers and for trying golem; there is no Linux install guide yet. Not there yet: no systemd service unit (start the daemon yourself with `golem daemon start`), no Homebrew formula for Linux, and no sandbox, so every shell command asks first.
+Each release has `golem-<version>-linux-x64.tar.gz` and `golem-<version>-linux-arm64.tar.gz`, with the same layout as the Mac archive: `bin/golem` and `libexec/golem-daemon/`. Nothing here needs `sudo`: everything goes in your own folders.
+
+```bash
+mkdir -p ~/.local/opt ~/.local/bin
+tar -xzf golem-<version>-linux-x64.tar.gz -C ~/.local/opt
+ln -sf ~/.local/opt/golem-<version>-linux-x64/bin/golem ~/.local/bin/golem
+golem daemon install
+```
+
+Make sure `~/.local/bin` is on your `PATH`. `golem daemon install` writes a systemd user unit, `~/.config/systemd/user/golem-daemon.service`, and starts it. `golem web install` does the same for the web page (`golem-web.service`), and `golem install` does both. `golem uninstall` removes both units; `~/.golem` stays.
+
+- **Logs:** `journalctl --user -u golem-daemon` (the page's logs are in `~/.golem/logs/web.stdout.log` and `web.stderr.log`).
+- **Without linger, the service runs only while you are logged in.** systemd stops your user services when your last session ends. To keep golem running after you log out, run `loginctl enable-linger` yourself; golem never turns it on for you.
+- **No user systemd** (a container, some minimal setups): `golem daemon install` fails with the systemctl message. Run `golem-daemon run` yourself, or use the container image below.
+- Not there yet: no Homebrew formula for Linux, and no sandbox, so every shell command asks first. `golem doctor` checks the unit.
 
 ## What you need
 
@@ -58,7 +72,7 @@ With Enter, the page then opens from a bookmark with no terminal. Without the qu
 golem install
 ```
 
-That writes two launchd jobs: `dev.golem.daemon` (the service) and `dev.golem.web` (the page, logs in `~/.golem/logs/web.stdout.log` and `web.stderr.log`). `golem daemon install` and `golem web install` install one of them. `golem uninstall` removes both, and `~/.golem` stays.
+On a Mac, that writes two launchd jobs: `dev.golem.daemon` (the service) and `dev.golem.web` (the page, logs in `~/.golem/logs/web.stdout.log` and `web.stderr.log`). `golem daemon install` and `golem web install` install one of them. `golem uninstall` removes both, and `~/.golem` stays.
 
 ## 3. Choose a model
 

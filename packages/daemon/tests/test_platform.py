@@ -11,7 +11,7 @@ from golem import platform as seam
 from golem.config import PolicyRule
 from golem.paths import resolve_paths
 from golem.permissions.engine import Call, Rule, check
-from golem.platform import ServiceError, current, use
+from golem.platform import current, use
 from golem.platform.fake import FakePlatform
 from golem.platform.home import default_home
 
@@ -33,11 +33,9 @@ def test_current_follows_sys_platform(monkeypatch: pytest.MonkeyPatch) -> None:
     assert current().sandbox_kind == "none"
 
 
-def test_linux_stub_has_no_service(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_linux_service_is_systemd(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
-    with pytest.raises(ServiceError, match="macOS-only"):
-        current().service.install()
-    assert current().service.installed_program() is None
+    assert current().service.name == "systemd"
 
 
 def test_fake_platform_drives_home_endpoint_and_service(tmp_path: Path) -> None:

@@ -47,6 +47,6 @@ test("findOnPath walks PATH in order", () => {
 
 test("only macOS has a service manager so far", () => {
   assert.equal(serviceManager("darwin"), "launchd");
-  assert.equal(serviceManager("linux"), "none");
+  assert.equal(serviceManager("linux"), "systemd");
   assert.equal(serviceManager("win32"), "none");
 });

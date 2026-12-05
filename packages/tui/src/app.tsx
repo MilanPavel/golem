@@ -3326,7 +3326,7 @@ export function App({
     };
   }
 
-  /** Who runs the service that answers: launchd, this terminal, or someone else. Null when none answers. */
+  /** Who runs the service that answers: the service manager, this terminal, or someone else. Null when none answers. */
   function serviceRunner(): ServiceRunner | null {
     if (connectionRef.current.status !== "connected") {
       return null;
@@ -3334,7 +3334,7 @@ export function App({
     if (windowDaemon.current !== null && !windowDaemon.current.exited()) {
       return "window";
     }
-    return service?.installed() === true ? "launchd" : "other";
+    return service?.installed() === true ? "service" : "other";
   }
 
   /**
@@ -4310,7 +4310,7 @@ export function App({
         return toolsView(ui.tools);
       case "ready": {
         const runner = serviceRunner();
-        const service = runner === "launchd" ? "running, starts at login" : runner === "window" ? "running while this terminal is open" : "running";
+        const service = runner === "service" ? "running, starts at login" : runner === "window" ? "running while this terminal is open" : "running";
         return { lines: readyLines({
             service,
             ...(ui.ready ?? { engine: "", model: "" }),

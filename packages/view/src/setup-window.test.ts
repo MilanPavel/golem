@@ -190,16 +190,16 @@ test("a failed start offers retry, the log, and quit with the next command", () 
 });
 
 test("run setup again keeps the service, or removes it after asking", () => {
-  const running = askService("launchd");
+  const running = askService("service");
   assert.deepEqual(pressService(running, "enter", 0).effect, { kind: "done" });
   const remove = pressService(pressService(pressService(running, "down", 0).state, "down", 0).state, "enter", 0);
   assert.equal(remove.state.phase, "confirm");
   assert.deepEqual(remove.effect, { kind: "none" });
   // The question starts on Keep it, so a quick Enter removes nothing.
-  assert.deepEqual(pressService(remove.state, "enter", 0).state, askService("launchd"));
+  assert.deepEqual(pressService(remove.state, "enter", 0).state, askService("service"));
   const sure = pressService(remove.state, "up", 0).state;
   assert.deepEqual(pressService(sure, "enter", 0).effect, { kind: "remove" });
-  assert.deepEqual(pressService(remove.state, "back", 0).state, askService("launchd"));
+  assert.deepEqual(pressService(remove.state, "back", 0).state, askService("service"));
   const other: ServiceState = askService("other");
   assert.deepEqual(pressService(pressService(other, "down", 0).state, "enter", 0).effect, { kind: "install" });
 });
@@ -231,7 +231,7 @@ const ROWS: SetupRow[] = [
 ];
 
 test("the overview puts golem's own Service row first, folds healthy tools, and hides a fine config", () => {
-  const lines = overviewRows(ROWS, serviceRow("launchd", "0.5.0"));
+  const lines = overviewRows(ROWS, serviceRow("service", "0.5.0"));
   assert.deepEqual(
     lines.map((line) => (line.kind === "row" ? `${line.mark} ${line.label} ${line.text}` : line.kind)),
     [
@@ -270,7 +270,7 @@ test("the overview offers Add tools only when the user config has no MCP servers
   for (const facts of [{ ollamaRunning: true, mcpEmpty: false }, { ollamaRunning: true }, undefined]) {
     assert.ok(!overviewChoices(ROWS, undefined, facts).some((choice) => choice.label === "Add tools"));
   }
-  const lines = overviewLines(ROWS, serviceRow("launchd", "0.5.0"), 0, null, { ollamaRunning: true, mcpEmpty: true });
+  const lines = overviewLines(ROWS, serviceRow("service", "0.5.0"), 0, null, { ollamaRunning: true, mcpEmpty: true });
   assert.ok(lines.some((line) => line.kind === "option" && line.label === "Add tools"));
 });
 

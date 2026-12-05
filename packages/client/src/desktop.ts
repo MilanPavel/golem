@@ -88,7 +88,8 @@ export function clipboardProgram(
   return null;
 }
 
-/** The service manager that keeps a per-user job running: launchd on macOS, none elsewhere yet (8.2 adds systemd). */
-export function serviceManager(platform: NodeJS.Platform = process.platform): "launchd" | "none" {
-  return platform === "darwin" ? "launchd" : "none";
+/** The service manager that keeps a per-user job running: launchd on macOS, systemd (--user) on Linux, none elsewhere yet. */
+export function serviceManager(platform: NodeJS.Platform = process.platform): "launchd" | "systemd" | "none" {
+  if (platform === "darwin") return "launchd";
+  return platform === "linux" ? "systemd" : "none";
 }

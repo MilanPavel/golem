@@ -6,7 +6,7 @@ import {
   type Gate,
   gateService,
   LATER,
-  NO_ANSWER,
+  noAnswer,
   NO_PAGE,
   PAGE_STARTED,
   QUESTION,
@@ -135,7 +135,7 @@ test("a failed install exits non-zero, and its own error is all that is printed"
 test("an installed daemon that never answers points at the logs", async () => {
   const gate = fake({ choice: "install", comesUp: false });
   assert.deepEqual(await gateService(gate), { kind: "exit", code: 1 });
-  assert.deepEqual(gate.output, [STARTING, NO_ANSWER]);
+  assert.deepEqual(gate.output, [STARTING, noAnswer()]);
 });
 
 test("n starts a daemon for this window and hands it back to be stopped", async () => {
@@ -189,4 +189,10 @@ test("Enter and y mean yes, n means this window, q, Esc, and Ctrl-C quit", () =>
   for (const key of ["x", " ", "1"]) {
     assert.equal(choiceForKey(key), null);
   }
+});
+
+test("the no-answer hint names the logs of the service manager", () => {
+  assert.match(noAnswer("launchd"), /logs\/launchd\.stderr\.log in ~\/\.golem/);
+  assert.match(noAnswer("systemd"), /journalctl --user -u golem-daemon\./);
+  assert.doesNotMatch(noAnswer("systemd"), /launchd/);
 });
