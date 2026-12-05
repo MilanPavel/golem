@@ -5,29 +5,91 @@
     <title>Golem</title>
     <meta name="color-scheme" content="light dark" />
     <style>
-      body { font: 14px/1.5 -apple-system, system-ui, sans-serif; margin: 0; height: 100vh; display: grid; place-items: center; text-align: center; }
+      /* Tokens copied from packages/web/src/styles/tokens.css, so the first run looks like the web UI. */
+      :root {
+        color-scheme: light dark;
+        --color-bg: light-dark(#F3F2EF, #15120F);
+        --color-surface: light-dark(#FBFAF8, #1D1915);
+        --color-ink: light-dark(#1D1A17, #EEE7DF);
+        --color-muted: light-dark(#57524C, #B5ACA2);
+        --color-faint: light-dark(#6C665F, #8F877E);
+        --color-line: light-dark(#DEDAD3, #2C2621);
+        --color-line-strong: light-dark(#C9C3BA, #3B332C);
+        --color-clay: light-dark(#C4783A, #D08549);
+        --color-clay-soft: light-dark(#F1E2D4, #2E2118);
+        --color-on-clay: light-dark(#2A1408, #0E0704);
+        --font-ui: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+      }
+      body { font: 0.875rem/1.5 var(--font-ui); color: var(--color-ink); background: var(--color-bg); margin: 0; height: 100vh; display: grid; place-items: center; text-align: center; }
       main { max-width: 28rem; padding: 2rem; }
-      h1 { font-size: 1.1rem; font-weight: 600; margin: 0 0 0.5rem; }
-      p { margin: 0 0 1rem; opacity: 0.75; white-space: pre-wrap; }
-      button { font: inherit; padding: 0.4rem 1rem; }
+      h1 { font-size: 1.5rem; line-height: 1.25; font-weight: 600; margin: 0 0 0.5rem; }
+      p { margin: 0 0 1rem; color: var(--color-muted); white-space: pre-wrap; }
+      button { font: inherit; padding: 0.4rem 1rem; border-radius: 0.5rem; border: 1px solid var(--color-line-strong); background: var(--color-surface); color: var(--color-ink); }
+      button.primary { background: var(--color-clay); border-color: var(--color-clay); color: var(--color-on-clay); }
+      #firstrun { text-align: left; }
+      #firstrun h1, #firstrun > p { text-align: center; }
+      label.choice { display: block; border: 1px solid var(--color-line); background: var(--color-surface); border-radius: 0.75rem; padding: 0.75rem 1rem; margin: 0 0 0.5rem; cursor: pointer; }
+      label.choice:has(input:checked) { border-color: var(--color-clay); background: var(--color-clay-soft); }
+      label.choice b { font-weight: 600; }
+      label.choice span { display: block; color: var(--color-muted); font-size: 0.8125rem; margin-left: 1.5rem; }
+      label.choice input { margin: 0 0.5rem 0 0; accent-color: var(--color-clay); }
+      .row { display: flex; justify-content: space-between; margin-top: 1rem; }
       [hidden] { display: none; }
     </style>
   </head>
   <body>
     <main>
+      <div id="plain">
       <h1 id="title">Starting golem…</h1>
       <p id="message"></p>
       <button id="start" hidden>Start golem</button>
+      </div>
+      <section id="firstrun" hidden>
+        <h1>Golem runs in the background</h1>
+        <p>So a chat keeps going when you close this window. Nothing here needs an admin password.</p>
+        <label class="choice">
+          <b><input type="radio" name="choice" value="login" checked />Start now and when I log in</b>
+          <span id="login-note">A user service. Turn it off any time with Stop Golem in the menu.</span>
+        </label>
+        <label class="choice">
+          <b><input type="radio" name="choice" value="app" />Only while this app is open</b>
+          <span>golem stops when you quit the app.</span>
+        </label>
+        <div class="row">
+          <button id="quit">Quit</button>
+          <button id="continue" class="primary">Continue</button>
+        </div>
+      </section>
     </main>
     <script>
       const { invoke } = window.__TAURI__.core;
       const title = document.getElementById("title");
       const message = document.getElementById("message");
       const start = document.getElementById("start");
+      const firstrun = document.getElementById("firstrun");
+      const loginNote = document.getElementById("login-note");
+      let shown = "";
 
       // The shell keeps the state: "starting" or "down". When the page is up, it navigates away.
       async function refresh() {
         const status = await invoke("status");
+        if (status.state === "firstrun") {
+          if (shown !== "firstrun") {
+            shown = "firstrun";
+            const info = await invoke("first_run_info");
+            if (info.move_to) {
+              loginNote.textContent = "The app is not in a stable place. It moves to " + info.move_to + " first, so the service keeps working after updates, then restarts.";
+            }
+            document.getElementById("plain").hidden = true;
+            firstrun.hidden = false;
+          }
+          return;
+        }
+        if (shown === "firstrun") {
+          shown = "";
+          firstrun.hidden = true;
+          document.getElementById("plain").hidden = false;
+        }
         const down = status.state === "down";
         title.textContent = down ? "golem is not running" : "Starting golem…";
         message.textContent = status.message;
@@ -38,6 +100,14 @@
         start.hidden = true;
         title.textContent = "Starting golem…";
         invoke("start_golem");
+      });
+
+      function choose(choice) {
+        invoke("first_run_choose", { choice });
+      }
+      document.getElementById("quit").addEventListener("click", () => choose("quit"));
+      document.getElementById("continue").addEventListener("click", () => {
+        choose(document.querySelector('input[name="choice"]:checked').value);
       });
 
       refresh();
