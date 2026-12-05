@@ -32,6 +32,7 @@ import { runModelsBench } from "./models-bench.ts";
 import { runModelsCheck } from "./models-check.ts";
 import { formatSkills } from "./format-skills.ts";
 import { formatStatus } from "./format-status.ts";
+import { runApprove, runStatusFlags } from "./status-command.ts";
 import { formatCliVersion } from "./format-version.ts";
 import { runningFromApp } from "./install-kind.ts";
 import { DEVICES_USAGE, parseDevicesArgs, runDevicesList, runDevicesPair, runDevicesRename, runDevicesRevoke, type DevicesDeps } from "./devices.ts";
@@ -101,7 +102,7 @@ const LAUNCH_AGENT = join(homedir(), "Library", "LaunchAgents", "dev.golem.daemo
 const USAGE =
   "usage: golem [--port N] [--no-open] [--json] | golem tui\n" +
   "       golem install | golem uninstall\n" +
-  "       golem --version | golem --help | golem status | golem doctor [--mcp]\n" +
+  "       golem --version | golem --help | golem status [--json] | golem status --watch --json | golem approve <id> allow|deny | golem doctor [--mcp]\n" +
   "       golem claude-code hooks install|remove|status\n" +
   "       golem daemon install|start|stop|restart|uninstall|logs\n" +
   "       golem auth set <provider> [--no-check] | golem auth remove <provider> | golem auth list | golem models [--refresh] | golem models score --reset <ref> | golem models check <model> | golem models check --parallel [--engine <id>] <model> | golem cost\n" +
@@ -115,7 +116,7 @@ const USAGE =
   "       golem ask \"<prompt>\" [--folder <dir>] [--model <profile>] [--skill <name>] [--detach] | golem open <id> [--web | --notified]\n" +
   "       golem config show [--resolved] | golem config edit [--project] | golem skills [list] | golem skills check <path>\n" +
   "       golem skills new <name> [--project] [--description \"…\"] | golem skills edit <name>\n" +
-  "       golem routines [list] | golem routines run <name> [--folder <dir>] [--wait] | golem routines pause <name> | golem routines resume <name> | golem routines edit\n" +
+  "       golem routines [list] | golem routines run <name> [--folder <dir>] [--wait] | golem routines pause <name>|--all | golem routines resume <name>|--all | golem routines edit\n" +
   "       golem workflow [list] | golem workflow starters | golem workflow add <starter> [--folder PATH] [--routine] | golem workflow check <name|id> | golem workflow run <name|id> [--input k=v]… [--model NAME] | golem workflow status <workflow_run_id> | golem workflow resume <workflow_run_id> [--model NAME] | golem workflow answer <workflow_run_id> [--key K] [--edit TEXT | --reject]\n" +
   "       golem coding bench <profile-or-model> [--task <name>]\n" +
   "       golem web [--port N] [--no-open] [--json] (the same as golem) | golem web serve [--port N]\n" +
@@ -142,6 +143,12 @@ async function run(args: string[]): Promise<number> {
   if (route?.kind === "web") {
     if (route.hint) process.stderr.write(`${TUI_HINT}\n`);
     return openWeb(route.args);
+  }
+  if (command === "approve") {
+    return runApprove(rest);
+  }
+  if (command === "status" && rest.length > 0) {
+    return runStatusFlags(rest);
   }
   if (command === "status") {
     return runStatus();
