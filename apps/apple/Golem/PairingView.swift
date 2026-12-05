@@ -5,10 +5,8 @@ struct PairingView: View {
     let model: AppModel
     let message: String?
 
-    #if DEBUG
     @State private var pasting = false
     @State private var pasted = ""
-    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -39,17 +37,14 @@ struct PairingView: View {
 
             Spacer(minLength: 0)
 
-            #if DEBUG
-            // The Simulator has no camera. Not in a release build.
+            // The way in when the camera cannot be used (and in the Simulator).
             Button("Paste pair link") { pasting = true }
                 .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("pair.paste")
-            #endif
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        #if DEBUG
         .sheet(isPresented: $pasting) {
             PasteLinkSheet(text: $pasted) {
                 pasting = false
@@ -57,11 +52,9 @@ struct PairingView: View {
                 pasted = ""
             }
         }
-        #endif
     }
 }
 
-#if DEBUG
 private struct PasteLinkSheet: View {
     @Binding var text: String
     let submit: () -> Void
@@ -92,7 +85,6 @@ private struct PasteLinkSheet: View {
         }
     }
 }
-#endif
 
 /// Used while the relay and the Mac are being reached.
 struct WaitingView: View {
