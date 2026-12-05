@@ -11,7 +11,7 @@ import { PixelGolem } from "../../ui/pixel-golem.tsx";
 type Install = NonNullable<SetupStatusResult["install"]>;
 type Facts = Pick<SetupStatusResult, "install" | "paths" | "jobs">;
 
-const KIND_WORDS: Record<Install["method"], string> = { homebrew: "homebrew", script: "install script", dev: "dev checkout" };
+const KIND_WORDS: Record<Install["method"], string> = { homebrew: "homebrew", app: "desktop app", script: "install script", dev: "dev checkout" };
 const TICK_MS = 30_000;
 
 /** `just now`, or how many minutes (then hours) ago the status was read. */

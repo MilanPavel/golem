@@ -29,15 +29,19 @@ export interface DoctorInput {
   readStatus: () => Promise<DaemonStatus | null>;
   /** The web job's line, which only the CLI can see. */
   web?: () => Promise<Check>;
+  /** How golem was installed, when it is not the usual Homebrew or archive tree (the desktop app). */
+  install?: string;
 }
 
 export async function runDoctor(input: DoctorInput): Promise<Check[]> {
   const running = runningCheck(input.cliVersion, await input.readStatus());
   const web = input.web === undefined ? [] : [await input.web()];
+  const kind: Check[] =
+    input.install === undefined ? [] : [{ name: "install", status: "ok", detail: input.install }];
   const { located } = input;
   if ("error" in located) {
     const fix = "brew reinstall golem, or set GOLEM_DAEMON to the daemon's path";
-    return [{ name: "daemon", status: "fail", detail: located.error, fix }, running, ...web];
+    return [...kind, { name: "daemon", status: "fail", detail: located.error, fix }, running, ...web];
   }
   const found: Check = { name: "daemon", status: "ok", detail: [located.command, ...located.args].join(" ") };
   let checks: Check[];
@@ -45,12 +49,12 @@ export async function runDoctor(input: DoctorInput): Promise<Check[]> {
     checks = await input.daemonChecks(located);
   } catch (error) {
     const detail = `its checks did not run: ${error instanceof Error ? error.message : String(error)}`;
-    return [found, running, ...web, { name: "checks", status: "fail", detail, fix: "golem daemon logs" }];
+    return [...kind, found, running, ...web, { name: "checks", status: "fail", detail, fix: "golem daemon logs" }];
   }
   // The running daemon reads best right after the service that starts it, and the page after it.
   const service = checks.findIndex((check) => check.name === "service");
   checks.splice(service + 1, 0, running, ...web);
-  return [found, ...checks];
+  return [...kind, found, ...checks];
 }
 
 export function runningCheck(cliVersion: string, status: DaemonStatus | null): Check {

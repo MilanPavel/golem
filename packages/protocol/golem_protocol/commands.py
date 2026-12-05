@@ -5851,7 +5851,7 @@ class SetupRow(BaseModel):
     target: str | None = Field(default=None, min_length=1)
 
 
-InstallMethod = Literal["homebrew", "script", "dev"]
+InstallMethod = Literal["homebrew", "app", "script", "dev"]
 
 
 class SetupInstall(BaseModel):

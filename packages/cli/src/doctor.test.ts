@@ -53,6 +53,14 @@ test("a checkout's daemon shows the uv command that runs it", async () => {
   assert.equal(checks[0]?.detail, "uv run --project /src/golem python -m golem");
 });
 
+test("the desktop app's install kind comes first, and other installs add no line", async () => {
+  const input = { cliVersion: "0.2.0", located: DAEMON, daemonChecks: async () => FROM_DAEMON, readStatus: async () => status("0.2.0") };
+  const app = await runDoctor({ ...input, install: "app (the desktop app)" });
+  assert.deepEqual(app[0], { name: "install", status: "ok", detail: "app (the desktop app)" });
+  const plain = await runDoctor(input);
+  assert.equal(plain.some((check) => check.name === "install"), false);
+});
+
 test("without a daemon executable, only what the CLI can see is checked", async () => {
   const checks = await runDoctor({
     cliVersion: "0.2.0",

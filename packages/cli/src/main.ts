@@ -32,6 +32,7 @@ import { runModelsCheck } from "./models-check.ts";
 import { formatSkills } from "./format-skills.ts";
 import { formatStatus } from "./format-status.ts";
 import { formatCliVersion } from "./format-version.ts";
+import { runningFromApp } from "./install-kind.ts";
 import { DEVICES_USAGE, parseDevicesArgs, runDevicesList, runDevicesPair, runDevicesRename, runDevicesRevoke, type DevicesDeps } from "./devices.ts";
 import { DATA_HELP, parseDataArgs } from "./data-command.ts";
 import { runDataAdd, runDataDescribe, runDataExport, runDataList, runDataNotes, runDataQuery, runDataRefresh, runDataSnapshot, runQueriesList, runQueriesRemove, runQueriesRun, runQueriesSave, type DataDeps } from "./data-run.ts";
@@ -1120,7 +1121,7 @@ async function runMcpAddWithOptions(parsed: Extract<McpArgs, { kind: "add" }>): 
 }
 
 async function runVersion(): Promise<number> {
-  process.stdout.write(`${formatCliVersion(GOLEM_VERSION, await readDaemonVersion())}\n`);
+  process.stdout.write(`${formatCliVersion(GOLEM_VERSION, await readDaemonVersion(), runningFromApp() ? "app" : null)}\n`);
   return 0;
 }
 
@@ -1179,6 +1180,7 @@ async function runDoctorCommand(mcp: boolean): Promise<number> {
       ),
     readStatus: readDaemonStatus,
     web: webJobCheck,
+    ...(runningFromApp() ? { install: "app (the desktop app)" } : {}),
   });
   process.stdout.write(`${formatDoctor(checks)}\n`);
   return doctorExitCode(checks);

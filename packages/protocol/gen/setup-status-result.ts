@@ -2,7 +2,7 @@
 
 export type Binary = string | null;
 export type DaemonBinary = string;
-export type Method = 'homebrew' | 'script' | 'dev';
+export type Method = 'homebrew' | 'app' | 'script' | 'dev';
 export type Version = string;
 export type Label = string;
 export type Loaded = boolean;
