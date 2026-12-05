@@ -75,9 +75,32 @@ flowchart LR
 ```
 
 - The release has `golem-<version>-<os>-<arch>.tar.gz` and a `.sha256` for each of `darwin-arm64` (signed, built on `macos-15`), `linux-x64` (`ubuntu-24.04`) and `linux-arm64` (`ubuntu-24.04-arm`). An archive unpacks to one folder, `golem-<version>-<os>-<arch>/`. The three builds run side by side and upload their archive as a workflow artifact; one `draft` job makes the draft release from them. Only the Mac build runs `just check` and signs. Each archive is verified on its own kind of runner, and only the `darwin-arm64` checksum goes to the Homebrew formula.
+- The Mac build also makes `Golem.app` ([ADR-066](../adr/066-desktop-app.md)) from the signed tree and ships it as a DMG. See [The Mac app](#the-mac-app).
 - The notes are the tag's `CHANGELOG.md` section, printed by `scripts/changelog.sh notes`. A tag pushed by hand, without a section, fails in the first step, before anything is built.
 - A tag with a `-`, such as `v0.2.0-rc.1`, makes a prerelease.
 - Nothing is published until a clean runner has checked the exact files users download. If a job fails, the draft stays. Fix the cause, then re-run the workflow. The build replaces the draft's files, and its notes with the current `CHANGELOG.md` section of the tagged commit. A published release is never replaced; release a new version.
+
+### The Mac app
+
+The `build` job, after the archive, runs `just desktop` with the tree it just signed, so the app carries the release tree byte for byte, then:
+
+| Step | What it does |
+|---|---|
+| Sign the app | `scripts/package_app.sh sign`: checks the signatures inside the tree (`sign_dist.py check`), then signs the bundle. The tree is not signed again, so its entitlements stay. The shell needs none. In `devid` mode: hardened runtime and Apple's timestamp |
+| Size budget | `scripts/check_app.py size`: fails when the app is more than 15 MB larger than its tree. Today the shell adds 3.6 MB. Prints both sizes |
+| DMG | `scripts/package_app.sh dmg`: `Golem.app` and an Applications link, lzma-compressed (about 61 MB for a 178 MB app) |
+| Notarize (`devid`) | `scripts/notarize.sh` on the DMG, then `xcrun stapler staple` and `validate`. The checksum is made after stapling |
+
+The release gets `Golem-<version>-darwin-arm64.dmg` and its `.sha256`. A separate `verify-app` job, on a fresh runner, downloads them, marks the DMG as quarantined like a browser does, mounts it, copies the app out, and runs `check_app.py verify` (bundle signature, the tree's signatures, the identifier, `golem --version` of the tree inside) and `smoke_dist.py` on that tree. In `devid` mode it also runs `stapler validate`, `spctl --assess --type open --context context:primary-signature` on the DMG and `spctl --assess --type execute` on the app, and checks the Team ID. `publish` waits for it.
+
+| `MACOS_SIGN_MODE` | The DMG | Stable name `Golem-darwin-arm64.dmg` | Cask |
+|---|---|---|---|
+| `devid` | notarized and stapled | published, for the download link and the cask | rendered and put in the tap's pull request |
+| `selfsigned` (no Apple notarization possible) | built and checked, **not notarized**; the release notes say so | not published | not updated |
+
+A browser download of a self-signed DMG is blocked by Gatekeeper, which is why only the versioned file is published then, with a warning in the notes. `releases/latest/download/Golem-darwin-arm64.dmg` is the link for the site.
+
+The cask `golem-app` (`packaging/homebrew/golem-app.rb.in`, rendered by `scripts/render_formula.sh <version> <sha256> <owner/repo> golem-app.rb.in`) goes to `Casks/golem-app.rb` in the same tap pull request as the formula. The formula is unchanged, except for a caveat: install the formula or the cask, not both, because they share one launchd job.
 
 ### When something goes wrong
 

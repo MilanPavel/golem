@@ -96,3 +96,47 @@ jobs:
           set -eu
           brew uninstall --formula "$FORMULA"
           test ! -e "$(brew --prefix)/bin/golem"
+
+  cask:
+    # The app. A release that was not notarized leaves the tap without a cask, and this job is skipped.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Is there a cask?
+        id: has
+        run: |
+          if [ -f Casks/golem-app.rb ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Tap this checkout
+        if: steps.has.outputs.yes == 'true'
+        run: |
+          set -eu
+          owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          taps="$(brew --repository)/Library/Taps/$owner"
+          mkdir -p "$taps"
+          ln -s "$GITHUB_WORKSPACE" "$taps/homebrew-golem"
+          brew trust "$owner/golem"
+          echo "CASK=$owner/golem/golem-app" >> "$GITHUB_ENV"
+
+      - name: Audit
+        if: steps.has.outputs.yes == 'true'
+        run: brew audit --cask --strict --online "$CASK"
+
+      # Homebrew downloads a cask with the quarantine mark, so Gatekeeper judges the app as a user's Mac does.
+      - name: Install
+        if: steps.has.outputs.yes == 'true'
+        run: |
+          set -eu
+          brew install --cask "$CASK"
+          app=/Applications/Golem.app
+          codesign --verify --deep --strict "$app"
+          spctl --assess --type execute --verbose=4 "$app"
+          "$app/Contents/Resources/golem/bin/golem" --version
+
+      - name: Uninstall
+        if: steps.has.outputs.yes == 'true'
+        run: |
+          set -eu
+          brew uninstall --cask "$CASK"
+          test ! -e /Applications/Golem.app
