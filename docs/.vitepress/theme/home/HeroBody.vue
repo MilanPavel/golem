@@ -72,11 +72,12 @@ onUnmounted(() => clearTimeout(timer));
         <HomeDownload :dl="dl" :tab="tab" />
         <a class="more" href="https://github.com/MilanPavel/golem/releases" :tabindex="tab ? undefined : -1">All downloads →</a>
       </div>
+      <div v-if="dl.cmd" class="orbrew">Or with Homebrew</div>
       <button v-if="dl.cmd" class="inst" type="button" :tabindex="tab ? undefined : -1" @click="copy">
         $ {{ BREW }} <span>{{ copied ? "copied" : "copy" }}</span>
       </button>
       <div class="plat">
-        macOS today · Linux for servers and for trying · more to come ·
+        Mac today · Linux and Windows coming soon ·
         <a :href="withBase('/guide/introduction')" :tabindex="tab ? undefined : -1">read the docs</a>
       </div>
     </div>

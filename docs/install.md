@@ -2,6 +2,22 @@
 
 A step-by-step guide for a new user. It takes about five minutes, plus the model download if you choose a local model.
 
+There are two ways to install golem on a Mac. Pick one, not both.
+
+| | The Mac app | Homebrew |
+|---|---|---|
+| What you get | `Golem.app` in the menu bar, with updates inside the app | the `golem` command in your terminal |
+| Install | [Download for Mac](https://github.com/MilanPavel/golem/releases/latest/download/Golem-darwin-arm64.dmg), open the DMG, drag Golem to Applications | `brew install milanpavel/golem/golem` |
+| Admin password | not needed | not needed once Homebrew is installed |
+
+**The Mac app.** Download the DMG (Apple silicon), drag Golem into Applications, and open it. [The desktop app](./guide/desktop-app.md) walks through the first run, the menu bar, updates, and removing it.
+
+**Homebrew.** The rest of this page installs golem with Homebrew, for the terminal.
+
+The cask `golem-app` (`brew install --cask golem-app`) installs the same Mac app as the DMG. Do not install the formula and the cask together: they share one background job. See [Living beside a Homebrew install](./guide/desktop-app.md#beside-a-homebrew-install).
+
+**Linux and Windows.** The apps for them are coming soon. Until then, Linux has the terminal version below.
+
 ## Linux
 
 Each release has `golem-<version>-linux-x64.tar.gz` and `golem-<version>-linux-arm64.tar.gz`, with the same layout as the Mac archive: `bin/golem` and `libexec/golem-daemon/`. Nothing here needs `sudo`: everything goes in your own folders.

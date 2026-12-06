@@ -393,6 +393,16 @@
 .gh .cta.tight {
   margin-top: 18px;
 }
+.gh .orbrew {
+  margin-top: 18px;
+  font: 500 11px/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.gh .orbrew + .inst {
+  margin-top: 8px;
+}
 .gh .inst {
   display: inline-flex;
   align-items: center;
