@@ -1,18 +1,16 @@
 <script setup lang="ts">
 // The hero's content, written once. HomeHero draws it in two layers: clay underneath, code on top,
 // cut by the tear. The code layer is a copy for the eye only, so its links are out of the tab order.
-import { withBase } from "vitepress";
-import { onMounted, onUnmounted, reactive, ref } from "vue";
+import { onMounted, onUnmounted, reactive } from "vue";
 import { GOLEM_CELLS, GOLEM_HEIGHT, GOLEM_WIDTH } from "../../golem.ts";
-import HomeDownload from "./HomeDownload.vue";
+import HomeInstall from "./HomeInstall.vue";
 import { reducedMotion, seeded } from "./shared.ts";
-import { useDownload } from "./useDownload.ts";
+import { useOs } from "./useOs.ts";
 
 const props = defineProps<{ layer: "clay" | "code" }>();
 
-const BREW = "brew install milanpavel/golem/golem";
 const tab = props.layer === "clay";
-const { dl } = useDownload();
+const { os, arch } = useOs();
 
 // The 9x6 grid, with a blank where the figure has none. The code layer shows a bit in each pixel.
 const rnd = seeded(7);
@@ -34,16 +32,6 @@ onMounted(() => {
   }, 160);
 });
 onUnmounted(() => clearInterval(flip));
-
-const copied = ref(false);
-let timer: ReturnType<typeof setTimeout> | undefined;
-async function copy() {
-  await navigator.clipboard?.writeText(BREW);
-  copied.value = true;
-  clearTimeout(timer);
-  timer = setTimeout(() => (copied.value = false), 1400);
-}
-onUnmounted(() => clearTimeout(timer));
 </script>
 
 <template>
@@ -68,17 +56,7 @@ onUnmounted(() => clearTimeout(timer));
         anything that matters. You choose the models: open-source ones on your own hardware, hosted frontier ones, or
         both. Then <code>golem serve</code> puts the same agent behind your own apps.
       </p>
-      <div class="cta">
-        <HomeDownload :dl="dl" :tab="tab" />
-        <a class="more" href="https://github.com/MilanPavel/golem/releases" :tabindex="tab ? undefined : -1">All downloads →</a>
-      </div>
-      <button v-if="dl.cmd" class="inst" type="button" :tabindex="tab ? undefined : -1" @click="copy">
-        $ {{ BREW }} <span>{{ copied ? "copied" : "copy" }}</span>
-      </button>
-      <div class="plat">
-        macOS today · Linux for servers and for trying · more to come ·
-        <a :href="withBase('/guide/introduction')" :tabindex="tab ? undefined : -1">read the docs</a>
-      </div>
+      <HomeInstall :os="os" :arch="arch" :tab="tab" />
     </div>
   </div>
 </template>

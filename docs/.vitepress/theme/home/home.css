@@ -39,6 +39,7 @@
   --ui: "Geist Variable", system-ui, sans-serif;
   --mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
   --disp: "Barlow Condensed", "Geist Variable", sans-serif;
+  --pixel: "Silkscreen", var(--mono);
 
   font-family: var(--ui);
   font-size: 16px;
@@ -815,5 +816,194 @@
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- the install area (ticket 25.18, from the mock's home-install.html) ---------- */
+.gh .easy {
+  margin-top: 14px;
+  font: 500 12.5px/1.4 var(--mono);
+  letter-spacing: 0.04em;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.gh .easy .ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gh .easy .ok::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.gh .clay .easy {
+  color: #4a3625;
+}
+.gh .clay .easy .ok::before {
+  background: #3f7342;
+}
+.gh .code .easy {
+  color: #bfe8cb;
+}
+.gh .code .easy .ok::before {
+  background: var(--g);
+  box-shadow: 0 0 8px var(--g);
+}
+.gh .easy .sep {
+  opacity: 0.5;
+}
+.gh .easy a {
+  text-underline-offset: 3px;
+}
+.gh .orbrew {
+  margin-top: 26px;
+  font: 500 11px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.72;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: center;
+}
+.gh .orbrew::before,
+.gh .orbrew::after {
+  content: "";
+  width: 44px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.5;
+}
+.gh .orbrew + .inst {
+  margin-top: 10px;
+}
+.gh .soonchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px dashed;
+  border-radius: 999px;
+  font: 600 11px/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.gh .clay .soonchip {
+  color: var(--clay-ink);
+}
+.gh .code .soonchip {
+  color: var(--amber);
+}
+.gh .dl.ghost {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.gh .clay .dl.ghost {
+  color: var(--umber);
+  border-color: var(--umber);
+}
+.gh .clay .dl.ghost .ic {
+  color: var(--clay-ink);
+  border-color: var(--clay-ink);
+}
+.gh .code .dl.ghost {
+  color: var(--g);
+  border-color: var(--g-line2);
+}
+.gh .code .dl.ghost .ic {
+  color: var(--g);
+  border-color: var(--g-line2);
+}
+.gh .dl .ic svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* get started, per computer */
+.gh .three {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  max-width: 900px;
+  margin: 44px auto 0;
+  text-align: left;
+  position: relative;
+  z-index: 1;
+}
+.gh .three .box {
+  padding: 22px 20px 20px;
+}
+.gh .three .n {
+  font: 400 12px/1 var(--pixel);
+  color: var(--g);
+  letter-spacing: 0.08em;
+}
+.gh .three h3 {
+  margin: 12px 0 6px;
+  font: 700 26px/1 var(--disp);
+  text-transform: uppercase;
+  color: #e9fbef;
+}
+.gh .three p {
+  margin: 0;
+  font: 13.5px/1.55 var(--mono);
+  color: var(--g-muted);
+}
+.gh .three .vis {
+  height: 76px;
+  display: flex;
+  align-items: center;
+  margin-top: 16px;
+}
+.gh .three .vis .appicon {
+  filter: drop-shadow(0 0 18px #19f27a33);
+}
+.gh .term.small {
+  max-width: 900px;
+  margin-top: 18px;
+}
+.gh .kbdhint {
+  display: inline-block;
+  padding: 3px 7px;
+  border: 1px solid var(--g-line2);
+  border-radius: 4px;
+  color: var(--g);
+  font-size: 12px;
+}
+.gh .term .cp {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  background: #04160b;
+  border: 1px solid var(--g-line2);
+  color: var(--g);
+  font: 600 11px/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 6px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.gh .soonbig {
+  max-width: 680px;
+  margin: 40px auto 0;
+  position: relative;
+  z-index: 1;
+  font: 15px/1.6 var(--mono);
+  color: #bfe8cb;
+}
+.gh .soonbig.small {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--g-muted);
+}
+@media (max-width: 760px) {
+  .gh .three {
+    grid-template-columns: 1fr;
   }
 }
