@@ -355,6 +355,20 @@ jobs:
             } >> "$RUNNER_TEMP/notes.md"
           fi
 
+      # A stable version also gets each archive under a name without the version, so an install command
+      # never changes: releases/latest/download/golem-linux-x64.tar.gz. A prerelease (a `-` in the tag) does not.
+      - name: The archives' stable names
+        run: |
+          set -eu
+          case "$TAG" in *-*) exit 0 ;; esac
+          cd "$RUNNER_TEMP/archives"
+          for t in linux-x64 linux-arm64 darwin-arm64; do
+            cp golem-*-"$t".tar.gz "golem-$t.tar.gz"
+            sha=$(awk '{print $1}' golem-*-"$t".tar.gz.sha256)
+            echo "$sha  golem-$t.tar.gz" | sha256sum -c - > /dev/null
+            printf '%s  %s\n' "$sha" "golem-$t.tar.gz" > "golem-$t.tar.gz.sha256"
+          done
+
       - name: Upload to a draft release
         run: |
           set -eu
@@ -436,6 +450,24 @@ jobs:
             fi
           fi
           "$tree/bin/golem" --version | grep -qx "golem ${TAG#v}"
+
+      # A stable release also has the archive under its stable name; fetch it as an install command would.
+      - name: Check the stable archive name
+        run: |
+          set -eu
+          case "$TAG" in *-*) echo "prerelease: no stable names"; exit 0 ;; esac
+          mkdir "$RUNNER_TEMP/stable"
+          cd "$RUNNER_TEMP/stable"
+          gh release download "$TAG" --pattern "golem-${{ matrix.target }}.tar.gz*"
+          if [ "$RUNNER_OS" = macOS ]; then
+            shasum -a 256 -c "golem-${{ matrix.target }}.tar.gz.sha256"
+          else
+            sha256sum -c "golem-${{ matrix.target }}.tar.gz.sha256"
+          fi
+          mkdir opt
+          tar -xzf "golem-${{ matrix.target }}.tar.gz" --strip-components=1 -C opt
+          test -x opt/bin/golem
+          opt/bin/golem --version | grep -qx "golem ${TAG#v}"
 
       - name: Smoke the archive
         run: python3 scripts/smoke_dist.py "$TREE"
