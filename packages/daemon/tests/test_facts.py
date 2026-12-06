@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -179,6 +181,30 @@ async def test_before_the_first_listing_it_starts_one_and_answers_from_the_route
         (False, "not checked yet"),
     ]
     assert got[2].tier == "local"
+
+
+async def test_a_blocked_key_read_does_not_hold_the_facts(monkeypatch: pytest.MonkeyPatch) -> None:
+    release = threading.Event()
+
+    class Blocked(MemoryKeyStore):
+        def get(self, provider: str) -> str | None:
+            release.wait(10)
+            return super().get(provider)
+
+    monkeypatch.setattr("golem.models.facts.KEYS_WAIT_SECONDS", 0.1)
+    source = ListedFacts(
+        _Discovery([]),
+        ModelRouter(GolemSettings(), keys=Blocked({"anthropic": "k"})),
+        lambda profile, overrides: ContextWindow(),
+    )
+    started = time.monotonic()
+    got = await source.facts(["anthropic/claude-test"])
+    release.set()
+    assert time.monotonic() - started < 3
+    assert [(f.ready, f.why_not_ready) for f in got] == [(False, "not checked yet")]
+    task = source._listing  # pyright: ignore[reportPrivateUsage]
+    assert task is not None
+    await task
 
 
 async def test_facts_make_no_network_call(tmp_path: Path) -> None:

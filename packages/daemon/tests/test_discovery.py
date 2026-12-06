@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
@@ -366,6 +368,58 @@ async def test_a_provider_without_a_key_is_not_listed(
     providers = {p.provider: p.status for p in listing.providers}
     assert providers["anthropic"] == "needs_key"
     assert not any("anthropic" in call for call in network.calls)
+    await discovery.aclose()
+
+
+class _BlockedKeys(MemoryKeyStore):
+    """A key store that waits on a Keychain question until the test lets it go."""
+
+    def __init__(self, keys: dict[str, str] | None = None) -> None:
+        super().__init__(keys)
+        self.release = threading.Event()
+
+    def get(self, provider: str) -> str | None:
+        self.release.wait(10)
+        return super().get(provider)
+
+
+async def test_a_blocked_key_read_does_not_hold_the_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    settings = GolemSettings(
+        default_model="anthropic/claude-test",
+        models={"sonnet": ModelSettings(model="anthropic/claude-test")},
+    )
+    keys = _BlockedKeys({"anthropic": "sk-test"})
+    discovery = ModelDiscovery(
+        ModelRouter(settings, keys=keys),
+        tmp_path / "cache",
+        transport=httpx.MockTransport(Network(_ollama_routes())),
+        ram_gb=36.0,
+        catalog=CATALOG,
+        hosted=HOSTED,
+        price_book=PRICES,
+        fetch_prices=False,
+        ollama_installed=lambda: True,
+        keys_wait=0.1,
+    )
+    started = time.monotonic()
+    listing = await discovery.list()
+    assert time.monotonic() - started < 3
+    providers = {p.provider: p.status for p in listing.providers}
+    # Not "needs_key": nobody knows yet.
+    assert providers["anthropic"] == "unlisted"
+    assert "anthropic/claude-test" not in _by_ref(listing.models)
+    assert listing.setup.default_status == "unknown"
+    assert listing.setup.keys == ()
+    # The read went on in the background: once it answers, the next list knows the key.
+    keys.release.set()
+    await asyncio.sleep(0.2)
+    again = await discovery.list()
+    assert "anthropic" in again.setup.keys
+    assert _by_ref(again.models)["anthropic/claude-test"].status != "needs_key"
     await discovery.aclose()
 
 

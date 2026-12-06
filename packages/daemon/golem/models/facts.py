@@ -6,10 +6,10 @@ import asyncio
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Protocol
+from typing import Any, Protocol
 
 from golem.config import ModelPrice
-from golem.models.discovery import ListedModel
+from golem.models.discovery import KEYS_WAIT_SECONDS, ListedModel
 from golem.models.health import Health
 from golem.models.keys import KeyStoreError
 from golem.models.router import KeyStatus, ModelRouter
@@ -152,7 +152,7 @@ class ListedFacts:
         scored = {} if self._scores is None else await self._scores.all()
         if not cached:
             self._start_listing()
-        keys = None if cached else self._keys()
+        keys = None if cached else await self._keys()
         found: list[ModelFacts] = []
         for ref in refs:
             listed = cached.get(ref)
@@ -194,11 +194,22 @@ class ListedFacts:
         task.add_done_callback(_listed)
         self._listing = task
 
-    def _keys(self) -> dict[str, KeyStatus] | None:
+    def _read_keys(self) -> dict[str, KeyStatus] | None:
         try:
             return {status.provider: status for status in self._router.key_statuses()}
         except KeyStoreError:
             return None
+
+    async def _keys(self) -> dict[str, KeyStatus] | None:
+        """The key statuses, read off the event loop. None while the store is slow to answer."""
+        read = asyncio.ensure_future(asyncio.to_thread(self._read_keys))
+        read.add_done_callback(_quiet)
+        await asyncio.wait({read}, timeout=KEYS_WAIT_SECONDS)
+        return (
+            read.result()
+            if read.done() and not read.cancelled() and read.exception() is None
+            else None
+        )
 
     def _unlisted(
         self, ref: str, keys: Mapping[str, KeyStatus] | None, *, listing: bool
@@ -234,6 +245,11 @@ class ListedFacts:
             reply_tps=None,
             tool_score=None,
         )
+
+
+def _quiet(task: asyncio.Future[Any]) -> None:
+    if not task.cancelled():
+        task.exception()
 
 
 def _listed(task: asyncio.Task[object]) -> None:
