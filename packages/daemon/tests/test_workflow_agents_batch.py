@@ -8,6 +8,7 @@ import asyncio
 import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fakes import FixedFacts, model_facts
@@ -73,12 +74,21 @@ async def test_a_helper_cap_of_two_runs_the_batch_two_at_a_time(
                 await asyncio.sleep(0.02)
         run = await w.store.get_run(run_id)
         assert run is not None and run.session_id is not None
-        lead = await w.stored(run.session_id)
-        waits = [
-            e.data
-            for e in lead
-            if e.type == "helper.state" and e.data.state == "queued"  # type: ignore[union-attr]
-        ]
+        session_id = run.session_id
+
+        async def queued() -> list[Any]:
+            # A helper's record is stored before its "queued" event: wait for the three events.
+            return [
+                e.data
+                for e in await w.stored(session_id)
+                if e.type == "helper.state" and e.data.state == "queued"  # type: ignore[union-attr]
+            ]
+
+        waits = await queued()
+        async with asyncio.timeout(10):
+            while len(waits) < 3:
+                await asyncio.sleep(0.02)
+                waits = await queued()
         assert len(waits) == 3
         assert {d.reason for d in waits} == {TEAM_WAIT}  # type: ignore[union-attr]
         gate.set()

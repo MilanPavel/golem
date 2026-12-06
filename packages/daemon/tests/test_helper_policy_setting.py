@@ -287,6 +287,11 @@ async def _asked(chat: _Chat, lead: str) -> str:
         return await chat.runs.waiting(lead) is not None
 
     await _until(parked)
+    # The run is stored as waiting before its task has finished closing the stream; a shutdown in
+    # between would end the run as cancelled instead of leaving it parked, as a crash would not.
+    task = chat.manager._sessions[lead].task
+    if task is not None:
+        await asyncio.wait({task}, timeout=5)
     return needed.data.call_id
 
 
