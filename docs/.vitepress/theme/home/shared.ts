@@ -85,32 +85,9 @@ export function startRain(c: HTMLCanvasElement, reduced: boolean): () => void {
   };
 }
 
-// ---- the download button ----
+// ---- which computer is this? ----
 
 export type OS = "mac" | "linux" | "windows" | "other";
-
-export interface Download {
-  title: string;
-  sub: string;
-  /** a page of this site (made absolute with the base by the component) or an absolute URL */
-  href: string;
-  site: boolean;
-  /** show the `brew install` line */
-  cmd: boolean;
-}
-
-const RELEASES = "https://github.com/MilanPavel/golem/releases";
-
-/** The button for each kind of computer. `v` is the build's version, such as `0.21.0`. */
-export function downloads(v: string): Record<OS, Download> {
-  const ver = v ? ` · v${v}` : "";
-  return {
-    mac: { title: "Download for macOS", sub: `Apple silicon${ver}`, href: "/install", site: true, cmd: true },
-    linux: { title: "Download for Linux", sub: "servers and trying · x64 or arm64", href: `${RELEASES}/latest`, site: false, cmd: false },
-    windows: { title: "Get golem for macOS", sub: "not on Windows yet", href: RELEASES, site: false, cmd: false },
-    other: { title: "Get golem", sub: `macOS · Linux for servers${ver}`, href: RELEASES, site: false, cmd: false },
-  };
-}
 
 /** Which computer is this? `?os=mac|linux|windows` overrides it, for testing. Browser only. */
 export function whichOS(): OS {
