@@ -27,6 +27,7 @@ const MENU: (Item | "-")[] = [
   { id: "pause", text: "Pause routines" },
   { id: "cmd", text: "Install the golem command" },
   { id: "stop", text: "Stop Golem" },
+  { id: "remove", text: "Remove Golem…" },
   { id: "upd", text: "Check for updates…" },
   { id: "quit", text: "Quit" },
 ];

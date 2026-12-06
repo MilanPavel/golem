@@ -36,7 +36,8 @@
   color: var(--golem-muted);
   margin-top: 14px;
 }
-.vp-doc .ospanel > h2:first-child {
+.vp-doc .ospanel > h2:first-child,
+.vp-doc [role="tabpanel"] > h2:first-child {
   border-top: 0;
   padding-top: 0;
   margin-top: 40px;
@@ -1304,4 +1305,256 @@ html.dark .vp-doc .ostab .here {
   margin: 18px 0 0;
   font: 500 13px/1 var(--golem-font-ui);
   color: var(--golem-muted);
+}
+
+/* The uninstall page (ticket 25.19): kind cards, the "tell" table, the "Remove everything" zone. */
+.vp-doc .kinds {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 28px 0 10px;
+}
+.vp-doc .kind {
+  position: relative;
+  text-align: left;
+  cursor: pointer;
+  padding: 14px 14px 13px;
+  border-radius: 12px;
+  border: 1.5px solid var(--golem-line);
+  background: var(--golem-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.vp-doc .kind:hover {
+  border-color: var(--golem-line-strong);
+  transform: translateY(-1px);
+}
+.vp-doc .kind .art {
+  height: 40px;
+  display: flex;
+  align-items: center;
+}
+.vp-doc .kind .art svg:not(.appicon) {
+  width: 30px;
+  height: 30px;
+  color: var(--golem-clay-ink);
+}
+.vp-doc .kind b {
+  font: 600 15px/1.25 var(--golem-font-ui);
+}
+.vp-doc .kind small {
+  font: 500 11px/1.4 var(--golem-font-mono);
+  color: var(--golem-faint);
+}
+.vp-doc .kind[aria-selected="true"] {
+  border-color: var(--golem-clay);
+  background: var(--golem-clay-soft);
+}
+.vp-doc .kind[aria-selected="true"]::after {
+  content: "✓";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--golem-clay);
+  color: #fff;
+  font: 700 11px/1 var(--golem-font-ui);
+}
+.vp-doc .pickme {
+  margin: 18px 0;
+  padding: 26px;
+  border: 1.5px dashed var(--golem-line-strong);
+  border-radius: 12px;
+  text-align: center;
+  color: var(--golem-faint);
+  font: italic 15px/1.5 var(--golem-font-prose);
+}
+.vp-doc details.tell {
+  margin: 6px 0 0;
+  border: 1px solid var(--golem-line);
+  border-radius: 10px;
+  background: var(--golem-surface);
+}
+.vp-doc details.tell summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  font: 500 14px/1.3 var(--golem-font-ui);
+  color: var(--golem-muted);
+  list-style: none;
+}
+.vp-doc details.tell summary::-webkit-details-marker {
+  display: none;
+}
+.vp-doc details.tell summary::before {
+  content: "▸ ";
+  color: var(--golem-clay);
+}
+.vp-doc details.tell[open] summary::before {
+  content: "▾ ";
+}
+.vp-doc details.tell table {
+  margin: 0;
+  display: table;
+  width: 100%;
+  border-top: 1px solid var(--golem-line);
+}
+.vp-doc details.tell td,
+.vp-doc details.tell th {
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  font-size: 13.5px;
+}
+.vp-doc .two {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.vp-doc .trashfig .grid3 {
+  padding: 16px 18px 14px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  justify-items: center;
+  font: 11px/1.2 -apple-system, var(--golem-font-ui);
+  color: #3a3632;
+}
+.vp-doc .trashfig .ph {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+
+/* the separated zone */
+.vp-doc .rip {
+  position: relative;
+  height: 34px;
+  margin: 80px -32px 0;
+}
+.vp-doc .rip svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.vp-doc .zone {
+  margin: 0 -32px;
+  padding: 30px 32px 34px;
+  border-radius: 0 0 16px 16px;
+  background: var(--golem-deny-soft);
+  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--golem-deny) 7%, transparent) 0 10px, transparent 10px 20px);
+  border: 1px solid color-mix(in srgb, var(--golem-deny) 30%, transparent);
+  border-top: 0;
+}
+.vp-doc .zone h2 {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 4px;
+  color: var(--golem-deny);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vp-doc .zone h2 svg {
+  width: 24px;
+  height: 24px;
+}
+.vp-doc .zone .lede {
+  font-size: 17px;
+}
+.vp-doc .kept {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 18px 0;
+}
+.vp-doc .kept > div {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--golem-surface);
+  border: 1px solid var(--golem-line);
+}
+.vp-doc .kept .h {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font: 600 14px/1.2 var(--golem-font-mono);
+}
+.vp-doc .kept .h svg {
+  width: 18px;
+  height: 18px;
+  color: var(--golem-deny);
+}
+.vp-doc .kept ul {
+  margin: 8px 0 0;
+  padding-left: 1.1em;
+}
+.vp-doc .kept li {
+  font: 13.5px/1.55 var(--golem-font-ui);
+  color: var(--golem-muted);
+}
+.vp-doc .gate {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  margin: 18px 0;
+  border-radius: 10px;
+  background: var(--golem-surface);
+  border: 1.5px solid var(--golem-deny);
+  cursor: pointer;
+  font: 500 14.5px/1.45 var(--golem-font-ui);
+}
+.vp-doc .gate input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--golem-deny);
+  margin-top: 1px;
+  flex: none;
+}
+.vp-doc .locked {
+  position: relative;
+  transition: filter 0.25s, opacity 0.25s;
+}
+.vp-doc .zone:not(.open) .locked {
+  filter: blur(3px) grayscale(0.6);
+  opacity: 0.45;
+  pointer-events: none;
+  user-select: none;
+}
+.vp-doc .zone .steps > li::before {
+  background: #a8402f;
+  box-shadow: inset 4px 4px 0 #c96a58, inset -4px -4px 0 #7a2a1d, 0 6px 14px -6px #3b2a1a99;
+}
+.vp-doc .cmd.red {
+  border-color: color-mix(in srgb, var(--golem-deny) 45%, transparent);
+}
+.vp-doc .cmd.red .bar,
+.vp-doc .cmd.red .p {
+  color: var(--golem-deny);
+}
+.vp-doc .accts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.vp-doc .accts code {
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .vp-doc .kinds {
+    grid-template-columns: 1fr 1fr;
+  }
+  .vp-doc .kept {
+    grid-template-columns: 1fr;
+  }
 }

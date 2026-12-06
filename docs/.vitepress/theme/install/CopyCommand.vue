@@ -5,13 +5,13 @@ import { computed } from "vue";
 import { parseLines, useCopy } from "./copy.ts";
 import Icon from "./Icon.vue";
 
-const props = defineProps<{ lines: string[]; label?: string }>();
+const props = defineProps<{ lines: string[]; label?: string; danger?: boolean }>();
 const parsed = computed(() => parseLines(props.lines));
 const { copied, copy } = useCopy();
 </script>
 
 <template>
-  <div class="cmd">
+  <div class="cmd" :class="{ red: danger }">
     <div v-if="label" class="bar">
       <span class="dots"><i></i><i></i><i></i></span>
       {{ label }}
