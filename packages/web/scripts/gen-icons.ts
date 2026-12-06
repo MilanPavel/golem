@@ -1,5 +1,6 @@
 // Draws the app icons from the pixel golem. Run with `just icons`; the PNGs are committed.
 // `--desktop <file>` writes the 1024x1024 macOS source for the desktop app (`just desktop-icons`).
+// `--tray <dir>` writes the black menu bar template images (22 and 44 px) into <dir>.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
@@ -154,7 +155,34 @@ export function renderDesktopIcon(): Buffer {
   return png(DESKTOP_CANVAS, 6, raw);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--desktop") {
+/** Menu bar image sizes: 22 pt at 1x and 2x. The figure uses 2 px cells at 22 px, 4 px at 44 px. */
+export const TRAY_FILES = [
+  { file: "tray-template.png", size: 22 },
+  { file: "tray-template@2x.png", size: 44 },
+] as const;
+
+/** An RGBA template PNG for the macOS menu bar: black golem silhouette, eyes cut out, transparent elsewhere. */
+export function renderTrayTemplate(size: number): Buffer {
+  const cell = Math.floor(size / (WIDTH + 2));
+  const left = Math.floor((size - WIDTH * cell) / 2);
+  const top = Math.floor((size - ART.length * cell) / 2);
+  const rowLen = 1 + size * 4;
+  const raw = Buffer.alloc(rowLen * size);
+  for (const { x, y, eye } of CELLS) {
+    if (eye) continue;
+    for (let v = 0; v < cell; v++) {
+      for (let u = 0; u < cell; u++) {
+        raw.set([0, 0, 0, 255], (top + y * cell + v) * rowLen + 1 + (left + x * cell + u) * 4);
+      }
+    }
+  }
+  return png(size, 6, raw);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--tray") {
+  const dir = process.argv[3] ?? ".";
+  for (const { file, size } of TRAY_FILES) writeFileSync(`${dir}/${file}`, renderTrayTemplate(size));
+} else if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--desktop") {
   writeFileSync(process.argv[3] ?? "icon-1024.png", renderDesktopIcon());
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const { file, size, kind } of ICONS) {
