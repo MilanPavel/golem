@@ -13,7 +13,7 @@ export type ReadyModel =
   | { kind: "none" };
 
 export type ReadyStepProps = {
-  /** `Ollama on this Mac`, or the provider with an API key. */
+  /** `Ollama on your computer`, or the provider with an API key. */
   engine: string;
   model: ReadyModel;
   /** What the Tools step set up, or `skipped`. */

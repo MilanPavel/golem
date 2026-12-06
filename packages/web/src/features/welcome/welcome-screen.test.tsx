@@ -82,14 +82,12 @@ test("a fresh home goes to /welcome, laid out without the sidebar", async () => 
   expect(within(screen.getByRole("list", { name: "Setup steps" })).getByText("current step")).toBeTruthy();
 });
 
-test("a default that is gone goes to /welcome?step=model and names it", async () => {
-  mount(GONE_LISTING);
-  await heading("Pick a model");
-  expect(here()).toBe("/welcome?step=model");
-  expect(screen.getByRole("status").textContent).toBe("!Your default model ollama/qwen3:8b is no longer installed. Pick another to keep chatting.");
-  const steps = screen.getByRole("list", { name: "Setup steps" });
-  expect(within(steps).getByRole("button", { name: "Engine, done. Go back to it" })).toBeTruthy();
-  expect(within(steps).getByText("skipped")).toBeTruthy();
+test("a default that is gone does not open the welcome steps: the list may only be missing a key that is not read yet", async () => {
+  const { fake } = mount(GONE_LISTING);
+  await waitFor(() => expect(fake.raw.listModels).toHaveBeenCalled());
+  await wait();
+  expect(here()).toBe("/");
+  expect(screen.queryByRole("heading", { name: "Pick a model" })).toBeNull();
 });
 
 test("a working setup stays on home, with no strip", async () => {
@@ -272,7 +270,7 @@ test("With an API key: the command to copy, no field for a key, and the page che
 test("on a fresh home one click downloads the recommended model, sets it to become the default, and moves on", async () => {
   const { fake, page, user } = mount(RUNNING_LISTING, { path: "/welcome?step=model" });
   await heading("Pick a model");
-  await screen.findByText("Fits this Mac · 36 GB memory");
+  await screen.findByText("Fits your computer · 36 GB memory");
   expect(screen.getAllByRole("option")[0]?.getAttribute("aria-selected")).toBe("true");
   await user.click(button("Download and continue"));
   await waitFor(() => expect(fake.raw.pullModel).toHaveBeenCalledWith("ollama/gemma4:e4b"));
@@ -304,7 +302,7 @@ test("an installed model is Continue, sets the default, and Ready says what was 
   await heading("golem is ready.");
   expect(here()).toBe("/welcome?step=ready");
   const list = screen.getByRole("list", { name: "What was set up" });
-  expect(list.textContent).toContain("Ollama on this Mac");
+  expect(list.textContent).toContain("Ollama on your computer");
   expect(list.textContent).toContain("gemma4:e4b · default");
   expect(list.textContent).toContain("skipped");
   expect(screen.queryByRole("button", { name: "Later" })).toBeNull();

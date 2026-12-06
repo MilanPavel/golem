@@ -65,7 +65,7 @@ test("the step's choices of Engine are two, and a click chooses", async () => {
   const onChoice = vi.fn();
   render(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ onChoice }) })} />);
   const group = screen.getByRole("group", { name: "How golem thinks" });
-  const local = within(group).getByRole("button", { name: /On this Mac/ });
+  const local = within(group).getByRole("button", { name: /On your computer/ });
   const key = within(group).getByRole("button", { name: /With an API key/ });
   expect(local.getAttribute("aria-pressed")).toBe("true");
   expect(key.getAttribute("aria-pressed")).toBe("false");
@@ -77,7 +77,7 @@ test("Ollama missing: Install Ollama is the fix, and Continue waits", async () =
   const user = userEvent.setup();
   const onInstall = vi.fn();
   render(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ onInstall }) })} />);
-  expect(screen.getByText("Not installed. golem uses it to run models on this Mac.")).toBeTruthy();
+  expect(screen.getByText("Not installed. golem uses it to run models on your computer.")).toBeTruthy();
   expect(screen.getByText("Installs with Homebrew · about 200 MB")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Install Ollama" }));
   expect(onInstall).toHaveBeenCalledTimes(1);
@@ -183,7 +183,7 @@ test("Model: the recommended row is selected, the models that fit lead with a ti
   render(<WelcomeView {...welcomeProps("model")} />);
   expect(screen.getByRole("heading", { level: 2, name: "Pick a model" })).toBeTruthy();
   expect(screen.getByText("It downloads in the background. You can keep going while it does.")).toBeTruthy();
-  expect(screen.getByText("Fits this Mac · 16 GB memory")).toBeTruthy();
+  expect(screen.getByText("Fits your computer · 16 GB memory")).toBeTruthy();
   const options = screen.getAllByRole("option");
   // Four models fit; the group shows the recommended one and the next two.
   expect(options).toHaveLength(3);
@@ -191,7 +191,7 @@ test("Model: the recommended row is selected, the models that fit lead with a ti
   expect(options[0]?.textContent).toContain("Qwen3.5 4B");
   expect(options[0]?.textContent).toContain("recommended");
   expect(options[0]?.textContent).toContain("≈ 2 min");
-  expect(options[0]?.textContent).toContain("The one golem suggests for this Mac.");
+  expect(options[0]?.textContent).toContain("The one golem suggests for your computer.");
   expect(options[0]?.getAttribute("aria-selected")).toBe("true");
   expect(screen.getByRole("button", { name: "Download and continue" })).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Show all 7 models" }));
@@ -281,7 +281,7 @@ test("Ready: a line for each step, what was set up, and Start chatting", async (
   const lines = within(screen.getByRole("list", { name: "What was set up" })).getAllByRole("listitem");
   expect(lines).toHaveLength(3);
   expect(lines[0]?.textContent).toContain("done: Engine");
-  expect(lines[0]?.textContent).toContain("Ollama on this Mac");
+  expect(lines[0]?.textContent).toContain("Ollama on your computer");
   expect(lines[1]?.textContent).toContain("done: Model");
   expect(lines[1]?.textContent).toContain("qwen3.5:4b · default");
   // A step that was left out says so in words, not only with a dash.
