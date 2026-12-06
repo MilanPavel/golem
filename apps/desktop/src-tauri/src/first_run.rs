@@ -300,13 +300,41 @@ pub fn reap_orphans(app: &AppHandle) {
 pub struct Info {
     /// The folder the app will move to, when it has to move.
     move_to: Option<String>,
+    /// True when golem items already sit in the login Keychain (saved by the old signer).
+    keychain_items: bool,
 }
 
 #[tauri::command]
 pub fn first_run_info() -> Info {
     Info {
         move_to: current_plan().map(|(_, target)| target.display().to_string()),
+        keychain_items: keychain_has_golem_items(),
     }
+}
+
+/// True when `security find-generic-password -s golem` printed an item for service "golem".
+/// The output is attributes only (no -w/-g), so reading it never shows the Keychain prompt.
+pub fn has_golem_items(output: &str) -> bool {
+    output
+        .lines()
+        .any(|line| line.trim().replace(' ', "") == r#""svce"<blob>="golem""#)
+}
+
+#[cfg(target_os = "macos")]
+fn keychain_has_golem_items() -> bool {
+    match Command::new("security")
+        .args(["find-generic-password", "-s", "golem"])
+        .stdin(std::process::Stdio::null())
+        .output()
+    {
+        Ok(out) => out.status.success() && has_golem_items(&String::from_utf8_lossy(&out.stdout)),
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn keychain_has_golem_items() -> bool {
+    false
 }
 
 #[tauri::command]
@@ -712,6 +740,18 @@ mod tests {
         );
         let kept = "golem can't start: too new\nnext: brew upgrade golem";
         assert_eq!(friendly(kept), kept);
+    }
+
+    #[test]
+    fn keychain_items_are_found_without_a_prompt() {
+        let found = "keychain: \"/Users/x/Library/Keychains/login.keychain-db\"\nclass: \"genp\"\nattributes:\n    \"acct\"<blob>=\"n\"\n    \"svce\"<blob>=\"golem\"\n";
+        assert!(has_golem_items(found));
+        let other = "attributes:\n    \"svce\"<blob>=\"golem-other\"\n";
+        assert!(!has_golem_items(other));
+        assert!(!has_golem_items(
+            "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain."
+        ));
+        assert!(!has_golem_items(""));
     }
 
     #[test]

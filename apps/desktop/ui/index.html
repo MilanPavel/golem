@@ -46,7 +46,8 @@
       </div>
       <section id="firstrun" hidden>
         <h1>Golem runs in the background</h1>
-        <p>So a chat keeps going when you close this window. Nothing here needs an admin password.</p>
+        <p>So a chat keeps going when you close this window.</p>
+        <p id="keychain-note" hidden>macOS will ask once whether golem may use its saved keys. Type your login password and choose Always Allow.</p>
         <label class="choice">
           <b><input type="radio" name="choice" value="login" checked />Start now and when I log in</b>
           <span id="login-note">A user service. Turn it off any time with Stop Golem in the menu.</span>
@@ -80,6 +81,7 @@
             if (info.move_to) {
               loginNote.textContent = "The app is not in a stable place. It moves to " + info.move_to + " first, so the service keeps working after updates, then restarts.";
             }
+            document.getElementById("keychain-note").hidden = !info.keychain_items;
             document.getElementById("plain").hidden = true;
             firstrun.hidden = false;
           }
