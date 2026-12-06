@@ -7,6 +7,7 @@ import { test } from "node:test";
 import {
   INSTALLED_LINE,
   installWebJob,
+  jobInstalled,
   jobLoaded,
   jobProgram,
   kickstart,
@@ -16,14 +17,19 @@ import {
   plistProgram,
   renderWebPlist,
   renderWebUnit,
+  renderWebRunValue,
   restartWebWithDaemon,
+  RUN_KEY,
+  runValueProgram,
   RUNTIME_REFUSAL,
+  splitWindowsCommand,
   stablePath,
   uninstallWebJob,
   unitProgram,
   WEB_UNIT,
   webPlistPath,
   webProgram,
+  WEB_VALUE,
 } from "./web-launchd.ts";
 
 // Short temp dirs, never ~/.golem or ~/Library/LaunchAgents, and no real launchctl.
@@ -66,6 +72,12 @@ function fixture(overrides: Partial<LaunchDeps> = {}, bootstrapOk = true): Fixtu
       throw new Error("a launchd test called systemctl");
     },
     liveGateway: () => Promise.resolve(null),
+    reg: () => {
+      throw new Error("a non-Windows test called reg");
+    },
+    startNow: () => {
+      throw new Error("a non-Windows test started a program");
+    },
     ...overrides,
   };
   return { deps, calls, root, loaded };
@@ -167,7 +179,7 @@ test("install boots out a loaded job first", async () => {
 test("install refuses without a service manager and writes nothing", async () => {
   const f = fixture({ service: "none" });
   const got = await installWebJob(f.deps, null);
-  assert.deepEqual(got, { ok: false, out: [], err: ["golem web install needs launchd (macOS) or systemd (Linux)"] });
+  assert.deepEqual(got, { ok: false, out: [], err: ["golem web install needs launchd (macOS), systemd (Linux) or Windows"] });
   assert.equal(fs.existsSync(f.deps.launchAgentsDir), false);
   assert.deepEqual(f.calls, []);
 });
@@ -354,4 +366,85 @@ test("systemd kickstart restarts a running unit and is false when it is stopped"
   assert.equal(kickstart(f.deps), true);
   assert.deepEqual(f.systemctlCalls.at(-1), ["restart", WEB_UNIT]);
   assert.equal(jobLoaded(f.deps), true);
+});
+
+// Windows: the job is an HKCU Run value, written through a fake reg.exe.
+
+function runKeyFixture(execPath = "C:\\Program Files\\golem\\golem.exe") {
+  const base = fixture({ service: "run-key", execPath });
+  const calls: string[][] = [];
+  const started: string[][] = [];
+  const registry = { value: null as string | null };
+  base.deps.reg = (args) => {
+    calls.push(args);
+    if (args[0] === "add") {
+      registry.value = args[args.indexOf("/d") + 1] ?? null;
+      return { ok: true, output: "" };
+    }
+    if (args[0] === "delete") {
+      registry.value = null;
+      return { ok: true, output: "" };
+    }
+    if (registry.value === null) return { ok: false, output: "ERROR: The system was unable to find the specified registry key or value." };
+    return { ok: true, output: `\r\nHKEY_CURRENT_USER\\${RUN_KEY.slice(5)}\r\n    ${WEB_VALUE}    REG_SZ    ${registry.value}\r\n\r\n` };
+  };
+  base.deps.startNow = (program) => void started.push(program);
+  return { ...base, calls, started, registry };
+}
+
+test("a Windows command line splits back into the words it was made from", () => {
+  const words = ["C:\\Program Files\\golem\\golem.exe", "web", "serve", "--port", "7480", "a \"b\"", "dir\\", ""];
+  const f = runKeyFixture();
+  assert.deepEqual(splitWindowsCommand(webProgram("C:\\x\\golem.exe", null).join(" ")), ["C:\\x\\golem.exe", "web", "serve"]);
+  assert.deepEqual(splitWindowsCommand('"C:\\Program Files\\golem\\golem.exe" web serve'), [
+    "C:\\Program Files\\golem\\golem.exe",
+    "web",
+    "serve",
+  ]);
+  assert.match(renderWebRunValue(f.deps, 7480), /^"C:\\Program Files\\golem\\golem.exe" web serve --port 7480$/);
+  assert.equal(words.length, 8);
+});
+
+test("windows install writes the Run value and starts the page now", async () => {
+  const f = runKeyFixture();
+  const result = await installWebJob(f.deps, 7480);
+  assert.deepEqual(result, { ok: true, out: [INSTALLED_LINE], err: [] });
+  assert.deepEqual(f.calls[0]?.slice(0, 5), ["add", RUN_KEY, "/v", WEB_VALUE, "/t"]);
+  assert.equal(f.registry.value, '"C:\\Program Files\\golem\\golem.exe" web serve --port 7480');
+  assert.deepEqual(f.started, [["C:\\Program Files\\golem\\golem.exe", "web", "serve", "--port", "7480"]]);
+  assert.deepEqual(runValueProgram(f.deps), ["C:\\Program Files\\golem\\golem.exe", "web", "serve", "--port", "7480"]);
+  assert.equal(jobInstalled(f.deps), true);
+  assert.equal(jobLoaded(f.deps), true);
+});
+
+test("windows install leaves a running gateway alone", async () => {
+  const f = runKeyFixture();
+  f.deps.liveGateway = () => Promise.resolve({ port: 7480, pid: 99 });
+  const result = await installWebJob(f.deps, null);
+  assert.equal(result.ok, true);
+  assert.match(result.out[0] ?? "", /already runs on port 7480/);
+  assert.deepEqual(f.started, []);
+});
+
+test("windows install refuses a runtime and reports a failed reg add", async () => {
+  assert.deepEqual((await installWebJob(runKeyFixture("C:\\bun.exe").deps, null)).err, [RUNTIME_REFUSAL]);
+  const f = runKeyFixture();
+  f.deps.reg = () => ({ ok: false, output: "Access is denied" });
+  assert.deepEqual((await installWebJob(f.deps, null)).err, ["reg add failed: Access is denied"]);
+});
+
+test("windows uninstall deletes the value, and says so when there is none", async () => {
+  const f = runKeyFixture();
+  assert.deepEqual(uninstallWebJob(f.deps).err, [NOT_INSTALLED_LINE]);
+  await installWebJob(f.deps, null);
+  assert.deepEqual(uninstallWebJob(f.deps), { ok: true, out: [], err: [] });
+  assert.equal(f.registry.value, null);
+  assert.equal(jobInstalled(f.deps), false);
+});
+
+test("windows kickstart cannot swap a running page", async () => {
+  const f = runKeyFixture();
+  assert.equal(kickstart(f.deps), false);
+  await installWebJob(f.deps, null);
+  assert.equal(kickstart(f.deps), false);
 });

@@ -15,6 +15,9 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.core.json",
     "test": "node --experimental-strip-types --test src/*.test.ts && bun test src/bun"
   },
+  "dependencies": {
+    "@golem/client": "workspace:*"
+  },
   "devDependencies": {
     "@types/bun": "1.3.10",
     "@types/node": "^24.10.1",

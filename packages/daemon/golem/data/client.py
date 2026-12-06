@@ -15,7 +15,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import os
 import signal
 import sys
 import time
@@ -27,6 +26,7 @@ from typing import Any
 from golem.config import DataSettings
 from golem.data.types import EXTENSION_FILES, DataError, SourceSpec
 from golem.paths import GolemPaths
+from golem.platform.process import FORCE_SIGNAL, kill_group
 
 log = logging.getLogger(__name__)
 
@@ -431,7 +431,7 @@ class DataWorker:
 
     def _kill(self, process: asyncio.subprocess.Process) -> None:
         with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, signal.SIGKILL)
+            kill_group(process.pid, FORCE_SIGNAL)
 
     async def _stop(self) -> None:
         process, self._process = self._process, None
@@ -440,10 +440,10 @@ class DataWorker:
                 with contextlib.suppress(OSError):
                     process.stdin.close()
             if process.returncode is None:
-                for sig in (None, signal.SIGTERM, signal.SIGKILL):
+                for sig in (None, signal.SIGTERM, FORCE_SIGNAL):
                     if sig is not None:
                         with contextlib.suppress(ProcessLookupError, PermissionError):
-                            os.killpg(process.pid, sig)
+                            kill_group(process.pid, sig)
                     try:
                         await asyncio.wait_for(process.wait(), self._timing.stop_seconds)
                         break

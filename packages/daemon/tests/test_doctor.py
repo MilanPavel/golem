@@ -1,5 +1,6 @@
 import json
 import socket
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -133,6 +134,19 @@ def test_a_socket_only_you_can_open_is_ok(short_home: Path) -> None:
         )
 
 
+def test_on_windows_the_connection_file_needs_no_owner_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _home(tmp_path)
+    assert socket_check(paths) is None
+    paths.socket_path.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(sys, "platform", "win32")
+    check = socket_check(paths)
+    assert check is not None
+    assert check.status == "ok"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="on Windows the socket is a connection file")
 def test_a_file_where_the_socket_belongs_fails(tmp_path: Path) -> None:
     paths = _home(tmp_path)
     paths.socket_path.write_text("", encoding="utf-8")

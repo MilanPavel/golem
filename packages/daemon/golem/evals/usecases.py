@@ -66,6 +66,8 @@ from golem.models.router import ModelRouter
 from golem.models.tiers import Tier
 from golem.models.window import ContextWindow
 from golem.permissions.policy import Policy
+from golem.platform import current
+from golem.platform.tcp import open_endpoint
 from golem.sessions.bus import EventBus
 from golem.sessions.log import SessionLog
 from golem.sessions.manager import SessionManager
@@ -1132,7 +1134,9 @@ async def run_live(
         scenario = replace(scenario, request=f"{scenario.request} {scenario.hint}")
     started = time.monotonic()
     out = Outcome(case, setup, "live")
-    root = Path(tempfile.mkdtemp(prefix="gu", dir="/var/tmp")).resolve()
+    root = Path(
+        tempfile.mkdtemp(prefix="gu", dir=None if sys.platform == "win32" else "/var/tmp")
+    ).resolve()
     home, user, folder = root / "g", root / "h", scratch / "project"
     for path in (home, user, folder):
         path.mkdir(parents=True, exist_ok=True)
@@ -1154,7 +1158,7 @@ async def run_live(
             if socket.exists():
                 break
             await asyncio.sleep(0.2)
-        reader, writer = await asyncio.open_unix_connection(str(socket))
+        reader, writer = await open_endpoint(current().endpoint(socket))
         client = _Client(reader, writer)
         await client.call(
             "hello", {"protocol_major": PROTOCOL_MAJOR, "protocol_minor": 0, "client": "tui"}

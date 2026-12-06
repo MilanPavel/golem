@@ -6,6 +6,7 @@ type Manager = ReturnType<typeof serviceManager>;
 
 /** Where the service's own output is: launchd's log file, or the journal under systemd. */
 export function serviceLogsHint(manager: Manager = serviceManager()): string {
+  if (manager === "run-key") return "logs/golem.jsonl";
   return manager === "systemd" ? "journalctl --user -u golem-daemon" : "logs/launchd.stderr.log";
 }
 

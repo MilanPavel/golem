@@ -12,7 +12,6 @@ ends its arm with runs that are ``not run``, left out of the averages and the pr
 
 from __future__ import annotations
 
-import asyncio
 import sys
 import tomllib
 from dataclasses import replace
@@ -804,14 +803,14 @@ async def test_the_live_driver_gives_the_key_to_the_child_environment_only(
 
         def kill(self) -> None: ...
 
-    async def refuse(path: str) -> Any:
-        del path
+    async def refuse(endpoint: Any, **_kwargs: Any) -> Any:
+        del endpoint
         files = [p for p in seen["home"].rglob("*") if p.is_file()]
         seen["leaked"] = [p for p in files if FAKE_KEY in p.read_text("utf-8", errors="ignore")]
         raise ConnectionRefusedError("stop here")
 
     monkeypatch.setattr(subprocess, "Popen", FakePopen)
-    monkeypatch.setattr(asyncio, "open_unix_connection", refuse)
+    monkeypatch.setattr("golem.evals.helpers.open_endpoint", refuse)
     with pytest.raises(ConnectionRefusedError):
         await LiveDriver().play(ARMS[2], "on", [], tmp_path, tmp_path)
     assert seen["env"]["ANTHROPIC_API_KEY"] == FAKE_KEY

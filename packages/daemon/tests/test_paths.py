@@ -7,6 +7,7 @@ from golem.paths import resolve_paths
 
 
 @pytest.mark.usefixtures("darwin_platform")
+@pytest.mark.usefixtures("linux_platform")
 def test_default_home_is_dot_golem() -> None:
     assert resolve_paths().home == Path.home() / ".golem"
 
@@ -27,6 +28,7 @@ def test_env_home_overrides_default(monkeypatch: pytest.MonkeyPatch, tmp_path: P
 
 
 @pytest.mark.usefixtures("darwin_platform")
+@pytest.mark.usefixtures("linux_platform")
 def test_empty_env_home_falls_through(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GOLEM_HOME", "  ")
     assert resolve_paths().home == Path.home() / ".golem"

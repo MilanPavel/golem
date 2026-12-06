@@ -88,8 +88,9 @@ export function clipboardProgram(
   return null;
 }
 
-/** The service manager that keeps a per-user job running: launchd on macOS, systemd (--user) on Linux, none elsewhere yet. */
-export function serviceManager(platform: NodeJS.Platform = process.platform): "launchd" | "systemd" | "none" {
+/** The service manager that keeps a per-user job running: launchd on macOS, systemd (--user) on Linux, an `HKCU` Run value on Windows (ADR-067), none elsewhere. */
+export function serviceManager(platform: NodeJS.Platform = process.platform): "launchd" | "systemd" | "run-key" | "none" {
   if (platform === "darwin") return "launchd";
+  if (platform === "win32") return "run-key";
   return platform === "linux" ? "systemd" : "none";
 }

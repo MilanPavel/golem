@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import stat
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -210,6 +211,9 @@ def socket_check(paths: GolemPaths) -> Check | None:
         info = paths.socket_path.lstat()
     except FileNotFoundError:
         return None
+    if sys.platform == "win32":
+        # The connection file sits in a folder only the user reads: no owner or mode to check.
+        return Check("socket", "ok", "the connection file is in your profile", part="socket")
     mode = stat.S_IMODE(info.st_mode)
     if not stat.S_ISSOCK(info.st_mode):
         return Check(
