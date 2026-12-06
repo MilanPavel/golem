@@ -199,6 +199,13 @@ docs:
 icons:
     bun packages/web/scripts/gen-icons.ts
 
+# Redraw the desktop app's icons (apps/desktop/src-tauri/icons) in the same stone look: a 1024px macOS-grid source, then `tauri icon`. Commit the result.
+desktop-icons:
+    bun packages/web/scripts/gen-icons.ts --desktop apps/desktop/icon-source.png
+    cd apps/desktop && pnpm tauri icon icon-source.png
+    rm apps/desktop/icon-source.png
+    cd apps/desktop/src-tauri/icons && rm -rf android ios
+
 # Build the static gallery of every web component into packages/web/dist-gallery. The docs site publishes it at /gallery/.
 gallery-build:
     pnpm --filter @golem/web build:gallery

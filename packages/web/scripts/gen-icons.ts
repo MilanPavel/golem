@@ -1,4 +1,5 @@
 // Draws the app icons from the pixel golem. Run with `just icons`; the PNGs are committed.
+// `--desktop <file>` writes the 1024x1024 macOS source for the desktop app (`just desktop-icons`).
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
@@ -67,41 +68,34 @@ function lerp(a: Rgb, b: Rgb, t: number): Rgb {
   return a.map((v, i) => Math.round(v + ((b[i] as number) - v) * t)) as Rgb;
 }
 
-/** An 8-bit RGB PNG of the stone pixel golem on a sandstone gradient: whole pixels, no blur. */
-export function renderIcon(size: number, kind: Icon["kind"]): Buffer {
+/** The stone figure's colour at pixel (x, y) of a tile of `size` pixels, or the gradient behind it. */
+function tilePainter(size: number, kind: Icon["kind"]): (x: number, y: number) => Rgb {
   const { cell, bevel, left, top } = layout(size, kind);
   const [skyTop, skyBottom] = [rgb(SANDSTONE_TOP), rgb(SANDSTONE_BOTTOM)];
   const body = rgb(FAVICON_COLORS["golem-body"][0]);
   const eye = rgb(FAVICON_COLORS["golem-eye"][0]);
   const [light, dark] = [rgb(STONE_LIGHT), rgb(STONE_DARK)];
-  const rowLen = 1 + size * 3;
-  const raw = Buffer.alloc(rowLen * size);
-  for (let y = 0; y < size; y++) {
+  return (x, y) => {
     const tile = lerp(skyTop, skyBottom, y / (size - 1));
-    for (let x = 0; x < size; x++) {
-      const cx = Math.floor((x - left) / cell);
-      const cy = Math.floor((y - top) / cell);
-      const hit = x >= left && y >= top ? CELLS.find((c) => c.x === cx && c.y === cy) : undefined;
-      let color = tile;
-      if (hit !== undefined) {
-        if (hit.eye) color = eye;
-        else {
-          const u = x - left - cx * cell;
-          const v = y - top - cy * cell;
-          const [dl, dt, dr, db] = [u, v, cell - 1 - u, cell - 1 - v];
-          const edge = Math.min(dl, dt, dr, db);
-          // The nearest edge wins; on a corner diagonal the light edge does.
-          if (edge >= bevel) color = body;
-          else color = Math.min(dl, dt) <= Math.min(dr, db) ? light : dark;
-        }
-      }
-      raw.set(color, y * rowLen + 1 + x * 3);
-    }
-  }
+    const cx = Math.floor((x - left) / cell);
+    const cy = Math.floor((y - top) / cell);
+    const hit = x >= left && y >= top ? CELLS.find((c) => c.x === cx && c.y === cy) : undefined;
+    if (hit === undefined) return tile;
+    if (hit.eye) return eye;
+    const u = x - left - cx * cell;
+    const v = y - top - cy * cell;
+    const [dl, dt, dr, db] = [u, v, cell - 1 - u, cell - 1 - v];
+    // The nearest edge wins; on a corner diagonal the light edge does.
+    if (Math.min(dl, dt, dr, db) >= bevel) return body;
+    return Math.min(dl, dt) <= Math.min(dr, db) ? light : dark;
+  };
+}
+
+function png(size: number, colorType: 2 | 6, raw: Buffer): Buffer {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
   ihdr.writeUInt32BE(size, 4);
-  ihdr.set([8, 2, 0, 0, 0], 8);
+  ihdr.set([8, colorType, 0, 0, 0], 8);
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", ihdr),
@@ -110,7 +104,59 @@ export function renderIcon(size: number, kind: Icon["kind"]): Buffer {
   ]);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** An 8-bit RGB PNG of the stone pixel golem on a sandstone gradient: whole pixels, no blur. */
+export function renderIcon(size: number, kind: Icon["kind"]): Buffer {
+  const paint = tilePainter(size, kind);
+  const rowLen = 1 + size * 3;
+  const raw = Buffer.alloc(rowLen * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) raw.set(paint(x, y), y * rowLen + 1 + x * 3);
+  }
+  return png(size, 2, raw);
+}
+
+/** macOS icon grid: the tile fills 824 of the 1024 pixels, with a transparent margin around it. */
+export const DESKTOP_CANVAS = 1024;
+export const DESKTOP_TILE = 824;
+/** Corner radius of the macOS tile (about 22.4% of its side). */
+const DESKTOP_RADIUS = 184;
+
+/** How much of pixel (x, y) the rounded tile covers, 0 to 1, from a 4x4 sample grid. */
+function tileCoverage(x: number, y: number): number {
+  const [r, s] = [DESKTOP_RADIUS, DESKTOP_TILE];
+  let hits = 0;
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      const px = x + (i + 0.5) / 4;
+      const py = y + (j + 0.5) / 4;
+      const dx = Math.max(r - px, px - (s - r), 0);
+      const dy = Math.max(r - py, py - (s - r), 0);
+      if (dx * dx + dy * dy <= r * r) hits++;
+    }
+  }
+  return hits / 16;
+}
+
+/** The 1024x1024 RGBA source for `tauri icon`: the stone tile as a rounded square with margin. */
+export function renderDesktopIcon(): Buffer {
+  const paint = tilePainter(DESKTOP_TILE, "any");
+  const inset = (DESKTOP_CANVAS - DESKTOP_TILE) / 2;
+  const rowLen = 1 + DESKTOP_CANVAS * 4;
+  const raw = Buffer.alloc(rowLen * DESKTOP_CANVAS);
+  for (let y = 0; y < DESKTOP_CANVAS; y++) {
+    for (let x = 0; x < DESKTOP_CANVAS; x++) {
+      const [tx, ty] = [x - inset, y - inset];
+      if (tx < 0 || ty < 0 || tx >= DESKTOP_TILE || ty >= DESKTOP_TILE) continue;
+      const alpha = Math.round(255 * tileCoverage(tx, ty));
+      if (alpha > 0) raw.set([...paint(tx, ty), alpha], y * rowLen + 1 + x * 4);
+    }
+  }
+  return png(DESKTOP_CANVAS, 6, raw);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--desktop") {
+  writeFileSync(process.argv[3] ?? "icon-1024.png", renderDesktopIcon());
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const { file, size, kind } of ICONS) {
     writeFileSync(new URL(`../public/${file}`, import.meta.url), renderIcon(size, kind));
   }
