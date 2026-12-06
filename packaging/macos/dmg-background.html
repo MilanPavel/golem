@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- The DMG window background (600x400 pt), from golem-docs/mocks/install/dmg.html. No icons in it: Finder draws
+     Golem.app at 170,214 and the Applications link at 430,214 on top. Render with packaging/macos/render_dmg_background.sh. -->
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..600&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; }
+  .bg {
+    position: relative; width: 600px; height: 400px; overflow: hidden; color: #2a1408;
+    background-color: #efe4ce;
+    background-image: radial-gradient(ellipse 70% 60% at 50% 48%, #f8f0df 0%, #f8f0df00 70%), radial-gradient(ellipse at 50% 50%, transparent 60%, #5c3d2230 100%), repeating-linear-gradient(35deg, #5c3d2210 0 1px, transparent 1px 7px);
+  }
+  .sky { position: absolute; left: 18px; top: 16px; width: 200px; opacity: 0.8; }
+  .ground { position: absolute; left: 0; right: 0; bottom: 22px; width: 100%; height: 30px; opacity: 0.8; }
+  .headline { position: absolute; left: 0; right: 0; top: 46px; text-align: center; font: 600 25px/1.2 Literata, Georgia, serif; letter-spacing: -0.015em; }
+  .headline em { color: #8a4a1a; font-weight: 500; }
+  .headline span { font-weight: 500; font-style: italic; font-size: 21px; color: #5c3d22; }
+  .arrow { position: absolute; left: 222px; top: 196px; width: 156px; }
+  /* Finder draws the labels in the system colour, white in Dark Mode and black in Light Mode. A mid-tone plate behind
+     each keeps both at about 4.5:1. The labels sit under the 128 pt icons: y 282 to 306. */
+  .plate { position: absolute; top: 281px; width: 124px; height: 24px; border-radius: 12px; background: #8c6b49; }
+  .p1 { left: 108px; } .p2 { left: 368px; }
+</style>
+<div class="bg">
+  <svg class="sky" viewBox="0 0 300 130" fill="none" stroke="#3B2A1A" stroke-width="1.6"><path d="M72 22a26 26 0 1 0 28 34a21 21 0 1 1-28-34z" stroke-opacity=".55"/><path d="M160 16v10M155 21h10M230 68v10M225 73h10M30 104v10M25 109h10M286 30v10M281 35h10" stroke-opacity=".45" stroke-width="1.3"/></svg>
+  <svg class="ground" viewBox="0 0 600 30" preserveAspectRatio="none" fill="none" stroke="#3B2A1A" stroke-width="1.3"><path d="M30 6q270-3 540 0" stroke-opacity=".6"/><path d="M70 15q160 3 330 0" stroke-opacity=".35"/><path d="M160 24q200-3 400 0" stroke-opacity=".25"/></svg>
+  <div class="headline">Drag <em>Golem</em> to Applications,<br><span>or just double-click it.</span></div>
+  <svg class="arrow" viewBox="0 0 160 40" fill="none" stroke="#5c3d22" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 26C46 6 112 6 148 24"/><path d="M134 14l14 10-16 6"/></svg>
+  <div class="plate p1"></div><div class="plate p2"></div>
+</div>

@@ -78,10 +78,20 @@ case "${1:-}" in
     trap 'rm -rf "$stage"' EXIT
     # ditto keeps the signature, the symlinks and the clones of the tree.
     ditto "$app" "$stage/Golem.app"
-    ln -s /Applications "$stage/Applications"
     rm -f "$out"
-    # ULMO (lzma) is the smallest and opens on macOS 10.15 and later; the app needs 13.
-    hdiutil create -quiet -volname Golem -srcfolder "$stage" -fs HFS+ -format ULMO "$out"
+    # dmgbuild writes the window layout (.DS_Store) itself, so it needs no Finder and no GUI session, which a CI
+    # runner has not. It is not in uv.lock (a build tool, not a dependency): GOLEM_DMGBUILD names a command, else
+    # `dmgbuild` on the PATH, else uvx runs a pinned version. Format ULMO (lzma) and HFS+ are in dmg_settings.py.
+    if [ -n "${GOLEM_DMGBUILD:-}" ]; then
+      dmgbuild_cmd=$GOLEM_DMGBUILD
+    elif command -v dmgbuild >/dev/null 2>&1; then
+      dmgbuild_cmd=dmgbuild
+    else
+      dmgbuild_cmd="uvx --from dmgbuild==2.0.0 dmgbuild"
+    fi
+    # shellcheck disable=SC2086
+    $dmgbuild_cmd -s "$here/../packaging/macos/dmg_settings.py" \
+      -D app="$stage/Golem.app" -D background="$here/../packaging/macos/dmg-background.tiff" Golem "$out"
     if [ "$hardened" = 1 ]; then
       codesign_item "$out"
     fi
