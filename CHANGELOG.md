@@ -2,6 +2,28 @@
 
 What changed in each release of golem, newest first. `just release` writes each section from the commit messages on `main` ([CONTRIBUTING.md](CONTRIBUTING.md)), and the release pull request is the place to edit it. The GitHub release shows the same section. How a release is made is in [docs/sre.md](docs/sre.md), section 5.
 
+## [0.25.0-rc.2] - 2026-12-06
+
+### Features
+
+- **client:** messages typed offline on the iPhone send when the Mac is back ([#2294](https://github.com/MilanPavel/golem/pull/2294)) ([#2303](https://github.com/MilanPavel/golem/pull/2303))
+- **release:** Developer ID signing with hardened runtime and notarization ([#2319](https://github.com/MilanPavel/golem/pull/2319))
+- **install:** ADR-066 desktop app, and the install kind app ([#2318](https://github.com/MilanPavel/golem/pull/2318))
+- **desktop:** a Tauri shell that runs golem and shows the web UI ([#2320](https://github.com/MilanPavel/golem/pull/2320))
+- **daemon:** platform seams for endpoint, paths, service, sandbox, and daemon.shutdown ([#2321](https://github.com/MilanPavel/golem/pull/2321))
+- **desktop:** first run moves the app, installs the user service, and links the golem command ([#2323](https://github.com/MilanPavel/golem/pull/2323))
+- **tui:** platform seams part 2, clipboard, open, notifications, no-sandbox label ([#2324](https://github.com/MilanPavel/golem/pull/2324))
+- **desktop:** tray menu, notifications with Allow and Deny, hotkey, golem:// links ([#2325](https://github.com/MilanPavel/golem/pull/2325))
+- **daemon:** a systemd user unit for the daemon and the web page on Linux ([#2326](https://github.com/MilanPavel/golem/pull/2326))
+- **release:** the Mac app as a notarized DMG, a cask, and a size budget ([#2327](https://github.com/MilanPavel/golem/pull/2327))
+- **desktop:** tray-only start with --hidden, stop own gateway on close, quit without races ([#2332](https://github.com/MilanPavel/golem/pull/2332))
+- **desktop:** updates inside the app, a signed feed, and a restart after the answer ([#2333](https://github.com/MilanPavel/golem/pull/2333))
+
+### Fixes
+
+- **client:** the iPhone's pairing scanner no longer leaves the camera stuck ([#2331](https://github.com/MilanPavel/golem/pull/2331)) ([#2334](https://github.com/MilanPavel/golem/pull/2334))
+- **desktop:** keep the tree's symlinks in Golem.app, so a python.org Python framework stays signed ([#2338](https://github.com/MilanPavel/golem/pull/2338))
+
 ## [0.25.0-rc.1] - 2026-12-06
 
 ### Features
