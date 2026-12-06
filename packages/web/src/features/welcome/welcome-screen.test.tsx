@@ -455,7 +455,7 @@ test("Ready: the switch saves show_sessions, the button installs the hooks and t
   const { fake, user } = await atReady();
   await screen.findByText("Claude Code found · 128 sessions");
   await user.click(screen.getByRole("switch", { name: "Show its sessions in golem" }));
-  await waitFor(() => expect(fake.raw.setClaudeSettings).toHaveBeenCalledWith({ show_sessions: false }));
+  await waitFor(() => expect(fake.raw.setClaudeSettings).toHaveBeenCalledWith(expect.objectContaining({ show_sessions: false })));
   expect(fake.raw.claudeHooksInstall).not.toHaveBeenCalled();
   fake.raw.claudeHooksStatus.mockResolvedValue({ found: true, installed: true, session_count: 128 });
   await user.click(button("Turn on live status and questions"));

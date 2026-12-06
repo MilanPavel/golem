@@ -221,6 +221,7 @@ class DaemonApp:
         self._socket_check_seconds = socket_check_seconds
         self._socket_inode: int | None = None
         self._user_home = user_home
+        self._claude_shown = True
         self._phone_ok = False
         self._phone_checked = float("-inf")
         self._bundled_skills = bundled_skills
@@ -663,6 +664,7 @@ class DaemonApp:
                         home=self._user_home,
                     )
                     self.state.claude_mirror = mirror
+                    self.state.claude_settings_changed = self._claude_settings_changed
                     questions = ClaudeQuestions(
                         ClaudeSources(database),
                         sessions.session_log,
@@ -979,18 +981,34 @@ class DaemonApp:
             if device is not None and not await devices.active(device):
                 connection.abort()
 
-    def _phone_sees_claude(self) -> bool:
-        """``[claude_code] send_to_phone``, read at most every 2 seconds. A phone connection
-        gets nothing about Claude Code sessions while it is off."""
+    def _read_claude_flags(self) -> None:
+        """``[claude_code] show_sessions`` and ``send_to_phone``, read at most every 2 seconds."""
         now = time.monotonic()
         if now - self._phone_checked >= 2.0:
             try:
                 settings = load_settings(home=self.paths.home, project_dir=self.paths.home)
                 self._phone_ok = settings.claude_code.send_to_phone
+                self._claude_shown = settings.claude_code.show_sessions
             except Exception:
                 self._phone_ok = False
+                self._claude_shown = True
             self._phone_checked = now
+
+    def _phone_sees_claude(self) -> bool:
+        """``[claude_code] send_to_phone``. A phone connection gets nothing about Claude Code
+        sessions while it is off."""
+        self._read_claude_flags()
         return self._phone_ok
+
+    def _shows_claude(self) -> bool:
+        """``[claude_code] show_sessions``. No connection gets a mirrored session's summary
+        while it is off."""
+        self._read_claude_flags()
+        return self._claude_shown
+
+    def _claude_settings_changed(self) -> None:
+        """``claude.settings.set`` wrote the section: read it again at the next summary."""
+        self._phone_checked = float("-inf")
 
     def _broadcast_owner(self, notification: BaseModel) -> None:
         """Like :meth:`_broadcast`, but a paired phone's connection does not get it."""
@@ -1031,6 +1049,7 @@ class DaemonApp:
     ) -> None:
         connection = ClientConnection(writer)
         connection.phone_sees_claude = self._phone_sees_claude
+        connection.shows_claude = self._shows_claude
         self._connections.add(connection)
         log.info("client connected")
         try:

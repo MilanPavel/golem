@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createPage } from "./page.ts";
-import { fakeClient, fakeFrame } from "./test-support.ts";
+import { fakeClient, fakeFrame, summary } from "./test-support.ts";
 
 const REF = "ollama/qwen3:8b";
 
@@ -97,4 +97,25 @@ test("the pulls store follows the page's start and stop", () => {
   expect(page.pulls.getSnapshot().active.size).toBe(0);
   fake.emitPull({ kind: "progress", progress: { ref: REF, status: "pulling", completed: 1, total: 2, progress: 0.5 } });
   expect(page.pulls.getSnapshot().active.size).toBe(0);
+});
+
+test("turning show_sessions off drops the mirrored rows from the open list, and on lists again", async () => {
+  const { fake, page } = setup();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const mirrored = {
+    ...summary("claude-1", "2026-11-01T11:00:00Z"),
+    external: { tool: "claude-code" as const, source_id: "s1", transcript_path: "/t/s1.jsonl", live: "idle" as const, read_only: true },
+  };
+  fake.emitSummary(summary("mine", "2026-11-01T10:00:00Z"));
+  fake.emitSummary(mirrored);
+  expect(page.sessionList.getSnapshot().map((s) => s.session_id)).toEqual(["claude-1", "mine"]);
+  fake.raw.setClaudeSettings.mockResolvedValueOnce({ show_sessions: false });
+  await page.actions.setClaudeSettings({ show_sessions: false });
+  expect(page.sessionList.getSnapshot().map((s) => s.session_id)).toEqual(["mine"]);
+  const watched = fake.raw.watchSessions.mock.calls.length;
+  fake.raw.setClaudeSettings.mockResolvedValueOnce({ show_sessions: true });
+  await page.actions.setClaudeSettings({ show_sessions: true });
+  expect(fake.raw.watchSessions.mock.calls.length).toBe(watched + 1);
+  fake.emitSummary(mirrored);
+  expect(page.sessionList.getSnapshot().map((s) => s.session_id)).toEqual(["claude-1", "mine"]);
 });

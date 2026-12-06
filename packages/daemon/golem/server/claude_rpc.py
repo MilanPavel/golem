@@ -106,6 +106,8 @@ async def claude_settings_set(
     except OSError as exc:
         raise RpcCallError(INTERNAL_ERROR, f"could not write {config_file}: {exc}") from exc
     log.info("claude code settings saved")
+    if ctx.state.claude_settings_changed is not None:
+        ctx.state.claude_settings_changed()
     if ctx.state.claude_mirror is not None:
         ctx.state.claude_mirror.apply()
     return ClaudeSettingsSetResult(settings=await _read(ctx))
