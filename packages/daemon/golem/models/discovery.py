@@ -22,6 +22,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 import re
 import shutil
 import time
@@ -68,6 +69,8 @@ Status = Literal["ready", "needs_key", "not_installed", "server_down", "pulling"
 ProviderStatus = Literal["ready", "needs_key", "server_down", "not_installed", "unlisted"]
 
 REMOTE_MAX_AGE_SECONDS = 24 * 3600
+# How long a listing waits for the key store (the Keychain may be asking the user a question).
+KEYS_WAIT_SECONDS = 1.0
 _OLLAMA_TIMEOUT = 1.5
 _REMOTE_TIMEOUT = 10.0
 _ANTHROPIC_URL = "https://api.anthropic.com/v1"
@@ -257,7 +260,11 @@ class ModelDiscovery:
         pulling: Callable[[], dict[str, float | None]] | None = None,
         ollama_installed: Callable[[], bool] | None = None,
         speeds: SpeedBook | None = None,
+        keys_wait: float = KEYS_WAIT_SECONDS,
     ) -> None:
+        self._keys_wait = keys_wait
+        # The key read in flight, if one is still waiting on the Keychain.
+        self._keys_read: asyncio.Task[dict[str, str | None]] | None = None
         # Set by the server too, so a discovery made elsewhere shares its book.
         self.speeds = speeds
         # Set by the server once the database is open.
@@ -451,18 +458,16 @@ class ModelDiscovery:
         providers = router.providers()
         profiles = router.profiles()
         default = router.default
-        keys: dict[str, str | None]
-        try:
-            keys = await asyncio.to_thread(_keys, router, providers)
-        except KeyStoreError as exc:
-            log.warning("model list without stored keys: %s", exc)
-            keys = dict.fromkeys(providers)
+        keys, unknown = await self._read_keys(router, providers)
         self._refresh_prices(refresh)
         referenced = _referenced_providers(router, profiles, default)
         probes: dict[str, asyncio.Task[_ProviderResult]] = {}
         states: dict[str, ListedProvider] = {}
         for name, provider in sorted(providers.items()):
-            if provider.kind == "ollama":
+            if name in unknown:
+                # The key store has not answered: not "no key", just not known yet.
+                states[name] = ListedProvider(name, "unlisted")
+            elif provider.kind == "ollama":
                 if name == "ollama" or name in referenced:
                     probes[name] = asyncio.create_task(self._ollama(name, provider))
                 else:
@@ -486,7 +491,7 @@ class ModelDiscovery:
             )
             states[name] = ListedProvider(name, status, stale=result.stale)
         models = _with_pulls(
-            self._merge(providers, profiles, default, keys, results, states, show_all),
+            self._merge(providers, profiles, default, keys, results, states, show_all, unknown),
             self.pulling(),
         )
         models = await self._with_scores(self._with_speeds(models))
@@ -518,6 +523,42 @@ class ModelDiscovery:
             disk_free_gb=await asyncio.to_thread(_free_disk_gb),
         )
 
+    async def _read_keys(
+        self, router: ModelRouter, providers: dict[str, Provider]
+    ) -> tuple[dict[str, str | None], frozenset[str]]:
+        """Every provider's key, and the providers whose key is not known yet.
+
+        The read goes to the key store, which may wait on a Keychain question. It runs in
+        the background and is waited for ``keys_wait`` seconds; past that the hosted providers
+        are unknown (and the read goes on, so the next listing finds it cached).
+        """
+        read = self._keys_read
+        if read is None or read.done():
+            read = asyncio.ensure_future(asyncio.to_thread(_keys, router, providers))
+            read.add_done_callback(_quiet)
+            self._keys_read = read
+        await asyncio.wait({read}, timeout=self._keys_wait)
+        if read.done():
+            self._keys_read = None
+            try:
+                return read.result(), frozenset()
+            except KeyStoreError as exc:
+                log.warning("model list without stored keys: %s", exc)
+                return dict.fromkeys(providers), frozenset()
+        log.warning("model list without stored keys: the key store is slow to answer")
+        keys: dict[str, str | None] = {}
+        unknown: set[str] = set()
+        for name, provider in providers.items():
+            env = "" if provider.api_key_env is None else os.environ.get(provider.api_key_env, "")
+            keys[name] = env.strip() or None
+            if (
+                provider.kind != "ollama"
+                and provider.api_key_env is not None
+                and keys[name] is None
+            ):
+                unknown.add(name)
+        return keys, frozenset(unknown)
+
     def _merge(
         self,
         providers: dict[str, Provider],
@@ -527,6 +568,7 @@ class ModelDiscovery:
         results: dict[str, _ProviderResult],
         states: dict[str, ListedProvider],
         show_all: bool = False,
+        unknown: frozenset[str] = frozenset(),
     ) -> list[ListedModel]:
         by_ref: dict[str, ListedModel] = {}
         curated_refs = {entry.ref for entry in self._hosted}
@@ -601,6 +643,9 @@ class ModelDiscovery:
             named.add(default)
         for ref in sorted(named):
             name, _, model_id = ref.partition("/")
+            if name in unknown:
+                # Its key is not read yet: no row says "needs a key" about it.
+                continue
             if ref not in by_ref and name in providers:
                 status = _unlisted_status(providers[name], keys.get(name), states.get(name))
                 by_ref[ref] = self._listed(
@@ -624,7 +669,7 @@ class ModelDiscovery:
         starred = set(self._default_starred if configured_stars is None else configured_stars)
         for ref in sorted(starred - by_ref.keys()):
             name, _, model_id = ref.partition("/")
-            if model_id == "":
+            if model_id == "" or name in unknown:
                 continue
             # No provider lists it, so it is never ready: the star stays and the row says so.
             provider = providers.get(name)
@@ -1222,6 +1267,12 @@ def _per_token_price(raw: object) -> ModelPrice | None:
         output=taken * 1_000_000,
         cached_input=cached * 1_000_000 if cached is not None and cached >= 0 else None,
     )
+
+
+def _quiet(task: asyncio.Future[Any]) -> None:
+    """Marks a finished read as looked at, so an error nobody waited for is not reported twice."""
+    if not task.cancelled():
+        task.exception()
 
 
 def _keys(router: ModelRouter, providers: dict[str, Provider]) -> dict[str, str | None]:

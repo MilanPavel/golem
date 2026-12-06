@@ -93,6 +93,12 @@ export function useSessionList(): readonly SessionSummary[] {
   return useSyncExternalStore(sessionList.subscribe, sessionList.getSnapshot);
 }
 
+/** True once the daemon's first session list is in: until then an empty list says nothing. */
+export function useSessionsLoaded(): boolean {
+  const { sessionList } = usePage();
+  return useSyncExternalStore(sessionList.loaded.subscribe, sessionList.loaded.getSnapshot);
+}
+
 /**
  * A slice of one session. The session opens when the first component uses it and closes after
  * the last one unmounts. Opening happens in `subscribe`, which React runs on mount and undoes on
