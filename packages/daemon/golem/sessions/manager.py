@@ -2513,7 +2513,7 @@ class SessionManager:
                 resolved = router.resolve(name)
                 if resolved.provider.kind == "ollama":
                     local.append(name)
-                elif router.api_key(resolved.provider_name) is not None:
+                elif router.has_key(resolved.provider_name):
                     cost = None if settings.price is None else blended(settings.price)
                     hosted.append((float("inf") if cost is None else cost, name))
                 else:

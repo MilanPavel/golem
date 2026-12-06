@@ -20,7 +20,7 @@ from test_server import HELLO, RpcClient, rpc_result, start_daemon, stop_daemon
 
 from golem.config import GolemSettings, ProviderSettings
 from golem.models.keys import KeychainStore, ProviderKeys
-from golem.models.router import ModelRouter
+from golem.models.router import ModelConfigError, ModelRouter
 from golem.secrets import (
     KeychainSecrets,
     MemorySecrets,
@@ -102,7 +102,11 @@ class _FakeSecurity:
     def __init__(self) -> None:
         self.items: dict[tuple[str, str], str] = {}
         self.stdin: list[str] = []
+        self.reads: list[tuple[str, str]] = []
+        """The items read with ``-w``: each one would show a password dialog for an old item."""
         self.fail_with: int | None = None
+        self.keyring_only: set[tuple[str, str]] = set()
+        """Items an earlier build left: they exist, but only keyring reads them."""
 
     def __call__(self, text: str) -> tuple[int, str, str]:
         self.stdin.append(text)
@@ -117,10 +121,16 @@ class _FakeSecurity:
             assert "-U" in args
             self.items[key] = args[args.index("-w") + 1]
             return 0, "", ""
+        if command == "find-generic-password" and "-w" not in args and key in self.keyring_only:
+            return 0, "", ""
         if key not in self.items:
             err = "security: SecKeychainSearchCopyNext: The specified item could not be found"
             return 44, "", err + "\n"
         if command == "find-generic-password":
+            if "-w" not in args:
+                # Attributes only: the real one never prints the secret and never prompts.
+                return 0, f'keychain: "login"\nattributes:\n    "svce"<blob>="{key[0]}"\n', ""
+            self.reads.append(key)
             return 0, self.items[key] + "\n", ""
         assert command == "delete-generic-password"
         del self.items[key]
@@ -147,6 +157,42 @@ def test_security_gets_sets_and_deletes(fake: _FakeSecurity) -> None:
     assert secrets.delete("provider/anthropic") is False
     assert secrets.get("provider/anthropic") is None
     assert ("golem", "anthropic") not in fake.items
+
+
+def test_has_asks_without_reading_the_secret(fake: _FakeSecurity) -> None:
+    fake.items[("golem", "openai")] = "sk-o"
+    secrets = _store(fake)
+    assert secrets.has("provider/openai") is True
+    assert secrets.has("provider/anthropic") is False
+    assert len(fake.stdin) == 2
+    assert all("find-generic-password" in line and " -w" not in line for line in fake.stdin)
+    assert fake.reads == []
+    assert secrets.get("provider/openai") == "sk-o"
+    assert fake.reads == [("golem", "openai")]
+
+
+def test_has_in_a_frozen_daemon_does_not_claim_the_item(
+    fake: _FakeSecurity, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("GOLEM_HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    fake.items[("golem", "openai")] = "sk-o"
+    assert _store(fake).has("provider/openai") is True
+    assert fake.reads == []
+    assert all(" -w" not in line for line in fake.stdin)
+
+
+def test_a_frozen_read_of_a_missing_item_never_goes_through_keyring(
+    fake: _FakeSecurity, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("GOLEM_HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+
+    def _boom(self: KeychainSecrets, name: str) -> str | None:
+        raise AssertionError("keyring would show a dialog")
+
+    monkeypatch.setattr(KeychainSecrets, "_keyring_get", _boom)
+    assert _store(fake).get("provider/anthropic") is None
 
 
 def test_a_read_is_cached(fake: _FakeSecurity) -> None:
@@ -233,6 +279,7 @@ def test_a_frozen_daemon_moves_each_key_to_security_once(
     monkeypatch.setenv("GOLEM_HOME", str(tmp_path))
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     backend.items[("golem", "anthropic")] = "sk-a"
+    fake.keyring_only.add(("golem", "anthropic"))
     assert _store(fake).get("provider/anthropic") == "sk-a"
     assert fake.items == {("golem", "anthropic"): "sk-a"}
     assert backend.writes == []
@@ -270,6 +317,7 @@ def test_a_value_security_cannot_hold_stays_in_keyring(
     monkeypatch.setenv("GOLEM_HOME", str(tmp_path))
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     backend.items[("golem", "anthropic")] = "sk-é"
+    fake.keyring_only.add(("golem", "anthropic"))
     assert _store(fake).get("provider/anthropic") == "sk-é"
     assert fake.items == {}
     assert not (tmp_path / "run" / "keychain-security").exists()
@@ -438,3 +486,30 @@ async def test_every_client_hears_that_the_keychain_waits(
         await client.close()
         await stop_daemon(app, task)
     assert secrets.on_wait is None
+
+
+def test_key_statuses_and_a_missing_key_never_read_a_secret(
+    fake: _FakeSecurity, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for var in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    fake.items[("golem", "openai")] = "sk-o"
+    router = ModelRouter(GolemSettings(), keys=ProviderKeys(_store(fake)))
+    statuses = {status.provider: status for status in router.key_statuses()}
+    assert statuses["openai"].source == "keychain"
+    assert statuses["anthropic"].source is None
+    assert router.has_key("openai") is True
+    assert fake.reads == []
+    assert all(" -w" not in line for line in fake.stdin)
+    assert router.api_key("openai") == "sk-o"
+    assert fake.reads == [("golem", "openai")]
+
+
+def test_a_denied_read_names_the_provider_and_the_fix(
+    fake: _FakeSecurity, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    fake.fail_with = 51
+    router = ModelRouter(GolemSettings(), keys=ProviderKeys(_store(fake)))
+    with pytest.raises(ModelConfigError, match=r"openai key.*Settings . Models"):
+        router._api_key("openai", router.providers()["openai"])  # pyright: ignore[reportPrivateUsage]

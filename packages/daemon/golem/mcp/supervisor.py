@@ -52,7 +52,7 @@ from golem.mcp.launch import Secrets, find_command, transport_for
 from golem.mcp.probe import DEFAULT_TIMEOUTS, ProbeResult, Step, Timeouts, probe
 from golem.mcp.tools import mcp_tools, tool_name
 from golem.mcp.transport import HttpTransport
-from golem.secrets import SecretStore, SecretStoreError
+from golem.secrets import SecretStore, SecretStoreError, is_stored
 from golem.tokens import CHARS_PER_TOKEN
 from golem.tools.mcp_enable import MCP_ENABLE
 from golem.tools.registry import Tool, ToolScope
@@ -471,7 +471,7 @@ class McpSupervisor:
             return False
         if server.settings.oauth is not None:
             return True
-        return self._store.get(oauth.secret_name(server.name)) is not None
+        return is_stored(self._store, oauth.secret_name(server.name))
 
     async def _cancel_login(self, server: _Server) -> None:
         task, server.login_task = server.login_task, None

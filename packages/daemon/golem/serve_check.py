@@ -18,7 +18,7 @@ from golem.config import WEBHOOK_EVENTS, GolemSettings, load_settings
 from golem.models.router import ModelConfigError, ModelRouter
 from golem.modes import SERVE, secret_store
 from golem.paths import GolemPaths
-from golem.secrets import EnvSecrets, ref_name, resolve
+from golem.secrets import EnvSecrets, is_stored, ref_name, resolve
 from golem.serve_measure import check_sets
 from golem.serve_webhooks import (
     known_events,
@@ -225,7 +225,7 @@ def _secrets(settings: GolemSettings) -> list[str]:
         provider = router.provider(name)
         if provider is None or provider.api_key_env is None:
             continue
-        if os.environ.get(provider.api_key_env, "").strip() or store.get(f"provider/{name}"):
+        if os.environ.get(provider.api_key_env, "").strip() or is_stored(store, f"provider/{name}"):
             continue
         problems.append(
             f"provider {name}: no key; set {provider.api_key_env} "

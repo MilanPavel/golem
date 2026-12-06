@@ -44,6 +44,7 @@ from golem.secrets import (
     EnvSecrets,
     SecretStore,
     SecretStoreError,
+    is_stored,
     ref_name,
 )
 from golem_protocol.commands import McpListResult, McpServer
@@ -369,7 +370,7 @@ def secret_checks(settings: GolemSettings, store: SecretStore) -> list[Check]:
                     )
                 ok = found.source != "missing"
             else:
-                ok = bool(store.get(name))
+                ok = is_stored(store, name)
                 detail = "in the Keychain" if ok else f"missing: run golem auth set {name}"
         except SecretStoreError as exc:
             checks.append(Check(label, "fail", str(exc), part="tools"))
@@ -528,7 +529,7 @@ def _engines(router: ModelRouter, platform: Platform, keys: KeyStore, start: boo
         if provider.kind == "ollama":
             continue
         try:
-            stored = keys.get(name)
+            stored = is_stored(keys, name)
         except KeyStoreError:
             continue
         if stored:
@@ -613,7 +614,7 @@ def _ollama_down(name: str, base: str, platform: Platform, start: bool) -> Check
 
 def _key_check(name: str, provider: Provider, keys: KeyStore) -> Check:
     try:
-        stored = keys.get(name)
+        stored = is_stored(keys, name)
     except KeyStoreError as exc:
         return Check(name, "fail", str(exc), "unlock the login Keychain, then try again", "engine")
     if stored:

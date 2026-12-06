@@ -55,6 +55,7 @@ from golem.models.tiers import BUDGET_MAX_PRICE
 from golem.models.window_plans import WindowPlans
 from golem.net_tls import tls_context
 from golem.paths import resolve_paths
+from golem.secrets import is_stored
 
 log = logging.getLogger(__name__)
 
@@ -659,6 +660,18 @@ class ModelRouter:
             return None
         return self.keys.get(name) or None
 
+    def has_key(self, name: str) -> bool:
+        """Whether a call to provider ``name`` would find a key. Never reads the stored secret.
+
+        Raises :class:`~golem.models.keys.KeyStoreError` when the store cannot be read.
+        """
+        provider = self.provider(name)
+        if provider is None or provider.kind == "ollama":
+            return False
+        if provider.api_key_env is not None and os.environ.get(provider.api_key_env, "").strip():
+            return True
+        return self.keys is not None and is_stored(self.keys, name)
+
     def key_statuses(self) -> list[KeyStatus]:
         """One entry per known provider, sorted by name.
 
@@ -673,7 +686,7 @@ class ModelRouter:
         source: KeySource | None = None
         if provider.api_key_env is not None and os.environ.get(provider.api_key_env, "").strip():
             source = "env"
-        elif takes_key and self.keys is not None and self.keys.get(name):
+        elif takes_key and self.keys is not None and is_stored(self.keys, name):
             source = "keychain"
         return KeyStatus(
             provider=name,
@@ -687,7 +700,10 @@ class ModelRouter:
         try:
             key = self.api_key(name)
         except KeyStoreError as exc:
-            raise ModelConfigError(str(exc)) from exc
+            raise ModelConfigError(
+                f"cannot read the {name} key from the Keychain ({exc}): "
+                f"open Settings › Models and paste the {name} key again"  # noqa: RUF001
+            ) from exc
         if key is not None:
             return key
         if provider.api_key_env is not None:

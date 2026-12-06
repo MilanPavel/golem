@@ -31,7 +31,7 @@ from golem.config_edit import (
 from golem.config_raw import ADDRESS_FIELDS, check_text, owns
 from golem.mcp import McpServerError, McpSupervisor
 from golem.mcp.catalog import CatalogError, build, find_entry
-from golem.secrets import SecretStore, SecretStoreError, check_name
+from golem.secrets import SecretStore, SecretStoreError, check_name, is_stored
 from golem.server.dispatcher import (
     INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -467,7 +467,7 @@ def _stored(ctx: RequestContext, refs: list[str]) -> set[str]:
     if store is None:
         return set()
     try:
-        return {ref for ref in refs if store.get(ref)}
+        return {ref for ref in refs if is_stored(store, ref)}
     except SecretStoreError:
         return set()
 

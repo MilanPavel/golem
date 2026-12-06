@@ -64,7 +64,7 @@ from golem.models.pulls import PullError, PullManager
 from golem.models.router import OLLAMA_BASE_URL, ModelConfigError, ModelRouter
 from golem.models.tiers import blended
 from golem.permissions.policy import PROJECT_POLICY
-from golem.secrets import SecretStore, SecretStoreError, check_name
+from golem.secrets import SecretStore, SecretStoreError, check_name, is_stored
 from golem.server.agents_edit import (
     agent_infos,
     agents_copy,
@@ -1679,7 +1679,7 @@ def _mcp_stored(ctx: RequestContext) -> list[tuple[str, bool]]:
     mcp, secrets = ctx.state.mcp, ctx.state.secrets
     if mcp is None or secrets is None:
         return []
-    return [(name, bool(secrets.get(name))) for name in mcp.secret_names()]
+    return [(name, is_stored(secrets, name)) for name in mcp.secret_names()]
 
 
 async def _model_list(ctx: RequestContext, params: ModelListParams) -> ModelListResult:
