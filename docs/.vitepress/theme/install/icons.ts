@@ -13,6 +13,8 @@ export const ICONS = {
   bell: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 5 2 6 2 6H3s2-1 2-6M8.5 17a1.5 1.5 0 0 0 3 0"/></svg>`,
   prompt: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 4 4-4 4M12 17h7"/></svg>`,
   clock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`,
+  key: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="10" r="3.5"/><path d="M10.5 10H18M15 10v3M17.5 10v2"/></svg>`,
+  trash: `<svg viewBox="0 0 64 64" width="64" height="64"><defs><linearGradient id="gi-tg" x1="0" x2="1"><stop offset="0" stop-color="#cfd3d6"/><stop offset=".5" stop-color="#f2f4f5"/><stop offset="1" stop-color="#c4c8cb"/></linearGradient></defs><path d="M14 16h36l-3.5 42a3 3 0 0 1-3 2.8H20.5a3 3 0 0 1-3-2.8z" fill="url(#gi-tg)" stroke="#9aa0a5"/><path d="M22 22l1.5 32M32 22v32M42 22l-1.5 32" stroke="#a9afb3" stroke-width="1.4"/><rect x="11" y="10" width="42" height="6" rx="3" fill="#e4e7e9" stroke="#9aa0a5"/></svg>`,
 } as const;
 
 export type IconName = keyof typeof ICONS;
