@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -5,8 +6,19 @@ import pytest
 from golem.paths import resolve_paths
 
 
+@pytest.mark.usefixtures("darwin_platform")
 def test_default_home_is_dot_golem() -> None:
     assert resolve_paths().home == Path.home() / ".golem"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="LOCALAPPDATA is a Windows path")
+@pytest.mark.usefixtures("windows_platform")
+def test_default_home_on_windows_is_local_app_data(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("GOLEM_HOME", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert resolve_paths().home == tmp_path.resolve() / "golem"
 
 
 def test_env_home_overrides_default(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -14,6 +26,7 @@ def test_env_home_overrides_default(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     assert resolve_paths().home == (tmp_path / "from-env").resolve()
 
 
+@pytest.mark.usefixtures("darwin_platform")
 def test_empty_env_home_falls_through(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GOLEM_HOME", "  ")
     assert resolve_paths().home == Path.home() / ".golem"

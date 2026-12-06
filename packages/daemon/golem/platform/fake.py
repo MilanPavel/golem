@@ -63,6 +63,8 @@ class FakePlatform:
     folder_dialog: bool = False
     home: Path = Path("/fake/home/.golem")
     pipe: str | None = None
+    tcp: bool = False
+    """True when the endpoint is a loopback connection file, as on Windows."""
     install_hint: str = "fake-install ollama"
     start_hint: str = "fake-start ollama"
     binaries: tuple[str, ...] = ()
@@ -78,6 +80,8 @@ class FakePlatform:
     def endpoint(self, socket_path: Path) -> Endpoint:
         if self.pipe is not None:
             return Endpoint("pipe", self.pipe)
+        if self.tcp:
+            return Endpoint("tcp", str(socket_path))
         return Endpoint("unix", str(socket_path))
 
     def ollama_binaries(self) -> tuple[str, ...]:

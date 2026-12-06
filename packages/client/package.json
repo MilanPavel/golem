@@ -10,7 +10,7 @@
   "scripts": {
     "lint": "eslint src",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.core.json",
-    "test": "node --experimental-strip-types --test src/*.test.ts"
+    "test": "node --experimental-strip-types --test --test-timeout=30000 src/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

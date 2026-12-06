@@ -23,6 +23,10 @@ def current() -> Platform:
         from golem.platform.darwin import DarwinPlatform
 
         return DarwinPlatform()
+    if sys.platform == "win32":
+        from golem.platform.windows import WindowsPlatform
+
+        return WindowsPlatform()
     from golem.platform.linux import LinuxPlatform
 
     return LinuxPlatform()

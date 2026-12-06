@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer, type Server, type Socket } from "node:net";
+import { type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { listenEndpoint } from "./test-endpoint.ts";
 import { unixDial } from "./unix-link.ts";
 
 interface Rig {
@@ -21,8 +22,7 @@ async function rig(): Promise<Rig> {
   const accepted = new Promise<Socket>((resolve) => {
     accept = resolve;
   });
-  const server = createServer(accept);
-  await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+  const server = await listenEndpoint(socketPath, accept);
   return { server, socketPath, accepted, dir };
 }
 
@@ -72,11 +72,13 @@ test("lines are split on newline, a trailing CR is stripped, empty lines are ski
 test("send writes the line and a newline", async () => {
   const r = await rig();
   const link = unixDial(r.socketPath)();
+  // Listen for the open before waiting on the server: on Windows the server accepts only after
+  // it has read the token, so the link can be open by then.
+  link.onOpen(() => link.send("x"));
   const server = await r.accepted;
   const received = new Promise<string>((resolve) => {
     server.once("data", (chunk) => resolve(chunk.toString("utf8")));
   });
-  link.onOpen(() => link.send("x"));
   assert.equal(await received, "x\n");
   link.close();
   await stop(r);

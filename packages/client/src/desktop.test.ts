@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { test } from "node:test";
 
 import { clipboardProgram, findOnPath, isWebAddress, openProgram, revealProgram, serviceManager } from "./desktop.ts";
@@ -28,12 +29,14 @@ test("the clipboard program of each system", () => {
   assert.deepEqual(clipboardProgram("darwin", has("/usr/bin/pbcopy"), {}), { command: "/usr/bin/pbcopy", args: [] });
   assert.equal(clipboardProgram("darwin", has(), {}), null);
   assert.deepEqual(clipboardProgram("win32", has(), {}), { command: "clip.exe", args: [] });
+  // Linux lookups join PATH entries with the host's separator, so the fake machine does the same.
+  const bin = (name: string) => path.join("/usr/bin", name);
   const env = { PATH: "/usr/bin" };
-  assert.deepEqual(clipboardProgram("linux", has("/usr/bin/xclip"), env), {
+  assert.deepEqual(clipboardProgram("linux", has(bin("xclip")), env), {
     command: "xclip",
     args: ["-selection", "clipboard"],
   });
-  assert.deepEqual(clipboardProgram("linux", has("/usr/bin/wl-copy", "/usr/bin/xclip"), { ...env, WAYLAND_DISPLAY: "w0" }), {
+  assert.deepEqual(clipboardProgram("linux", has(bin("wl-copy"), bin("xclip")), { ...env, WAYLAND_DISPLAY: "w0" }), {
     command: "wl-copy",
     args: [],
   });
@@ -41,7 +44,8 @@ test("the clipboard program of each system", () => {
 });
 
 test("findOnPath walks PATH in order", () => {
-  assert.equal(findOnPath("x", { PATH: "/a:/b" }, (file) => file === "/b/x"), "/b/x");
+  const wanted = path.join("/b", "x");
+  assert.equal(findOnPath("x", { PATH: ["/a", "/b"].join(path.delimiter) }, (file) => file === wanted), wanted);
   assert.equal(findOnPath("x", {}, () => true), null);
 });
 
