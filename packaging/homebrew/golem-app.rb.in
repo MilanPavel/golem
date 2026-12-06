@@ -13,6 +13,9 @@ cask "golem-app" do
   depends_on arch: :arm64
   depends_on macos: ">= :ventura"
 
+  # The app updates itself (Tauri updater, signed feed), so brew upgrade leaves it alone.
+  auto_updates true
+
   app "Golem.app"
 
   uninstall quit: "dev.heygolem.desktop"
