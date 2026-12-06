@@ -118,7 +118,7 @@ export function toolsProps(state: ToolsState): ToolsStepProps {
 
 export function readyProps(change: Partial<ReadyStepProps> = {}): ReadyStepProps {
   return {
-    engine: "Ollama on this Mac",
+    engine: "Ollama on your computer",
     model: { kind: "ready", text: "qwen3.5:4b · default" },
     tools: "skipped",
     toolsSkipped: true,

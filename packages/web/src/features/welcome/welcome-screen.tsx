@@ -183,7 +183,7 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
       ? null
       : activeRef.slice(0, activeRef.indexOf("/"));
   const engineId = engineOf ?? (choice === "local" ? "ollama" : provider);
-  const engineLine = engineId === "ollama" ? "Ollama on this Mac" : `${providerName(engineId)} with an API key`;
+  const engineLine = engineId === "ollama" ? "Ollama on your computer" : `${providerName(engineId)} with an API key`;
   const readyModel: ReadyModel =
     defaultReady && defaultModel !== null
       ? { kind: "ready", text: `${shortName(defaultModel.ref)} · default` }

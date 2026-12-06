@@ -36,7 +36,7 @@ export type EngineStepProps = {
 };
 
 const CHOICES: { id: EngineChoice; name: string; detail: string }[] = [
-  { id: "local", name: "On this Mac", detail: "Models run on your computer with Ollama. Nothing leaves it. Free." },
+  { id: "local", name: "On your computer", detail: "Models run on your computer with Ollama. Nothing leaves it. Free." },
   { id: "key", name: "With an API key", detail: "Anthropic, OpenAI and others. Bigger models; you pay per use." },
 ];
 
@@ -135,7 +135,7 @@ function OllamaCard({ props }: { props: EngineStepProps }) {
         <StepCard
           mark="attn"
           name="Ollama"
-          detail="Not installed. golem uses it to run models on this Mac."
+          detail="Not installed. golem uses it to run models on your computer."
           fix={
             <Button size="sm" kind="ink" disabled={actions.running !== null} onClick={onInstall}>
               Install Ollama

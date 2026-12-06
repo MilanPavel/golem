@@ -40,9 +40,9 @@ const NAMES: Record<string, string> = {
 
 /** One line on why a model is in the leading group, from what the listing says of it. Null when it says nothing. */
 function reasonOf(model: ListedModel): string | null {
-  if (model.recommended === true) return "The one golem suggests for this Mac.";
+  if (model.recommended === true) return "The one golem suggests for your computer.";
   const picks = (model.recommended_for ?? []).map((each) => NAMES[each]).filter((each) => each !== undefined);
-  if (picks.length > 0) return `The best for ${picks.join(" and ")} that fits this Mac.`;
+  if (picks.length > 0) return `The best for ${picks.join(" and ")} that fits your computer.`;
   const traits = (model.categories ?? []).map((each) => NAMES[each]).filter((each) => each !== undefined);
   return traits.length > 0 ? `Good at ${traits.join(" and ")}.` : null;
 }
@@ -50,7 +50,7 @@ function reasonOf(model: ListedModel): string | null {
 /** The most models the leading group shows: the recommended one and the next two that fit. */
 const LEADING = 3;
 
-/** The models that fit this Mac, the recommended one first, and no more than `LEADING`. */
+/** The models that fit your computer, the recommended one first, and no more than `LEADING`. */
 function fitting(models: readonly ListedModel[]): ListedModel[] {
   const fits = models.filter((model) => model.fit === "fits");
   return [...fits.filter((model) => model.recommended === true), ...fits.filter((model) => model.recommended !== true)].slice(0, LEADING);
@@ -71,8 +71,8 @@ function withPinned(fits: readonly ListedModel[], pinned: ListedModel | null): L
 }
 
 /**
- * Model: one good model for this Mac, picked in one click. The list is the model dialog's, with
- * the models that fit this Mac first and the recommended one selected; the rest sit behind `Show
+ * Model: one good model for your computer, picked in one click. The list is the model dialog's, with
+ * the models that fit your computer first and the recommended one selected; the rest sit behind `Show
  * all`. The button starts the download and goes on, so the person does not wait for it.
  */
 export function ModelStep({ listing, pulls, speed, onDownload, onUse, onStop, onContinue }: ModelStepProps) {
@@ -88,7 +88,7 @@ export function ModelStep({ listing, pulls, speed, onDownload, onUse, onStop, on
   const fits = useMemo(() => withPinned(fitting(listed), played), [listed, played]);
   const ram = shown?.ram_gb ?? null;
   const leading: PickerGroup | undefined =
-    fits.length === 0 ? undefined : { title: ram === null ? "Fits this Mac" : `Fits this Mac · ${ram} GB memory`, models: fits };
+    fits.length === 0 ? undefined : { title: ram === null ? "Fits your computer" : `Fits your computer · ${ram} GB memory`, models: fits };
 
   const notes = useMemo(() => {
     const out = new Map<string, ModelListNote>();
