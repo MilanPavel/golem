@@ -5,9 +5,12 @@ import { expect, test } from "vitest";
 import { FAVICON_COLORS } from "../features/tab-status/favicon-colors.ts";
 import { ART, WIDTH } from "../ui/pixel-golem.tsx";
 import {
+  DESKTOP_CANVAS,
+  DESKTOP_TILE,
   FIGURE_SHARE,
   ICONS,
   layout,
+  renderDesktopIcon,
   renderIcon,
   SANDSTONE_BOTTOM,
   SANDSTONE_TOP,
@@ -94,4 +97,19 @@ test("the figure is centred: equal margins left and right, top and bottom, withi
     expect(Math.abs(left - right), file).toBeLessThanOrEqual(1);
     expect(Math.abs(top - bottom), file).toBeLessThanOrEqual(1);
   }
+});
+
+test("the desktop source is a 1024px RGBA PNG with the 824px tile inset and a transparent margin", () => {
+  const png = renderDesktopIcon();
+  expect(png.readUInt32BE(16)).toBe(DESKTOP_CANVAS);
+  expect(png[25]).toBe(6);
+  const raw = inflateSync(png.subarray(png.indexOf("IDAT") + 4, png.indexOf("IEND") - 8));
+  const rowLen = 1 + DESKTOP_CANVAS * 4;
+  const alpha = (x: number, y: number) => raw[y * rowLen + 1 + x * 4 + 3];
+  const inset = (DESKTOP_CANVAS - DESKTOP_TILE) / 2;
+  expect(alpha(0, 0)).toBe(0);
+  expect(alpha(inset - 1, DESKTOP_CANVAS / 2)).toBe(0);
+  expect(alpha(inset, DESKTOP_CANVAS / 2)).toBe(255);
+  expect(alpha(inset, inset)).toBe(0); // the rounded corner
+  expect(alpha(DESKTOP_CANVAS / 2, DESKTOP_CANVAS / 2)).toBe(255);
 });
