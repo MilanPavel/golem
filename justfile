@@ -109,6 +109,7 @@ desktop tree="":
         tree=$(just dist | tail -n 1)
     fi
     [ -x "$tree/bin/golem" ] || { echo "$tree is not a golem tree (no bin/golem)" >&2; exit 1; }
+    tree=$(cd "$tree" && pwd)
     dest=apps/desktop/src-tauri/golem
     rm -rf "$dest/bin" "$dest/libexec"
     # cp -c clones the files on APFS, so the copy costs no disk and almost no time. It is not on Linux.
@@ -118,7 +119,13 @@ desktop tree="":
     config='{}'
     [ -z "${GOLEM_APP_VERSION:-}" ] || config="{\"version\":\"$GOLEM_APP_VERSION\"}"
     pnpm tauri build --bundles app --config "$config"
-    echo "apps/desktop/src-tauri/target/release/bundle/macos/Golem.app"
+    app=src-tauri/target/release/bundle/macos/Golem.app
+    # Tauri copies resources with their symlinks followed. A tree built with python.org's Python
+    # holds Python.framework, whose symlinks its signature depends on, so put the tree in again
+    # with ditto, which keeps symlinks and signatures as they are.
+    rm -rf "$app/Contents/Resources/golem/bin" "$app/Contents/Resources/golem/libexec"
+    for d in bin libexec; do ditto "$tree/$d" "$app/Contents/Resources/golem/$d"; done
+    echo "apps/desktop/$app"
 
 # Record the event logs the view package tests fold: a real daemon, a fake model, six chats.
 golden:
