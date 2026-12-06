@@ -100,15 +100,17 @@ export interface Download {
 }
 
 const RELEASES = "https://github.com/MilanPavel/golem/releases";
+/** The notarized DMG of the newest stable release (a stable name; docs/ops/release.md, "The Mac app"). */
+export const MAC_DMG = `${RELEASES}/latest/download/Golem-darwin-arm64.dmg`;
 
 /** The button for each kind of computer. `v` is the build's version, such as `0.21.0`. */
 export function downloads(v: string): Record<OS, Download> {
   const ver = v ? ` · v${v}` : "";
   return {
-    mac: { title: "Download for macOS", sub: `Apple silicon${ver}`, href: "/install", site: true, cmd: true },
-    linux: { title: "Download for Linux", sub: "servers and trying · x64 or arm64", href: `${RELEASES}/latest`, site: false, cmd: false },
-    windows: { title: "Get golem for macOS", sub: "not on Windows yet", href: RELEASES, site: false, cmd: false },
-    other: { title: "Get golem", sub: `macOS · Linux for servers${ver}`, href: RELEASES, site: false, cmd: false },
+    mac: { title: "Download for Mac", sub: `Apple silicon${ver}`, href: MAC_DMG, site: false, cmd: true },
+    linux: { title: "Linux app: coming soon", sub: "for now, the install guide", href: "/install", site: true, cmd: false },
+    windows: { title: "Windows app: coming soon", sub: "for now, the install guide", href: "/install", site: true, cmd: false },
+    other: { title: "Get golem", sub: `Mac app · other systems soon${ver}`, href: "/install", site: true, cmd: false },
   };
 }
 
@@ -123,14 +125,4 @@ export function whichOS(): OS {
   if (/Win/i.test(p)) return "windows";
   if (/Linux|X11|CrOS/i.test(p)) return "linux";
   return "other";
-}
-
-/** The real processor on Linux, when the browser says (Chromium only). */
-export async function linuxArch(): Promise<"x64" | "arm64" | null> {
-  const nav = navigator as Navigator & {
-    userAgentData?: { getHighEntropyValues?: (h: string[]) => Promise<{ architecture?: string }> };
-  };
-  const v = await nav.userAgentData?.getHighEntropyValues?.(["architecture"]);
-  if (!v?.architecture) return null;
-  return v.architecture === "arm" ? "arm64" : "x64";
 }

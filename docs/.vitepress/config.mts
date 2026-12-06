@@ -111,6 +111,7 @@ const sidebar: DefaultTheme.Sidebar = [
     items: [
       { text: "Introduction", link: "/guide/introduction" },
       { text: "Install", link: "/install" },
+      { text: "The desktop app", link: "/guide/desktop-app" },
       { text: "First chat", link: "/guide/first-chat" },
       { text: "Uninstall", link: "/guide/uninstall" },
     ],
