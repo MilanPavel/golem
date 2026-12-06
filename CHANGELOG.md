@@ -2,6 +2,17 @@
 
 What changed in each release of golem, newest first. `just release` writes each section from the commit messages on `main` ([CONTRIBUTING.md](CONTRIBUTING.md)), and the release pull request is the place to edit it. The GitHub release shows the same section. How a release is made is in [docs/sre.md](docs/sre.md), section 5.
 
+## [0.26.0] - 2026-12-06
+
+### Features
+
+- **daemon:** Windows transport and service, loopback TCP with a token file and an HKCU Run entry ([#2329](https://github.com/MilanPavel/golem/pull/2329))
+
+### Fixes
+
+- **release:** the cask says the app updates itself ([#2365](https://github.com/MilanPavel/golem/pull/2365))
+- **web:** a fresh install opens the welcome steps, and no Keychain read holds the start back ([#2367](https://github.com/MilanPavel/golem/pull/2367))
+
 ## [0.25.0] - 2026-12-06
 
 ### Features
