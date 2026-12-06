@@ -482,10 +482,10 @@ jobs:
           hdiutil detach -quiet "$RUNNER_TEMP/mnt"
           echo "APP=$RUNNER_TEMP/Golem.app" >> "$GITHUB_ENV"
           if [ "${MACOS_SIGN_MODE:-selfsigned}" = devid ]; then
-            python3 scripts/check_app.py verify "$RUNNER_TEMP/Golem.app" --team-id "$MACOS_TEAM_ID" --version "${TAG#v}"
+            python3 "$GITHUB_WORKSPACE/scripts/check_app.py" verify "$RUNNER_TEMP/Golem.app" --team-id "$MACOS_TEAM_ID" --version "${TAG#v}"
             spctl --assess --type execute --verbose=4 "$RUNNER_TEMP/Golem.app"
           else
-            python3 scripts/check_app.py verify "$RUNNER_TEMP/Golem.app" --identity-hash "$MACOS_SIGN_IDENTITY" --version "${TAG#v}"
+            python3 "$GITHUB_WORKSPACE/scripts/check_app.py" verify "$RUNNER_TEMP/Golem.app" --identity-hash "$MACOS_SIGN_IDENTITY" --version "${TAG#v}"
           fi
 
       # The tree inside the app is the release tree, so the same smoke test chats with it.
