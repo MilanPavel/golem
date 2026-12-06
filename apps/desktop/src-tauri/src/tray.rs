@@ -120,14 +120,35 @@ struct State {
 /// The one tray of the app.
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Mutex::default);
 
+/// The black golem silhouette; macOS tints a template image for light, dark and coloured menu bars.
+#[cfg(any(target_os = "macos", test))]
+const TRAY_TEMPLATE: &[u8] = include_bytes!("../icons/tray-template@2x.png");
+
+/// The menu bar icon: the template silhouette on macOS, the colour app icon elsewhere.
+fn tray_icon(app: &AppHandle) -> Option<tauri::image::Image<'static>> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        tauri::image::Image::from_bytes(TRAY_TEMPLATE).ok()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        app.default_window_icon().cloned()
+    }
+}
+
 /// Builds the tray and starts the watch. Call once from `setup`, .
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&build_menu(app, &WatchLine::default(), false)?)
         .tooltip("Golem")
         .on_menu_event(|app, event| on_menu(app, event.id.as_ref()));
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
+    if let Some(icon) = tray_icon(app) {
+        tray = if cfg!(target_os = "macos") {
+            tray.icon_templated(icon)
+        } else {
+            tray.icon(icon)
+        };
     }
     tray.build(app)?;
 
@@ -479,6 +500,15 @@ pub fn show_ask(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_template_decodes_with_alpha() {
+        let image = tauri::image::Image::from_bytes(TRAY_TEMPLATE).expect("decodes");
+        assert_eq!((image.width(), image.height()), (44, 44));
+        let rgba = image.rgba();
+        assert!(rgba.chunks(4).any(|p| p[3] == 255 && p[..3] == [0, 0, 0]));
+        assert!(rgba.chunks(4).any(|p| p[3] == 0));
+    }
 
     fn need(id: &str) -> Need {
         Need {

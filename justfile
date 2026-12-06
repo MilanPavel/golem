@@ -204,6 +204,7 @@ desktop-icons:
     bun packages/web/scripts/gen-icons.ts --desktop apps/desktop/icon-source.png
     cd apps/desktop && pnpm tauri icon icon-source.png
     rm apps/desktop/icon-source.png
+    bun packages/web/scripts/gen-icons.ts --tray apps/desktop/src-tauri/icons
     cd apps/desktop/src-tauri/icons && rm -rf android ios
 
 # Build the static gallery of every web component into packages/web/dist-gallery. The docs site publishes it at /gallery/.
