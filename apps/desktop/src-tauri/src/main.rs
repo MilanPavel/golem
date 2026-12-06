@@ -5,6 +5,8 @@
 mod cli_link;
 mod first_run;
 mod lifecycle;
+#[cfg(target_os = "macos")]
+mod remove;
 mod tray;
 mod updater;
 

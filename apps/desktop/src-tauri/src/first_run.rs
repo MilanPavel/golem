@@ -89,6 +89,57 @@ pub fn owner_in(launch_agents: &Path) -> Option<Owner> {
     })
 }
 
+/// What one launchd job file says about the service it starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Service {
+    /// No job file: nothing to uninstall.
+    Absent,
+    /// The job points into this app's tree: the app may uninstall it.
+    Ours,
+    /// Another install owns the job (Homebrew, the archive, another copy of the app): leave it alone.
+    Other(Owner),
+}
+
+/// Who owns the job file `plist` in `launch_agents`. `trees` are the paths this app's golem tree goes by
+/// (as given and canonical); the job is ours only when its text names one of them.
+pub fn service_state(launch_agents: &Path, plist: &str, trees: &[PathBuf]) -> Service {
+    let Ok(bytes) = std::fs::read(launch_agents.join(plist)) else {
+        return Service::Absent;
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let ours = trees.iter().any(|t| {
+        let t = t.to_string_lossy();
+        // A match inside a longer path (`/Users/ann/Applications/...`) is another install.
+        !t.is_empty()
+            && text.match_indices(&*t).any(|(at, _)| {
+                !text[..at]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_alphanumeric() || matches!(c, '/' | '.' | '_' | '-'))
+            })
+    });
+    if ours {
+        Service::Ours
+    } else {
+        Service::Other(classify(&text))
+    }
+}
+
+/// The launchd job files `golem daemon install` and `golem web install` write.
+pub const DAEMON_PLIST: &str = "dev.golem.daemon.plist";
+pub const WEB_PLIST: &str = "dev.golem.web.plist";
+
+/// The paths this app's golem tree goes by.
+pub fn tree_paths(tree: &Path) -> Vec<PathBuf> {
+    let mut paths = vec![tree.to_path_buf()];
+    if let Ok(real) = tree.canonicalize() {
+        if real != tree {
+            paths.push(real);
+        }
+    }
+    paths
+}
+
 pub fn home() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -300,7 +351,7 @@ pub fn first_run_choose(app: AppHandle, choice: String) {
     });
 }
 
-fn run_cli(app: &AppHandle, args: &[&str]) -> Result<(), String> {
+pub(crate) fn run_cli(app: &AppHandle, args: &[&str]) -> Result<(), String> {
     let out = Command::new(crate::tree(app).join("bin/golem"))
         .args(args)
         .output()
@@ -383,12 +434,30 @@ pub fn stop_golem(app: &AppHandle) {
         return;
     }
     crate::stop_children(app);
-    let _ = run_cli(app, &["daemon", "uninstall"]);
-    let _ = run_cli(app, &["web", "uninstall"]);
+    let agents = home().join("Library/LaunchAgents");
+    let trees = tree_paths(&crate::tree(app));
+    let mut left = Vec::new();
+    for (plist, args) in [
+        (DAEMON_PLIST, ["daemon", "uninstall"]),
+        (WEB_PLIST, ["web", "uninstall"]),
+    ] {
+        match service_state(&agents, plist, &trees) {
+            Service::Ours => {
+                let _ = run_cli(app, &args);
+            }
+            Service::Other(owner) => left.push(owner.describe()),
+            Service::Absent => {}
+        }
+    }
     write_choice(&data_dir(app), None);
     crate::forget_page(app);
     on_down(app, "");
     crate::show_window(app);
+    if let Some(first) = left.first() {
+        notify(&format!(
+            "The app stopped what it started. {first} That service was left running."
+        ));
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -437,6 +506,8 @@ pub fn menu_items() -> Vec<(&'static str, &'static str)> {
     vec![
         ("install_cli", cli_link_label()),
         ("stop_golem", "Stop Golem"),
+        #[cfg(target_os = "macos")]
+        ("remove_golem", "Remove Golem…"),
     ]
 }
 
@@ -452,12 +523,17 @@ pub fn on_menu_event(app: &AppHandle, id: &str) -> bool {
             std::thread::spawn(move || stop_golem(&app));
             true
         }
+        #[cfg(target_os = "macos")]
+        "remove_golem" => {
+            std::thread::spawn(move || crate::remove::run(&app));
+            true
+        }
         _ => false,
     }
 }
 
 #[cfg(target_os = "macos")]
-fn notify(text: &str) {
+pub(crate) fn notify(text: &str) {
     let script = format!(
         "display dialog \"{}\" with title \"Golem\" buttons {{\"OK\"}} default button \"OK\"",
         text.replace('\\', "\\\\").replace('"', "\\\"")
@@ -466,7 +542,7 @@ fn notify(text: &str) {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn notify(_text: &str) {}
+pub(crate) fn notify(_text: &str) {}
 
 #[cfg(test)]
 mod tests {
@@ -564,6 +640,47 @@ mod tests {
         .unwrap();
         std::fs::write(dir.join("com.other.plist"), "x").unwrap();
         assert_eq!(owner_in(&dir), Some(Owner::Archive));
+    }
+
+    #[test]
+    fn service_ownership() {
+        let dir = temp("service");
+        let tree = PathBuf::from("/Applications/Golem.app/Contents/Resources/golem");
+        let trees = vec![tree];
+        assert_eq!(service_state(&dir, DAEMON_PLIST, &trees), Service::Absent);
+        let plist = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        plist(
+            DAEMON_PLIST,
+            "<string>/Applications/Golem.app/Contents/Resources/golem/bin/golem</string>",
+        );
+        assert_eq!(service_state(&dir, DAEMON_PLIST, &trees), Service::Ours);
+        // installed by Homebrew
+        plist(
+            WEB_PLIST,
+            "<string>/opt/homebrew/Cellar/golem/0.23/bin/golem</string>",
+        );
+        assert_eq!(
+            service_state(&dir, WEB_PLIST, &trees),
+            Service::Other(Owner::Homebrew)
+        );
+        // another copy of the app is not this one
+        plist(
+            WEB_PLIST,
+            "<string>/Users/ann/Applications/Golem.app/Contents/Resources/golem/bin/golem</string>",
+        );
+        assert_eq!(
+            service_state(&dir, WEB_PLIST, &trees),
+            Service::Other(Owner::App)
+        );
+        plist(WEB_PLIST, "/Users/ann/golem-0.23/bin/golem");
+        assert_eq!(
+            service_state(&dir, WEB_PLIST, &trees),
+            Service::Other(Owner::Archive)
+        );
+        assert_eq!(
+            service_state(&dir, WEB_PLIST, &[PathBuf::new()]),
+            Service::Other(Owner::Archive)
+        );
     }
 
     #[test]
