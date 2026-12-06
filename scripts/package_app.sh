@@ -29,7 +29,7 @@ sign_options() {
   fi
 }
 
-codesign_item() {
+codesign_once() {
   if [ -n "${GOLEM_SIGN_KEYCHAIN:-}" ]; then
     # shellcheck disable=SC2046
     codesign --force $(sign_options) --sign "$identity" --keychain "$GOLEM_SIGN_KEYCHAIN" "$1"
@@ -37,6 +37,23 @@ codesign_item() {
     # shellcheck disable=SC2046
     codesign --force $(sign_options) --sign "$identity" "$1"
   fi
+}
+
+# Apple's timestamp server sometimes does not answer: try again with a growing pause.
+codesign_item() {
+  pause=1
+  for try in 1 2 3 4 5; do
+    if err=$(codesign_once "$1" 2>&1); then
+      [ -z "$err" ] || printf '%s\n' "$err" >&2
+      return 0
+    fi
+    printf '%s\n' "$err" >&2
+    case "$err" in *[Tt]imestamp*) ;; *) return 1 ;; esac
+    [ "$try" = 5 ] && return 1
+    echo "no timestamp from Apple, trying again in ${pause}s" >&2
+    sleep "$pause"
+    pause=$((pause * 2))
+  done
 }
 
 case "${1:-}" in

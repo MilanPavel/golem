@@ -31,6 +31,7 @@ import argparse
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 # The two executables, with the identifier each signature carries.
@@ -190,6 +191,9 @@ def mach_o_files(tree: Path) -> list[Path]:
     return found
 
 
+TIMESTAMP_TRIES = 5
+
+
 def _codesign(
     path: Path,
     identity: str,
@@ -205,9 +209,18 @@ def _codesign(
         command += ["--keychain", keychain]
     if identifier is not None:
         command += ["--identifier", identifier]
-    result = _run([*command, str(path)])
-    if result.returncode != 0:
-        raise SystemExit(f"codesign failed for {path}: {result.stderr.strip()}")
+    # Apple's timestamp server sometimes does not answer one call among hundreds. Try again
+    # then, with a growing pause; any other failure stops at once.
+    attempt = 0
+    while True:
+        result = _run([*command, str(path)])
+        if result.returncode == 0:
+            return
+        attempt += 1
+        if "timestamp" not in result.stderr.lower() or attempt == TIMESTAMP_TRIES:
+            raise SystemExit(f"codesign failed for {path}: {result.stderr.strip()}")
+        print(f"{path.name}: no timestamp from Apple, trying again", file=sys.stderr)
+        time.sleep(2 ** (attempt - 1))
 
 
 def _run(command: list[str]) -> subprocess.CompletedProcess[str]:
