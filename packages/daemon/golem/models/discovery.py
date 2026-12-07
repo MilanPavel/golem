@@ -48,6 +48,7 @@ from golem.models.catalog import (
 )
 from golem.models.errors import ModelUnreachable
 from golem.models.keys import KeyStoreError
+from golem.models.locality import is_engine, is_local
 from golem.models.ollama import LocalServers
 from golem.models.router import (
     GOOGLE_BASE_URL,
@@ -309,7 +310,7 @@ class ModelDiscovery:
         if model_id == "":
             return None
         configured = self._router.provider(provider)
-        if provider == "ollama" or (configured is not None and configured.kind == "ollama"):
+        if provider == "ollama" or (configured is not None and is_local(configured)):
             return "local"
         overrides: dict[str, Tier | None] = {entry.ref: entry.tier for entry in self._hosted}
         override = overrides.get(ref)
@@ -401,7 +402,7 @@ class ModelDiscovery:
                 return profile.price
         provider, _, model_id = ref.partition("/")
         configured = self._router.provider(provider)
-        if provider == "ollama" or (configured is not None and configured.kind == "ollama"):
+        if provider == "ollama" or (configured is not None and is_local(configured)):
             return _FREE
         if model_id == "":
             return None
@@ -563,11 +564,7 @@ class ModelDiscovery:
         for name, provider in providers.items():
             env = "" if provider.api_key_env is None else os.environ.get(provider.api_key_env, "")
             keys[name] = env.strip() or None
-            if (
-                provider.kind != "ollama"
-                and provider.api_key_env is not None
-                and keys[name] is None
-            ):
+            if not is_engine(provider) and provider.api_key_env is not None and keys[name] is None:
                 unknown.add(name)
         return keys, frozenset(unknown)
 
@@ -1024,7 +1021,7 @@ class ModelDiscovery:
         kept, so the next ``model.list`` shows its models at once.
         """
         provider = self._router.provider(name)
-        if provider is None or provider.kind == "ollama":
+        if provider is None or is_engine(provider):
             raise KeyUnchecked(f"{name} takes no key")
         try:
             remote = await self._fetch_remote(name, provider, key)
@@ -1312,7 +1309,7 @@ def _keys(
     keys: dict[str, str | None] = {}
     for name, provider in providers.items():
         env = "" if provider.api_key_env is None else os.environ.get(provider.api_key_env, "")
-        if provider.kind == "ollama" or name in live or env.strip():
+        if is_engine(provider) or name in live or env.strip():
             keys[name] = router.api_key(name)
         else:
             keys[name] = _STORED if router.has_key(name) else None

@@ -59,6 +59,7 @@ from golem.models.errors import ModelUnreachable
 from golem.models.huggingface import HuggingFace, HuggingFaceError
 from golem.models.install import InstallError, OllamaInstaller
 from golem.models.keys import KeyStore, KeyStoreError, MemoryKeyStore
+from golem.models.locality import is_engine
 from golem.models.ollama_library import OllamaLibraryError
 from golem.models.pulls import PullError, PullManager
 from golem.models.router import OLLAMA_BASE_URL, ModelConfigError, ModelRouter
@@ -2500,7 +2501,7 @@ def _key_store(router: ModelRouter, provider_name: str) -> KeyStore:
     provider = router.provider(provider_name)
     if provider is None:
         raise RpcCallError(INVALID_PARAMS, f"unknown model provider: {provider_name}")
-    if provider.kind == "ollama":
+    if is_engine(provider):
         raise RpcCallError(INVALID_PARAMS, f"{provider_name} takes no key")
     if router.keys is None:
         raise RpcCallError(KEYCHAIN_UNAVAILABLE, "this daemon has no key store")
