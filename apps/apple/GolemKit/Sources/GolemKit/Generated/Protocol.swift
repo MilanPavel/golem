@@ -8381,7 +8381,7 @@ public struct EmptyEventData: Codable {
     }
 }
 
-/// One local engine, as the first-run screen and Settings › Models show it.
+/// One local engine, as the first-run screen and the model settings show it.
 ///
 /// ``available`` is false when this machine cannot run the engine (oMLX needs Apple
 /// Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
@@ -20349,8 +20349,8 @@ public struct ProviderClass: Codable {
 /// when it names a model golem does not list, and null when no default is
 /// chosen. ``engines`` lists every local engine golem knows, Ollama first; a daemon
 /// that does not know them leaves it empty. ``ollama_stray`` is true when a local Ollama
-/// answers but no
-/// ``ollama`` binary is installed: a server left from a removed install, which
+/// answers but no ``ollama`` binary is installed: a server left from a removed install,
+/// which
 /// lists its models and cannot load them. It is then neither installed nor
 /// running here.
 // MARK: - SetupClass
@@ -20390,7 +20390,7 @@ public enum DefaultStatus: String, Codable {
     case unknown = "unknown"
 }
 
-/// One local engine, as the first-run screen and Settings › Models show it.
+/// One local engine, as the first-run screen and the model settings show it.
 ///
 /// ``available`` is false when this machine cannot run the engine (oMLX needs Apple
 /// Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
@@ -21683,8 +21683,8 @@ public struct ModelSetDefaultResult: Codable {
 /// when it names a model golem does not list, and null when no default is
 /// chosen. ``engines`` lists every local engine golem knows, Ollama first; a daemon
 /// that does not know them leaves it empty. ``ollama_stray`` is true when a local Ollama
-/// answers but no
-/// ``ollama`` binary is installed: a server left from a removed install, which
+/// answers but no ``ollama`` binary is installed: a server left from a removed install,
+/// which
 /// lists its models and cannot load them. It is then neither installed nor
 /// running here.
 // MARK: - ModelSetup
@@ -21715,7 +21715,7 @@ public struct ModelSetup: Codable {
     }
 }
 
-/// One local engine, as the first-run screen and Settings › Models show it.
+/// One local engine, as the first-run screen and the model settings show it.
 ///
 /// ``available`` is false when this machine cannot run the engine (oMLX needs Apple
 /// Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``

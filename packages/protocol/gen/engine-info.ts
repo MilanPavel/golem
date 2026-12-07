@@ -8,7 +8,7 @@ export type Running = boolean;
 export type Version = string | null;
 
 /**
- * One local engine, as the first-run screen and Settings › Models show it.
+ * One local engine, as the first-run screen and the model settings show it.
  *
  * ``available`` is false when this machine cannot run the engine (oMLX needs Apple
  * Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
