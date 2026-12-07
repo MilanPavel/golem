@@ -323,3 +323,31 @@ async def test_a_phone_hears_nothing_of_claude_sessions_without_send_to_phone(
     assert mac._queue.qsize() == 1  # pyright: ignore[reportPrivateUsage]
     phone.close()
     mac.close()
+
+
+async def test_no_connection_is_pushed_a_claude_summary_while_show_sessions_is_off(
+    setup: _Setup,
+) -> None:
+    from golem.server.connection import ClientConnection
+
+    class _Out:
+        def __init__(self) -> None:
+            self.transport = self
+
+        def abort(self) -> None: ...
+
+        def write(self, data: bytes) -> None: ...
+
+        async def drain(self) -> None: ...
+
+    summary = await _summary(setup, await setup.session_id())
+    assert summary.external is not None
+    mac = ClientConnection(_Out())
+    shown = False
+    mac.shows_claude = lambda: shown
+    mac.deliver_summary(summary)
+    assert mac._queue.qsize() == 0  # pyright: ignore[reportPrivateUsage]
+    shown = True
+    mac.deliver_summary(summary)
+    assert mac._queue.qsize() == 1  # pyright: ignore[reportPrivateUsage]
+    mac.close()

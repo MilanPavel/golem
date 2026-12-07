@@ -89,7 +89,7 @@ export function ClaudeOffer() {
       showSessions={settings.show_sessions ?? true}
       hooksOn={hooks.installed === true}
       error={error}
-      onShowSessions={(on) => void run(() => actions.setClaudeSettings({ show_sessions: on }), "Could not save the setting.")}
+      onShowSessions={(on) => void run(() => actions.setClaudeSettings({ ...settings, show_sessions: on }), "Could not save the setting.")}
       onHooks={(on) => void run(() => (on ? actions.installClaudeHooks() : actions.removeClaudeHooks()), "Could not change the hooks.")}
     />
   );

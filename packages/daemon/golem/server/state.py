@@ -74,6 +74,8 @@ class DaemonState:
     """The file watcher of the ``on`` routines, once the daemon serves."""
     claude_mirror: ClaudeMirror | None = None
     """Mirrors Claude Code's transcripts into Sessions, once the daemon serves."""
+    claude_settings_changed: Callable[[], None] | None = None
+    """Told when ``claude.settings.set`` wrote ``[claude_code]``, so pushed summaries follow it."""
     claude_questions: ClaudeQuestions | None = None
     """Claude Code's hooks and permission questions (``claude.hook``), with the mirror."""
     routine_runs: RoutineRuns | None = None

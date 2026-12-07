@@ -51,6 +51,9 @@ class ClientConnection:
         self.phone_sees_claude: Callable[[], bool] = lambda: True
         """Whether a paired phone may hear of Claude Code sessions (``[claude_code]
         send_to_phone``). Asked for each summary a phone connection would get."""
+        self.shows_claude: Callable[[], bool] = lambda: True
+        """Whether Claude Code sessions are listed at all (``[claude_code] show_sessions``).
+        Asked for each mirrored summary: with it off, none is pushed to any connection."""
         self._writer = writer
         self._max_pending = max_pending
         self._queue: asyncio.Queue[bytes] = asyncio.Queue()
@@ -79,12 +82,11 @@ class ClientConnection:
         connection gets none."""
         if self.app is not None:
             return
-        if (
-            self.device is not None
-            and summary.external is not None
-            and not self.phone_sees_claude()
-        ):
-            return
+        if summary.external is not None:
+            if not self.shows_claude():
+                return
+            if self.device is not None and not self.phone_sees_claude():
+                return
         self.enqueue(SessionSummaryNotification(params=summary))
 
     def enqueue(self, model: BaseModel) -> None:

@@ -11,6 +11,11 @@ export type SessionList = StoreSource<readonly SessionSummary[]> & {
   /** Watch the list once the client is ready. The client watches again after a reconnect. */
   start(): void;
   stop(): void;
+  /**
+   * `[claude_code] show_sessions` changed. Off drops the mirrored rows already in the list at once, since the
+   * daemon only stops pushing new ones. On lists again, so they come back.
+   */
+  claudeShown(on: boolean): void;
 };
 
 /** The live list, newest activity first. It does not need a session to be attached. */
@@ -42,6 +47,18 @@ export function createSessionList(client: SessionListClient): SessionList {
     stop() {
       off?.();
       off = undefined;
+    },
+    claudeShown(on) {
+      if (!on) {
+        store.set(store.getSnapshot().filter((summary) => summary.external == null));
+        return;
+      }
+      if (!off) {
+        return;
+      }
+      void client.watchSessions().catch(() => {
+        // No link: the list is listed again when it comes back.
+      });
     },
   };
 }

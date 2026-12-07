@@ -1474,6 +1474,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       notifyTest: () => client.notifyTest(),
       async setClaudeSettings(settings) {
         const result = await client.setClaudeSettings(settings);
+        if (result.show_sessions !== undefined) sessionList.claudeShown(result.show_sessions);
         await queryClient.invalidateQueries({ queryKey: CLAUDE_SETTINGS_KEY });
         await queryClient.invalidateQueries({ queryKey: CLAUDE_HOOKS_KEY });
         return result;
