@@ -49,15 +49,16 @@ Mode = Literal["personal", "serve"]
 
 # The hosted providers golem offers, and Ollama for models on this machine.
 HOSTED_PROVIDERS = ("openai", "anthropic", "google", "deepseek", "xai", "moonshot")
-PROVIDER_NAMES = frozenset({*HOSTED_PROVIDERS, "ollama"})
+PROVIDER_NAMES = frozenset({*HOSTED_PROVIDERS, "ollama", "omlx"})
 
 
 def unknown_provider_message(name: str) -> str:
     """The error for a provider name golem does not offer. It lists the six."""
-    return f"unknown model provider: {name}. Choose one of {', '.join(HOSTED_PROVIDERS)}, or ollama"
+    names = ", ".join(HOSTED_PROVIDERS)
+    return f"unknown model provider: {name}. Choose one of {names}, ollama, or omlx"
 
 
-ProviderKind = Literal["anthropic", "openai", "google", "xai", "ollama", "openai_compat"]
+ProviderKind = Literal["anthropic", "openai", "google", "xai", "ollama", "omlx", "openai_compat"]
 RuleAction = Literal["allow", "ask", "deny"]
 
 
@@ -290,6 +291,28 @@ class OllamaSettings(BaseModel):
     def fixed_parallel(self) -> int:
         """The number in ``parallel``, or 1 for ``"auto"``, which a server start does not read."""
         return 1 if self.parallel == "auto" else self.parallel
+
+
+class OmlxSettings(BaseModel):
+    """``[omlx]``. Where golem finds oMLX and whether it starts it.
+
+    ``base_url`` is the server's OpenAI-compatible address, and ``port`` is the one
+    ``omlx serve --headless --port`` gets when golem starts it. A server on loopback takes no
+    key; one that does has its key in the environment variable ``api_key_env`` names. ``start``
+    is ``"auto"`` (golem starts oMLX when a local model needs it and nothing answers on the
+    port) or ``"manual"`` (it never does). ``idle_stop_minutes`` stops a server golem started
+    after that long unused, and 0 keeps it running. A server golem did not start is never stopped.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    _no_secrets = model_validator(mode="before")(_no_inline_secrets)
+
+    base_url: str = "http://127.0.0.1:8000/v1"
+    port: int = Field(default=8000, ge=1, le=65535)
+    api_key_env: str | None = Field(default=None, min_length=1)
+    start: Literal["auto", "manual"] = "auto"
+    idle_stop_minutes: int = Field(default=30, ge=0)
 
 
 Role = Literal["titles", "summarise", "explore"]
@@ -1307,6 +1330,7 @@ BROWSER_SETTINGS = frozenset(
         "routine",
         "skills",
         "ollama",
+        "omlx",
         "routing",
         "notifications",
         "chat",
@@ -1396,6 +1420,7 @@ class GolemSettings(BaseSettings):
     mcp: McpServers = Field(default_factory=dict)
     skills: SkillSettings = Field(default_factory=SkillSettings)
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+    omlx: OmlxSettings = Field(default_factory=OmlxSettings)
     routing: RoutingSettings = Field(default_factory=RoutingSettings)
     context: ContextSettings = Field(default_factory=ContextSettings)
     budget: BudgetSettings = Field(default_factory=BudgetSettings)

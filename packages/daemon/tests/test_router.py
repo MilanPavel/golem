@@ -205,6 +205,7 @@ def test_key_statuses_list_the_six_providers_and_ollama() -> None:
         "google",
         "moonshot",
         "ollama",
+        "omlx",
         "openai",
         "xai",
     ]
@@ -242,6 +243,17 @@ def test_a_provider_section_for_another_name_is_rejected() -> None:
         ValueError, match=r"unknown model provider: groq\. Choose one of .*moonshot"
     ):
         GolemSettings(providers={"groq": ProviderSettings(base_url="http://127.0.0.1:9/v1")})
+
+
+def test_omlx_is_a_preset_and_builds_through_the_openai_compatible_path() -> None:
+    router = ModelRouter(GolemSettings())
+    provider = router.provider("omlx")
+    assert provider is not None
+    assert (provider.kind, provider.base_url) == ("omlx", "http://127.0.0.1:8000/v1")
+    assert router.api_key("omlx") is None  # no key on loopback
+    model = router.chat_model("omlx/Qwen3-8B-4bit")
+    assert isinstance(model, ChatOpenAI)
+    assert model.openai_api_base == "http://127.0.0.1:8000/v1"
 
 
 def test_a_new_provider_is_openai_compatible(monkeypatch: pytest.MonkeyPatch) -> None:

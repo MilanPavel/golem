@@ -27,7 +27,7 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel
 
-from golem.models import hardware, ollama, registry
+from golem.models import hardware, ollama, omlx, registry
 from golem.models.errors import ModelUnreachable
 from golem.models.router import OLLAMA_BASE_URL, ModelRouter, Provider
 from golem.net_tls import tls_context
@@ -302,6 +302,8 @@ class PullManager:
         if rest and prefix in providers:
             provider_name, model_id = prefix, rest
         provider: Provider | None = providers.get(provider_name)
+        if provider is not None and provider.kind == "omlx":
+            raise PullError(f"{omlx.NOT_YET}: downloads for {provider_name} come later")
         if provider is None or provider.kind != "ollama":
             raise PullError(f"only Ollama models can be downloaded, not {provider_name}")
         if model_id == "":

@@ -251,6 +251,13 @@ async def test_a_pull_that_cannot_start_says_why(tmp_path: Path) -> None:
     await missing.aclose()
 
 
+async def test_an_omlx_ref_is_routed_to_a_clear_not_yet_error(tmp_path: Path) -> None:
+    manager = _manager(FakeOllama(), [], tmp_path)
+    with pytest.raises(PullError, match="not set up from golem yet"):
+        await manager.start("omlx/Qwen3-8B-4bit")
+    await manager.aclose()
+
+
 async def test_a_full_disk_refuses_the_pull(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -374,4 +381,41 @@ async def test_a_pull_shows_in_model_list_and_over_the_socket(short_home: Path) 
     finally:
         await client.close()
         await other.close()
+        await stop_daemon(app, task)
+
+
+async def test_omlx_over_the_socket_lists_engines_and_says_not_yet(short_home: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "Qwen3-8B-4bit"}]})
+        raise httpx.ConnectError("refused", request=request)
+
+    transport = httpx.MockTransport(handler)
+    router = ModelRouter(GolemSettings())
+    app, task = await start_daemon(
+        short_home,
+        router=router,
+        discovery=lambda routed: ModelDiscovery(
+            routed, None, transport=transport, ram_gb=36.0, catalog=[], fetch_prices=False
+        ),
+        pulls=lambda routed, ram: PullManager(
+            routed, transport=transport, ram_gb=ram, models_dir=short_home, clock=lambda: 0.0
+        ),
+    )
+    client = await RpcClient.connect(app.paths.socket_path)
+    try:
+        await client.call("hello", HELLO)
+        setup = cast(dict[str, object], rpc_result(await client.call("model.list", {}))["setup"])
+        engines = {e["id"]: e for e in cast(list[dict[str, object]], setup["engines"])}
+        assert list(engines) == ["ollama", "omlx"]
+        assert engines["omlx"]["running"] is True
+        pull = await client.call("model.pull", {"name": "omlx/Qwen3-8B-4bit"})
+        assert error_code(pull) == MODEL_PULL_FAILED
+        for method in ("engine.start", "engine.install", "engine.install_cancel"):
+            refused = await client.call(method, {"engine": "omlx"})
+            assert error_code(refused) == -32602, method
+        bad = await client.call("engine.start", {"engine": "lmstudio"})
+        assert error_code(bad) == -32602
+    finally:
+        await client.close()
         await stop_daemon(app, task)

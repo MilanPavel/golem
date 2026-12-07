@@ -1335,14 +1335,38 @@ class ListedProvider(BaseModel):
     stale: bool = False
 
 
+EngineId = Literal["ollama", "omlx"]
+"""A local engine golem can run models with."""
+
+
+class EngineInfo(BaseModel):
+    """One local engine, as the first-run screen and the model settings show it.
+
+    ``available`` is false when this machine cannot run the engine (oMLX needs Apple
+    Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
+    says who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),
+    or ``none`` (nothing runs it, or someone else started it).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: EngineId
+    available: bool
+    installed: bool
+    running: bool
+    version: str | None = None
+    managed_by: Literal["app", "golem", "none"] = "none"
+
+
 class ModelSetup(BaseModel):
     """Where the user is in setting up a model, for a first-run screen.
 
     ``keys`` are the providers with a key, from the environment or the
     Keychain. ``default_status`` is the default model's status, ``unknown``
     when it names a model golem does not list, and null when no default is
-    chosen. ``ollama_stray`` is true when a local Ollama answers but no
-    ``ollama`` binary is installed: a server left from a removed install, which
+    chosen. ``engines`` lists every local engine golem knows, Ollama first; a daemon
+    that does not know them leaves it empty. ``ollama_stray`` is true when a local Ollama
+    answers but no ``ollama`` binary is installed: a server left from a removed install, which
     lists its models and cannot load them. It is then neither installed nor
     running here.
     """
@@ -1352,6 +1376,7 @@ class ModelSetup(BaseModel):
     ollama_installed: bool
     ollama_running: bool
     ollama_stray: bool = False
+    engines: list[EngineInfo] = Field(default_factory=list[EngineInfo])
     keys: list[str] = Field(default_factory=list)
     default_status: (
         Literal["ready", "needs_key", "not_installed", "server_down", "pulling", "unknown"] | None
@@ -5959,6 +5984,31 @@ class OllamaInstallOutput(BaseModel):
     text: str
 
 
+class EngineInstallParams(BaseModel):
+    """``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``
+    for ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    engine: EngineId = "ollama"
+
+
+class EngineInstallCancelParams(BaseModel):
+    """``engine.install_cancel``. Stop a running install of ``engine``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    engine: EngineId = "ollama"
+
+
+class EngineStartParams(BaseModel):
+    """``engine.start``. Start a local engine now, as a model call would."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    engine: EngineId = "ollama"
+
+
 class KeychainWait(BaseModel):
     """A Keychain read is slow, as when macOS asks whether golem may use the item.
 
@@ -5994,6 +6044,18 @@ class OllamaStartResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     running: bool
+
+
+class EngineInstallResult(OllamaInstallResult):
+    """``started`` is false when an install was already running."""
+
+
+class EngineInstallCancelResult(OllamaInstallCancelResult):
+    """``cancelled`` is false when no install was running."""
+
+
+class EngineStartResult(OllamaStartResult):
+    """``running`` is false when golem may not start it: not installed, or its start setting off."""
 
 
 class NotifyTestParams(BaseModel):
@@ -9133,6 +9195,14 @@ __all__ = [
     "DeviceSyncParams",
     "DeviceSyncResult",
     "DirEntry",
+    "EngineId",
+    "EngineInfo",
+    "EngineInstallCancelParams",
+    "EngineInstallCancelResult",
+    "EngineInstallParams",
+    "EngineInstallResult",
+    "EngineStartParams",
+    "EngineStartResult",
     "EvalArmParams",
     "EvalArmUsed",
     "EvalAsk",

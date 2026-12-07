@@ -20,7 +20,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcon
 from dataclasses import dataclass, field
 from typing import Literal
 
-from golem.models.engine import OLLAMA, EngineProfile
+from golem.models.engine import OLLAMA, OMLX, EngineProfile
 
 log = logging.getLogger(__name__)
 
@@ -173,7 +173,7 @@ class Dispatcher:
         }
         if min(self._default_slots.values()) < 1:
             raise ValueError("slots must be at least 1")
-        self._profiles = {OLLAMA.id: OLLAMA} if profiles is None else dict(profiles)
+        self._profiles = {OLLAMA.id: OLLAMA, OMLX.id: OMLX} if profiles is None else dict(profiles)
         self._lines: dict[LineKey, _Line] = {}
         self._waiting: list[_Entry] = []
         self._timers: dict[LineKey, asyncio.Task[None]] = {}
@@ -309,6 +309,8 @@ class Dispatcher:
 
     def _capacity(self, line: _Line) -> int:
         profile = self._profile(line.key)
+        if profile is not None and profile.queue == "engine":
+            return profile.max_slots  # the engine keeps the line: golem sends up to max_slots
         return 1 if profile is not None and profile.at_once == "serial" else line.slots
 
     def _server_lines(self, key: LineKey) -> list[_Line]:
@@ -327,6 +329,10 @@ class Dispatcher:
         if key.kind != "local":
             return True
         profile = self._profile(key)
+        if profile is not None and profile.queue == "engine":
+            # One line per server: every model of it shares max_slots, and the engine
+            # swaps models itself, so golem keeps no swap order.
+            return sum(len(s.running) for s in self._server_lines(key)) < profile.max_slots
         max_loaded = 1 if profile is None else profile.max_loaded
         siblings = self._server_lines(key)
         running = sum(len(s.running) for s in siblings)
@@ -381,7 +387,12 @@ class Dispatcher:
                     self._grant(entry, now)
                     granted = True
                     break
-                if key.kind == "local" and not self._is_loaded(key):
+                profile = self._profile(key)
+                if (
+                    key.kind == "local"
+                    and not self._is_loaded(key)
+                    and not (profile is not None and profile.queue == "engine")
+                ):
                     # A swap waits for a loaded model to run dry. No later call may keep
                     # that model busy, or the swap never comes.
                     draining.add(server)

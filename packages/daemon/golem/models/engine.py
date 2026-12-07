@@ -2,7 +2,7 @@
 
 A profile is data: the dispatcher and the window plan read it, so no code
 outside this module needs to know which engine it is talking to. Ollama is the
-only instance. :func:`engine_for` picks it from a provider's kind and returns
+two instances, Ollama and oMLX. :func:`engine_for` picks it from a provider's kind and returns
 None for a hosted kind, so a cloud-only setup never meets an engine.
 
 Importing this module starts no process and opens no connection. The state
@@ -25,7 +25,7 @@ AtOnce = Literal["slots", "serial", "batch"]
 Capacity = Literal["slots_x_window", "pool_tokens", "memory"]
 Window = Literal["fixed_at_load", "dynamic"]
 Queue = Literal["golem", "engine"]
-PrefixCache = Literal["per_slot", "shared", "file", "none"]
+PrefixCache = Literal["per_slot", "shared", "file", "shared+file", "none"]
 Reload = Literal["window", "slots"]
 Tools = Literal["native", "parsed", "none"]
 
@@ -86,6 +86,8 @@ class EngineProfile:
         """
         if self.id == OLLAMA.id:
             return await _read_ollama(base_url, transport)
+        if self.id == OMLX.id:
+            return await _read_omlx(base_url, transport)
         return None
 
 
@@ -105,7 +107,25 @@ OLLAMA = EngineProfile(
     owns_server=True,
 )
 
-_BY_KIND = {"ollama": OLLAMA}
+# oMLX batches continuously (8 at once by default) and keeps its own line, so golem sends up to
+# ``max_slots`` and never orders model swaps. It keeps several models loaded (LRU), pages the KV
+# cache to disk, and parses tool calls itself.
+OMLX = EngineProfile(
+    id="omlx",
+    at_once="batch",
+    max_slots=8,
+    max_loaded=4,
+    capacity="memory",
+    window="dynamic",
+    queue="engine",
+    prefix_cache="shared+file",
+    reload_on=frozenset(),
+    tools="parsed",
+    structured=True,
+    owns_server=True,
+)
+
+_BY_KIND = {"ollama": OLLAMA, "omlx": OMLX}
 
 
 def engine_for(kind: str) -> EngineProfile | None:
@@ -125,6 +145,40 @@ async def _read_ollama(
     except Exception as exc:
         log.debug("ollama /api/ps at %s failed: %s", base, exc)
         return None
+
+
+async def _read_omlx(
+    base_url: str, transport: httpx.AsyncBaseTransport | None
+) -> EngineState | None:
+    """oMLX has no health or state endpoint: ``/v1/models`` answering is the health check."""
+    base = base_url.rstrip("/").removesuffix("/v1")
+    try:
+        async with httpx.AsyncClient(transport=transport, verify=tls_context()) as client:
+            response = await client.get(f"{base}/v1/models", timeout=_STATE_TIMEOUT)
+            response.raise_for_status()
+            return _parse_omlx(response.json())
+    except Exception as exc:
+        log.debug("omlx /v1/models at %s failed: %s", base, exc)
+        return None
+
+
+def _parse_omlx(body: object) -> EngineState | None:
+    """The models oMLX lists. A model counts as loaded when the entry says so."""
+    data = _dict(body).get("data")
+    if not isinstance(data, list):
+        return None
+    loaded: list[LoadedModel] = []
+    for item in cast("list[object]", data):
+        entry = _dict(item)
+        name = entry.get("id")
+        if not (isinstance(name, str) and name):
+            continue
+        if entry.get("loaded") is False or entry.get("status") in ("unloaded", "available"):
+            continue
+        loaded.append(
+            LoadedModel(name, _count(entry.get("size")), None, _count(entry.get("context_length")))
+        )
+    return EngineState(tuple(loaded))
 
 
 def _parse_ollama(body: object) -> EngineState | None:

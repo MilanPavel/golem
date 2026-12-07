@@ -50,7 +50,7 @@ from golem.folders import (
 )
 from golem.gitinfo import git_branches, git_info
 from golem.mcp import McpServerError, McpSupervisor
-from golem.models import hardware, ollama
+from golem.models import hardware, ollama, omlx
 from golem.models import options as model_options
 from golem.models.bench import NoLocalModel
 from golem.models.check import CheckError
@@ -394,6 +394,14 @@ from golem_protocol.commands import (
     DeviceRenameParams,
     DeviceRevokeParams,
     DeviceSyncParams,
+    EngineId,
+    EngineInfo,
+    EngineInstallCancelParams,
+    EngineInstallCancelResult,
+    EngineInstallParams,
+    EngineInstallResult,
+    EngineStartParams,
+    EngineStartResult,
     EvalRoutingParams,
     EvalRoutingResult,
     EvalsApplyParams,
@@ -1744,6 +1752,17 @@ async def _model_list(ctx: RequestContext, params: ModelListParams) -> ModelList
             keys=list(listing.setup.keys),
             default_status=listing.setup.default_status,
             ollama_stray=listing.setup.ollama_stray,
+            engines=[
+                EngineInfo(
+                    id=cast("EngineId", engine.id),
+                    available=engine.available,
+                    installed=engine.installed,
+                    running=engine.running,
+                    version=engine.version,
+                    managed_by=engine.managed_by,
+                )
+                for engine in listing.setup.engines
+            ],
         ),
     )
 
@@ -2460,6 +2479,14 @@ def _installer(ctx: RequestContext) -> OllamaInstaller:
     return installer
 
 
+def _only_ollama(engine: str) -> None:
+    """oMLX is a known engine, but golem does not install or start it yet (step 18.14.3)."""
+    if engine != "ollama":
+        raise RpcCallError(
+            INVALID_PARAMS, f"{omlx.NOT_YET}: {engine} cannot be installed or started"
+        )
+
+
 async def _ollama_install(ctx: RequestContext, _params: OllamaInstallParams) -> OllamaInstallResult:
     try:
         started = await _installer(ctx).start()
@@ -2472,6 +2499,26 @@ async def _ollama_install_cancel(
     ctx: RequestContext, _params: OllamaInstallCancelParams
 ) -> OllamaInstallCancelResult:
     return OllamaInstallCancelResult(cancelled=await _installer(ctx).cancel())
+
+
+async def _engine_install(ctx: RequestContext, params: EngineInstallParams) -> EngineInstallResult:
+    _only_ollama(params.engine)
+    result = await _ollama_install(ctx, OllamaInstallParams())
+    return EngineInstallResult(started=result.started)
+
+
+async def _engine_install_cancel(
+    ctx: RequestContext, params: EngineInstallCancelParams
+) -> EngineInstallCancelResult:
+    _only_ollama(params.engine)
+    result = await _ollama_install_cancel(ctx, OllamaInstallCancelParams())
+    return EngineInstallCancelResult(cancelled=result.cancelled)
+
+
+async def _engine_start(ctx: RequestContext, params: EngineStartParams) -> EngineStartResult:
+    _only_ollama(params.engine)
+    result = await _ollama_start(ctx, OllamaStartParams())
+    return EngineStartResult(running=result.running)
 
 
 async def _ollama_start(ctx: RequestContext, _params: OllamaStartParams) -> OllamaStartResult:
@@ -2823,6 +2870,11 @@ def standard_methods() -> dict[str, Method]:
         ),
         "notify.test": Method("notify.test", NotifyTestParams, True, _notify_test),
         "ollama.start": Method("ollama.start", OllamaStartParams, True, _ollama_start),
+        "engine.install": Method("engine.install", EngineInstallParams, True, _engine_install),
+        "engine.install_cancel": Method(
+            "engine.install_cancel", EngineInstallCancelParams, True, _engine_install_cancel
+        ),
+        "engine.start": Method("engine.start", EngineStartParams, True, _engine_start),
         "session.set_model": Method(
             "session.set_model", SessionSetModelParams, True, _session_set_model
         ),

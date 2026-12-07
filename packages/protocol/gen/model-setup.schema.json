@@ -1,6 +1,64 @@
 {
+  "$defs": {
+    "EngineInfo": {
+      "additionalProperties": false,
+      "description": "One local engine, as the first-run screen and Settings › Models show it.\n\n``available`` is false when this machine cannot run the engine (oMLX needs Apple\nSilicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``\nsays who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),\nor ``none`` (nothing runs it, or someone else started it).",
+      "properties": {
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "id": {
+          "enum": [
+            "ollama",
+            "omlx"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "installed": {
+          "title": "Installed",
+          "type": "boolean"
+        },
+        "managed_by": {
+          "default": "none",
+          "enum": [
+            "app",
+            "golem",
+            "none"
+          ],
+          "title": "Managed By",
+          "type": "string"
+        },
+        "running": {
+          "title": "Running",
+          "type": "boolean"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "id",
+        "available",
+        "installed",
+        "running"
+      ],
+      "title": "EngineInfo",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
-  "description": "Where the user is in setting up a model, for a first-run screen.\n\n``keys`` are the providers with a key, from the environment or the\nKeychain. ``default_status`` is the default model's status, ``unknown``\nwhen it names a model golem does not list, and null when no default is\nchosen. ``ollama_stray`` is true when a local Ollama answers but no\n``ollama`` binary is installed: a server left from a removed install, which\nlists its models and cannot load them. It is then neither installed nor\nrunning here.",
+  "description": "Where the user is in setting up a model, for a first-run screen.\n\n``keys`` are the providers with a key, from the environment or the\nKeychain. ``default_status`` is the default model's status, ``unknown``\nwhen it names a model golem does not list, and null when no default is\nchosen. ``engines`` lists every local engine golem knows, Ollama first; a daemon\nthat does not know them leaves it empty. ``ollama_stray`` is true when a local Ollama answers but no\n``ollama`` binary is installed: a server left from a removed install, which\nlists its models and cannot load them. It is then neither installed nor\nrunning here.",
   "properties": {
     "default_status": {
       "anyOf": [
@@ -21,6 +79,13 @@
       ],
       "default": null,
       "title": "Default Status"
+    },
+    "engines": {
+      "items": {
+        "$ref": "#/$defs/EngineInfo"
+      },
+      "title": "Engines",
+      "type": "array"
     },
     "keys": {
       "items": {

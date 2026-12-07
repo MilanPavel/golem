@@ -308,6 +308,25 @@ async def test_an_ollama_answering_from_a_removed_install_is_not_ready(tmp_path:
     await discovery.aclose()
 
 
+async def test_the_setup_lists_both_engines_and_omlx_answers_on_v1_models(tmp_path: Path) -> None:
+    routes = {"127.0.0.1/v1/models": _json({"data": [{"id": "Qwen3-8B-4bit", "loaded": True}]})}
+    discovery = _discovery(ModelRouter(GolemSettings()), Network(routes), tmp_path)
+    listing = await discovery.list()
+    engines = {e.id: e for e in listing.setup.engines}
+    assert list(engines) == ["ollama", "omlx"]
+    assert engines["omlx"].running and engines["omlx"].installed
+    assert not engines["ollama"].running
+    await discovery.aclose()
+
+
+async def test_omlx_that_does_not_answer_is_not_running(tmp_path: Path) -> None:
+    discovery = _discovery(ModelRouter(GolemSettings()), Network({}), tmp_path)
+    listing = await discovery.list()
+    omlx = {e.id: e for e in listing.setup.engines}["omlx"]
+    assert (omlx.running, omlx.managed_by) == (False, "none")
+    await discovery.aclose()
+
+
 async def test_a_running_ollama_with_its_binary_is_not_stray(tmp_path: Path) -> None:
     discovery = _discovery(ModelRouter(GolemSettings()), Network(_ollama_routes()), tmp_path)
     listing = await discovery.list()

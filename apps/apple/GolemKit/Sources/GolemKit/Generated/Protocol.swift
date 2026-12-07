@@ -8381,6 +8381,136 @@ public struct EmptyEventData: Codable {
     }
 }
 
+/// One local engine, as the first-run screen and Settings › Models show it.
+///
+/// ``available`` is false when this machine cannot run the engine (oMLX needs Apple
+/// Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
+/// says who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),
+/// or ``none`` (nothing runs it, or someone else started it).
+// MARK: - EngineInfo
+public struct EngineInfo: Codable {
+    public let available: Bool
+    public let id: IDEnum
+    public let installed: Bool
+    public let managedBy: ManagedBy?
+    public let running: Bool
+    public let version: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case available = "available"
+        case id = "id"
+        case installed = "installed"
+        case managedBy = "managed_by"
+        case running = "running"
+        case version = "version"
+    }
+
+    public init(available: Bool, id: IDEnum, installed: Bool, managedBy: ManagedBy?, running: Bool, version: String?) {
+        self.available = available
+        self.id = id
+        self.installed = installed
+        self.managedBy = managedBy
+        self.running = running
+        self.version = version
+    }
+}
+
+public enum IDEnum: String, Codable {
+    case ollama = "ollama"
+    case omlx = "omlx"
+}
+
+public enum ManagedBy: String, Codable {
+    case app = "app"
+    case golem = "golem"
+    case none = "none"
+}
+
+/// ``engine.install_cancel``. Stop a running install of ``engine``.
+// MARK: - EngineInstallCancelParams
+public struct EngineInstallCancelParams: Codable {
+    public let engine: IDEnum?
+
+    public enum CodingKeys: String, CodingKey {
+        case engine = "engine"
+    }
+
+    public init(engine: IDEnum?) {
+        self.engine = engine
+    }
+}
+
+/// ``cancelled`` is false when no install was running.
+// MARK: - EngineInstallCancelResult
+public struct EngineInstallCancelResult: Codable {
+    public let cancelled: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case cancelled = "cancelled"
+    }
+
+    public init(cancelled: Bool) {
+        self.cancelled = cancelled
+    }
+}
+
+/// ``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``
+/// for ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``.
+// MARK: - EngineInstallParams
+public struct EngineInstallParams: Codable {
+    public let engine: IDEnum?
+
+    public enum CodingKeys: String, CodingKey {
+        case engine = "engine"
+    }
+
+    public init(engine: IDEnum?) {
+        self.engine = engine
+    }
+}
+
+/// ``started`` is false when an install was already running.
+// MARK: - EngineInstallResult
+public struct EngineInstallResult: Codable {
+    public let started: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case started = "started"
+    }
+
+    public init(started: Bool) {
+        self.started = started
+    }
+}
+
+/// ``engine.start``. Start a local engine now, as a model call would.
+// MARK: - EngineStartParams
+public struct EngineStartParams: Codable {
+    public let engine: IDEnum?
+
+    public enum CodingKeys: String, CodingKey {
+        case engine = "engine"
+    }
+
+    public init(engine: IDEnum?) {
+        self.engine = engine
+    }
+}
+
+/// ``running`` is false when golem may not start it: not installed, or its start setting off.
+// MARK: - EngineStartResult
+public struct EngineStartResult: Codable {
+    public let running: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case running = "running"
+    }
+
+    public init(running: Bool) {
+        self.running = running
+    }
+}
+
 /// What one arm ran with. ``window`` is in tokens. ``at_a_time`` is how many requests the
 /// model gets at once (1 for a local model, null for a hosted one). ``helper_model`` says in
 /// plain words which model the helpers use.
@@ -20217,13 +20347,16 @@ public struct ProviderClass: Codable {
 /// ``keys`` are the providers with a key, from the environment or the
 /// Keychain. ``default_status`` is the default model's status, ``unknown``
 /// when it names a model golem does not list, and null when no default is
-/// chosen. ``ollama_stray`` is true when a local Ollama answers but no
+/// chosen. ``engines`` lists every local engine golem knows, Ollama first; a daemon
+/// that does not know them leaves it empty. ``ollama_stray`` is true when a local Ollama
+/// answers but no
 /// ``ollama`` binary is installed: a server left from a removed install, which
 /// lists its models and cannot load them. It is then neither installed nor
 /// running here.
 // MARK: - SetupClass
 public struct SetupClass: Codable {
     public let defaultStatus: DefaultStatus?
+    public let engines: [SetupEngine]?
     public let keys: [String]?
     public let ollamaInstalled: Bool
     public let ollamaRunning: Bool
@@ -20231,14 +20364,16 @@ public struct SetupClass: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case defaultStatus = "default_status"
+        case engines = "engines"
         case keys = "keys"
         case ollamaInstalled = "ollama_installed"
         case ollamaRunning = "ollama_running"
         case ollamaStray = "ollama_stray"
     }
 
-    public init(defaultStatus: DefaultStatus?, keys: [String]?, ollamaInstalled: Bool, ollamaRunning: Bool, ollamaStray: Bool?) {
+    public init(defaultStatus: DefaultStatus?, engines: [SetupEngine]?, keys: [String]?, ollamaInstalled: Bool, ollamaRunning: Bool, ollamaStray: Bool?) {
         self.defaultStatus = defaultStatus
+        self.engines = engines
         self.keys = keys
         self.ollamaInstalled = ollamaInstalled
         self.ollamaRunning = ollamaRunning
@@ -20253,6 +20388,40 @@ public enum DefaultStatus: String, Codable {
     case ready = "ready"
     case serverDown = "server_down"
     case unknown = "unknown"
+}
+
+/// One local engine, as the first-run screen and Settings › Models show it.
+///
+/// ``available`` is false when this machine cannot run the engine (oMLX needs Apple
+/// Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
+/// says who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),
+/// or ``none`` (nothing runs it, or someone else started it).
+// MARK: - SetupEngine
+public struct SetupEngine: Codable {
+    public let available: Bool
+    public let id: IDEnum
+    public let installed: Bool
+    public let managedBy: ManagedBy?
+    public let running: Bool
+    public let version: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case available = "available"
+        case id = "id"
+        case installed = "installed"
+        case managedBy = "managed_by"
+        case running = "running"
+        case version = "version"
+    }
+
+    public init(available: Bool, id: IDEnum, installed: Bool, managedBy: ManagedBy?, running: Bool, version: String?) {
+        self.available = available
+        self.id = id
+        self.installed = installed
+        self.managedBy = managedBy
+        self.running = running
+        self.version = version
+    }
 }
 
 /// What a client needs to say whether a ``num_ctx`` fits in this machine's memory.
@@ -21512,13 +21681,16 @@ public struct ModelSetDefaultResult: Codable {
 /// ``keys`` are the providers with a key, from the environment or the
 /// Keychain. ``default_status`` is the default model's status, ``unknown``
 /// when it names a model golem does not list, and null when no default is
-/// chosen. ``ollama_stray`` is true when a local Ollama answers but no
+/// chosen. ``engines`` lists every local engine golem knows, Ollama first; a daemon
+/// that does not know them leaves it empty. ``ollama_stray`` is true when a local Ollama
+/// answers but no
 /// ``ollama`` binary is installed: a server left from a removed install, which
 /// lists its models and cannot load them. It is then neither installed nor
 /// running here.
 // MARK: - ModelSetup
 public struct ModelSetup: Codable {
     public let defaultStatus: DefaultStatus?
+    public let engines: [ModelSetupEngine]?
     public let keys: [String]?
     public let ollamaInstalled: Bool
     public let ollamaRunning: Bool
@@ -21526,18 +21698,54 @@ public struct ModelSetup: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case defaultStatus = "default_status"
+        case engines = "engines"
         case keys = "keys"
         case ollamaInstalled = "ollama_installed"
         case ollamaRunning = "ollama_running"
         case ollamaStray = "ollama_stray"
     }
 
-    public init(defaultStatus: DefaultStatus?, keys: [String]?, ollamaInstalled: Bool, ollamaRunning: Bool, ollamaStray: Bool?) {
+    public init(defaultStatus: DefaultStatus?, engines: [ModelSetupEngine]?, keys: [String]?, ollamaInstalled: Bool, ollamaRunning: Bool, ollamaStray: Bool?) {
         self.defaultStatus = defaultStatus
+        self.engines = engines
         self.keys = keys
         self.ollamaInstalled = ollamaInstalled
         self.ollamaRunning = ollamaRunning
         self.ollamaStray = ollamaStray
+    }
+}
+
+/// One local engine, as the first-run screen and Settings › Models show it.
+///
+/// ``available`` is false when this machine cannot run the engine (oMLX needs Apple
+/// Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
+/// says who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),
+/// or ``none`` (nothing runs it, or someone else started it).
+// MARK: - ModelSetupEngine
+public struct ModelSetupEngine: Codable {
+    public let available: Bool
+    public let id: IDEnum
+    public let installed: Bool
+    public let managedBy: ManagedBy?
+    public let running: Bool
+    public let version: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case available = "available"
+        case id = "id"
+        case installed = "installed"
+        case managedBy = "managed_by"
+        case running = "running"
+        case version = "version"
+    }
+
+    public init(available: Bool, id: IDEnum, installed: Bool, managedBy: ManagedBy?, running: Bool, version: String?) {
+        self.available = available
+        self.id = id
+        self.installed = installed
+        self.managedBy = managedBy
+        self.running = running
+        self.version = version
     }
 }
 

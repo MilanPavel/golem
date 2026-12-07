@@ -1,0 +1,17 @@
+{
+  "additionalProperties": false,
+  "description": "``engine.start``. Start a local engine now, as a model call would.",
+  "properties": {
+    "engine": {
+      "default": "ollama",
+      "enum": [
+        "ollama",
+        "omlx"
+      ],
+      "title": "Engine",
+      "type": "string"
+    }
+  },
+  "title": "EngineStartParams",
+  "type": "object"
+}

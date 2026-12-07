@@ -1,0 +1,17 @@
+{
+  "additionalProperties": false,
+  "description": "``engine.install_cancel``. Stop a running install of ``engine``.",
+  "properties": {
+    "engine": {
+      "default": "ollama",
+      "enum": [
+        "ollama",
+        "omlx"
+      ],
+      "title": "Engine",
+      "type": "string"
+    }
+  },
+  "title": "EngineInstallCancelParams",
+  "type": "object"
+}

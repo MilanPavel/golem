@@ -1,0 +1,15 @@
+{
+  "additionalProperties": false,
+  "description": "``running`` is false when golem may not start it: not installed, or its start setting off.",
+  "properties": {
+    "running": {
+      "title": "Running",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "running"
+  ],
+  "title": "EngineStartResult",
+  "type": "object"
+}

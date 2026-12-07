@@ -35,7 +35,7 @@ from typing import Any, Literal, cast
 import httpx
 
 from golem.config import ModelPrice, ModelSettings
-from golem.models import hardware, ollama, options, prices
+from golem.models import hardware, ollama, omlx, options, prices
 from golem.models.catalog import (
     CATEGORIES,
     CatalogEntry,
@@ -46,6 +46,7 @@ from golem.models.catalog import (
     load_local_catalog,
     think_values,
 )
+from golem.models.engine import OMLX
 from golem.models.errors import ModelUnreachable
 from golem.models.keys import KeyStoreError
 from golem.models.locality import is_engine, is_local
@@ -53,6 +54,7 @@ from golem.models.ollama import LocalServers
 from golem.models.router import (
     GOOGLE_BASE_URL,
     OLLAMA_BASE_URL,
+    OMLX_BASE_URL,
     XAI_BASE_URL,
     ModelConfigError,
     ModelRouter,
@@ -149,6 +151,18 @@ DefaultStatus = Literal["ready", "needs_key", "not_installed", "server_down", "p
 
 
 @dataclass(frozen=True, slots=True)
+class EngineStatus:
+    """One local engine: can it run here, is it installed, does it answer, who runs it."""
+
+    id: str
+    available: bool
+    installed: bool
+    running: bool
+    version: str | None = None
+    managed_by: Literal["app", "golem", "none"] = "none"
+
+
+@dataclass(frozen=True, slots=True)
 class ModelSetup:
     """Where the user is in setting up a model, for a first-run screen.
 
@@ -162,6 +176,7 @@ class ModelSetup:
     keys: tuple[str, ...]
     default_status: DefaultStatus | None
     ollama_stray: bool = False
+    engines: tuple[EngineStatus, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -519,9 +534,14 @@ class ModelDiscovery:
         }
         ollama_state = states.get("ollama")
         running = ollama_state is not None and ollama_state.status == "ready"
+        ollama_installed = running or await asyncio.to_thread(self._ollama_installed)
         setup = ModelSetup(
-            ollama_installed=running or await asyncio.to_thread(self._ollama_installed),
+            ollama_installed=ollama_installed,
             ollama_running=running,
+            engines=(
+                EngineStatus("ollama", True, ollama_installed, running),
+                await self._omlx_status(providers),
+            ),
             keys=tuple(sorted(name for name, key in keys.items() if key is not None)),
             default_status=_default_status(models, default),
             ollama_stray=any(result.stray for result in results.values()),
@@ -889,6 +909,19 @@ class ModelDiscovery:
                 transport=self._transport, follow_redirects=True, verify=tls_context()
             )
         return self._client
+
+    async def _omlx_status(self, providers: dict[str, Provider]) -> EngineStatus:
+        """The oMLX line of the setup: it answers on its port, or is installed, or neither."""
+        provider = providers.get("omlx")
+        if provider is None or provider.kind != "omlx":
+            return EngineStatus("omlx", omlx.available(), False, False)
+        base = provider.base_url or OMLX_BASE_URL
+        state = await OMLX.read_state(base, transport=self._transport)
+        running = state is not None
+        has_app = await asyncio.to_thread(omlx.app_installed)
+        installed = running or await asyncio.to_thread(omlx.installed)
+        managed: Literal["app", "golem", "none"] = "app" if running and has_app else "none"
+        return EngineStatus("omlx", omlx.available(), installed, running, None, managed)
 
     async def _ollama(self, name: str, provider: Provider) -> _ProviderResult:
         base = (provider.base_url or OLLAMA_BASE_URL).rstrip("/").removesuffix("/v1")

@@ -88,6 +88,7 @@ class Provider:
 
 
 OLLAMA_BASE_URL = "http://127.0.0.1:11434"
+OMLX_BASE_URL = "http://127.0.0.1:8000/v1"
 GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 XAI_BASE_URL = "https://api.x.ai/v1"
@@ -105,6 +106,7 @@ PRESETS: dict[str, Provider] = {
         kind="openai_compat", base_url=MOONSHOT_BASE_URL, api_key_env="MOONSHOT_API_KEY"
     ),
     "ollama": Provider(kind="ollama", base_url=OLLAMA_BASE_URL),
+    "omlx": Provider(kind="omlx", base_url=OMLX_BASE_URL),
 }
 
 # The name of the flat settings' profile when model_profile is unset. A session
@@ -661,7 +663,7 @@ class ModelRouter:
         Raises :class:`~golem.models.keys.KeyStoreError` when the store cannot be read.
         """
         provider = self.provider(name)
-        if provider is None or is_engine(provider):
+        if provider is None or _keyless(provider):
             return None
         if provider.api_key_env is not None:
             key = os.environ.get(provider.api_key_env, "").strip()
@@ -677,7 +679,7 @@ class ModelRouter:
         Raises :class:`~golem.models.keys.KeyStoreError` when the store cannot be read.
         """
         provider = self.provider(name)
-        if provider is None or is_engine(provider):
+        if provider is None or _keyless(provider):
             return False
         if provider.api_key_env is not None and os.environ.get(provider.api_key_env, "").strip():
             return True
@@ -693,7 +695,7 @@ class ModelRouter:
         return [self._status(name, providers[name]) for name in sorted(providers)]
 
     def _status(self, name: str, provider: Provider) -> KeyStatus:
-        takes_key = not is_engine(provider)
+        takes_key = not _keyless(provider)
         source: KeySource | None = None
         if provider.api_key_env is not None and os.environ.get(provider.api_key_env, "").strip():
             source = "env"
@@ -750,8 +752,18 @@ class ModelRouter:
         return stat.st_mtime_ns, stat.st_size
 
 
+def _keyless(provider: Provider) -> bool:
+    """An engine takes no key, except oMLX once ``[omlx] api_key_env`` names a variable."""
+    named = provider.kind == "omlx" and provider.api_key_env is not None
+    return is_engine(provider) and not named
+
+
 def _catalog(settings: GolemSettings) -> _Catalog:
     providers = dict(PRESETS)
+    # ``[omlx]`` sets the preset; a ``[providers.omlx]`` section still overrides it.
+    providers["omlx"] = Provider(
+        kind="omlx", base_url=settings.omlx.base_url, api_key_env=settings.omlx.api_key_env
+    )
     for name, configured in settings.providers.items():
         providers[name] = _merge(PRESETS.get(name), configured)
     models = dict(settings.models)
