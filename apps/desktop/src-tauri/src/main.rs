@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[allow(dead_code)]
+mod about;
 mod cli_link;
 mod first_run;
 mod lifecycle;
@@ -198,6 +199,10 @@ pub(crate) fn show_window(app: &AppHandle) {
     let (nav, new) = (app.clone(), app.clone());
     let built: Result<WebviewWindow, _> = WebviewWindowBuilder::new(app, "main", target)
         .title("Golem")
+        .initialization_script(about::init_script(
+            &app.package_info().version.to_string(),
+            about::computer().as_deref(),
+        ))
         .inner_size(1200.0, 800.0)
         .on_navigation(move |url| {
             let ours = is_ours(&nav, url);
@@ -255,11 +260,14 @@ fn forget_page(app: &AppHandle) {
 fn menu_bar(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     use tauri::menu::{PredefinedMenuItem, Submenu};
     let quit = MenuItem::with_id(app, "quit", "Quit Golem", true, Some("CmdOrCtrl+Q"))?;
+    let about = MenuItem::with_id(app, about::ABOUT_ID, "About Golem", true, None::<&str>)?;
     let golem = Submenu::with_items(
         app,
         "Golem",
         true,
         &[
+            &about,
+            &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::hide(app, None)?,
             &PredefinedMenuItem::hide_others(app, None)?,
             &PredefinedMenuItem::separator(app)?,
@@ -311,6 +319,8 @@ fn main() {
         .on_menu_event(|app, event| {
             if event.id() == "quit" {
                 app.exit(0);
+            } else if event.id() == about::ABOUT_ID {
+                about::show(app);
             }
         })
         .invoke_handler(tauri::generate_handler![

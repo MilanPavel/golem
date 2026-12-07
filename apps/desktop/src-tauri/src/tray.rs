@@ -314,6 +314,13 @@ fn build_menu(app: &AppHandle, line: &WatchLine, paused: bool) -> tauri::Result<
     let label = |id: &str, text: String, enabled: bool| {
         MenuItem::with_id(app, id, text, enabled, None::<&str>)
     };
+    let version = app.package_info().version.to_string();
+    menu.append(&label(
+        "version",
+        crate::about::version_label(&version),
+        false,
+    )?)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&label("status", status_text(line), false)?)?;
     if !line.needs.is_empty() {
         menu.append(&label("needs", needs_text(line.needs.len()), false)?)?;

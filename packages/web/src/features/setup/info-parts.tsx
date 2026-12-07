@@ -7,6 +7,8 @@ import { Code } from "../../ui/code.tsx";
 import { CopyButton } from "../../ui/copy-command.tsx";
 import { cn } from "../../ui/cn.ts";
 import { PixelGolem } from "../../ui/pixel-golem.tsx";
+import { writeClipboard } from "../../ui/clipboard.ts";
+import { appDiffers, commandState, detailsText, type DesktopFacts } from "./about-details.ts";
 
 type Install = NonNullable<SetupStatusResult["install"]>;
 type Facts = Pick<SetupStatusResult, "install" | "paths" | "jobs">;
@@ -39,6 +41,10 @@ export type HeroCardProps = {
   install: Install | null | undefined;
   /** The version to show when the daemon sent no install facts. */
   fallbackVersion: string;
+  /** The data folder, when the daemon sent its paths. */
+  dataFolder?: string | null;
+  /** What the desktop app says about itself; null outside the app. */
+  app?: DesktopFacts | null;
   /** When the status was read, in ms. */
   checkedAt: number;
   checking: boolean;
@@ -48,9 +54,16 @@ export type HeroCardProps = {
 };
 
 /** The top of Settings → Info: what is installed and where it runs from, with the two actions for the whole page. */
-export function HeroCard({ install, fallbackVersion, checkedAt, checking, busy, onRunAgain, onCheckAgain }: HeroCardProps) {
+export function HeroCard({ install, fallbackVersion, dataFolder = null, app = null, checkedAt, checking, busy, onRunAgain, onCheckAgain }: HeroCardProps) {
   const now = useNow();
   const version = (install?.version ?? fallbackVersion).replace(/^v/, "");
+  const [copied, setCopied] = useState(false);
+  const command = commandState(install);
+  const facts = [
+    dataFolder === null ? null : `Data folder ${tildePath(dataFolder)}`,
+    app?.computer ?? null,
+    command === null ? null : `golem command ${command}`,
+  ].filter((x): x is string => x !== null);
   const from = install == null ? null : (install.binary ?? install.daemon_binary);
   return (
     <div
@@ -63,7 +76,13 @@ export function HeroCard({ install, fallbackVersion, checkedAt, checking, busy, 
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-base font-semibold">golem</h3>
-          {version === "" ? null : <Badge className="py-0.5">v{version}</Badge>}
+          {version === "" ? null : appDiffers(app, version) && app !== null ? (
+            <Badge className="py-0.5">
+              app {app.version} · golem {version}
+            </Badge>
+          ) : (
+            <Badge className="py-0.5">v{version}</Badge>
+          )}
           {install == null ? null : <Badge tone="clay" className="py-0.5">{KIND_WORDS[install.method]}</Badge>}
         </div>
         <p className="min-w-0 text-meta break-all text-muted">
@@ -78,8 +97,30 @@ export function HeroCard({ install, fallbackVersion, checkedAt, checking, busy, 
           )}
           checked {checkedAgo(checkedAt, now)}
         </p>
+        {facts.length === 0 ? null : (
+          <p data-setting="about-facts" className="min-w-0 text-meta break-all text-muted">
+            {facts.join(" · ")}
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <Button
+          kind="ghost"
+          size="sm"
+          onClick={() => {
+            writeClipboard(detailsText({ version, install, app, dataFolder })).then(
+              () => {
+                setCopied(true);
+                setTimeout(() => {
+                  setCopied(false);
+                }, 2000);
+              },
+              () => undefined,
+            );
+          }}
+        >
+          {copied ? "Copied" : "Copy details"}
+        </Button>
         <Button kind="ghost" size="sm" onClick={onRunAgain}>
           Run setup again
         </Button>
