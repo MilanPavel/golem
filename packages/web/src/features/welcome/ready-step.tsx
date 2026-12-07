@@ -29,6 +29,8 @@ export type ReadyStepProps = {
   app: Omit<AppCardProps, "where">;
   /** The person came from a send that had no model: the button goes back to their message. */
   fromSend: boolean;
+  /** `golem runs <model> with oMLX on this Mac.`, once an oMLX model is ready. */
+  runs?: string | null;
   onStart: () => void;
   /** The Claude Code card, above the button; absent when Claude Code is not here. */
   claude?: ReactNode;
@@ -47,9 +49,10 @@ function Line({ mark, name, waitWord, children }: { mark: CardMark; name: string
 const MODEL_MARK: Record<ReadyModel["kind"], CardMark> = { ready: "ok", downloading: "spin", failed: "fail", none: "attn" };
 
 /** Ready: what was set up, and the way into the chat. While the default model downloads it says `Almost ready.` and still lets the person start. */
-export function ReadyStep({ engine, model, tools, toolsSkipped, keepNote, app, fromSend, onStart, claude }: ReadyStepProps) {
+export function ReadyStep({ engine, model, tools, toolsSkipped, keepNote, app, fromSend, runs, onStart, claude }: ReadyStepProps) {
   const waiting = model.kind === "downloading";
   const lede = [
+    !waiting && runs !== null && runs !== undefined ? runs : null,
     waiting ? `${model.id} is still downloading. Start a chat now and golem answers once it's there, or wait here.` : null,
     fromSend ? "Your message is waiting where you left it. Nothing has been sent." : null,
   ].filter((part) => part !== null);

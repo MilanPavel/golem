@@ -5,7 +5,8 @@ import type { ToolsOfferViewProps } from "../setup/tools-offer.tsx";
 import { toolsAdding, toolsGithubTicked, toolsOffered } from "../setup/tools-sample.ts";
 import type { SetupActionsState } from "../setup/use-setup-actions.ts";
 import type { ToolsState } from "@golem/view";
-import type { EngineStepProps } from "./engine-step.tsx";
+import type { OmlxPhase } from "./engine-pick.ts";
+import type { EngineStepProps, OmlxEngineProps } from "./engine-step.tsx";
 import type { ModelStepProps } from "./model-step.tsx";
 import { createElement } from "react";
 import { ClaudeCard } from "./claude-card.tsx";
@@ -42,6 +43,39 @@ export function engineProps(change: Partial<EngineStepProps> = {}): EngineStepPr
     ...change,
   };
 }
+
+/** The oMLX half of the Engine step on a Mac with Apple silicon, oMLX chosen. */
+export function omlxProps(phase: OmlxPhase, change: Partial<OmlxEngineProps> = {}): OmlxEngineProps {
+  return { phase, downloaded: 0, actions: NO_ACTION, onInstall: noop, onCancelInstall: noop, onStart: noop, runWith: "omlx", onRunWith: noop, ...change };
+}
+
+const mlx = (name: string, label: string, sizeGb: number, extra: Partial<ListedModel> = {}): ListedModel => ({
+  ref: `omlx/${name}`,
+  label,
+  provider: "omlx",
+  source: "catalog",
+  status: "not_installed",
+  tier: "local",
+  size_gb: sizeGb,
+  fit: "fits",
+  ...extra,
+});
+
+/** A 36 GB Mac with three oMLX picks, as the MLX catalog will give them. */
+export const OMLX_LISTING: ModelListResult = {
+  default: null,
+  ram_gb: 36,
+  models: [
+    mlx("Qwen3-8B-4bit", "Qwen3 8B", 4.6, { recommended: true }),
+    mlx("Qwen3-14B-4bit", "Qwen3 14B", 8.3, { recommended_for: ["reasoning"] }),
+    mlx("Qwen3-Coder-30B-A3B-Instruct-4bit", "Qwen3 Coder 30B", 17, { recommended_for: ["coding"] }),
+  ],
+  providers: [{ provider: "omlx", status: "ready" }],
+  setup: { ollama_installed: false, ollama_running: false },
+};
+
+/** The same Mac before the catalog has oMLX picks. */
+export const OMLX_NO_PICKS: ModelListResult = { ...OMLX_LISTING, models: [] };
 
 const local = (name: string, label: string, sizeGb: number, extra: Partial<ListedModel> = {}): ListedModel => ({
   ref: `ollama/${name}`,
@@ -170,12 +204,34 @@ export const WELCOME_CASES: WelcomeCase[] = [
     props: welcomeProps("engine", { engine: engineProps({ ollama: "no_brew", actions: { ...NO_ACTION, noBrew: true } }) }),
   },
   { label: "Engine, Ollama ready", props: welcomeProps("engine", { engine: engineProps({ ollama: "running", ready: true }) }) },
+  { label: "Engine, Apple silicon, oMLX not installed", props: welcomeProps("engine", { engine: engineProps({ omlx: omlxProps("missing") }) }) },
+  {
+    label: "Engine, Apple silicon, Ollama chosen",
+    props: welcomeProps("engine", { engine: engineProps({ ollama: "running", ready: true, omlx: omlxProps("missing", { runWith: "ollama" }) }) }),
+  },
+  {
+    label: "Engine, installing oMLX",
+    props: welcomeProps("engine", {
+      working: true,
+      engine: engineProps({ omlx: omlxProps("installing", { actions: { ...NO_ACTION, running: "install", output: "==> Fetching jundot/omlx/omlx\n==> Pouring omlx" } }) }),
+    }),
+  },
+  { label: "Engine, starting oMLX", props: welcomeProps("engine", { working: true, engine: engineProps({ omlx: omlxProps("starting", { actions: { ...NO_ACTION, running: "start" } }) }) }) },
+  {
+    label: "Engine, oMLX needs Homebrew",
+    props: welcomeProps("engine", { engine: engineProps({ omlx: omlxProps("no_brew", { actions: { ...NO_ACTION, noBrew: true } }) }) }),
+  },
+  { label: "Engine, oMLX stopped", props: welcomeProps("engine", { engine: engineProps({ ollama: "stopped", omlx: omlxProps("stopped") }) }) },
+  { label: "Engine, oMLX ready", props: welcomeProps("engine", { engine: engineProps({ ready: true, omlx: omlxProps("running", { version: "0.8.5" }) }) }) },
+  { label: "Engine, oMLX app running", props: welcomeProps("engine", { engine: engineProps({ ready: true, ollama: "running", omlx: omlxProps("app") }) }) },
   { label: "Engine, with an API key", props: welcomeProps("engine", { engine: engineProps({ choice: "key" }) }) },
   {
     label: "Engine, key saved",
     props: welcomeProps("engine", { engine: engineProps({ choice: "key", providers: ANTHROPIC_SAVED, ready: true }) }),
   },
   { label: "Model, pick one", props: welcomeProps("model") },
+  { label: "Model, oMLX picks", props: welcomeProps("model", { model: modelProps({ listing: OMLX_LISTING, engine: "omlx" }) }) },
+  { label: "Model, oMLX has no picks yet", props: welcomeProps("model", { model: modelProps({ listing: OMLX_NO_PICKS, engine: "omlx" }) }) },
   {
     label: "Model, downloading",
     props: welcomeProps("model", {
@@ -188,6 +244,12 @@ export const WELCOME_CASES: WelcomeCase[] = [
   { label: "Tools, GitHub ticked", props: welcomeProps("tools", { states: stepStates("tools", true), tools: toolsProps(toolsGithubTicked()) }) },
   { label: "Tools, adding", props: welcomeProps("tools", { states: stepStates("tools", true), working: true, tools: toolsProps(toolsAdding()) }) },
   { label: "Ready", props: welcomeProps("ready") },
+  {
+    label: "Ready, oMLX",
+    props: welcomeProps("ready", {
+      ready: readyProps({ engine: "oMLX on your computer", model: { kind: "ready", text: "Qwen3-8B-4bit · default" }, runs: "golem runs Qwen3-8B-4bit with oMLX on this Mac." }),
+    }),
+  },
   {
     label: "Ready, model downloading",
     props: welcomeProps("ready", {

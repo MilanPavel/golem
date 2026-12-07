@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { expect, test, vi } from "vitest";
-import { DEFAULT_GONE, engineProps, INSTALL_OUTPUT, MODEL_LISTING, modelProps, readyProps, WELCOME_CASES, welcomeProps } from "./sample.ts";
+import { DEFAULT_GONE, engineProps, INSTALL_OUTPUT, MODEL_LISTING, modelProps, OMLX_LISTING, OMLX_NO_PICKS, omlxProps, readyProps, WELCOME_CASES, welcomeProps } from "./sample.ts";
 import { nextStep, stepStates } from "./welcome-steps.ts";
 import { WelcomeView } from "./welcome-view.tsx";
 
@@ -18,6 +18,73 @@ const stepWords = () =>
         .map((node) => node.textContent)
         .join(" "),
     );
+
+test("on Apple silicon, On your computer asks which engine, with what golem found, and Intel has no question", () => {
+  const view = render(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ ollama: "running", omlx: omlxProps("missing") }) })} />);
+  const group = screen.getByRole("group", { name: "Run models with" });
+  expect(within(group).getByRole("radio", { name: /Ollama/ })).toBeTruthy();
+  expect(within(group).getByText("Made for Apple Silicon. Answers several at once, keeps long chats fast.")).toBeTruthy();
+  expect(within(group).getByText("running")).toBeTruthy();
+  expect(within(group).getByText("not installed")).toBeTruthy();
+  expect(within(group).getByText("You can add the other one later in Settings › Models.")).toBeTruthy();
+  expect(screen.getByText("Models run on your computer. Nothing leaves it. Free.")).toBeTruthy();
+  view.rerender(<WelcomeView {...welcomeProps("engine")} />);
+  expect(screen.queryByRole("group", { name: "Run models with" })).toBeNull();
+  expect(screen.getByText("Models run on your computer with Ollama. Nothing leaves it. Free.")).toBeTruthy();
+});
+
+test("choosing oMLX calls back, and the oMLX card installs, stops and starts", async () => {
+  const user = userEvent.setup();
+  const onRunWith = vi.fn();
+  const onInstall = vi.fn();
+  const view = render(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ omlx: omlxProps("missing", { runWith: "ollama", onRunWith }) }) })} />);
+  await user.click(screen.getByRole("radio", { name: /oMLX/ }));
+  expect(onRunWith).toHaveBeenCalledWith("omlx");
+  view.rerender(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ omlx: omlxProps("missing", { onInstall }) }) })} />);
+  await user.click(screen.getByRole("button", { name: "Install oMLX" }));
+  expect(onInstall).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("link", { name: /get the app at omlx.ai/ }).getAttribute("href")).toBe("https://omlx.ai");
+  const onCancelInstall = vi.fn();
+  const installing = { running: "install" as const, output: "==> Pouring omlx", noBrew: false, error: null, from: null };
+  view.rerender(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ omlx: omlxProps("installing", { onCancelInstall, actions: installing }) }) })} />);
+  expect(screen.getByText("Installing with Homebrew…")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Stop" }));
+  expect(onCancelInstall).toHaveBeenCalledTimes(1);
+  const onStart = vi.fn();
+  view.rerender(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ omlx: omlxProps("stopped", { onStart }) }) })} />);
+  await user.click(screen.getByRole("button", { name: "Start oMLX" }));
+  expect(onStart).toHaveBeenCalledTimes(1);
+});
+
+test("the oMLX card says no Homebrew, a failure, starting, and running", () => {
+  const idle = { running: null, output: "", noBrew: false, error: null, from: null };
+  const view = render(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ omlx: omlxProps("no_brew", { actions: { ...idle, noBrew: true } }) }) })} />);
+  expect(screen.getByText("Not installed, and Homebrew isn't here to install it.")).toBeTruthy();
+  const failed = { ...idle, error: { action: "install" as const, text: "oMLX is not set up from golem yet." } };
+  view.rerender(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ omlx: omlxProps("missing", { actions: failed }) }) })} />);
+  expect(screen.getByRole("alert").textContent).toBe("oMLX is not set up from golem yet.");
+  view.rerender(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ omlx: omlxProps("starting") }) })} />);
+  expect(screen.getByText("Starting oMLX…")).toBeTruthy();
+  view.rerender(<WelcomeView {...welcomeProps("engine", { engine: engineProps({ ready: true, omlx: omlxProps("running", { version: "0.8.5", downloaded: 2 }) }) })} />);
+  expect(screen.getByText("Running · 0.8.5 · 2 models downloaded")).toBeTruthy();
+});
+
+test("the Model step lists the oMLX picks under their group, or says there are none and lets the person go on", async () => {
+  const user = userEvent.setup();
+  const onContinue = vi.fn();
+  const view = render(<WelcomeView {...welcomeProps("model", { model: modelProps({ listing: OMLX_LISTING, engine: "omlx" }) })} />);
+  expect(screen.getByText("Fits your computer · oMLX · 36 GB memory")).toBeTruthy();
+  expect(screen.getAllByText(/Qwen3 8B/).length).toBeGreaterThan(0);
+  view.rerender(<WelcomeView {...welcomeProps("model", { model: modelProps({ listing: OMLX_NO_PICKS, engine: "omlx", onContinue }) })} />);
+  expect(screen.getByText(/oMLX has no models picked for this Mac yet/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  expect(onContinue).toHaveBeenCalledTimes(1);
+});
+
+test("the Ready step says what runs with oMLX", () => {
+  render(<WelcomeView {...welcomeProps("ready", { ready: readyProps({ engine: "oMLX on your computer", runs: "golem runs Qwen3-8B-4bit with oMLX on this Mac." }) })} />);
+  expect(screen.getByText("golem runs Qwen3-8B-4bit with oMLX on this Mac.")).toBeTruthy();
+});
 
 test("the first step welcomes, and the stepper says each step in words as well as marks", () => {
   render(<WelcomeView {...welcomeProps("engine")} />);

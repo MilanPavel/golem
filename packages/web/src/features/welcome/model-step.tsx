@@ -5,6 +5,7 @@ import type { ListedModel, ModelListResult } from "../../store/models.ts";
 import type { PullsSnapshot } from "../../store/pulls.ts";
 import { Button } from "../../ui/button.tsx";
 import { ModelList, tooBigText, withActivePulls, type ModelListNote } from "../models/index.ts";
+import type { LocalEngine } from "./engine-pick.ts";
 
 export type ModelStepProps = {
   /** The listing the rows come from, or null while it loads. */
@@ -21,6 +22,8 @@ export type ModelStepProps = {
   onStop: (model: ListedModel) => Promise<void>;
   /** Goes on while the picked model downloads. */
   onContinue: () => void;
+  /** The engine asked for on a Mac with Apple silicon: its models alone lead, and the other engine's are left out. Absent: every model. */
+  engine?: LocalEngine;
 };
 
 /** `≈ 2 min`, from a size in GB and a speed in bytes a second. Null when either is not known. */
@@ -46,6 +49,8 @@ function reasonOf(model: ListedModel): string | null {
   const traits = (model.categories ?? []).map((each) => NAMES[each]).filter((each) => each !== undefined);
   return traits.length > 0 ? `Good at ${traits.join(" and ")}.` : null;
 }
+
+const ENGINE_NAMES: Record<LocalEngine, string> = { ollama: "Ollama", omlx: "oMLX" };
 
 /** The most models the leading group shows: the recommended one and the next two that fit. */
 const LEADING = 3;
@@ -75,20 +80,32 @@ function withPinned(fits: readonly ListedModel[], pinned: ListedModel | null): L
  * the models that fit your computer first and the recommended one selected; the rest sit behind `Show
  * all`. The button starts the download and goes on, so the person does not wait for it.
  */
-export function ModelStep({ listing, pulls, speed, onDownload, onUse, onStop, onContinue }: ModelStepProps) {
+export function ModelStep({ listing, pulls, speed, onDownload, onUse, onStop, onContinue, engine }: ModelStepProps) {
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const shown = useMemo(() => withActivePulls(listing, pulls), [listing, pulls]);
+  const pulled = useMemo(() => withActivePulls(listing, pulls), [listing, pulls]);
+  // oMLX chosen: only its models. Ollama chosen on a Mac that asked: no oMLX ones.
+  const shown = useMemo(
+    () =>
+      pulled === null || engine === undefined
+        ? pulled
+        : { ...pulled, models: pulled.models.filter((each) => (engine === "omlx" ? each.provider === "omlx" : each.provider !== "omlx")) },
+    [pulled, engine],
+  );
   const groups = useMemo(() => (shown === null ? [] : pickerGroups(shown, query, null)), [shown, query]);
   const listed = useMemo(() => groups.flatMap((group) => group.models), [groups]);
   const played = inPlay(shown, listed, pulls);
   const fits = useMemo(() => withPinned(fitting(listed), played), [listed, played]);
   const ram = shown?.ram_gb ?? null;
   const leading: PickerGroup | undefined =
-    fits.length === 0 ? undefined : { title: ram === null ? "Fits your computer" : `Fits your computer · ${ram} GB memory`, models: fits };
+    fits.length === 0
+      ? undefined
+      : { title: ["Fits your computer", engine === undefined ? null : ENGINE_NAMES[engine], ram === null ? null : `${ram} GB memory`].filter((part) => part !== null).join(" · "), models: fits };
+  // oMLX has no picks of its own yet: say so calmly, and let the person go on.
+  const noPicks = engine === "omlx" && shown !== null && listed.length === 0 && query === "";
 
   const notes = useMemo(() => {
     const out = new Map<string, ModelListNote>();
@@ -148,9 +165,15 @@ export function ModelStep({ listing, pulls, speed, onDownload, onUse, onStop, on
         </p>
       )}
       {tooBig === null ? null : <p className="text-sm text-deny">{tooBig}</p>}
-      <Button kind={kind === "none" ? "secondary" : "ink"} disabled={kind === "none" || busy} onClick={primary}>
-        {kind === "download" || kind === "none" ? "Download and continue" : "Continue"}
-      </Button>
+      {noPicks ? (
+        <Button kind="ink" onClick={onContinue}>
+          Continue
+        </Button>
+      ) : (
+        <Button kind={kind === "none" ? "secondary" : "ink"} disabled={kind === "none" || busy} onClick={primary}>
+          {kind === "download" || kind === "none" ? "Download and continue" : "Continue"}
+        </Button>
+      )}
     </div>
   );
 
@@ -179,7 +202,13 @@ export function ModelStep({ listing, pulls, speed, onDownload, onUse, onStop, on
           onStop={(each) => void run(() => onStop(each), "Could not stop the download.")}
           empty={
             <p role={shown === null ? "status" : undefined} className="px-3 py-6 text-center text-sm text-muted">
-              {shown === null ? "Loading models…" : query === "" ? "No models found." : "No matching models."}
+              {shown === null
+                ? "Loading models…"
+                : noPicks
+                  ? "oMLX has no models picked for this Mac yet. Go on, and add one later in Settings › Models."
+                  : query === ""
+                    ? "No models found."
+                    : "No matching models."}
             </p>
           }
           footer={footer}
