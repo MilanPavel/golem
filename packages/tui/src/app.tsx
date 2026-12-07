@@ -905,6 +905,8 @@ export function App({
   const mcpFactsRef = useRef<{ empty: boolean; names: string[] }>({ empty: false, names: [] });
   /** What the Ready panel offers of Claude Code: null while unread, when it is not found or the check failed. */
   const claudeFactsRef = useRef<{ sessions: number; showSessions: boolean; hooksOn: boolean } | null>(null);
+  /** `[claude_code] show_sessions`, as last read or set here: off drops the mirrored rows from the session list. */
+  const [claudeShown, setClaudeShown] = useState(true);
   setupRef.current = setup;
   const startDecided = useRef(false);
   /** This screen's session, for the banner, which is worked out before the session hook runs. */
@@ -1009,7 +1011,7 @@ export function App({
       : null;
   upgradeRef.current = upgrade;
   const serviceText = restarting ? RESTARTING : (problem?.text ?? upgrade);
-  const sessions = useSessionIndex(client, connection.status === "connected");
+  const sessions = useSessionIndex(client, connection.status === "connected", claudeShown);
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
   const setupLine = bandRows === null ? null : setupBand(bandRows);
@@ -3268,6 +3270,7 @@ export function App({
       ([hooks, settings]) => {
         if (hooks.found) {
           claudeFactsRef.current = { sessions: hooks.session_count ?? 0, showSessions: settings.show_sessions ?? true, hooksOn: hooks.installed === true };
+          setClaudeShown(settings.show_sessions ?? true);
           setSetupNow(Date.now());
         }
       },
@@ -3285,6 +3288,7 @@ export function App({
     void client.setClaudeSettings({ show_sessions: showSessions }).then(
       () => {
         claudeFactsRef.current = { ...facts, showSessions };
+        setClaudeShown(showSessions);
         setSetupNow(Date.now());
       },
       () => undefined,
