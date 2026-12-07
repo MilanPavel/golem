@@ -1,7 +1,7 @@
 import { focusManager } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { actionErrorText } from "../../../store/errors.ts";
-import { useKeys, useModelList, useOllamaSettings, usePageActions, usePulls } from "../../../store/page-context.tsx";
+import { useKeys, useModelList, useOllamaSettings, usePageActions, usePulls, useSetupStatus } from "../../../store/page-context.tsx";
 import { Button } from "../../../ui/button.tsx";
 import { useSetupActions } from "../../setup/use-setup-actions.ts";
 import { ModelsView, type ModelsActions } from "./models-view.tsx";
@@ -16,6 +16,7 @@ export function ModelsSection() {
   const keys = useKeys();
   const ollama = useOllamaSettings();
   const pulls = usePulls();
+  const status = useSetupStatus();
   const page = usePageActions();
   const { refetch } = listing;
   const setup = useSetupActions(refetch);
@@ -65,5 +66,5 @@ export function ModelsSection() {
   if (keys.data === undefined || listing.data === undefined) {
     return <p className="text-body text-muted">asking the daemon…</p>;
   }
-  return <ModelsView listing={listing.data} keys={keys.data.providers} ollama={ollama.data ?? null} pulls={pulls} setup={setup} actions={actions} />;
+  return <ModelsView listing={listing.data} keys={keys.data.providers} ollama={ollama.data ?? null} pulls={pulls} setup={setup} actions={actions} golemOnPath={status.data?.install?.binary !== null} />;
 }

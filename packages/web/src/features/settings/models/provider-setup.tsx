@@ -1,11 +1,13 @@
 import { Code } from "../../../ui/code.tsx";
 import { CopyCommand } from "../../../ui/copy-command.tsx";
+import { AddKey, NoGolemHint, canAddKey } from "../../setup/add-key.tsx";
 import { LockIcon } from "../../../ui/icons.tsx";
 import { Sheet } from "./sheet.tsx";
 import type { KeyWhere, ProviderEntry } from "./derive.ts";
 
 /** The steps for a hosted provider with no key. The page never sees the key: it is typed in a terminal (ADR-028). */
-export function ProviderSetup({ provider, envVar }: { provider: ProviderEntry; envVar: string }) {
+export function ProviderSetup({ provider, envVar, golemOnPath = true }: { provider: ProviderEntry; envVar: string; golemOnPath?: boolean }) {
+  const inApp = canAddKey();
   return (
     <section aria-label={`Set up ${provider.name}`} className="flex max-w-prose flex-col gap-3 rounded-lg border border-line bg-surface p-4 text-sm">
       <h4 className="font-semibold">{`Set up ${provider.name}`}</h4>
@@ -24,8 +26,9 @@ export function ProviderSetup({ provider, envVar }: { provider: ProviderEntry; e
           )}
         </li>
         <li className="flex flex-col items-start gap-1.5">
-          <span>In a terminal, run this and paste the key when asked:</span>
-          <CopyCommand command={`golem auth set ${provider.id}`} />
+          <span>{inApp ? "Add the key here. golem asks for it in its own window." : "In a terminal, run this and paste the key when asked:"}</span>
+          <AddKey provider={provider.id} inApp={inApp} />
+          <NoGolemHint golemOnPath={golemOnPath} inApp={inApp} />
           <span className="flex items-start gap-1.5 text-meta text-faint">
             <LockIcon className="mt-0.5 size-3 shrink-0" />
             golem checks the key, then keeps it in the macOS Keychain. This page never sees it.

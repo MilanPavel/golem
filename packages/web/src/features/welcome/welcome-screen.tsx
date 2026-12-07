@@ -238,6 +238,7 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
         onStart: setupActions.start,
         onCheck: setupActions.checkAgain,
         providers,
+        golemOnPath: status.data?.install?.binary !== null,
         provider,
         onProvider: setPickedProvider,
         ready: engineReady,
