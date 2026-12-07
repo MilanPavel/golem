@@ -8,44 +8,79 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels its older run. Runs on main all finish.
+# A new push to a pull request or to main cancels the older run of that branch, so a burst of merges
+# runs only the newest commit.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 # `just check` runs these parts one after the other. Here each is a job, so they run side by side.
 # The generated-files check and the docs build are parts of the required check, so they always run;
-# a filter step skips the work on a pull request that leaves their inputs alone. A push to main runs
+# the `changes` job skips the work on a pull request that leaves their inputs alone. A push to main runs
 # everything.
 jobs:
-  gen:
+  # Computes each path filter once, on a small runner, so a job whose inputs are untouched is skipped
+  # before it takes a runner (a macOS runner can queue for many minutes). A push to main runs everything.
+  changes:
     runs-on: ubuntu-24.04
+    outputs:
+      gen: ${{ steps.filter.outputs.gen }}
+      docs: ${{ steps.filter.outputs.docs }}
+      relay-image: ${{ steps.filter.outputs.relay-image }}
+      swift: ${{ steps.filter.outputs.swift }}
+      dist-linux: ${{ steps.filter.outputs.dist-linux }}
+      golem-image: ${{ steps.filter.outputs.golem-image }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+      desktop-linux: ${{ steps.filter.outputs.desktop-linux }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Does this change touch the protocol or the generators?
+      - name: Which parts does this change touch?
         id: filter
         env:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$EVENT" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "gen=true" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "relay-image=true" >> "$GITHUB_OUTPUT"
+            echo "swift=true" >> "$GITHUB_OUTPUT"
+            echo "dist-linux=true" >> "$GITHUB_OUTPUT"
+            echo "golem-image=true" >> "$GITHUB_OUTPUT"
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+            echo "desktop-linux=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git fetch --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(packages/protocol/|apps/apple/GolemKit/Sources/GolemKit/Generated/|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/ci\.yml$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "The generated files cannot have changed, so they are not checked."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
+          git diff --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/changed"
+          touches() {
+            if grep -qE "$2" "$RUNNER_TEMP/changed"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1 is untouched, so it is skipped."
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          touches gen '^(packages/protocol/|apps/apple/GolemKit/Sources/GolemKit/Generated/|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/ci\.yml$)'
+          touches docs '^(docs/|packages/web/|packages/view/|packages/client/|packages/protocol/gen/|packages/gateway/|packages/tui/src/logo\.ts$|README\.md$|CONTRIBUTING\.md$|justfile$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/ci\.yml$)'
+          touches relay-image '^(packages/relay/|packages/gateway/src/secret\.ts$|\.github/workflows/ci\.yml$)'
+          touches swift '^(apps/apple/|packages/protocol/gen/|packages/view/fixtures/golden/|packages/protocol/vectors/|packages/relay/|\.github/workflows/ci\.yml$)'
+          touches dist-linux '^(packages/|skills/|scripts/(dist|package|version|smoke_dist|serve_load)|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|\.github/(workflows/ci\.yml|actions/setup/))'
+          touches golem-image '^(packages/|skills/|packaging/docker/|scripts/(dist|package|version|smoke_dist|smoke_image)|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|\.github/(workflows/ci\.yml|actions/setup/))'
+          touches desktop '^(apps/desktop/|\.github/workflows/ci\.yml$)'
+          touches desktop-linux '^(apps/desktop/|scripts/package_app_linux\.sh$|\.github/workflows/ci\.yml$)'
+
+  gen:
+    needs: changes
+    if: needs.changes.outputs.gen == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup
-        if: steps.filter.outputs.run == 'true'
 
       - name: Generated files
-        if: steps.filter.outputs.run == 'true'
         run: just check-gen
 
   lint:
@@ -69,33 +104,15 @@ jobs:
         run: just typecheck
 
   docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
-      - name: Does this change touch the docs or what they build from?
-        id: filter
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git fetch --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(docs/|packages/web/|packages/view/|packages/client/|packages/protocol/gen/|packages/gateway/|packages/tui/src/logo\.ts$|README\.md$|CONTRIBUTING\.md$|justfile$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/ci\.yml$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "The docs and the web gallery are untouched, so the site is not built."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: ./.github/actions/setup
-        if: steps.filter.outputs.run == 'true'
 
       - name: Build the docs
-        if: steps.filter.outputs.run == 'true'
         run: just docs-build
 
   test-py:
@@ -137,37 +154,19 @@ jobs:
         run: just test-web ${{ matrix.shard }}/4
 
   # Builds the relay's image and checks that it answers. It is a part of the required check, so it
-  # always runs; the filter step skips the build on a pull request that leaves the relay alone.
+  # always runs; the `changes` job skips the build on a pull request that leaves the relay alone.
   relay-image:
+    needs: changes
+    if: needs.changes.outputs.relay-image == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
-      - name: Does this change touch the relay?
-        id: filter
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git fetch --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(packages/relay/|packages/gateway/src/secret\.ts$|\.github/workflows/ci\.yml$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "The relay is untouched, so the image is not built."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Build the image
-        if: steps.filter.outputs.run == 'true'
         run: docker build -f packages/relay/Dockerfile -t golem-relay .
 
       - name: Run it and check /healthz
-        if: steps.filter.outputs.run == 'true'
         run: |
           docker run -d -p 8080:8080 -e RELAY_HOST=localhost --name relay golem-relay
           for _ in $(seq 1 20); do
@@ -181,7 +180,6 @@ jobs:
           exit 1
 
       - name: Wait for the container's own health check
-        if: steps.filter.outputs.run == 'true'
         run: |
           for _ in $(seq 1 45); do
             status=$(docker inspect --format '{{.State.Health.Status}}' relay)
@@ -192,39 +190,22 @@ jobs:
           exit 1
 
       - name: Show the relay's log
-        if: failure() && steps.filter.outputs.run == 'true'
+        if: failure()
         run: docker logs relay
 
   # The one check the ruleset of main requires: green only when every part above is.
   # Runs GolemKit's tests and, once the app's project file exists, builds the app for the simulator.
-  # It is a part of the required check, so it always runs; the filter step skips the work on a pull
+  # It is a part of the required check, so it always runs; the `changes` job skips the work on a pull
   # request that leaves the app and its protocol types alone.
   swift:
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
-      - name: Does this change touch the app?
-        id: filter
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git fetch --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(apps/apple/|packages/protocol/gen/|packages/view/fixtures/golden/|packages/protocol/vectors/|packages/relay/|\.github/workflows/ci\.yml$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "The app is untouched, so Swift is not built."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Swift version
-        if: steps.filter.outputs.run == 'true'
         run: |
           xcode-select -p
           swift --version
@@ -232,19 +213,16 @@ jobs:
       # GolemKit's connection tests start the real relay (packages/relay), which runs on bun
       # and needs no other package.
       - name: Install bun
-        if: steps.filter.outputs.run == 'true'
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.10"
 
       - name: Test GolemKit
-        if: steps.filter.outputs.run == 'true'
         timeout-minutes: 10
         working-directory: apps/apple/GolemKit
         run: swift test
 
       - name: Build the app for the simulator
-        if: steps.filter.outputs.run == 'true'
         run: |
           if [ -f apps/apple/project.yml ]; then
             brew install xcodegen
@@ -257,78 +235,41 @@ jobs:
           fi
 
   # The archive on Linux (ubuntu x64): build it and run the smoke test. Part of the required check, so
-  # it always runs; the filter step skips the build on a pull request that leaves the dist path alone.
+  # it always runs; the `changes` job skips the build on a pull request that leaves the dist path alone.
   dist-linux:
+    needs: changes
+    if: needs.changes.outputs.dist-linux == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
-      - name: Does this change touch the dist path?
-        id: filter
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git fetch --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(packages/|skills/|scripts/(dist|package|version|smoke_dist|serve_load)|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|\.github/(workflows/ci\.yml|actions/setup/))'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "The dist path is untouched, so the Linux archive is not built."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: ./.github/actions/setup
-        if: steps.filter.outputs.run == 'true'
 
       # No signing on Linux, so there is no check-signature.
       - name: Build and smoke
-        if: steps.filter.outputs.run == 'true'
         run: just dist && just smoke-dist
 
       # `golem serve` under load with the fake model, once small (the smoke test, fails on any error) and
       # once at the defaults (20 at once, 200 in all). The second one's numbers go on docs/ops/watching.md.
       - name: Serve load
-        if: steps.filter.outputs.run == 'true'
         run: just serve-load "" -c 5 -n 20 && just serve-load
 
   # The golem image (packaging/docker): build the Linux archive, build the image from it, run it
   # with /app read-only and a /data volume, and chat once against the fake model inside it. Part of
-  # the required check, so it always runs; the filter step skips the build on a pull request that
+  # the required check, so it always runs; the `changes` job skips the build on a pull request that
   # leaves the dist path and the image alone.
   golem-image:
+    needs: changes
+    if: needs.changes.outputs.golem-image == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
-      - name: Does this change touch the dist path or the image?
-        id: filter
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git fetch --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(packages/|skills/|packaging/docker/|scripts/(dist|package|version|smoke_dist|smoke_image)|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|\.github/(workflows/ci\.yml|actions/setup/))'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "The dist path and the image are untouched, so the image is not built."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: ./.github/actions/setup
-        if: steps.filter.outputs.run == 'true'
 
       - name: Build the archive
-        if: steps.filter.outputs.run == 'true'
         run: |
           set -euo pipefail
           tree=$(just dist | tail -n 1)
@@ -336,53 +277,32 @@ jobs:
           cp "$archive" packaging/docker/golem-amd64.tar.gz
 
       - name: Build the image
-        if: steps.filter.outputs.run == 'true'
         run: docker build --build-arg TARGETARCH=amd64 --build-arg REVISION="$GITHUB_SHA" -t golem:ci packaging/docker
 
       - name: Run it, chat once, and check what it wrote
-        if: steps.filter.outputs.run == 'true'
         run: python3 scripts/smoke_image.py golem:ci
 
   # The desktop app's Rust (apps/desktop): build and clippy on macOS, the one platform it ships on. It is
-  # a part of the required check, so it always runs; the filter step skips the build on a pull request
+  # a part of the required check, so it always runs; the `changes` job skips the build on a pull request
   # that leaves the app alone. No golem tree is needed: the resource folder holds a placeholder.
   desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
-      - name: Does this change touch the desktop app?
-        id: filter
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git fetch --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(apps/desktop/|\.github/workflows/ci\.yml$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "The desktop app is untouched, so it is not built."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Cache cargo
-        if: steps.filter.outputs.run == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri
 
       - name: Build
-        if: steps.filter.outputs.run == 'true'
         working-directory: apps/desktop/src-tauri
         run: cargo build --locked
 
       - name: Clippy and format
-        if: steps.filter.outputs.run == 'true'
         working-directory: apps/desktop/src-tauri
         run: |
           cargo clippy --locked --all-targets -- -D warnings
@@ -392,8 +312,10 @@ jobs:
   # arm64: build, clippy and the tests, then the AppImage itself with a placeholder golem tree (the tree is
   # tested by dist-linux). It checks what the AppImage holds (the tree, WebKitGTK, the tray library), makes the
   # tar.gz, and starts the app headless under xvfb for 20 seconds. A part of the required check, so it always
-  # runs; the filter step skips the work on a pull request that leaves the app alone.
+  # runs; the `changes` job skips the work on a pull request that leaves the app alone.
   desktop-linux:
+    needs: changes
+    if: needs.changes.outputs.desktop-linux == 'true'
     name: desktop-linux (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -406,26 +328,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Does this change touch the desktop app?
-        id: filter
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git fetch --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(apps/desktop/|scripts/package_app_linux\.sh$|\.github/workflows/ci\.yml$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "The desktop app is untouched, so it is not built."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: System libraries
-        if: steps.filter.outputs.run == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -434,43 +337,35 @@ jobs:
             xvfb dbus-x11 zenity
 
       - name: Cache cargo
-        if: steps.filter.outputs.run == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri
 
       - name: Build
-        if: steps.filter.outputs.run == 'true'
         working-directory: apps/desktop/src-tauri
         run: cargo build --locked
 
       - name: Clippy and format
-        if: steps.filter.outputs.run == 'true'
         working-directory: apps/desktop/src-tauri
         run: |
           cargo clippy --locked --all-targets -- -D warnings
           cargo fmt --check
 
       - name: Test
-        if: steps.filter.outputs.run == 'true'
         working-directory: apps/desktop/src-tauri
         run: cargo test --locked
 
       - uses: pnpm/action-setup@v6
-        if: steps.filter.outputs.run == 'true'
 
       - uses: actions/setup-node@v7
-        if: steps.filter.outputs.run == 'true'
         with:
           node-version: "24"
           cache: pnpm
 
       - name: Install Node dependencies
-        if: steps.filter.outputs.run == 'true'
         run: pnpm install --frozen-lockfile --filter @golem/desktop...
 
       - name: Build the AppImage
-        if: steps.filter.outputs.run == 'true'
         run: |
           set -euo pipefail
           tree="$RUNNER_TEMP/tree"
@@ -481,11 +376,9 @@ jobs:
           echo "APPIMAGE_FILE=$appimage" >> "$GITHUB_ENV"
 
       - name: Check what is inside
-        if: steps.filter.outputs.run == 'true'
         run: sh scripts/package_app_linux.sh check "$APPIMAGE_FILE" 0.0.0
 
       - name: The tar.gz
-        if: steps.filter.outputs.run == 'true'
         run: |
           set -euo pipefail
           sh scripts/package_app_linux.sh tarball "$APPIMAGE_FILE" "$RUNNER_TEMP/Golem.tar.gz"
@@ -494,14 +387,12 @@ jobs:
           grep -qx 'Golem/AppRun' "$RUNNER_TEMP/tar.list"
 
       - name: Start it headless
-        if: steps.filter.outputs.run == 'true'
         run: sh scripts/package_app_linux.sh boot "$APPIMAGE_FILE"
 
       # The FUSE question: an AppImage mounts itself with FUSE 2, which Ubuntu 24.04 and Fedora no longer install.
       # A container has no /dev/fuse either way, so this only shows whether the library is the first thing missing.
       # It never fails the job; the answer goes to docs/install.md.
       - name: FUSE 2 on Ubuntu 24.04 and Fedora
-        if: steps.filter.outputs.run == 'true'
         continue-on-error: true
         run: |
           chmod +x "$APPIMAGE_FILE"
@@ -576,7 +467,7 @@ jobs:
 
   check:
     if: always()
-    needs: [gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux, golem-image, desktop, desktop-linux, windows]
+    needs: [changes, gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux, golem-image, desktop, desktop-linux, windows]
     runs-on: ubuntu-24.04
     steps:
       - name: Every part passed
@@ -585,7 +476,7 @@ jobs:
         run: |
           printf 'results: %s\n' "$RESULTS"
           for result in $RESULTS; do
-            [ "$result" = "success" ] || exit 1
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
           done
 
   dist:
