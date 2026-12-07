@@ -160,7 +160,11 @@ def _discovery(
     clock: Callable[[], float] = lambda: 1000.0,
     budget: float = 2.0,
     ollama_installed: bool = True,
+    requested: bool = True,
 ) -> ModelDiscovery:
+    if requested:
+        # A request already read each key, so the live lists are fetched (see the start tests).
+        router.requested.update(router.providers())
     return ModelDiscovery(
         router,
         tmp_path / "cache",
@@ -393,8 +397,10 @@ async def test_a_blocked_key_read_does_not_hold_the_list(
         models={"sonnet": ModelSettings(model="anthropic/claude-test")},
     )
     keys = _BlockedKeys({"anthropic": "sk-test"})
+    router = ModelRouter(settings, keys=keys)
+    router.requested.add("anthropic")
     discovery = ModelDiscovery(
-        ModelRouter(settings, keys=keys),
+        router,
         tmp_path / "cache",
         transport=httpx.MockTransport(Network(_ollama_routes())),
         ram_gb=36.0,
@@ -593,8 +599,10 @@ async def test_a_slow_provider_does_not_hold_the_list(tmp_path: Path) -> None:
             return Network(_ollama_routes())(request)
 
     store = MemoryKeyStore({"deepseek": "sk-ds"})
+    router = ModelRouter(DEEPSEEK, keys=store)
+    router.requested.add("deepseek")
     discovery = ModelDiscovery(
-        ModelRouter(DEEPSEEK, keys=store),
+        router,
         tmp_path / "cache",
         transport=SlowTransport(),
         ram_gb=36.0,
@@ -823,8 +831,10 @@ async def test_a_key_lists_only_the_catalog_models_it_can_call() -> None:
 async def test_a_dated_snapshot_stands_for_its_catalog_model() -> None:
     live = {"data": [{"id": "claude-test-20260101", "display_name": "Snapshot"}]}
     network = Network({**_ollama_routes(), "api.anthropic.com/v1/models": _json(live)})
+    router = ModelRouter(GolemSettings(), keys=MemoryKeyStore({"anthropic": "sk-ant"}))
+    router.requested.add("anthropic")
     discovery = ModelDiscovery(
-        ModelRouter(GolemSettings(), keys=MemoryKeyStore({"anthropic": "sk-ant"})),
+        router,
         None,
         transport=httpx.MockTransport(network),
         detect_ram=False,
@@ -1367,4 +1377,77 @@ async def test_learn_reads_the_size_and_maximum_of_an_installed_model_once(
     assert discovery.ollama_facts("qwen3:8b") == (40960, 5.2)
     await discovery.learn("ollama/qwen3:8b")
     assert network.calls["127.0.0.1/api/tags"] == 1
+    await discovery.aclose()
+
+
+class _CountingKeys(MemoryKeyStore):
+    """A key store that counts the reads of a secret."""
+
+    def __init__(self, keys: dict[str, str] | None = None) -> None:
+        super().__init__(keys)
+        self.gets = 0
+
+    def get(self, provider: str) -> str | None:
+        self.gets += 1
+        return super().get(provider)
+
+
+def _stored_key_discovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[ModelDiscovery, ModelRouter, _CountingKeys, Network]:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    live = {"data": [{"id": "claude-test", "display_name": "Claude Test"}]}
+    network = Network({**_ollama_routes(), "api.anthropic.com/v1/models": _json(live)})
+    keys = _CountingKeys({"anthropic": "sk-ant"})
+    router = ModelRouter(GolemSettings(), keys=keys)
+    discovery = _discovery(router, network, tmp_path, requested=False)
+    return discovery, router, keys, network
+
+
+async def test_a_start_with_a_stored_key_lists_the_catalog_and_reads_no_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    discovery, _, keys, network = _stored_key_discovery(tmp_path, monkeypatch)
+    listing = await discovery.list()
+    found = _by_ref(listing.models)
+    assert found["anthropic/claude-test"].status == "ready"
+    assert "anthropic" in listing.setup.keys
+    assert keys.gets == 0
+    assert not any("api.anthropic.com" in call for call in network.calls)
+    await discovery.aclose()
+
+
+async def test_a_refresh_or_show_all_reads_the_key_and_fetches_the_live_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    discovery, _, keys, network = _stored_key_discovery(tmp_path, monkeypatch)
+    await discovery.list()
+    assert keys.gets == 0
+    await discovery.list(refresh=True)
+    assert keys.gets > 0
+    assert any("api.anthropic.com" in call for call in network.calls)
+    await discovery.aclose()
+
+
+async def test_a_request_to_the_provider_makes_the_next_listing_live(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    discovery, router, keys, network = _stored_key_discovery(tmp_path, monkeypatch)
+    await discovery.list()
+    assert keys.gets == 0
+    router.requested.add("anthropic")
+    await discovery.list()
+    assert keys.gets > 0
+    assert any("api.anthropic.com" in call for call in network.calls)
+    await discovery.aclose()
+
+
+async def test_an_env_key_is_live_at_start_and_reads_no_stored_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    discovery, _, keys, network = _stored_key_discovery(tmp_path, monkeypatch)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-env")
+    await discovery.list()
+    assert keys.gets == 0
+    assert any("api.anthropic.com" in call for call in network.calls)
     await discovery.aclose()

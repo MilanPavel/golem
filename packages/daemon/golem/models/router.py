@@ -215,6 +215,8 @@ class ModelRouter:
         self._model = model
         self._home = home
         self.keys = keys
+        # The providers a request has read the key of: their live model list may be fetched.
+        self.requested: set[str] = set()
         # The planned window of a local model. Set after construction.
         self.plans: WindowPlans | None = None
         # Providers that failed in the last minute. ``ListedFacts`` and the fallback read it.
@@ -335,6 +337,7 @@ class ModelRouter:
         resolved = self.resolve(profile)
         provider = resolved.provider
         key = self._api_key(resolved.provider_name, provider)
+        self.requested.add(resolved.provider_name)
         if provider.kind == "anthropic":
             from langchain_anthropic import ChatAnthropic
 
