@@ -1,6 +1,7 @@
 //! "Remove Golem…": one menu item that takes the app off this Mac. It removes only what the app put there:
 //! the service jobs that point into this app's tree, the `golem` command link when it points here, the
-//! app's own folders, and the app itself (to the Trash). `~/.golem` and Keychain items stay.
+//! app's own folders, and the app itself (to the Trash). `~/.golem` and Keychain items stay, unless the user
+//! picks "Remove Golem and my data": then the data folder goes to the Trash and golem's Keychain items go.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -32,6 +33,49 @@ pub struct Plan {
     pub dirs: Vec<PathBuf>,
     /// The `.app` bundle to move to the Trash; None when the app runs from a build tree.
     pub bundle: Option<PathBuf>,
+}
+
+/// What the user picked in the first dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    Cancel,
+    Remove,
+    RemoveWithData,
+}
+
+const BTN_REMOVE: &str = "Remove Golem";
+const BTN_DATA: &str = "Remove Golem and my data";
+
+/// Reads what `osascript` printed for a dialog with the buttons above.
+pub fn parse_pick(success: bool, stdout: &str) -> Pick {
+    if !success {
+        return Pick::Cancel;
+    }
+    let button = stdout
+        .trim()
+        .strip_prefix("button returned:")
+        .map(str::trim);
+    match button {
+        Some(BTN_DATA) => Pick::RemoveWithData,
+        Some(BTN_REMOVE) => Pick::Remove,
+        _ => Pick::Cancel,
+    }
+}
+
+/// The data folder: `GOLEM_HOME` when set and not empty, else `~/.golem`.
+pub fn data_dir(home: &Path, golem_home: Option<&str>) -> PathBuf {
+    match golem_home {
+        Some(h) if !h.trim().is_empty() => PathBuf::from(h),
+        _ => home.join(".golem"),
+    }
+}
+
+/// The second question, before anything of the data is touched.
+pub fn data_warning(dir: &Path) -> String {
+    format!(
+        "This deletes your chats, settings and saved keys. It cannot be undone from golem.\n\nThe folder {} goes to the Trash, so you can still take it back from there. The saved keys in the Keychain are deleted for good.",
+        dir.display()
+    )
 }
 
 /// `~/Library/{Application Support,Caches,WebKit}/dev.heygolem.desktop`.
@@ -96,12 +140,21 @@ impl Plan {
         } else {
             "the app (not in an app bundle here, so it stays)"
         });
-        let mut text = format!("This removes: {}.", goes.join(", "));
+        let mut text = format!("Remove Golem removes: {}.", goes.join(", "));
         text.push_str(
-            "\n\nThis stays: your chats and settings in ~/.golem, and the Keychain items golem saved.",
+            "\n\nIt keeps your chats and settings in ~/.golem, and the keys golem saved in the Keychain.",
         );
+        text.push_str(
+            "\n\nRemove Golem and my data does the same, and also moves ~/.golem to the Trash and deletes the keys golem saved.",
+        );
+        text.push_str("\n\nNeither touches Ollama and its models, or Claude Code's ~/.claude.");
         for owner in self.others() {
             text.push_str(&format!("\n\nNot touched: {}", owner.describe()));
+        }
+        if !self.others().is_empty() {
+            text.push_str(
+                "\n\nAnother install on this computer uses the same ~/.golem. Removing your data takes its chats too.",
+            );
         }
         if self.link == Link::Other {
             text.push_str("\n\nNot touched: the golem command belongs to another install.");
@@ -129,9 +182,14 @@ pub fn trash_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 /// control Finder the first time), but it cannot cross volumes or write into a folder this user does not own.
 fn trash_by_rename(bundle: &Path, trash: &Path) -> Result<(), String> {
     let name = bundle.file_name().ok_or("the app has no name")?;
-    let name = trash_name(&name.to_string_lossy(), |n| trash.join(n).exists());
+    trash_as(bundle, trash, &name.to_string_lossy())
+}
+
+/// Moves `src` into `trash` under `name` (or `name 2`, ...).
+fn trash_as(src: &Path, trash: &Path, name: &str) -> Result<(), String> {
+    let name = trash_name(name, |n| trash.join(n).exists());
     std::fs::create_dir_all(trash).map_err(|e| e.to_string())?;
-    std::fs::rename(bundle, trash.join(name)).map_err(|e| e.to_string())
+    std::fs::rename(src, trash.join(name)).map_err(|e| e.to_string())
 }
 
 /// The fallback: Finder moves it (asks for a password in /Applications when needed).
@@ -148,18 +206,62 @@ fn trash_by_finder(bundle: &Path) -> Result<(), String> {
     }
 }
 
-fn confirm(text: &str) -> bool {
-    let text = text
-        .replace('\\', "\\\\")
+fn osa(text: &str) -> String {
+    text.replace('\\', "\\\\")
         .replace('"', "\\\"")
-        .replace('\n', "\\n");
+        .replace('\n', "\\n")
+}
+
+fn confirm(text: &str) -> Pick {
     let script = format!(
-        "display dialog \"{text}\" with title \"Remove Golem?\" buttons {{\"Cancel\", \"Remove Golem\"}} default button \"Cancel\" with icon caution"
+        "display dialog \"{}\" with title \"Remove Golem?\" buttons {{\"Cancel\", \"{BTN_REMOVE}\", \"{BTN_DATA}\"}} default button \"Cancel\" with icon caution",
+        osa(text)
+    );
+    match Command::new("osascript").args(["-e", &script]).output() {
+        Ok(o) => parse_pick(o.status.success(), &String::from_utf8_lossy(&o.stdout)),
+        Err(_) => Pick::Cancel,
+    }
+}
+
+fn confirm_data(text: &str) -> bool {
+    let script = format!(
+        "display dialog \"{}\" with title \"Delete your data?\" buttons {{\"Cancel\", \"Delete my data\"}} default button \"Cancel\" with icon stop",
+        osa(text)
     );
     Command::new("osascript")
         .args(["-e", &script])
         .output()
         .is_ok_and(|o| o.status.success())
+}
+
+/// Runs `security` with these arguments; true when it succeeded. Faked in tests.
+pub type Security<'a> = &'a mut dyn FnMut(&[&str]) -> bool;
+
+/// Deletes golem's Keychain items (service "golem") one by one until none is left. Returns how many went.
+/// Deleting never shows a prompt. The cap stops a runner that never fails.
+pub fn delete_keychain_items(run: Security) -> usize {
+    let mut n = 0;
+    while n < 1000 && run(&["delete-generic-password", "-s", "golem"]) {
+        n += 1;
+    }
+    n
+}
+
+fn real_security(args: &[&str]) -> bool {
+    Command::new("security")
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+/// Moves the data folder to the Trash (named "Golem data") and deletes the Keychain items.
+/// A missing folder is fine. Returns how many Keychain items went.
+pub fn remove_data(dir: &Path, trash: &Path, security: Security) -> Result<usize, String> {
+    if dir.exists() {
+        trash_as(dir, trash, "Golem data").or_else(|_| trash_by_finder(dir))?;
+    }
+    Ok(delete_keychain_items(security))
 }
 
 /// "Remove Golem…": confirm, undo what the app did, trash the app, quit. Runs on its own thread.
@@ -172,7 +274,12 @@ pub fn run(app: &AppHandle) {
         &trees,
         exe.as_deref().and_then(first_run::app_bundle),
     );
-    if !confirm(&plan.describe()) {
+    let pick = confirm(&plan.describe());
+    if pick == Pick::Cancel {
+        return;
+    }
+    let data = data_dir(&home, std::env::var("GOLEM_HOME").ok().as_deref());
+    if pick == Pick::RemoveWithData && !confirm_data(&data_warning(&data)) {
         return;
     }
     crate::stop_children(app);
@@ -190,6 +297,13 @@ pub fn run(app: &AppHandle) {
     if plan.link == Link::Ours {
         if let Err(e) = crate::cli_link::uninstall(&home) {
             return first_run::notify(&format!("Golem was not removed. {e}"));
+        }
+    }
+    if pick == Pick::RemoveWithData {
+        if let Err(e) = remove_data(&data, &home.join(".Trash"), &mut real_security) {
+            return first_run::notify(&format!(
+                "Your data was not removed: {e} Golem itself is still here."
+            ));
         }
     }
     if let Some(bundle) = &plan.bundle {
@@ -336,5 +450,102 @@ mod tests {
         }
         assert!(trash.join("Golem.app/Contents").exists());
         assert!(trash.join("Golem 2.app/Contents").exists());
+    }
+
+    #[test]
+    fn picks() {
+        assert_eq!(parse_pick(false, ""), Pick::Cancel);
+        assert_eq!(
+            parse_pick(true, "button returned:Remove Golem\n"),
+            Pick::Remove
+        );
+        assert_eq!(
+            parse_pick(true, "button returned:Remove Golem and my data\n"),
+            Pick::RemoveWithData
+        );
+        assert_eq!(parse_pick(true, "button returned:Cancel"), Pick::Cancel);
+    }
+
+    #[test]
+    fn data_folder_follows_golem_home() {
+        let home = Path::new("/Users/ann");
+        assert_eq!(data_dir(home, None), PathBuf::from("/Users/ann/.golem"));
+        assert_eq!(data_dir(home, Some("")), PathBuf::from("/Users/ann/.golem"));
+        assert_eq!(data_dir(home, Some("/data/g")), PathBuf::from("/data/g"));
+    }
+
+    #[test]
+    fn texts_say_what_goes_and_what_stays() {
+        let home = scratch("text");
+        let t = plan(&home, &[], None).describe();
+        assert!(t.contains("Remove Golem and my data"));
+        assert!(t.contains("Ollama"));
+        assert!(t.contains("~/.claude"));
+        assert!(!t.contains("same ~/.golem"));
+        let w = data_warning(Path::new("/Users/ann/.golem"));
+        assert!(w.contains(
+            "This deletes your chats, settings and saved keys. It cannot be undone from golem."
+        ));
+        assert!(w.contains("/Users/ann/.golem"));
+        assert!(!w.contains("Mac"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn other_installs_are_warned_about_the_data() {
+        let home = scratch("others");
+        let agents = home.join("Library/LaunchAgents");
+        std::fs::create_dir_all(&agents).unwrap();
+        std::fs::write(
+            agents.join(first_run::DAEMON_PLIST),
+            "<string>/opt/homebrew/Cellar/golem/0.23/bin/golem</string>",
+        )
+        .unwrap();
+        let t = plan(&home, &[], None).describe();
+        assert!(t.contains("same ~/.golem"));
+    }
+
+    #[test]
+    fn keychain_loop_runs_until_it_fails() {
+        let mut left = 3;
+        let mut calls = Vec::new();
+        let mut fake = |args: &[&str]| {
+            calls.push(args.join(" "));
+            if left > 0 {
+                left -= 1;
+                true
+            } else {
+                false
+            }
+        };
+        assert_eq!(delete_keychain_items(&mut fake), 3);
+        assert_eq!(calls.len(), 4);
+        assert_eq!(calls[0], "delete-generic-password -s golem");
+        let mut never_fails = |_: &[&str]| true;
+        assert_eq!(delete_keychain_items(&mut never_fails), 1000);
+    }
+
+    #[test]
+    fn data_goes_to_the_trash_on_a_scratch_home() {
+        let dir = scratch("data");
+        let data = dir.join(".golem");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("golem.db"), "x").unwrap();
+        let trash = dir.join(".Trash");
+        std::fs::create_dir_all(trash.join("Golem data")).unwrap();
+        let mut items = 2;
+        let mut fake = |_: &[&str]| {
+            if items > 0 {
+                items -= 1;
+                true
+            } else {
+                false
+            }
+        };
+        assert_eq!(remove_data(&data, &trash, &mut fake), Ok(2));
+        assert!(!data.exists());
+        assert!(trash.join("Golem data 2/golem.db").exists());
+        // nothing left: still fine
+        assert_eq!(remove_data(&data, &trash, &mut fake), Ok(0));
     }
 }

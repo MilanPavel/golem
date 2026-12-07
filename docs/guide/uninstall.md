@@ -1,6 +1,6 @@
 ---
 title: Uninstall
-description: Remove golem, its background jobs, your keys, and optionally your chats and Ollama.
+description: Remove golem, its background jobs, your keys, and optionally your chats and Ollama. The app can remove your data too.
 ---
 
 <!-- The page follows the approved mock (golem-docs/mocks/install/uninstall.html). The kind cards,
@@ -40,6 +40,8 @@ description: Remove golem, its background jobs, your keys, and optionally your c
 <Step title="Choose Remove Golem… in the menu bar">
 
 It stops the background service the app installed, removes the `golem` command link if it points into the app, deletes the app's own files, and moves Golem to the Trash. Your chats in `~/.golem` and your Keychain items stay.
+
+The dialog has a third button, **Remove Golem and my data**. It does the same, asks once more, then moves `~/.golem` (or the folder `GOLEM_HOME` names) to the Trash and deletes the keys golem saved in the Keychain. You can take the folder back from the Trash. The keys are gone for good. It does not touch Ollama and its models, or Claude Code's `~/.claude`. If Homebrew or another install on your computer uses the same `~/.golem`, it loses its chats too.
 
 <Plate :n="1" caption="Menu bar › Remove Golem…"><MenuBarMenu hl="remove" /></Plate>
 
