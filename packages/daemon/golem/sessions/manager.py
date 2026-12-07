@@ -59,6 +59,7 @@ from golem.models.discovery import ListedModel
 from golem.models.errors import BUDGET_HINT
 from golem.models.facts import FactsSource, ModelFacts
 from golem.models.keys import KeyStoreError
+from golem.models.locality import is_local
 from golem.models.pick import Choice, Rejected, Traits, ladder, pick
 from golem.models.pick_helper import HelperChoice, find_named, pick_helper
 from golem.models.privacy import LOCAL_ONLY_REFUSAL, is_local_only
@@ -2511,7 +2512,7 @@ class SessionManager:
         for name, settings in sorted(router.profiles().items()):
             try:
                 resolved = router.resolve(name)
-                if resolved.provider.kind == "ollama":
+                if is_local(resolved.provider):
                     local.append(name)
                 elif router.has_key(resolved.provider_name):
                     cost = None if settings.price is None else blended(settings.price)
@@ -2525,7 +2526,8 @@ class SessionManager:
             if listed.status != "ready" or listed.ref in seen:
                 continue
             seen.add(listed.ref)
-            if listed.provider == "ollama":
+            configured = router.provider(listed.provider)
+            if is_local(configured) if configured is not None else listed.provider == "ollama":
                 local.append(listed.ref)
             else:
                 cost = None if listed.price is None else blended(listed.price)

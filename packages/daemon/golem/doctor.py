@@ -30,6 +30,7 @@ from golem.mcp.launch import Secrets, find_command
 from golem.mcp.probe import Step, probe, test_hint
 from golem.models import ollama
 from golem.models.keys import KeyStore, KeyStoreError
+from golem.models.locality import is_engine
 from golem.models.router import (
     OLLAMA_BASE_URL,
     ModelConfigError,
@@ -276,7 +277,7 @@ def model_checks(settings: GolemSettings, platform: Platform, keys: KeyStore) ->
             checks.extend(
                 _ollama_checks(provider_name, provider, models, platform, settings.ollama.start)
             )
-        else:
+        elif not is_engine(provider):
             checks.append(_key_check(provider_name, provider, keys))
     return checks
 
@@ -530,7 +531,7 @@ def _engines(router: ModelRouter, platform: Platform, keys: KeyStore, start: boo
             detail = "installed, not running" + (", golem starts it" if start else "")
             checks.append(Check("ollama", "ok", detail, part="engine", action="start_ollama"))
     for name, provider in sorted(router.providers().items()):
-        if provider.kind == "ollama":
+        if is_engine(provider):
             continue
         try:
             stored = is_stored(keys, name)

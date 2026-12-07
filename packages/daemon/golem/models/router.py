@@ -50,6 +50,7 @@ from golem.models.engine import OLLAMA
 from golem.models.errors import ModelUnreachable
 from golem.models.health import Health
 from golem.models.keys import KeyStore, KeyStoreError
+from golem.models.locality import is_engine, is_local
 from golem.models.ollama_chat import OllamaChat
 from golem.models.tiers import BUDGET_MAX_PRICE
 from golem.models.window_plans import WindowPlans
@@ -305,7 +306,7 @@ class ModelRouter:
             resolved = self.resolve(profile)
         except ModelConfigError:
             return
-        if resolved.provider_name != "ollama" and resolved.provider.kind != "ollama":
+        if not is_local(resolved.provider):
             raise ModelConfigError(
                 f"this chat stays on this Mac: {resolved.ref} is a hosted model",
                 code="local_only",
@@ -519,7 +520,7 @@ class ModelRouter:
             resolved = self.resolve(profile)
         except ModelConfigError:
             return None
-        if resolved.provider.kind == "ollama":
+        if is_engine(resolved.provider):
             return None
         catalog = self._current()
         cap = 4 if catalog is None else catalog.at_once.get(resolved.provider_name, 4)
@@ -660,7 +661,7 @@ class ModelRouter:
         Raises :class:`~golem.models.keys.KeyStoreError` when the store cannot be read.
         """
         provider = self.provider(name)
-        if provider is None or provider.kind == "ollama":
+        if provider is None or is_engine(provider):
             return None
         if provider.api_key_env is not None:
             key = os.environ.get(provider.api_key_env, "").strip()
@@ -676,7 +677,7 @@ class ModelRouter:
         Raises :class:`~golem.models.keys.KeyStoreError` when the store cannot be read.
         """
         provider = self.provider(name)
-        if provider is None or provider.kind == "ollama":
+        if provider is None or is_engine(provider):
             return False
         if provider.api_key_env is not None and os.environ.get(provider.api_key_env, "").strip():
             return True
@@ -692,7 +693,7 @@ class ModelRouter:
         return [self._status(name, providers[name]) for name in sorted(providers)]
 
     def _status(self, name: str, provider: Provider) -> KeyStatus:
-        takes_key = provider.kind != "ollama"
+        takes_key = not is_engine(provider)
         source: KeySource | None = None
         if provider.api_key_env is not None and os.environ.get(provider.api_key_env, "").strip():
             source = "env"
