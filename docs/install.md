@@ -1,6 +1,6 @@
 ---
 title: Install
-description: Install golem on your computer. The Mac app, Homebrew, or an archive for Linux. About five minutes.
+description: Install golem on your computer. The Mac app, Homebrew, the Linux app, or an archive. About five minutes.
 ---
 
 <!-- The page follows the approved mock (golem-docs/mocks/install, variant A). The figures and the
@@ -111,15 +111,75 @@ The Mac archive works like the Linux one: see the <GotoTab to="linux">Linux tab<
 
 <template #linux>
 
-<Callout kind="note" title="The Linux app is coming soon">
+## Download the app
 
-Today golem runs on Linux in the terminal, with the same background service and web page.
+<LinuxCard />
+
+<Steps>
+
+<Step title="Make it executable, then open it">
+
+In a terminal, or in the file manager (Properties, then Allow executing as a program).
+
+<CopyCommand label="Terminal" :lines="['chmod +x ~/Downloads/Golem-linux-*.AppImage', '~/Downloads/Golem-linux-*.AppImage']" />
+
+</Step>
+
+<Step title="Choose how golem runs">
+
+Golem asks one question, as on a Mac. Most people keep the first choice, so a chat keeps going when the window is closed. It sets up a service for your user (`systemd --user`), a **Golem** entry in your applications menu, and the `golem` command in `~/.local/bin`.
+
+</Step>
+
+<Step title="Find golem in the tray">
+
+Closing the window does not stop golem. The small golem in your tray opens it, shows what needs an answer (**Open the approval** takes you to it), or stops it. Some desktops, GNOME among them, need the AppIndicator extension to show a tray at all.
+
+</Step>
+
+</Steps>
+
+<Callout kind="note" title="If the AppImage will not start: FUSE">
+
+Older AppImages need the library FUSE 2, which Ubuntu 24.04 and Fedora no longer install. This one is built with the newer static runtime: it does not link FUSE 2, and when it cannot mount itself (no `fusermount`, or no `/dev/fuse`, as in a container) it unpacks itself into a temporary folder and runs from there. If it still stops with an error about `libfuse.so.2`, pick one:
+
+- Install the library: `sudo apt install libfuse2t64` (Ubuntu 24.04), or `sudo dnf install fuse-libs` (Fedora).
+- Run it unpacked: `./Golem-linux-x64.AppImage --appimage-extract-and-run`. It unpacks on every start, so it is slower.
+- Use the `.tar.gz` of the release instead (`Golem-<version>-linux-x64.tar.gz`): unpack it anywhere in your home folder and run `Golem/AppRun`. It needs no FUSE.
 
 </Callout>
 
+## What the first run does
+
+<div class="kv">
+<div>The app</div><div>Keeps a copy of golem's files in <code>~/.local/share/dev.heygolem.desktop</code>, so the service keeps working wherever the AppImage is. An update replaces the copy.</div>
+<div>Background</div><div>Starts golem for your user only (a <code>systemd --user</code> unit), so chats and routines keep going. Never a system service.</div>
+<div>Command</div><div>A link at <code>~/.local/bin/golem</code>.</div>
+<div>Menu entry</div><div>A <code>.desktop</code> file in <code>~/.local/share/applications</code>.</div>
+<div>Your data</div><div>Chats, memory and settings in <code>~/.golem</code>. Keys in your system keyring (Secret Service: GNOME Keyring or KWallet).</div>
+</div>
+
+<Callout kind="warn" title="Only while you are logged in">
+
+systemd stops your services when you log out. To keep golem running, run `loginctl enable-linger` yourself. golem never turns it on for you.
+
+</Callout>
+
+## Add key, and removing golem
+
+**Add key…** in Settings opens a small dialog made by `zenity` (GNOME and most desktops) or `kdialog` (KDE), with the key hidden. If neither is installed, the button is not shown: use `golem auth set <provider>` in a terminal.
+
+**Remove Golem…** in the tray removes the service, the menu entry, the command link and the app's own folders, and moves the AppImage to the trash. The second choice, **Remove Golem and my data**, also moves `~/.golem` to the trash and deletes golem's keys from the keyring (this needs `secret-tool`, from `libsecret-tools`). It asks with `zenity` or `kdialog` too.
+
+## Updates
+
+Golem updates itself. It checks once a day, and **Check for updates…** in the tray checks now. The update replaces the AppImage file where you put it, once no answer is running. The tar.gz does not update itself: download a new one.
+
+<a id="in-the-terminal"></a>
+
 ## Install in the terminal
 
-A folder of files in your home folder, and a background service for your user. Nothing needs `sudo`.
+Without the app: a folder of files in your home folder, and a background service for your user. Nothing needs `sudo`.
 
 <TerminalSteps />
 

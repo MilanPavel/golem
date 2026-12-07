@@ -8,6 +8,11 @@ export const LATEST = `${REPO}/releases/latest/download`;
 export const MAC_DMG = `${LATEST}/Golem-darwin-arm64.dmg`;
 export const MAC_DMG_NAME = "Golem-darwin-arm64.dmg";
 
+/** The Linux app, one AppImage per computer, named the same in every release. */
+export type LinuxArch = "x64" | "arm64";
+export const linuxAppImage = (arch: LinuxArch): string => `${LATEST}/Golem-linux-${arch}.AppImage`;
+export const linuxAppImageName = (arch: LinuxArch): string => `Golem-linux-${arch}.AppImage`;
+
 /** The tap that holds the formula (`golem`) and the cask (`golem-app`). */
 export const TAP = "milanpavel/golem";
 export const BREW_FORMULA = `brew install ${TAP}/golem`;

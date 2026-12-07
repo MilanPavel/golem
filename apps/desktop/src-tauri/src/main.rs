@@ -7,8 +7,10 @@ mod add_key;
 mod cli_link;
 mod first_run;
 mod lifecycle;
+mod linux;
 #[cfg(target_os = "macos")]
 mod remove;
+mod remove_linux;
 mod tray;
 mod updater;
 
@@ -19,6 +21,7 @@ use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuItem};
 use tauri::webview::NewWindowResponse;
 use tauri::{
@@ -52,11 +55,36 @@ struct Golem {
     daemon: Mutex<Option<Child>>,
 }
 
-/// The golem tree: `GOLEM_TREE` for development, else the resource folder inside the app.
+/// The golem tree: `GOLEM_TREE` for development, else the resource folder inside the app. In an AppImage that
+/// folder is a mount that moves on every run, so the tree the service points at is a copy in the app's data
+/// folder (`linux::sync_tree`).
 pub(crate) fn tree(app: &AppHandle) -> PathBuf {
     match std::env::var_os("GOLEM_TREE") {
         Some(path) => PathBuf::from(path),
+        None if cfg!(target_os = "linux") && linux::in_appimage() => {
+            linux::Dirs::current().tree_copy()
+        }
         None => app.path().resource_dir().unwrap_or_default().join("golem"),
+    }
+}
+
+/// Linux, before anything uses the tree: makes the copy an AppImage needs, follows the AppImage in the
+/// `.desktop` entry, and when an update changed the tree, installs the service again so it runs the new one.
+#[cfg(target_os = "linux")]
+fn prepare_linux(app: &AppHandle) {
+    linux::refresh_entry();
+    if std::env::var_os("GOLEM_TREE").is_some() || !linux::in_appimage() {
+        return;
+    }
+    let bundled = app.path().resource_dir().unwrap_or_default().join("golem");
+    let version = app.package_info().version.to_string();
+    match linux::sync_tree(&bundled, &tree(app), &version) {
+        Ok(true) => {
+            let handle = app.clone();
+            std::thread::spawn(move || first_run::reinstall_services(&handle));
+        }
+        Ok(false) => {}
+        Err(e) => set_status(app, "down", &e),
     }
 }
 
@@ -337,6 +365,8 @@ fn main() {
             first_run::owner
         ])
         .setup(|app| {
+            #[cfg(target_os = "linux")]
+            prepare_linux(app.handle());
             tray::setup(app.handle())?;
             tray::register_hotkey(app.handle());
             updater::start(app.handle());

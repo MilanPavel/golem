@@ -133,7 +133,8 @@ fn tray_icon(app: &AppHandle) -> Option<tauri::image::Image<'static>> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        app.default_window_icon().cloned()
+        app.default_window_icon()
+            .map(|icon| icon.clone().to_owned())
     }
 }
 

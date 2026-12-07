@@ -35,8 +35,34 @@ fn run(program: &str, args: &[&str]) -> String {
         .unwrap_or_default()
 }
 
+/// "Ubuntu 24.04.1 LTS · aarch64", from `PRETTY_NAME` in /etc/os-release and `uname -m`.
+pub fn linux_computer_text(os_release: &str, arch: &str) -> Option<String> {
+    let name = os_release
+        .lines()
+        .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+        .map(|v| v.trim().trim_matches('"').to_string())
+        .filter(|v| !v.is_empty());
+    let arch = arch.trim();
+    match (name, arch.is_empty()) {
+        (Some(name), false) => Some(format!("{name} · {arch}")),
+        (Some(name), true) => Some(name),
+        (None, false) => Some(format!("Linux · {arch}")),
+        (None, true) => None,
+    }
+}
+
 /// The computer this runs on. Read once; both commands are quick and read only.
 pub fn computer() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let text = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+        let arch = std::process::Command::new("uname")
+            .arg("-m")
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default();
+        linux_computer_text(&text, &arch)
+    }
     #[cfg(target_os = "macos")]
     {
         computer_text(
@@ -44,19 +70,20 @@ pub fn computer() -> Option<String> {
             &run("sysctl", &["-n", "machdep.cpu.brand_string"]),
         )
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         None
     }
 }
 
 /// The script that sets the bridge object. Data only: no calls into the app. `addKey` says the app can take
-/// a key in a native dialog when the page navigates to `golem-app://add-key?provider=<id>` (macOS only).
+/// a key in a native dialog when the page navigates to `golem-app://add-key?provider=<id>` (macOS, and Linux with zenity
+/// or kdialog).
 pub fn init_script(version: &str, computer: Option<&str>) -> String {
     let json = serde_json::json!({
         "version": version,
         "computer": computer,
-        "addKey": cfg!(target_os = "macos"),
+        "addKey": crate::add_key::available(),
     });
     format!("window.__GOLEM_APP__ = Object.freeze({json});")
 }
@@ -88,12 +115,30 @@ mod tests {
     }
 
     #[test]
+    fn the_linux_computer() {
+        let os = "NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n";
+        assert_eq!(
+            linux_computer_text(os, "aarch64\n").as_deref(),
+            Some("Ubuntu 24.04.1 LTS · aarch64")
+        );
+        assert_eq!(
+            linux_computer_text(os, "").as_deref(),
+            Some("Ubuntu 24.04.1 LTS")
+        );
+        assert_eq!(
+            linux_computer_text("", "x86_64").as_deref(),
+            Some("Linux · x86_64")
+        );
+        assert_eq!(linux_computer_text("", ""), None);
+    }
+
+    #[test]
     fn the_bridge_script() {
         assert_eq!(
             init_script("0.26.0", Some("macOS 15.1 · Apple M2")),
             format!(
                 r#"window.__GOLEM_APP__ = Object.freeze({{"addKey":{},"computer":"macOS 15.1 · Apple M2","version":"0.26.0"}});"#,
-                cfg!(target_os = "macos")
+                crate::add_key::available()
             )
         );
         assert!(init_script("1", None).contains(r#""computer":null"#));

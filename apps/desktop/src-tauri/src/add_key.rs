@@ -3,6 +3,9 @@
 //! remote page. The key is typed into a native dialog (never the page), then goes to the bundled
 //! `golem auth set <provider>` on stdin: not in argv, not in the environment, not in a log.
 
+// The Mac's osascript helpers are built and tested on every system but only run on a Mac.
+#![cfg_attr(target_os = "linux", allow(dead_code))]
+
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -116,6 +119,36 @@ enum Answer {
     Failed(String),
 }
 
+/// True when this computer can take a key in a native dialog: always on a Mac, on Linux when zenity or kdialog is
+/// installed. The page shows "Add key…" only then (`addKey` in the bridge).
+pub fn available() -> bool {
+    cfg!(target_os = "macos") || (cfg!(target_os = "linux") && crate::linux::tool().is_some())
+}
+
+#[cfg(target_os = "linux")]
+fn ask(provider: &str) -> Answer {
+    let name = display_name(provider);
+    match crate::linux::ask_secret(
+        &format!("Add your {name} key"),
+        &format!("Paste your {name} API key. It stays in your system keyring, on this computer."),
+    ) {
+        Ok(Some(key)) => Answer::Key(key),
+        Ok(None) => Answer::Cancelled,
+        Err(e) => Answer::Failed(e),
+    }
+}
+
+/// A message the person must read.
+fn alert(title: &str, message: &str) {
+    #[cfg(target_os = "linux")]
+    crate::linux::tell(title, message);
+    #[cfg(not(target_os = "linux"))]
+    let _ = Command::new("osascript")
+        .args(alert_args(title, message))
+        .output();
+}
+
+#[cfg(not(target_os = "linux"))]
 fn ask(provider: &str) -> Answer {
     let out = match Command::new("osascript")
         .args(dialog_args(provider))
@@ -197,9 +230,7 @@ pub fn start(app: &AppHandle, provider: &'static str) {
         };
         if let Some(message) = failure {
             let title = format!("Could not save your {} key", display_name(provider));
-            let _ = Command::new("osascript")
-                .args(alert_args(&title, &message))
-                .output();
+            alert(&title, &message);
         }
         BUSY.store(false, Ordering::SeqCst);
     });
