@@ -230,18 +230,20 @@ class OmlxServer:
             return None
         return await asyncio.to_thread(self._version_of, path)
 
-    async def ensure_running(self) -> bool:
+    async def ensure_running(self, *, explicit: bool = False) -> bool:
         """True when the server answers, after starting it if golem may.
 
         False when nothing answers and golem may not start one: ``start`` is ``manual``, this
         Mac cannot run oMLX, or there is no ``omlx`` command. Raises :class:`ModelUnreachable`
         when the menu bar app runs without its server, or when a start fails.
+        ``explicit`` is a user's own start: it ignores ``start = "manual"``, which only turns
+        off the automatic start before a chat.
         """
         self._used = self._clock()
         if self._process is not None and self._process.returncode is None:
             return True
         # Shielded: a caller that goes away mid-start must not leave a server nobody owns.
-        return await asyncio.shield(self._ensure())
+        return await asyncio.shield(self._ensure(explicit))
 
     async def start(self) -> bool:
         """Start the server as ``engine.start`` asks. Same as :meth:`ensure_running`, but a Mac
@@ -250,16 +252,16 @@ class OmlxServer:
             raise ModelUnreachable(
                 UNSUPPORTED, provider=self.provider, hint="use a hosted model or Ollama here"
             )
-        return await self.ensure_running()
+        return await self.ensure_running(explicit=True)
 
-    async def _ensure(self) -> bool:
+    async def _ensure(self, explicit: bool = False) -> bool:
         async with self._lock:
             if await self._answers():
                 if self._owner is None:
                     self._take_back()
                 return True
             self._forget()
-            if self.settings.start != "auto" or not self._can_run():
+            if (self.settings.start != "auto" and not explicit) or not self._can_run():
                 return False
             path = self._find_binary()
             if path is None:

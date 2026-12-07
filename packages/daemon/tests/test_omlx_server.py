@@ -111,6 +111,14 @@ async def test_manual_start_and_missing_command_start_nothing(tmp_path: Path) ->
     fake = FakeOmlx()
     manual = _server(fake, tmp_path, OmlxSettings(start="manual"))
     assert await manual.ensure_running() is False
+    assert fake.spawned == []
+    assert await manual.start() is True
+    assert len(fake.spawned) == 1
+    fake.up = False
+    manual_app = _server(fake, tmp_path, OmlxSettings(start="manual"), app_is_running=lambda: True)
+    with pytest.raises(ModelUnreachable, match="app is running"):
+        await manual_app.start()
+    fake.spawned.clear()
     missing = _server(fake, tmp_path, find_binary=lambda: None)
     assert await missing.ensure_running() is False
     assert fake.spawned == []
