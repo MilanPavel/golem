@@ -2,8 +2,8 @@ import { OLLAMA_DOWNLOAD_URL, providerName } from "@golem/view";
 import { useEffect, useId, useRef } from "react";
 import { Button } from "../../ui/button.tsx";
 import { cn } from "../../ui/cn.ts";
-import { CopyCommand } from "../../ui/copy-command.tsx";
 import { fieldClass } from "../../ui/input.tsx";
+import { AddKey, NoGolemHint, canAddKey } from "../setup/add-key.tsx";
 import { Output, type KeyProvider } from "../setup/setup-form.tsx";
 import type { SetupActionsState } from "../setup/use-setup-actions.ts";
 import { StepCard, Working } from "./step-card.tsx";
@@ -28,6 +28,8 @@ export type EngineStepProps = {
   /** `Check again` of a card; `from` names the card, so the answer shows there. */
   onCheck: (from: string) => void;
   providers: readonly KeyProvider[];
+  /** False when the daemon found no `golem` on the PATH: the terminal line then says where to get it. */
+  golemOnPath?: boolean;
   provider: string;
   onProvider: (id: string) => void;
   /** The engine is ready: Ollama runs, or the chosen provider has its key. */
@@ -150,7 +152,8 @@ function OllamaCard({ props }: { props: EngineStepProps }) {
 }
 
 function KeyCard({ props }: { props: EngineStepProps }) {
-  const { providers, provider, onProvider, actions, onCheck } = props;
+  const { providers, provider, onProvider, actions, onCheck, golemOnPath = true } = props;
+  const inApp = canAddKey();
   const id = useId();
   const chosen = providers.find((item) => item.id === provider) ?? providers[0];
   if (chosen === undefined) return null;
@@ -187,9 +190,9 @@ function KeyCard({ props }: { props: EngineStepProps }) {
   return (
     <StepCard mark="attn" name={name} detail="No key yet. Keys live in your macOS Keychain; the browser never sees them.">
       {select}
-      <p className="text-sm text-muted">Run this in a terminal, paste the key when asked:</p>
+      {inApp ? null : <p className="text-sm text-muted">Run this in a terminal, paste the key when asked:</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <CopyCommand command={`golem auth set ${chosen.id}`} />
+        <AddKey provider={chosen.id} inApp={inApp} disabled={actions.running !== null} />
         {checking ? (
           <Working>Checking…</Working>
         ) : (
@@ -204,6 +207,7 @@ function KeyCard({ props }: { props: EngineStepProps }) {
           </Button>
         )}
       </div>
+      <NoGolemHint golemOnPath={golemOnPath} inApp={inApp} />
       {actions.error?.action === "check" && actions.from === "key" ? (
         <p role="alert" className="text-sm text-deny">
           {actions.error.text}

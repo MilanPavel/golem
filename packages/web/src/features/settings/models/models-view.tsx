@@ -47,6 +47,8 @@ export type ModelsActions = {
 };
 
 export type ModelsViewProps = {
+  /** False when the daemon found no `golem` on the PATH. */
+  golemOnPath?: boolean;
   listing: ModelListResult | null;
   keys: readonly AuthKeyStatus[];
   /** `ollama.settings.get`, or null before it answered. */
@@ -99,7 +101,7 @@ function KeyLine({ source, envVar }: { source: "keychain" | "env"; envVar: strin
  * stars, where its key is, and for Ollama its state, Get models and Settings. Keys are set in a terminal, so
  * nothing here takes one.
  */
-export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initial }: ModelsViewProps) {
+export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initial, golemOnPath }: ModelsViewProps) {
   const [selected, setSelected] = useState(initial?.selected ?? ALL);
   const [sheet, setSheet] = useState<Sheet>(initial?.sheet ?? null);
   const [busy, setBusy] = useState(false);
@@ -206,7 +208,7 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initi
       where.source === null ? (
         <div className="flex flex-col gap-3">
           <Head provider={provider} status="Hosted · needs an API key" />
-          <ProviderSetup provider={provider} envVar={where.envVar} />
+          <ProviderSetup provider={provider} envVar={where.envVar} golemOnPath={golemOnPath} />
         </div>
       ) : (
         <div className="flex flex-col gap-3">

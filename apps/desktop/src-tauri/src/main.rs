@@ -3,6 +3,7 @@
 
 #[allow(dead_code)]
 mod about;
+mod add_key;
 mod cli_link;
 mod first_run;
 mod lifecycle;
@@ -205,6 +206,11 @@ pub(crate) fn show_window(app: &AppHandle) {
         ))
         .inner_size(1200.0, 800.0)
         .on_navigation(move |url| {
+            // "Add key…" on the page: a native dialog, not the page, takes the key.
+            if let Some(provider) = add_key::request(url) {
+                add_key::start(&nav, provider);
+                return false;
+            }
             let ours = is_ours(&nav, url);
             if !ours {
                 let _ = nav.opener().open_url(url.as_str(), None::<&str>);

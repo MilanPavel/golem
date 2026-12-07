@@ -50,9 +50,14 @@ pub fn computer() -> Option<String> {
     }
 }
 
-/// The script that sets the bridge object. Data only: no calls into the app.
+/// The script that sets the bridge object. Data only: no calls into the app. `addKey` says the app can take
+/// a key in a native dialog when the page navigates to `golem-app://add-key?provider=<id>` (macOS only).
 pub fn init_script(version: &str, computer: Option<&str>) -> String {
-    let json = serde_json::json!({ "version": version, "computer": computer });
+    let json = serde_json::json!({
+        "version": version,
+        "computer": computer,
+        "addKey": cfg!(target_os = "macos"),
+    });
     format!("window.__GOLEM_APP__ = Object.freeze({json});")
 }
 
@@ -86,7 +91,10 @@ mod tests {
     fn the_bridge_script() {
         assert_eq!(
             init_script("0.26.0", Some("macOS 15.1 · Apple M2")),
-            r#"window.__GOLEM_APP__ = Object.freeze({"computer":"macOS 15.1 · Apple M2","version":"0.26.0"});"#
+            format!(
+                r#"window.__GOLEM_APP__ = Object.freeze({{"addKey":{},"computer":"macOS 15.1 · Apple M2","version":"0.26.0"}});"#,
+                cfg!(target_os = "macos")
+            )
         );
         assert!(init_script("1", None).contains(r#""computer":null"#));
         assert_eq!(ABOUT_PATH, "/settings/info");
