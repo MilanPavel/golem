@@ -24,6 +24,7 @@ def root(tmp_path: Path) -> Path:
     return folder
 
 
+@pytest.mark.posix_only(reason="reads macOS sandbox messages with POSIX paths")
 def test_a_credentials_folder_names_the_folder_and_shell_unsandboxed(
     tmp_path: Path, root: Path
 ) -> None:
@@ -38,6 +39,7 @@ def test_a_credentials_folder_names_the_folder_and_shell_unsandboxed(
     assert "~/.ssh holds credentials" in line
 
 
+@pytest.mark.posix_only(reason="reads macOS sandbox messages with POSIX paths")
 def test_a_write_outside_the_writable_folders_names_the_setting(tmp_path: Path, root: Path) -> None:
     home = tmp_path / "home"
     outside = Path("/opt/golem-test-elsewhere/x.txt")

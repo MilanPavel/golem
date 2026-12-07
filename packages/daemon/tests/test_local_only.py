@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
@@ -399,7 +400,9 @@ class _Switch(ModelRouter):
         self.private = False
 
     def routing_settings(self) -> RoutingSettings:
-        return RoutingSettings.model_validate({"local_only": ["/"] if self.private else []})
+        return RoutingSettings.model_validate(
+            {"local_only": [os.path.abspath(os.sep)] if self.private else []}
+        )
 
     def chat_model(
         self,

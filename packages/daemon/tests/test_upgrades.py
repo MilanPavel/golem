@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import sys
 from pathlib import Path
 from typing import cast
 
@@ -86,7 +87,8 @@ async def test_the_old_file_is_copied_before_it_is_upgraded(tmp_path: Path) -> N
     backup = tmp_path / "golem.db.bak-5"
     assert _user_version(backup) == 5
     assert _rows(backup, "SELECT * FROM events ORDER BY session_id, seq") == original
-    assert backup.stat().st_mode & 0o777 == 0o600
+    if sys.platform != "win32":  # no modes on Windows
+        assert backup.stat().st_mode & 0o777 == 0o600
     assert not (tmp_path / "golem.db.bak-5.partial").exists()
 
 

@@ -156,7 +156,9 @@ async def test_a_hosted_call_over_a_local_source_still_gets_the_stub(
     shop = paths.home.parent / "shop"
     shop.mkdir(parents=True)
     (shop / "orders.csv").write_text("id,total\n1,10\n2,32.5\n")
-    paths.config_file.write_text(f'[data.shop]\npath = "{shop}/*.csv"\nprivacy = "local"\n')
+    paths.config_file.write_text(
+        f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\nprivacy = "local"\n'
+    )
     result = await DATA_QUERY.call(
         {"source": "shop", "sql": "select id, total from orders"}, _ctx(sources)
     )

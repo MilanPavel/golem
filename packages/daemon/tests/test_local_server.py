@@ -93,7 +93,11 @@ async def test_a_server_that_exits_says_where_its_log_is(ollama: FakeServe, tmp_
     with pytest.raises(ModelUnreachable) as caught:
         await server.ensure_running()
     assert caught.value.message == "Ollama did not start: ollama serve exited with code 1"
-    assert caught.value.hint == f"see {tmp_path / 'logs' / 'ollama.log'}"
+    log = tmp_path / "logs" / "ollama.log"
+    shown = (
+        f"~/{log.relative_to(Path.home()).as_posix()}" if log.is_relative_to(Path.home()) else log
+    )
+    assert caught.value.hint == f"see {shown}"
     assert caught.value.provider == "ollama"
     assert heard == [("starting", None), ("failed", "ollama serve exited with code 1")]
     assert server.owner is None

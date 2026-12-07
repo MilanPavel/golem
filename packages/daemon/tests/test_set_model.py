@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
+import pytest
 from fakes import ScriptedChatModel
 from langchain_core.language_models import BaseChatModel
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
@@ -310,6 +311,7 @@ async def test_set_default_writes_config_and_new_sessions_use_it(short_home: Pat
         await stop_daemon(app, task)
 
 
+@pytest.mark.posix_only(reason="no file modes on Windows")
 def test_set_default_model_creates_and_updates_the_file(tmp_path: Path) -> None:
     config = tmp_path / "home" / "config.toml"
     set_default_model(config, "ollama/qwen3:8b")

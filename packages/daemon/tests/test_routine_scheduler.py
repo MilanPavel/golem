@@ -551,7 +551,7 @@ async def test_a_watch_firing_sends_the_path_and_may_read_the_watched_folder(
     _write(
         tmp_path,
         '[[routine]]\nname = "receipts"\nprompt = "Summarize {path}"\n'
-        f'on = {{ watch = "{inbox}", glob = "*.pdf" }}\n',
+        f'on = {{ watch = "{inbox.as_posix()}", glob = "*.pdf" }}\n',
     )
     [routine] = await live.scheduler.watched()
     info = receipt.stat()

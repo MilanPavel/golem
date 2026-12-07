@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import sqlite3
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -72,7 +73,9 @@ def _router(
     local_only: bool = False,
     budget: BudgetSettings | None = None,
 ) -> _Router:
-    routing = RoutingSettings.model_validate({"local_only": ["/"] if local_only else []})
+    routing = RoutingSettings.model_validate(
+        {"local_only": [os.path.abspath(os.sep)] if local_only else []}
+    )
     settings = GolemSettings(routing=routing, budget=budget or BudgetSettings())
     replies = {"ollama__small": local, "deepseek__cheap": cheap}
     if big is not None:
@@ -115,6 +118,7 @@ async def _ended(client: RpcClient, count: int = 1) -> None:
         if ended >= count:
             return
         await asyncio.sleep(0.01)
+
     raise TimeoutError(_types(client))
 
 

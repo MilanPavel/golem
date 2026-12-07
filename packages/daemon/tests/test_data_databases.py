@@ -617,7 +617,7 @@ async def test_a_project_source_keeps_its_password_in_the_users_keychain(
     project.mkdir()
     short_home.mkdir(exist_ok=True)
     (short_home / "config.toml").write_text(
-        f'trusted_projects = ["{project.resolve()}"]\n', encoding="utf-8"
+        f'trusted_projects = ["{project.resolve().as_posix()}"]\n', encoding="utf-8"
     )
     store = MemorySecrets()
     app, task, client = await _rpc(short_home, store)

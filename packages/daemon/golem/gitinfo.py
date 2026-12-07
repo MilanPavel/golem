@@ -42,7 +42,7 @@ def _worktrees(listing: str) -> list[GitWorktree]:
         bare = False
         for line in block.splitlines():
             if line.startswith("worktree "):
-                path = line.removeprefix("worktree ")
+                path = str(Path(line.removeprefix("worktree ")))  # git prints / on Windows
             elif line.startswith("branch "):
                 branch = line.removeprefix("branch ").removeprefix("refs/heads/")
             elif line == "bare":
@@ -79,7 +79,7 @@ async def git_info(path: str, home: Path) -> GitInfoResult:
     name = branch.strip() if branch is not None and branch.strip() else None
     return GitInfoResult(
         repository=True,
-        root=top.strip(),
+        root=str(Path(top.strip())),  # git prints / on Windows
         branch=name,
         detached=name is None,
         changed=len((status or "").splitlines()),

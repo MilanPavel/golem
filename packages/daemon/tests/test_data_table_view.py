@@ -308,7 +308,9 @@ async def sources(tmp_path: Path) -> AsyncIterator[DataSources]:
     data = tmp_path / "data"
     data.mkdir()
     _csv(data)
-    paths.config_file.write_text(f'[data.people]\npath = "{data}/*.csv"\n', encoding="utf-8")
+    paths.config_file.write_text(
+        f'[data.people]\npath = "{data.as_posix()}/*.csv"\n', encoding="utf-8"
+    )
     worker = DataWorker(DataSettings(query_timeout_seconds=20, threads=1), paths, timing=FAST)
     found = DataSources(worker, paths)
     yield found

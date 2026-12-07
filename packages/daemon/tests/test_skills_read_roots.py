@@ -73,10 +73,12 @@ def test_list_glob_and_grep_work_in_a_skill_folder(project: Path, skill: Path) -
     where = Readable(root=project.resolve(), skills=(skill.resolve(),))
     assert list_dir(where, ListDirArgs(path=str(skill))).output == "SKILL.md\nreferences/\nscripts/"
     found = glob_files(where, GlobArgs(pattern="**/*.md", path=str(skill))).output
-    assert found.splitlines() == [
-        (skill / "SKILL.md").resolve().as_posix(),
-        (skill / "references" / "x.md").resolve().as_posix(),
-    ]
+    assert sorted(found.splitlines()) == sorted(  # Windows orders paths without case
+        [
+            (skill / "SKILL.md").resolve().as_posix(),
+            (skill / "references" / "x.md").resolve().as_posix(),
+        ]
+    )
     hits = grep(where, GrepArgs(pattern="rules", path=str(skill))).output
     assert hits == f"{(skill / 'references' / 'x.md').resolve().as_posix()}:1: the rules"
 
@@ -146,6 +148,7 @@ def test_folders_are_added_once_and_kept_in_order() -> None:
     assert add_folders(["/a"], None) == ["/a"]
 
 
+@pytest.mark.posix_only(reason="the profile is macOS sandbox-exec text")
 def test_the_profile_lets_commands_read_golem_skills_only(tmp_path: Path) -> None:
     home = tmp_path / "home"
     text = sandbox.profile(tmp_path, ShellSettings(), home=home)

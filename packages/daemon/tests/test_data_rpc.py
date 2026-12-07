@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
 
 from golem.config import DataSettings
@@ -68,7 +69,7 @@ async def test_data_list_describe_and_query_round_trip(short_home: Path) -> None
     shop = _shop(short_home)
     short_home.mkdir(exist_ok=True)
     (short_home / "config.toml").write_text(
-        f'[data.shop]\npath = "{shop}/*.csv"\nprivacy = "schema"\n', encoding="utf-8"
+        f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\nprivacy = "schema"\n', encoding="utf-8"
     )
     async with _daemon(short_home) as (app, client):
         _seed(app)
@@ -131,7 +132,7 @@ async def test_data_result_page_pages_a_kept_result_of_any_source(short_home: Pa
     shop = _shop(short_home)
     short_home.mkdir(exist_ok=True)
     (short_home / "config.toml").write_text(
-        f'[data.shop]\npath = "{shop}/*.csv"\nprivacy = "schema"\n', encoding="utf-8"
+        f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\nprivacy = "schema"\n', encoding="utf-8"
     )
     async with _daemon(short_home) as (_app, client):
         sql = "select id, total from orders order by id"
@@ -148,11 +149,14 @@ async def test_data_result_page_pages_a_kept_result_of_any_source(short_home: Pa
         assert error_code(bad) == INVALID_PARAMS
 
 
-async def test_data_export_writes_a_new_file_and_refuses_what_it_should(short_home: Path) -> None:
+async def test_data_export_writes_a_new_file_and_refuses_what_it_should(
+    short_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(short_home.parent))  # an export goes under the home folder
     shop = _shop(short_home)
     short_home.mkdir(exist_ok=True)
     (short_home / "config.toml").write_text(
-        f'[data.shop]\npath = "{shop}/*.csv"\nprivacy = "schema"\n', encoding="utf-8"
+        f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\nprivacy = "schema"\n', encoding="utf-8"
     )
     async with _daemon(short_home) as (_app, client):
         sql = "select id, total from orders order by id"
@@ -257,7 +261,7 @@ async def test_data_profile_and_browse_round_trip(short_home: Path) -> None:
     shop = _shop(short_home)
     short_home.mkdir(exist_ok=True)
     (short_home / "config.toml").write_text(
-        f'[data.shop]\npath = "{shop}/*.csv"\nprivacy = "schema"\n', encoding="utf-8"
+        f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\nprivacy = "schema"\n', encoding="utf-8"
     )
     async with _daemon(short_home) as (_app, client):
         profile = await _call(client, "data.profile", source="shop", table="orders")

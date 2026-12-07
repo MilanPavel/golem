@@ -92,7 +92,7 @@ async def test_list_shows_ok_broken_and_untrusted(short_home: Path, tmp_path: Pa
         assert (listed["mine"]["state"], listed["mine"]["project"]) == ("untrusted", str(project))
 
         (short_home / "config.toml").write_text(
-            f'trusted_projects = ["{project}"]\n', encoding="utf-8"
+            f'trusted_projects = ["{project.as_posix()}"]\n', encoding="utf-8"
         )
         listed = _by_name(rpc_result(await client.call("workflow.list", params, timeout=20)))
         assert listed["mine"]["state"] == "ok"
@@ -672,7 +672,8 @@ def _project_with_mcp(root: Path) -> Path:
     project = (root / "app" / "golem").resolve()
     (project / ".golem").mkdir(parents=True)
     (project / ".golem" / "config.toml").write_text(
-        f'[mcp.x]\ncommand = "{sys.executable}"\nargs = ["{FAKE_MCP}"]\napproval = "read-only"\n',
+        f'[mcp.x]\ncommand = "{Path(sys.executable).as_posix()}"\n'
+        f'args = ["{Path(FAKE_MCP).as_posix()}"]\napproval = "read-only"\n',
         encoding="utf-8",
     )
     _write(project / "workflows", "asks.py", ECHO_FLOW)
@@ -686,7 +687,9 @@ async def test_a_run_in_a_trusted_project_reaches_its_mcp_server(
     """B.98: the project's ``[mcp.*]`` servers are there with or without its folder opened."""
     monkeypatch.setenv("HOME", str(tmp_path.resolve()))
     project = _project_with_mcp(tmp_path)
-    (short_home / "config.toml").write_text(f'trusted_projects = ["{project}"]\n', encoding="utf-8")
+    (short_home / "config.toml").write_text(
+        f'trusted_projects = ["{project.as_posix()}"]\n', encoding="utf-8"
+    )
     app, task = await start_daemon(short_home)
     client = await RpcClient.connect(app.paths.socket_path)
     try:

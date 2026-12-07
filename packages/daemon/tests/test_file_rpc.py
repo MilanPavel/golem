@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import os
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +11,8 @@ import pytest
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
 
 from golem.coding.files import MAX_TEXT_CHARS
+from golem.platform import current
+from golem.platform.tcp import open_endpoint
 from golem.server.dispatcher import INVALID_PARAMS, SESSION_NOT_FOUND
 
 
@@ -91,7 +91,7 @@ async def test_a_file_that_is_not_utf8_is_refused(setup: Setup) -> None:
 async def test_a_long_file_is_cut(setup: Setup) -> None:
     (setup.folder / "big.txt").write_text("x\n" * MAX_TEXT_CHARS, "utf-8")
     # The reply is one line of about 1.5 MB: read it with a roomier stream than the default.
-    reader, writer = await asyncio.open_unix_connection(os.fspath(setup.socket), limit=4_000_000)
+    reader, writer = await open_endpoint(current().endpoint(setup.socket), limit=4_000_000)
     wide = RpcClient(reader, writer)
     try:
         await wide.call("hello", HELLO)

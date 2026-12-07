@@ -42,6 +42,7 @@ def unit_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+@pytest.mark.posix_only(reason="systemd is Linux only, and the unit quotes POSIX paths")
 def test_unit_text(tmp_path: Path) -> None:
     paths = resolve_paths(tmp_path)
     program = ["/home/me/.local/bin/golem-daemon", "run"]

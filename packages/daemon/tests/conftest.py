@@ -5,6 +5,7 @@ import tempfile
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -36,6 +37,58 @@ def _clear_golem_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GOLEM_SESSION_TITLES", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _write_text_keeps_newlines(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On Windows, ``Path.write_text`` writes LF like POSIX, so a test compares what it wrote."""
+    if sys.platform != "win32":
+        return
+    original = Path.write_text
+
+    def write_text(
+        self: Path,
+        data: str,
+        encoding: str | None = None,
+        errors: str | None = None,
+        newline: str | None = "\n",
+    ) -> int:
+        return original(self, data, encoding=encoding, errors=errors, newline=newline)
+
+    monkeypatch.setattr(Path, "write_text", write_text)
+
+
+@pytest.fixture(autouse=True)
+def _home_follows_home_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On Windows, ``Path.home()`` and ``~`` follow USERPROFILE; the tests set HOME, as on POSIX."""
+    if sys.platform != "win32":
+        return
+    original = os.path.expanduser
+
+    def home_dir() -> Path:
+        return Path(os.environ.get("HOME") or os.environ.get("USERPROFILE") or original("~"))
+
+    def expanduser(path: str | os.PathLike[str]) -> str:
+        text = os.fspath(path)
+        home = os.environ.get("HOME")
+        if home and text[:1] == "~" and text[1:2] in ("", "/", "\\"):
+            return home + text[1:]
+        return original(text)
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home_dir()))
+    monkeypatch.setattr(os.path, "expanduser", expanduser)
+
+
+@pytest.fixture(autouse=True)
+def _no_ollama_is_a_quick_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows takes about two seconds to refuse a connection to a closed loopback port.
+
+    Many tests run a chat turn on a local model while no Ollama listens, and every call asks it
+    what is loaded. A short wait keeps those turns as quick as on POSIX.
+    """
+    if sys.platform == "win32":
+        monkeypatch.setattr("golem.models.discovery._OLLAMA_TIMEOUT", 0.1)
+        monkeypatch.setattr("golem.models.ollama._PROBE_TIMEOUT", 0.1)
+
+
 @pytest.fixture
 async def database(tmp_path: Path) -> AsyncIterator[Database]:
     """A migrated ``golem.db`` in a temporary directory."""
@@ -60,7 +113,9 @@ def make_short_home(repo_root: Path) -> Path:
         root.mkdir(parents=True)
         return root
     # Not /tmp: the sandbox tests treat /tmp as a place commands may write to.
-    return Path(tempfile.mkdtemp(prefix="gt", dir="/var/tmp")).resolve()
+    return Path(
+        tempfile.mkdtemp(prefix="gt", dir=None if sys.platform == "win32" else "/var/tmp")
+    ).resolve()
 
 
 @pytest.fixture
@@ -83,13 +138,22 @@ def windows_platform() -> Iterator[None]:
         yield
 
 
+def _listening_here(platform: Any) -> Any:
+    """On Windows, a pinned system's daemon still listens where Windows can: loopback TCP."""
+    if sys.platform == "win32":
+        from golem.platform.base import Endpoint
+
+        platform.endpoint = lambda socket_path: Endpoint("tcp", str(socket_path))
+    return platform
+
+
 @pytest.fixture
 def darwin_platform() -> Iterator[None]:
     """Pin the macOS platform, for tests whose texts and rules are the macOS ones."""
     from golem.platform import use
     from golem.platform.darwin import DarwinPlatform
 
-    with use(DarwinPlatform()):
+    with use(_listening_here(DarwinPlatform())):
         yield
 
 
@@ -105,5 +169,5 @@ def linux_platform() -> Iterator[None]:
     def runner(args: list[str]) -> "subprocess.CompletedProcess[str]":
         return subprocess.CompletedProcess(args, 0, "", "")
 
-    with use(LinuxPlatform(SystemdService(runner))):
+    with use(_listening_here(LinuxPlatform(SystemdService(runner)))):
         yield

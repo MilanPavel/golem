@@ -124,6 +124,7 @@ def test_a_service_that_is_missing_elsewhere_or_stopped_says_how_to_fix_it(
     assert service_check(platform) == expected
 
 
+@pytest.mark.posix_only(reason="needs Unix sockets and their modes")
 def test_a_socket_only_you_can_open_is_ok(short_home: Path) -> None:
     paths = _home(short_home)
     assert socket_check(paths) is None

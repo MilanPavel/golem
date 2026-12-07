@@ -70,7 +70,7 @@ async def test_a_project_routine_is_listed_blocked_until_the_folder_is_trusted(
         assert _routines(rpc_result(await client.call("routine.list", {}))) == []
 
         (short_home / "config.toml").write_text(
-            f'trusted_projects = ["{project}"]\n', encoding="utf-8"
+            f'trusted_projects = ["{project.as_posix()}"]\n', encoding="utf-8"
         )
         (row,) = _routines(rpc_result(await client.call("routine.list", params)))
         assert row["blocked"] is False

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import sys
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
@@ -16,6 +15,7 @@ from golem.config import McpServerSettings
 from golem.mcp import McpServerError, McpSupervisor, Timing
 from golem.mcp.client import McpError
 from golem.mcp.tools import result_text
+from golem.platform.process import send_signal
 from golem.tools.registry import ToolContext, ToolScope
 from golem_protocol.commands import McpServer
 from golem_protocol.rpc import McpServerStatusNotification
@@ -267,12 +267,16 @@ async def test_shutdown_right_after_a_restart_still_stops_the_old_server() -> No
     await supervisor.aclose()
     # Reaped, not only signalled: a stop cut short leaves the process behind.
     with pytest.raises(ProcessLookupError):
-        os.kill(old, 0)
+        send_signal(old, 0)
 
 
 async def test_prepare_does_not_wait_forever_for_a_slow_start(running: list[McpSupervisor]) -> None:
     supervisor = McpSupervisor(
-        {"slow": McpServerSettings(command="sh", args=["-c", "sleep 30"])},
+        {
+            "slow": McpServerSettings(
+                command=sys.executable, args=["-c", "import time; time.sleep(30)"]
+            )
+        },
         timing=Timing(prepare_seconds=0.1),
     )
     running.append(supervisor)

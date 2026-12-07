@@ -23,6 +23,7 @@ import asyncio
 import json
 import re
 import shutil
+import sys
 import tempfile
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -259,7 +260,7 @@ def normalize(logs: dict[str, list[Event]], home: Path) -> dict[str, list[Event]
 
 
 async def record(name: str) -> dict[str, list[Event]]:
-    home = Path(tempfile.mkdtemp(prefix="gg-", dir="/tmp"))
+    home = Path(tempfile.mkdtemp(prefix="gg-", dir=None if sys.platform == "win32" else "/tmp"))
     try:
         logs = await _record(name, scenarios()[name], home)
         return normalize(logs, home)

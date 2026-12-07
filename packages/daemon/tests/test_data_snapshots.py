@@ -183,7 +183,7 @@ def test_the_copy_connection_is_locked_and_may_write_one_file(
 
         assert setting("enable_external_access").lower() == "false"
         assert setting("lock_configuration").lower() == "true"
-        assert str(target) in setting("allowed_paths")
+        assert target.as_posix() in setting("allowed_paths")  # DuckDB spells paths with /
         # ... and nothing else: not another file, not a setting, not another database.
         other = tmp_path / "elsewhere.parquet"
         for sql in [
@@ -210,7 +210,7 @@ def test_a_source_that_reads_a_snapshot_stays_locked(tmp_path: Path, server: Ser
         row = cursor.execute("select current_setting('enable_external_access')").fetchone()
         assert row == (False,) or str(row[0]).lower().lower() == "false"
         allowed = cursor.execute("select current_setting('allowed_paths')").fetchone()
-        assert allowed is not None and str(file.resolve()) in str(allowed[0])
+        assert allowed is not None and file.resolve().as_posix() in str(allowed[0])
         for sql in [
             "set enable_external_access = true",
             "set allowed_paths = []",
@@ -595,7 +595,7 @@ async def test_a_selection_over_the_cap_together_is_refused_with_the_sum(
 async def test_a_file_source_is_not_snapshotted(sources: DataSources, paths: GolemPaths) -> None:
     (paths.home / "a.csv").write_text("x\n1\n", encoding="utf-8")
     paths.config_file.write_text(
-        f'[data.notes]\npath = "{paths.home / "a.csv"}"\n', encoding="utf-8"
+        f'[data.notes]\npath = "{(paths.home / "a.csv").as_posix()}"\n', encoding="utf-8"
     )
     with pytest.raises(DataError, match="is not a Postgres or MySQL source"):
         await sources.snapshot_plan(None, "notes")

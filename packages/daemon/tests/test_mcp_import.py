@@ -71,7 +71,7 @@ def _laid_out(tmp: Path, project: Path) -> Path:
     )
     code = (FIXTURES / "claude_code.json").read_text(encoding="utf-8")
     (home / ".claude.json").write_text(
-        _switched_off(code.replace("{project}", str(project))), encoding="utf-8"
+        _switched_off(code.replace("{project}", json.dumps(str(project))[1:-1])), encoding="utf-8"
     )
     (home / ".cursor").mkdir()
     (home / ".cursor" / "mcp.json").write_text(
@@ -428,7 +428,9 @@ async def test_a_project_pick_needs_a_trusted_project_and_writes_its_file(
         await client.close()
         await stop_daemon(app, task)
 
-    (short_home / "config.toml").write_text(f'trusted_projects = ["{project}"]\n', encoding="utf-8")
+    (short_home / "config.toml").write_text(
+        f'trusted_projects = ["{project.as_posix()}"]\n', encoding="utf-8"
+    )
     app, task, client = await _start(short_home, home)
     try:
         created = _ok(await client.call("session.create", {"cwd": str(project)}))

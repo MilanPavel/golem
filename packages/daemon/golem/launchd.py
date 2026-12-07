@@ -34,8 +34,13 @@ def plist_path() -> Path:
     return launch_agents_dir() / f"{LABEL}.plist"
 
 
+def user_id() -> int:
+    """The user's id; Windows has none, and launchd is not there to ask."""
+    return os.getuid() if hasattr(os, "getuid") else 0
+
+
 def domain() -> str:
-    return f"gui/{os.getuid()}"
+    return f"gui/{user_id()}"
 
 
 def service_target() -> str:

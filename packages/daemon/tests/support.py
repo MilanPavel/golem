@@ -41,11 +41,19 @@ class ServeProcess:
                 )
             if socket_path.exists():
                 try:
-                    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-                        client.settimeout(0.2)
-                        client.connect(os.fspath(socket_path))
+                    if (
+                        sys.platform == "win32"
+                    ):  # the "socket" is a connection file for loopback TCP
+                        from golem.platform.tcp import read_connection_file
+
+                        host, port, _token = read_connection_file(socket_path)
+                        socket.create_connection((host, port), timeout=0.2).close()
+                    else:
+                        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                            client.settimeout(0.2)
+                            client.connect(os.fspath(socket_path))
                     return
-                except OSError as exc:
+                except (OSError, ValueError) as exc:
                     last_error = str(exc)
             time.sleep(0.02)
         raise TimeoutError(f"{last_error}; stderr={self.output()}")

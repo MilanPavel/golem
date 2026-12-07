@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 import tomllib
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -63,14 +64,17 @@ async def test_errors_are_invalid_params_with_a_reason(short_home: Path) -> None
         assert error_code(edit) == INVALID_PARAMS
         nothing = await client.call("memory.update", {"id": "m_nope"})
         assert error_code(nothing) == INVALID_PARAMS
-        gone = await client.call("memory.write", {"scope": "you", "text": "a", "sources": ["/no"]})
+        gone = await client.call(
+            "memory.write", {"scope": "you", "text": "a", "sources": [str(short_home / "no")]}
+        )
         assert error_code(gone) == INVALID_PARAMS
         assert "cannot read the source" in str(gone["error"])
-        device = await client.call(
-            "memory.write", {"scope": "you", "text": "a", "sources": ["/dev/null"]}
-        )
-        assert error_code(device) == INVALID_PARAMS
-        assert "is not a file" in str(device["error"])
+        if sys.platform != "win32":  # Windows has no device files in the file tree
+            device = await client.call(
+                "memory.write", {"scope": "you", "text": "a", "sources": ["/dev/null"]}
+            )
+            assert error_code(device) == INVALID_PARAMS
+            assert "is not a file" in str(device["error"])
 
 
 async def test_list_filters_pages_and_counts(short_home: Path) -> None:

@@ -664,8 +664,9 @@ async def test_a_tool_records_how_long_it_ran(database: Database, project: Path)
 
     (completed,) = [e for e in events if isinstance(e, ToolCompletedEvent)]
     (failed,) = [e for e in events if isinstance(e, ToolFailedEvent)]
-    assert completed.data.duration_ms is not None and completed.data.duration_ms >= 50
-    assert failed.data.duration_ms is not None and failed.data.duration_ms >= 50
+    # Windows timers tick every 16 ms: a 50 ms sleep can measure 47.
+    assert completed.data.duration_ms is not None and completed.data.duration_ms >= 40
+    assert failed.data.duration_ms is not None and failed.data.duration_ms >= 40
 
 
 async def test_each_model_call_records_its_usage_and_stop_reason(

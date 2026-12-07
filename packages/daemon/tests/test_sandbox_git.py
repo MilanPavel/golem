@@ -71,6 +71,7 @@ def test_a_worktree_names_its_own_and_its_shared_git_folder(checkout: Path, work
     assert sandbox.git_dirs(checkout) == [common]
 
 
+@pytest.mark.posix_only(reason="the sandbox profile is macOS sandbox-exec")
 def test_the_profile_adds_only_git_folders_outside_the_session_folder(
     checkout: Path, worktree: Path, short_home: Path
 ) -> None:

@@ -26,7 +26,10 @@ def _rule(action: RuleAction, **fields: str) -> Rule:
 
 
 def _call(tool: str, *, subject: str | None = None, path: str | None = None) -> Call:
-    return Call(tool=tool, subject=subject, path=None if path is None else Path(path), root=ROOT)
+    where = None if path is None else Path(path)
+    if where is not None and os.name == "nt":  # the made-up /Users/me paths get this drive's letter
+        where = where.resolve()
+    return Call(tool=tool, subject=subject, path=where, root=ROOT)
 
 
 @pytest.mark.parametrize(
@@ -206,7 +209,7 @@ def test_a_project_cannot_allow_itself_anything_until_trusted(
     ignored = [rule for rule in policy.rules(project, registry) if rule.ignored is not None]
     assert [rule.ignored for rule in ignored] == [UNTRUSTED]
 
-    _write(user, f'trusted_projects = ["{project}"]\n')
+    _write(user, f'trusted_projects = ["{project.as_posix()}"]\n')
     assert policy.trusted(project)
     assert policy.check(registry, "shell", {"command": "ls"}, project).action == "allow"
 

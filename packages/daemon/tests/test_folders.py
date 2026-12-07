@@ -323,6 +323,9 @@ async def test_a_second_dialog_while_one_is_open_is_busy(
     assert await choose_folder(None, home) == "/a/b"
 
 
+@pytest.mark.posix_only(
+    reason="the test fakes another system's sys.platform under a running daemon"
+)
 async def test_the_method_serves_this_mac_and_refuses_a_phone(
     short_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -445,6 +448,9 @@ async def test_off_macos_reveal_is_unsupported(home: Path, monkeypatch: pytest.M
     assert opened == []
 
 
+@pytest.mark.posix_only(
+    reason="the test fakes another system's sys.platform under a running daemon"
+)
 async def test_the_reveal_method_serves_this_mac_and_refuses_a_phone(
     short_home: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

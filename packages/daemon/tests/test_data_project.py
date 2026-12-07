@@ -29,7 +29,9 @@ def _project(home: Path) -> tuple[Path, Path]:
     (data / "orders.csv").write_text(ROWS)
     project = home.parent / f"{home.name}-proj"
     (project / ".golem").mkdir(parents=True, exist_ok=True)
-    (project / ".golem" / "config.toml").write_text(f'[data.mine]\npath = "{data}/*.csv"\n')
+    (project / ".golem" / "config.toml").write_text(
+        f'[data.mine]\npath = "{data.as_posix()}/*.csv"\n'
+    )
     return project.resolve(), data
 
 
@@ -49,7 +51,7 @@ async def test_a_trusted_project_source_lists_describes_and_keeps_notes_with_no_
 ) -> None:
     project, _ = _project(short_home)
     short_home.mkdir(exist_ok=True)
-    (short_home / "config.toml").write_text(f'trusted_projects = ["{project}"]\n')
+    (short_home / "config.toml").write_text(f'trusted_projects = ["{project.as_posix()}"]\n')
     app, task, client = await _start(short_home)
     try:
         without = await _call(client, "data.list")
@@ -109,7 +111,7 @@ async def test_the_session_wins_over_the_project(short_home: Path, tmp_path: Pat
     other = tmp_path / "other"
     other.mkdir()
     short_home.mkdir(exist_ok=True)
-    (short_home / "config.toml").write_text(f'trusted_projects = ["{project}"]\n')
+    (short_home / "config.toml").write_text(f'trusted_projects = ["{project.as_posix()}"]\n')
     app, task, client = await _start(short_home)
     try:
         created = rpc_result(await client.call("session.create", {"cwd": str(other)}))
@@ -140,7 +142,7 @@ async def sources(paths: GolemPaths, tmp_path: Path) -> AsyncIterator[DataSource
     data = tmp_path / "d"
     data.mkdir()
     (data / "orders.csv").write_text(ROWS)
-    paths.config_file.write_text(f'[data.shop]\npath = "{data}/*.csv"\n')
+    paths.config_file.write_text(f'[data.shop]\npath = "{data.as_posix()}/*.csv"\n')
     worker = DataWorker(
         DataSettings(query_timeout_seconds=10, threads=1, max_rows=4), paths, timing=FAST
     )
@@ -189,7 +191,7 @@ async def test_a_kept_view_under_the_cap_is_whole_and_takes_search_and_unknown_n
 async def test_data_browse_keep_answers_with_a_result_that_exports(short_home: Path) -> None:
     project, _ = _project(short_home)
     short_home.mkdir(exist_ok=True)
-    (short_home / "config.toml").write_text(f'trusted_projects = ["{project}"]\n')
+    (short_home / "config.toml").write_text(f'trusted_projects = ["{project.as_posix()}"]\n')
     app, task, client = await _start(short_home)
     try:
         kept = await _call(

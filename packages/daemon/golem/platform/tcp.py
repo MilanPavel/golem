@@ -33,6 +33,10 @@ class ConnectionFileError(OSError):
     """The connection file is missing or not what the daemon writes."""
 
 
+class ConnectionFileMissing(ConnectionFileError, FileNotFoundError):
+    """No daemon has written the file: what a missing socket file is on Unix."""
+
+
 def write_connection_file(path: Path, port: int, token: str) -> None:
     """Write the file whole or not at all, so a client never reads half of it."""
     payload = json.dumps({"host": HOST, "port": port, "token": token})
@@ -45,6 +49,8 @@ def read_connection_file(path: Path) -> tuple[str, int, str]:
     """The host, port, and token a daemon wrote, or :class:`ConnectionFileError`."""
     try:
         raw: object = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise ConnectionFileMissing(f"cannot read {path}: {exc}") from exc
     except (OSError, ValueError) as exc:
         raise ConnectionFileError(f"cannot read {path}: {exc}") from exc
     if not isinstance(raw, dict):
@@ -102,5 +108,7 @@ async def open_endpoint(
         await writer.drain()
         return reader, writer
     if endpoint.kind == "unix":
+        if not hasattr(asyncio, "open_unix_connection"):  # Windows has no Unix sockets
+            raise ConnectionFileError(f"this system has no Unix sockets for {endpoint.uri}")
         return await asyncio.open_unix_connection(endpoint.address, limit=limit)
     raise ConnectionFileError(f"no client for {endpoint.uri}")

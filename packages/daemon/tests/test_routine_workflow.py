@@ -156,7 +156,7 @@ async def test_a_watch_routine_passes_the_path_as_an_input(rig: Rig) -> None:
     pdf.write_text("x", encoding="utf-8")
     rig.config(
         '[[routine]]\nname = "files"\nworkflow = "pr_digest"\n'
-        f'on = {{ watch = "{inbox}", glob = "*.pdf" }}\n'
+        f'on = {{ watch = "{inbox.as_posix()}", glob = "*.pdf" }}\n'
     )
     [routine] = await rig.scheduler.watched()
     info = pdf.stat()

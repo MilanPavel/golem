@@ -8,7 +8,9 @@ folder, and it must not be where a data source reads, so a source is never writt
 
 from __future__ import annotations
 
+import os
 import re
+import sys
 import tempfile
 from collections.abc import Sequence
 from fnmatch import fnmatchcase
@@ -25,9 +27,19 @@ _SUFFIXES = {
     ".ndjson": "json",
     ".xlsx": "xlsx",
 }
-_SYSTEM_FOLDERS = (
+SYSTEM_FOLDERS = (
     "/etc", "/System", "/private", "/var", "/usr", "/bin", "/sbin", "/dev", "/proc", "/sys",
     "/boot", "/Library", "/Applications",
+    *(  # Windows: where the system and the installed programs live
+        os.environ.get(name, default)
+        for name, default in (
+            ("SystemRoot", r"C:\Windows"),
+            ("ProgramFiles", r"C:\Program Files"),
+            ("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+            ("ProgramData", r"C:\ProgramData"),
+        )
+        if sys.platform == "win32"
+    ),
 )  # fmt: skip
 _WILDCARD = re.compile(r"[*?\[]")
 KNOWN = "golem writes .csv, .parquet, .json, .jsonl and .xlsx files."
@@ -103,7 +115,7 @@ def _check_place(target: Path, shown: str, root: Path | None) -> None:
         allowed.append(root.resolve())
     if any(_within(target, p) for p in allowed):
         return
-    for folder in _SYSTEM_FOLDERS:
+    for folder in SYSTEM_FOLDERS:
         if _within(target, Path(folder)):
             raise DataError(
                 f"{shown} is in a system folder. Pick a folder of your own, "
@@ -115,17 +127,17 @@ def _check_place(target: Path, shown: str, root: Path | None) -> None:
 def _in_source(target: Path, location: str) -> bool:
     """Whether a file at ``target`` would be read by the source at ``location``."""
     try:
-        place = str(Path(location).expanduser())
+        place = Path(location).expanduser().as_posix()  # one separator, so a glob reads the same
         found = _WILDCARD.search(place)
         if found is None:
             real = Path(place).resolve()
             return _within(target, real)
         prefix = place[: found.start()]
         base = Path(prefix) if prefix.endswith("/") else Path(prefix).parent
-        pattern = f"{base.resolve()}/{place[len(str(base)) :].lstrip('/')}"
-        return fnmatchcase(str(target), pattern)
+        pattern = f"{base.resolve().as_posix()}/{place[len(base.as_posix()) :].lstrip('/')}"
+        return fnmatchcase(target.as_posix(), pattern)
     except (OSError, RuntimeError, ValueError):
         return False
 
 
-__all__ = ["FORMATS", "infer_format", "target_path"]
+__all__ = ["FORMATS", "SYSTEM_FOLDERS", "infer_format", "target_path"]
