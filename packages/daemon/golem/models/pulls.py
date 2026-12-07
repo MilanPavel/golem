@@ -58,6 +58,8 @@ _PLAIN_ERRORS: tuple[tuple[str, str, str], ...] = (
 
 def plain_error(model_id: str, raw: str) -> tuple[str, str | None]:
     """``(error, detail)``: plain words for the error, and Ollama's own text when it differs."""
+    if ollama.files_gone(raw):
+        return ollama.FILES_GONE_TEXT, raw
     wanted = raw.strip().lower().rstrip(".")
     for prefix, text, plain in _PLAIN_ERRORS:
         if model_id.lower().startswith(prefix) and wanted == text:

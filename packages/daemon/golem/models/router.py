@@ -566,7 +566,10 @@ class ModelRouter:
         A 404 for a model the server does not list is a model not downloaded,
         which is not mapped here.
         """
-        if getattr(exc, "status_code", None) != 404 or type(exc).__name__ != "ResponseError":
+        if type(exc).__name__ != "ResponseError":
+            return None
+        gone = ollama.files_gone(str(exc))
+        if getattr(exc, "status_code", None) != 404 and not gone:
             return None
         try:
             resolved = self.resolve(profile)
@@ -574,10 +577,14 @@ class ModelRouter:
             return None
         if resolved.provider.kind != "ollama":
             return None
+        name = resolved.provider_name
+        if gone:
+            return ModelUnreachable(
+                ollama.FILES_GONE_RUN_TEXT, provider=name, hint=str(exc), code="model_unreachable"
+            )
         url = _ollama_url(resolved.provider.base_url)
         if not await _lists(url, resolved.model_id):
             return None
-        name = resolved.provider_name
         if ollama.is_local(url) and not ollama.installed():
             return ModelUnreachable(
                 ollama.STRAY_MESSAGE, provider=name, hint=ollama.STRAY_HINT, code="not_installed"
