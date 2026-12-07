@@ -66,6 +66,8 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "notifications.set": "browser",
     "ollama.settings.get": "browser",
     "ollama.settings.set": "browser",
+    "omlx.settings.get": "browser",
+    "omlx.settings.set": "browser",
     "routing.get": "browser",
     "routing.set": "browser",
     "trace.get": "device",

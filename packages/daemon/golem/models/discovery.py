@@ -51,6 +51,8 @@ from golem.models.errors import ModelUnreachable
 from golem.models.keys import KeyStoreError
 from golem.models.locality import is_engine, is_local
 from golem.models.ollama import LocalServers
+from golem.models.omlx_server import OmlxServer
+from golem.models.omlx_server import app_running as omlx_app_running
 from golem.models.router import (
     GOOGLE_BASE_URL,
     OLLAMA_BASE_URL,
@@ -918,10 +920,25 @@ class ModelDiscovery:
         base = provider.base_url or OMLX_BASE_URL
         state = await OMLX.read_state(base, transport=self._transport)
         running = state is not None
-        has_app = await asyncio.to_thread(omlx.app_installed)
         installed = running or await asyncio.to_thread(omlx.installed)
-        managed: Literal["app", "golem", "none"] = "app" if running and has_app else "none"
-        return EngineStatus("omlx", omlx.available(), installed, running, None, managed)
+        server = self._omlx_server(base)
+        owner = None if server is None else server.owner
+        if running and server is not None:
+            await server.probe()
+            owner = server.owner
+        managed: Literal["app", "golem", "none"] = "none"
+        if running and owner == "golem":
+            managed = "golem"
+        elif running and owner != "golem" and await asyncio.to_thread(omlx_app_running):
+            managed = "app"
+        version = None if server is None else await server.version()
+        return EngineStatus("omlx", omlx.available(), installed, running, version, managed)
+
+    def _omlx_server(self, base: str) -> OmlxServer | None:
+        """The server golem manages at ``base``, or None when nothing manages it here."""
+        if self.local is None or self.local.omlx is None:
+            return None
+        return self.local.omlx.get("omlx", base)
 
     async def _ollama(self, name: str, provider: Provider) -> _ProviderResult:
         base = (provider.base_url or OLLAMA_BASE_URL).rstrip("/").removesuffix("/v1")

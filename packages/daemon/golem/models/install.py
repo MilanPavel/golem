@@ -77,7 +77,7 @@ class Process(Protocol):
 Spawn = Callable[[str, list[str], Mapping[str, str]], Awaitable[Process]]
 
 
-async def _spawn(command: str, args: list[str], env: Mapping[str, str]) -> Process:
+async def spawn_brew(command: str, args: list[str], env: Mapping[str, str]) -> Process:
     return await asyncio.create_subprocess_exec(
         command,
         *args,
@@ -126,7 +126,7 @@ class BrewInstaller:
         no_brew: str,
         broadcast: Broadcast | None = None,
         find: Callable[[], str | None] = find_brew,
-        spawn: Spawn = _spawn,
+        spawn: Spawn = spawn_brew,
         env: Mapping[str, str] | None = None,
         stop_grace: float = _STOP_GRACE,
     ) -> None:
@@ -222,7 +222,7 @@ class OllamaInstaller(BrewInstaller):
         broadcast: Broadcast | None = None,
         find: Callable[[], str | None] = find_brew,
         installed: Callable[[], bool] = ollama.installed,
-        spawn: Spawn = _spawn,
+        spawn: Spawn = spawn_brew,
         env: Mapping[str, str] | None = None,
         stop_grace: float = _STOP_GRACE,
     ) -> None:
@@ -256,7 +256,7 @@ def runtime_installer(
     *,
     broadcast: Broadcast | None = None,
     find: Callable[[], str | None] = find_brew,
-    spawn: Spawn = _spawn,
+    spawn: Spawn = spawn_brew,
     env: Mapping[str, str] | None = None,
     stop_grace: float = _STOP_GRACE,
 ) -> BrewInstaller:

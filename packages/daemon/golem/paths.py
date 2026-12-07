@@ -161,6 +161,11 @@ class GolemPaths:
         return self.logs_dir / "ollama.log"
 
     @property
+    def omlx_log_file(self) -> Path:
+        """What an ``omlx serve`` that golem started prints."""
+        return self.logs_dir / "omlx.log"
+
+    @property
     def cache_dir(self) -> Path:
         return self.home / "cache"
 

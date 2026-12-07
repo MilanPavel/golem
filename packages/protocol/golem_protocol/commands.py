@@ -5315,6 +5315,60 @@ class OllamaSettingsSetResult(BaseModel):
     values: OllamaSettingsValues | None = None
 
 
+class OmlxSettingsGetParams(BaseModel):
+    """``omlx.settings.get``. The ``[omlx]`` settings as golem uses them, and what oMLX's own
+    settings file says about concurrency and its models folder."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class OmlxSettingsValues(BaseModel):
+    """``[omlx]``. ``running`` is true when a server answers on ``base_url`` and
+    ``started_by_golem`` when golem started it. ``at_once`` and ``models_dir`` are read from
+    ``~/.omlx/settings.json`` and are null when that file does not say. golem never writes them."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    base_url: str
+    port: int
+    api_key_env: str | None = None
+    start: Literal["auto", "manual"]
+    idle_stop_minutes: int
+    started_by_golem: bool
+    running: bool
+    at_once: int | None = None
+    models_dir: str | None = None
+
+
+class OmlxSettingsSetParams(BaseModel):
+    """``omlx.settings.set``. Change keys of ``[omlx]`` in the user's ``config.toml``.
+
+    Only the keys sent change, and the file keeps its comments. Every value is checked first,
+    and when any is wrong nothing is written. A change takes effect at the next start of the
+    server; one golem started keeps running with the old port. An empty ``api_key_env`` is
+    wrong: send ``api_key_env`` only to set it.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    base_url: str | None = None
+    port: int | None = None
+    api_key_env: str | None = None
+    start: Literal["auto", "manual"] | None = None
+    idle_stop_minutes: int | None = None
+
+
+class OmlxSettingsSetResult(BaseModel):
+    """``ok`` is false when a value was wrong, and the file is then untouched. ``values`` is
+    what ``omlx.settings.get`` would now answer, set when ``ok``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ok: bool
+    errors: list[ConfigError] = Field(default_factory=list[ConfigError])
+    values: OmlxSettingsValues | None = None
+
+
 class RoutingGetParams(BaseModel):
     """``routing.get``. The routing, budget and context settings as golem uses them."""
 
@@ -5977,16 +6031,20 @@ class OllamaInstallCancelResult(BaseModel):
 
 
 class OllamaInstallOutput(BaseModel):
-    """Output from ``brew install ollama`` as it came, carriage returns included."""
+    """Output from ``brew install`` as it came, carriage returns included. ``engine`` is the
+    engine being installed: ``ollama`` unless an ``engine.install`` named another."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     text: str
+    engine: EngineId = "ollama"
 
 
 class EngineInstallParams(BaseModel):
     """``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``
-    for ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``."""
+    for ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``, both with
+    the ``engine`` that is being installed. An error says why when this Mac cannot run the engine
+    or Homebrew is missing."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -6024,12 +6082,14 @@ class KeychainWait(BaseModel):
 
 
 class OllamaInstallDone(BaseModel):
-    """The install ended. ``reason`` says why when it ``failed``."""
+    """The install ended. ``reason`` says why when it ``failed``. ``engine`` is the engine that
+    was installed: ``ollama`` unless an ``engine.install`` named another."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     outcome: Literal["installed", "failed", "stopped"]
     reason: str | None = None
+    engine: EngineId = "ollama"
 
 
 class OllamaStartParams(BaseModel):
@@ -9431,6 +9491,10 @@ __all__ = [
     "OllamaSettingsValues",
     "OllamaStartParams",
     "OllamaStartResult",
+    "OmlxSettingsGetParams",
+    "OmlxSettingsSetParams",
+    "OmlxSettingsSetResult",
+    "OmlxSettingsValues",
     "PairState",
     "PairingDevice",
     "PendingItem",

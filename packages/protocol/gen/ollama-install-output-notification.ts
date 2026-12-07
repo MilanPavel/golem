@@ -2,6 +2,7 @@
 
 export type Jsonrpc = '2.0';
 export type Method = 'ollama.install.output';
+export type Engine = 'ollama' | 'omlx';
 export type Text = string;
 
 /**
@@ -13,11 +14,13 @@ export interface OllamaInstallOutputNotification {
   params: OllamaInstallOutput;
 }
 /**
- * Output from ``brew install ollama`` as it came, carriage returns included.
+ * Output from ``brew install`` as it came, carriage returns included. ``engine`` is the
+ * engine being installed: ``ollama`` unless an ``engine.install`` named another.
  *
  * This interface was referenced by `OllamaInstallOutputNotification`'s JSON-Schema
  * via the `definition` "OllamaInstallOutput".
  */
 export interface OllamaInstallOutput {
+  engine?: Engine;
   text: Text;
 }

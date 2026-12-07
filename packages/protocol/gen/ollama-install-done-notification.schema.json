@@ -2,8 +2,17 @@
   "$defs": {
     "OllamaInstallDone": {
       "additionalProperties": false,
-      "description": "The install ended. ``reason`` says why when it ``failed``.",
+      "description": "The install ended. ``reason`` says why when it ``failed``. ``engine`` is the engine that\nwas installed: ``ollama`` unless an ``engine.install`` named another.",
       "properties": {
+        "engine": {
+          "default": "ollama",
+          "enum": [
+            "ollama",
+            "omlx"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
         "outcome": {
           "enum": [
             "installed",

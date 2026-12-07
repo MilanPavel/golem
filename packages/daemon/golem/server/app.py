@@ -61,6 +61,7 @@ from golem.models.install import RUNTIMES, OllamaInstaller, runtime_installer
 from golem.models.keys import ProviderKeys
 from golem.models.ollama import LocalServer, LocalServers, ServerState
 from golem.models.ollama_library import OllamaLibrary
+from golem.models.omlx_server import OmlxInstaller, OmlxServers
 from golem.models.pulls import PullManager
 from golem.models.router import ModelConfigError, ModelRouter
 from golem.models.scores import Scores
@@ -309,6 +310,14 @@ class DaemonApp:
                 ollama_settings, log_file=self.paths.ollama_log_file, run_dir=self.paths.run_dir
             )
             local.listener = self._server_changed
+            if local.omlx is None:
+                local.omlx = OmlxServers(
+                    settings.omlx
+                    if self.caps.local_models
+                    else settings.omlx.model_copy(update={"start": "manual"}),
+                    log_file=self.paths.omlx_log_file,
+                    run_dir=self.paths.run_dir,
+                )
             self.state.local_servers = local
             home = self.paths.home
             self.state.skills = SkillRegistry(
@@ -731,6 +740,7 @@ class DaemonApp:
                     parts=self._eval_parts_with_local(),
                 )
                 self.state.installer = OllamaInstaller(broadcast=self._broadcast)
+                self.state.omlx_installer = OmlxInstaller(broadcast=self._broadcast)
                 self.state.runtimes = {
                     name: runtime_installer(name, broadcast=self._broadcast) for name in RUNTIMES
                 }
@@ -803,6 +813,9 @@ class DaemonApp:
             if self.state.installer is not None:
                 await self.state.installer.aclose()
             self.state.installer = None
+            if self.state.omlx_installer is not None:
+                await self.state.omlx_installer.aclose()
+            self.state.omlx_installer = None
             for runtime in self.state.runtimes.values():
                 await runtime.aclose()
             self.state.runtimes = {}
@@ -1420,10 +1433,13 @@ def _apply_ollama_settings(
     restarts for a new ``parallel`` the next time a call finds it unused. The lines of the
     dispatcher get the new slot count at once."""
     try:
-        settings = load_settings(home=home, project_dir=home).ollama
+        loaded = load_settings(home=home, project_dir=home)
     except (OSError, ValueError):
         log.debug("config.toml does not load; the local servers keep their settings")
         return
+    settings = loaded.ollama
+    if local.omlx is not None and loaded.omlx != local.omlx.settings:
+        local.omlx.settings = loaded.omlx
     if settings != local.settings:
         if dispatch is not None and settings.fixed_parallel != local.settings.fixed_parallel:
             dispatch.set_local_slots(settings.fixed_parallel)
