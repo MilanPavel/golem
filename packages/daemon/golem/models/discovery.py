@@ -71,6 +71,10 @@ ProviderStatus = Literal["ready", "needs_key", "server_down", "not_installed", "
 REMOTE_MAX_AGE_SECONDS = 24 * 3600
 # How long a listing waits for the key store (the Keychain may be asking the user a question).
 KEYS_WAIT_SECONDS = 1.0
+
+# A stored key that was not read: the provider has one, its live list waits for a request
+# or a refresh. Never sent anywhere; it only says "there is a key".
+_STORED = ""
 _OLLAMA_TIMEOUT = 1.5
 _REMOTE_TIMEOUT = 10.0
 _ANTHROPIC_URL = "https://api.anthropic.com/v1"
@@ -265,6 +269,8 @@ class ModelDiscovery:
         self._keys_wait = keys_wait
         # The key read in flight, if one is still waiting on the Keychain.
         self._keys_read: asyncio.Task[dict[str, str | None]] | None = None
+        # The providers whose stored key that read was asked to read.
+        self._keys_live: frozenset[str] = frozenset()
         # Set by the server too, so a discovery made elsewhere shares its book.
         self.speeds = speeds
         # Set by the server once the database is open.
@@ -458,7 +464,10 @@ class ModelDiscovery:
         providers = router.providers()
         profiles = router.profiles()
         default = router.default
-        keys, unknown = await self._read_keys(router, providers)
+        # A stored key is read only for a provider that is asked for: a refresh, the live
+        # "show all" list, or a provider that a request already read the key of.
+        live = frozenset(providers) if refresh or show_all else frozenset(router.requested)
+        keys, unknown = await self._read_keys(router, providers, live)
         self._refresh_prices(refresh)
         referenced = _referenced_providers(router, profiles, default)
         probes: dict[str, asyncio.Task[_ProviderResult]] = {}
@@ -472,6 +481,8 @@ class ModelDiscovery:
                     probes[name] = asyncio.create_task(self._ollama(name, provider))
                 else:
                     states[name] = ListedProvider(name, "unlisted")
+            elif keys.get(name) == _STORED:
+                probes[name] = asyncio.create_task(self._stored_models(name))
             elif keys.get(name) is not None or (
                 provider.api_key_env is None and name in referenced
             ):
@@ -524,7 +535,7 @@ class ModelDiscovery:
         )
 
     async def _read_keys(
-        self, router: ModelRouter, providers: dict[str, Provider]
+        self, router: ModelRouter, providers: dict[str, Provider], live: frozenset[str]
     ) -> tuple[dict[str, str | None], frozenset[str]]:
         """Every provider's key, and the providers whose key is not known yet.
 
@@ -533,10 +544,11 @@ class ModelDiscovery:
         are unknown (and the read goes on, so the next listing finds it cached).
         """
         read = self._keys_read
-        if read is None or read.done():
-            read = asyncio.ensure_future(asyncio.to_thread(_keys, router, providers))
+        if read is None or read.done() or self._keys_live != live:
+            read = asyncio.ensure_future(asyncio.to_thread(_keys, router, providers, live))
             read.add_done_callback(_quiet)
             self._keys_read = read
+            self._keys_live = live
         await asyncio.wait({read}, timeout=self._keys_wait)
         if read.done():
             self._keys_read = None
@@ -987,6 +999,23 @@ class ModelDiscovery:
             return _ProviderResult(found=cached.models, stale=True)
         return _ProviderResult(found=fresh.models)
 
+    async def _stored_models(self, name: str) -> _ProviderResult:
+        """A provider with a stored key, listed without reading it.
+
+        What was fetched before (in memory or on disk), else the catalog's own models. The
+        live list, and so the key read, waits for a request, a refresh or "show all".
+        """
+        cached = self._remote.get(name) or self._read_cache(name)
+        if cached is not None:
+            return _ProviderResult(found=cached.models)
+        return _ProviderResult(
+            found=[
+                _Found(model_id=entry.ref.partition("/")[2], tools=True)
+                for entry in self._hosted
+                if entry.provider == name
+            ]
+        )
+
     async def check_key(self, name: str, key: str) -> int:
         """How many models ``key`` opens at provider ``name``, by listing them with it.
 
@@ -1275,8 +1304,19 @@ def _quiet(task: asyncio.Future[Any]) -> None:
         task.exception()
 
 
-def _keys(router: ModelRouter, providers: dict[str, Provider]) -> dict[str, str | None]:
-    return {name: router.api_key(name) for name in providers}
+def _keys(
+    router: ModelRouter, providers: dict[str, Provider], live: frozenset[str]
+) -> dict[str, str | None]:
+    """Each provider's key. A stored key is read only for the names in ``live``; for the rest
+    it is :data:`_STORED` when there is one (asked without reading it), else None."""
+    keys: dict[str, str | None] = {}
+    for name, provider in providers.items():
+        env = "" if provider.api_key_env is None else os.environ.get(provider.api_key_env, "")
+        if provider.kind == "ollama" or name in live or env.strip():
+            keys[name] = router.api_key(name)
+        else:
+            keys[name] = _STORED if router.has_key(name) else None
+    return keys
 
 
 def _referenced_providers(
