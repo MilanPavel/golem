@@ -8,7 +8,14 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from golem.secrets import SERVICE, KeychainSecrets, SecretStore, SecretStoreError, check_name
+from golem.secrets import (
+    SERVICE,
+    KeychainSecrets,
+    SecretStore,
+    SecretStoreError,
+    check_name,
+    is_stored,
+)
 
 KeyStoreError = SecretStoreError
 
@@ -31,6 +38,10 @@ class ProviderKeys:
 
     def get(self, provider: str) -> str | None:
         return self._secrets.get(_name(provider))
+
+    def has(self, provider: str) -> bool:
+        """Whether there is a key. The Keychain answers from attributes, no password prompt."""
+        return is_stored(self._secrets, _name(provider))
 
     def set(self, provider: str, key: str) -> None:
         self._secrets.set(_name(provider), key)
@@ -61,6 +72,9 @@ class MemoryKeyStore:
 
     def get(self, provider: str) -> str | None:
         return self.keys.get(provider)
+
+    def has(self, provider: str) -> bool:
+        return bool(self.keys.get(provider))
 
     def set(self, provider: str, key: str) -> None:
         self.keys[provider] = key

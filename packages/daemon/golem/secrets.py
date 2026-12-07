@@ -109,6 +109,19 @@ class SecretStore(Protocol):
         ...
 
 
+def is_stored(store: object, name: str) -> bool:
+    """Whether ``store`` has ``name``, without reading the value where the store can tell.
+
+    A list or a status only needs this. A store with ``has`` answers from the item's
+    attributes (the macOS Keychain never asks for a password then); a store without
+    one is read, as before.
+    """
+    has = getattr(store, "has", None)
+    if callable(has):
+        return bool(has(name))
+    return bool(store.get(name))  # type: ignore[attr-defined]
+
+
 def resolve(ref: str, store: SecretStore) -> str:
     """The secret a :data:`SecretRef` names. Raises :class:`SecretMissingError`."""
     name = ref_name(ref)
@@ -209,6 +222,12 @@ class KeychainSecrets:
             return None
         return out.removesuffix("\n")
 
+    def _security_has(self, name: str) -> bool:
+        # No ``-w``: ``security`` prints the item's attributes, never its secret, and
+        # macOS never asks for a password for that, whichever build stored the item.
+        code, _ = self._security_run(f"find-generic-password {self._item(name)}")
+        return code != _NOT_FOUND
+
     def _security_set(self, name: str, value: str) -> None:
         command = f"add-generic-password -U {self._item(name)} -w {_quote(value)}"
         self._security_run(command, secret=True)
@@ -233,6 +252,10 @@ class KeychainSecrets:
             return self._cache[name]
         with self._watch(name):
             if self._security and self._needs_claim(name):
+                if not self._security_has(name):
+                    # Nothing to claim, and nothing to ask the user about.
+                    self._cache[name] = None
+                    return None
                 # An item an earlier build stored belongs to that build. Read it
                 # once the old way, then move it to ``security``.
                 value = self._keyring_get(name)
@@ -243,6 +266,18 @@ class KeychainSecrets:
                 value = self._security_get(name) if self._security else self._keyring_get(name)
                 self._cache[name] = value
         return value
+
+    def has(self, name: str) -> bool:
+        """Whether the store has ``name``. On macOS this never reads the secret.
+
+        It does not claim an old item either: that waits for the first real read.
+        Off macOS ``keyring`` has no attribute-only lookup, so it reads there.
+        """
+        if name in self._cache:
+            return bool(self._cache[name])
+        if self._security:
+            return self._security_has(name)
+        return bool(self.get(name))
 
     @contextlib.contextmanager
     def _watch(self, name: str) -> Generator[None]:
@@ -369,6 +404,9 @@ class MemorySecrets:
     def get(self, name: str) -> str | None:
         return self.secrets.get(check_name(name))
 
+    def has(self, name: str) -> bool:
+        return bool(self.secrets.get(check_name(name)))
+
     def set(self, name: str, value: str) -> None:
         self.secrets[check_name(name)] = value
 
@@ -454,6 +492,9 @@ class EnvSecrets:
             return value
         return self._environ.get(self.variable(name)) or None
 
+    def has(self, name: str) -> bool:
+        return self.locate(name).source != "missing"
+
     def set(self, name: str, value: str) -> None:
         check_name(name)
         raise SecretStoreError(
@@ -494,6 +535,7 @@ __all__ = [
     "SecurityRunner",
     "account",
     "check_name",
+    "is_stored",
     "reads_environment",
     "ref_name",
     "resolve",

@@ -191,6 +191,9 @@ async def test_a_blocked_key_read_does_not_hold_the_facts(monkeypatch: pytest.Mo
             release.wait(10)
             return super().get(provider)
 
+        def has(self, provider: str) -> bool:
+            return self.get(provider) is not None
+
     monkeypatch.setattr("golem.models.facts.KEYS_WAIT_SECONDS", 0.1)
     source = ListedFacts(
         _Discovery([]),

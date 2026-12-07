@@ -65,6 +65,9 @@ class BrokenKeys(MemoryKeyStore):
     def get(self, provider: str) -> str | None:
         raise KeyStoreError("keychain is unavailable: locked")
 
+    def has(self, provider: str) -> bool:
+        raise KeyStoreError("keychain is unavailable: locked")
+
 
 def _home(tmp_path: Path, config: str | None = None) -> GolemPaths:
     paths = resolve_paths(tmp_path / "home")
