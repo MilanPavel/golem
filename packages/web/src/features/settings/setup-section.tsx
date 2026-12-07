@@ -4,6 +4,7 @@ import { useConnection } from "../../store/connection-context.tsx";
 import { useNavigate, useSetupStatus } from "../../store/page-context.tsx";
 import { Button } from "../../ui/button.tsx";
 import { openModelDialog } from "../models/index.ts";
+import { readDesktopFacts } from "../setup/about-details.ts";
 import { HeroCard, PathsGrid } from "../setup/info-parts.tsx";
 import { SetupFormView } from "../setup/setup-form.tsx";
 import { ToolsOfferView } from "../setup/tools-offer.tsx";
@@ -121,6 +122,8 @@ export function SetupSection() {
         <HeroCard
           install={status.data.install}
           fallbackVersion={connection.daemonVersion ?? ""}
+          dataFolder={status.data.paths?.home ?? null}
+          app={readDesktopFacts()}
           checkedAt={status.dataUpdatedAt}
           checking={actions.state.running === "check" && actions.state.from === HERO}
           busy={actions.state.running !== null}
