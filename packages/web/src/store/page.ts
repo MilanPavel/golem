@@ -245,6 +245,9 @@ export type PageClient = Pick<
   | "startOllama"
   | "installOllama"
   | "cancelOllamaInstall"
+  | "installEngine"
+  | "cancelEngineInstall"
+  | "startEngine"
   | "onOllamaInstall"
   | "respondApproval"
   | "respondHelpers"
@@ -602,6 +605,12 @@ export type PageActions = {
   installOllama(onEvent: (event: InstallEvent) => void): Promise<"started" | "no_brew">;
   /** Stops the install the daemon is running. */
   cancelOllamaInstall(): Promise<void>;
+  /** Starts a local engine. True when it answers afterwards. Rejects with the daemon's words. */
+  startEngine(engine: "ollama" | "omlx"): Promise<boolean>;
+  /** Installs a local engine with Homebrew, as `installOllama` does for Ollama. */
+  installEngine(engine: "ollama" | "omlx", onEvent: (event: InstallEvent) => void): Promise<"started" | "no_brew">;
+  /** Stops that engine's install. */
+  cancelEngineInstall(engine: "ollama" | "omlx"): Promise<void>;
 };
 
 /** What each query key fetches. */
@@ -1584,6 +1593,30 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       },
       async cancelOllamaInstall() {
         await client.cancelOllamaInstall();
+      },
+      async startEngine(engine) {
+        const { running } = await client.startEngine(engine);
+        void queryClient.invalidateQueries({ queryKey: MODEL_LIST_KEY });
+        void queryClient.invalidateQueries({ queryKey: SETUP_STATUS_KEY });
+        return running;
+      },
+      async installEngine(engine, onEvent) {
+        const off = client.onOllamaInstall((update) => {
+          const event = installEventOf(update);
+          if (event.kind !== "output") off();
+          onEvent(event);
+        });
+        try {
+          await client.installEngine(engine);
+          return "started";
+        } catch (error) {
+          off();
+          if (error instanceof RpcError && error.code === OLLAMA_FAILED && error.data?.["no_brew"] === true) return "no_brew";
+          throw error;
+        }
+      },
+      async cancelEngineInstall(engine) {
+        await client.cancelEngineInstall(engine);
       },
     },
     acquire(id) {

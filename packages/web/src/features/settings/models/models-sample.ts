@@ -2,6 +2,7 @@ import type { AuthKeyStatus } from "../../../store/keys.ts";
 import type { HfFilesResult, HfSearchResult, ListedModel, ModelListResult, OllamaLibraryResult } from "../../../store/models.ts";
 import type { OllamaSettingsValues } from "../../../store/notifications.ts";
 import type { PullsSnapshot } from "../../../store/pulls.ts";
+import type { EngineActions } from "../../setup/use-engine-actions.ts";
 import type { SetupActions } from "../../setup/use-setup-actions.ts";
 import type { ModelsActions, ModelsViewProps } from "./models-view.tsx";
 
@@ -17,6 +18,40 @@ const local = (name: string, label: string, size: number, fields: Partial<Listed
   tools: true,
   ...fields,
 });
+
+const mlx = (name: string, label: string, size: number, fields: Partial<ListedModel> = {}): ListedModel => ({
+  ref: `omlx/${name}`,
+  label,
+  provider: "omlx",
+  source: "installed",
+  status: "ready",
+  tier: "local",
+  size_gb: size,
+  price: { input: 0, output: 0 },
+  tools: true,
+  ...fields,
+});
+
+/** oMLX's models on a Mac where it runs. */
+export const OMLX_MODELS: ListedModel[] = [
+  mlx("Qwen3-8B-4bit", "Qwen3 · 8B · 4-bit", 4.6, { starred: true }),
+  mlx("Qwen3-30B-A3B-4bit", "Qwen3 · 30B-A3B · 4-bit", 17, { starred: true }),
+  mlx("Llama-3.2-3B-Instruct-4bit", "Llama 3.2 · 3B · 4-bit", 1.8),
+  mlx("bge-small-en-v1.5-4bit", "Embeddings, not for chat", 0.1, { tools: false }),
+];
+
+/** What `setup.engines` says of oMLX in each state. Ollama comes first, as the daemon lists it. */
+type OmlxEngine = "unavailable" | "not_installed" | "stopped" | "running" | "running_app";
+export const omlxEngines = (state: OmlxEngine): NonNullable<ModelListResult["setup"]["engines"]> => [
+  { id: "ollama", available: true, installed: true, running: true, managed_by: "golem" },
+  state === "unavailable"
+    ? { id: "omlx", available: false, installed: false, running: false, managed_by: "none" }
+    : state === "not_installed"
+      ? { id: "omlx", available: true, installed: false, running: false, managed_by: "none" }
+      : state === "stopped"
+        ? { id: "omlx", available: true, installed: true, running: false, version: "0.8.5", managed_by: "none" }
+        : { id: "omlx", available: true, installed: true, running: true, version: "0.8.5", managed_by: state === "running_app" ? "app" : "golem" },
+];
 
 const hosted = (provider: string, name: string, label: string, input: number, output: number, fields: Partial<ListedModel> = {}): ListedModel => ({
   ref: `${provider}/${name}`,
@@ -100,6 +135,13 @@ export const IDLE_SETUP: SetupActions = {
   checkAgain: () => undefined,
 };
 
+export const engineState = (state: Partial<EngineActions["state"]>): EngineActions => ({
+  state: { running: null, output: "", noBrew: false, error: null, from: null, ...state },
+  install: () => undefined,
+  cancelInstall: () => undefined,
+  start: () => undefined,
+});
+
 export const NO_ACTIONS: ModelsActions = {
   makeDefault: () => Promise.resolve(),
   star: () => Promise.resolve(),
@@ -182,11 +224,20 @@ export const MODELS_CASES: ModelsCase[] = [
   { label: "First run", listing: listing(MODELS.filter((model) => model.provider === "ollama")), keys: NO_KEYS, ollama: OLLAMA_VALUES },
   { label: "Default gone", listing: { ...listing(MODELS), default: "ollama/qwen3.8:72b" }, keys: TWO_KEYS, ollama: OLLAMA_VALUES },
   { label: "No default", listing: { ...listing(MODELS), default: null }, keys: TWO_KEYS, ollama: OLLAMA_VALUES },
-  { label: "oMLX", listing: listing(MODELS), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "omlx" } },
+  { label: "oMLX not installed", listing: listing(MODELS, { engines: omlxEngines("not_installed") }), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "omlx" } },
+  { label: "oMLX not installed, installing", listing: listing(MODELS, { engines: omlxEngines("not_installed") }), keys: TWO_KEYS, ollama: OLLAMA_VALUES, omlx: engineState({ running: "install", output: "==> Fetching jundot/omlx/omlx\n==> Pouring omlx\n" }), initial: { selected: "omlx" } },
+  { label: "oMLX not installed, no Homebrew", listing: listing(MODELS, { engines: omlxEngines("not_installed") }), keys: TWO_KEYS, ollama: OLLAMA_VALUES, omlx: engineState({ noBrew: true }), initial: { selected: "omlx" } },
+  { label: "oMLX stopped", listing: listing(MODELS, { engines: omlxEngines("stopped") }), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "omlx" } },
+  { label: "oMLX stopped, the daemon refused", listing: listing(MODELS, { engines: omlxEngines("stopped") }), keys: TWO_KEYS, ollama: OLLAMA_VALUES, omlx: engineState({ error: { action: "start", text: "oMLX is not set up from golem yet." } }), initial: { selected: "omlx" } },
+  { label: "oMLX running", listing: listing([...MODELS, ...OMLX_MODELS], { engines: omlxEngines("running") }), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "omlx" } },
+  { label: "oMLX running in the app", listing: listing([...MODELS, ...OMLX_MODELS], { engines: omlxEngines("running_app") }), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "omlx" } },
+  { label: "oMLX running, no models", listing: listing(MODELS, { engines: omlxEngines("running") }), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "omlx" } },
+  { label: "oMLX on a Mac that cannot run it", listing: listing(MODELS, { engines: omlxEngines("unavailable") }), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "omlx" } },
 ];
 
 /** The sheets, each over the page. They are tested apart from the gallery, since a sheet covers the page. */
 export const SHEET_CASES: { label: string; props: ModelsCase }[] = [
+  { label: "oMLX settings", props: { label: "", listing: listing([...MODELS, ...OMLX_MODELS], { engines: omlxEngines("running") }), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "omlx", sheet: "omlx" } } },
   { label: "Ollama settings", props: { label: "", listing: listing(MODELS), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "ollama", sheet: "settings" } } },
   { label: "Ollama settings, started outside golem", props: { label: "", listing: listing(MODELS), keys: TWO_KEYS, ollama: { ...OLLAMA_VALUES, started_by_golem: false }, initial: { selected: "ollama", sheet: "settings" } } },
   { label: "Replace or remove a key", props: { label: "", listing: listing(MODELS), keys: TWO_KEYS, ollama: OLLAMA_VALUES, initial: { selected: "anthropic", sheet: "key" } } },

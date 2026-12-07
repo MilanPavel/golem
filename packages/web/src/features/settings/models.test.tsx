@@ -8,7 +8,7 @@ import { createPage } from "../../store/page.ts";
 import { PageProvider } from "../../store/page-context.tsx";
 import { fakeClient, fakeFrame } from "../../store/test-support.ts";
 import { closePalette } from "../palette/index.ts";
-import { HF_FILES, HF_RESULTS, LIBRARY_RESULTS, OLLAMA_VALUES, SAMPLE_LISTING, TWO_KEYS } from "./models/models-sample.ts";
+import { HF_FILES, HF_RESULTS, LIBRARY_RESULTS, OLLAMA_VALUES, OMLX_MODELS, SAMPLE_LISTING, TWO_KEYS, omlxEngines } from "./models/models-sample.ts";
 import { closeModelDialog } from "../models/index.ts";
 import { settingsContextStore } from "./index.ts";
 
@@ -56,7 +56,6 @@ test("the list has All starred models, then On this Mac, Hosted and Not set up",
   expect(names).toEqual([
     "All starred models, 5",
     "Ollama, 2 of 4 starred",
-    "oMLX, later",
     "OpenAI, 1 of 3 starred",
     "Anthropic, 2 of 3 starred",
     "DeepSeek, set up",
@@ -179,11 +178,45 @@ test("a provider without a key shows the steps, with its command and variable, a
   expect(within(xai).getByText("golem auth set xai")).toBeTruthy();
 });
 
-test("oMLX says support is planned and nothing more", async () => {
-  const { user } = mount();
-  await user.click(await screen.findByRole("button", { name: "oMLX, later" }));
-  expect(await screen.findByText(/golem can't use oMLX yet\./)).toBeTruthy();
-  expect(screen.getByText("Support is planned.")).toBeTruthy();
+const withOmlx = (state: Parameters<typeof omlxEngines>[0], models = OMLX_MODELS) => ({
+  ...SAMPLE_LISTING,
+  models: [...SAMPLE_LISTING.models, ...models],
+  setup: { ...SAMPLE_LISTING.setup, engines: omlxEngines(state) },
+});
+
+test("a Mac that cannot run oMLX has no oMLX row", async () => {
+  mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("unavailable"));
+  const list = await providers();
+  expect(list.queryByRole("button", { name: /^oMLX/ })).toBeNull();
+});
+
+test("oMLX not installed offers Install oMLX, which asks the daemon for omlx, and a link to omlx.ai", async () => {
+  const { fake, user } = mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("not_installed", []));
+  await user.click(await screen.findByRole("button", { name: "oMLX, not installed" }));
+  expect(await screen.findByText("Not installed")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "or get the app at omlx.ai" }).getAttribute("href")).toBe("https://omlx.ai");
+  await user.click(screen.getByRole("button", { name: "Install oMLX" }));
+  expect(fake.raw.installEngine).toHaveBeenCalledWith("omlx");
+});
+
+test("oMLX stopped starts with Start oMLX, and shows the daemon's refusal in the page", async () => {
+  const { fake, user } = mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("stopped", []));
+  fake.raw.startEngine.mockRejectedValue(new Error("oMLX is not set up from golem yet."));
+  await user.click(await screen.findByRole("button", { name: "oMLX, stopped" }));
+  await user.click(await screen.findByRole("button", { name: "Start oMLX" }));
+  expect(fake.raw.startEngine).toHaveBeenCalledWith("omlx");
+  expect((await screen.findByRole("alert")).textContent).toContain("not set up from golem yet");
+});
+
+test("oMLX running lists its models, and the app says who runs it", async () => {
+  const { user } = mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("running_app"));
+  await user.click(await screen.findByRole("button", { name: "oMLX, 2 of 4 starred" }));
+  expect(await screen.findByText("On this Mac · already running · the oMLX app")).toBeTruthy();
+  const table = await screen.findByRole("table", { name: "oMLX models" });
+  expect(within(table).getAllByRole("row")).toHaveLength(5);
+  await user.click(screen.getByRole("button", { name: "oMLX settings" }));
+  const sheet = await screen.findByRole("dialog", { name: "oMLX settings" });
+  expect(within(sheet).getByDisplayValue("~/.omlx/models")).toBeTruthy();
 });
 
 test("Ollama lists its models on this Mac with speed, and Remove names what the default falls back to", async () => {

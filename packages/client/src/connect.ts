@@ -887,6 +887,12 @@ export interface GolemClient {
   cancelOllamaInstall(): Promise<OllamaInstallCancelResult>;
   /** Start the local Ollama now. `running` is false when golem may not start it. */
   startOllama(): Promise<OllamaStartResult>;
+  /** `engine.install`: installs a local engine with Homebrew. Its output reaches {@link GolemClient.onOllamaInstall}. */
+  installEngine(engine: "ollama" | "omlx"): Promise<OllamaInstallResult>;
+  /** `engine.install_cancel`: stops that engine's install. */
+  cancelEngineInstall(engine: "ollama" | "omlx"): Promise<OllamaInstallCancelResult>;
+  /** `engine.start`: starts a local engine now. `running` is false when golem may not start it. */
+  startEngine(engine: "ollama" | "omlx"): Promise<OllamaStartResult>;
   /** `ollama.install.output` and `ollama.install.done`, from any client's install. */
   onOllamaInstall(listener: (update: OllamaInstallUpdate) => void): () => void;
   /** `keychain.wait`: a Keychain read is waiting on macOS, most likely its dialog, or it ended. */
@@ -3039,6 +3045,30 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       const result = await call("ollama.start", {});
       if (!isRecord(result) || typeof result["running"] !== "boolean") {
         throw new Error("invalid ollama.start result");
+      }
+      return { running: result["running"] };
+    },
+    async installEngine(engine: "ollama" | "omlx"): Promise<OllamaInstallResult> {
+      await ready;
+      const result = await call("engine.install", { engine });
+      if (!isRecord(result) || typeof result["started"] !== "boolean") {
+        throw new Error("invalid engine.install result");
+      }
+      return { started: result["started"] };
+    },
+    async cancelEngineInstall(engine: "ollama" | "omlx"): Promise<OllamaInstallCancelResult> {
+      await ready;
+      const result = await call("engine.install_cancel", { engine });
+      if (!isRecord(result) || typeof result["cancelled"] !== "boolean") {
+        throw new Error("invalid engine.install_cancel result");
+      }
+      return { cancelled: result["cancelled"] };
+    },
+    async startEngine(engine: "ollama" | "omlx"): Promise<OllamaStartResult> {
+      await ready;
+      const result = await call("engine.start", { engine });
+      if (!isRecord(result) || typeof result["running"] !== "boolean") {
+        throw new Error("invalid engine.start result");
       }
       return { running: result["running"] };
     },
