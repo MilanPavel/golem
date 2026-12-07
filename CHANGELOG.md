@@ -2,6 +2,18 @@
 
 What changed in each release of golem, newest first. `just release` writes each section from the commit messages on `main` ([CONTRIBUTING.md](CONTRIBUTING.md)), and the release pull request is the place to edit it. The GitHub release shows the same section. How a release is made is in [docs/sre.md](docs/sre.md), section 5.
 
+## [0.27.0] - 2026-12-07
+
+### Features
+
+- **desktop:** Remove Golem and my data, from the Remove Golem dialog ([#2377](https://github.com/MilanPavel/golem/pull/2377))
+- **desktop:** About Golem in the menus, and the app facts in Settings > Info ([#2378](https://github.com/MilanPavel/golem/pull/2378))
+
+### Fixes
+
+- **web:** turning off Claude Code sessions drops them from the open list and stops their pushes ([#2373](https://github.com/MilanPavel/golem/pull/2373))
+- **daemon:** key statuses ask if a key exists and never read it, so no Keychain dialog ([#2372](https://github.com/MilanPavel/golem/pull/2372))
+
 ## [0.26.0] - 2026-12-06
 
 ### Features
