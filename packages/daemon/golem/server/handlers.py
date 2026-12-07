@@ -50,19 +50,19 @@ from golem.folders import (
 )
 from golem.gitinfo import git_branches, git_info
 from golem.mcp import McpServerError, McpSupervisor
-from golem.models import hardware, ollama, omlx
+from golem.models import hardware, ollama
 from golem.models import options as model_options
 from golem.models.bench import NoLocalModel
 from golem.models.check import CheckError
 from golem.models.discovery import KeyRejected, KeyUnchecked
 from golem.models.errors import ModelUnreachable
 from golem.models.huggingface import HuggingFace, HuggingFaceError
-from golem.models.install import InstallError, OllamaInstaller
+from golem.models.install import BrewInstaller, InstallError, OllamaInstaller
 from golem.models.keys import KeyStore, KeyStoreError, MemoryKeyStore
 from golem.models.locality import is_engine
 from golem.models.ollama_library import OllamaLibraryError
 from golem.models.pulls import PullError, PullManager
-from golem.models.router import OLLAMA_BASE_URL, ModelConfigError, ModelRouter
+from golem.models.router import OLLAMA_BASE_URL, OMLX_BASE_URL, ModelConfigError, ModelRouter
 from golem.models.tiers import blended
 from golem.permissions.policy import PROJECT_POLICY
 from golem.secrets import SecretStore, SecretStoreError, check_name, is_stored
@@ -204,6 +204,7 @@ from golem.server.memory_rpc import (
 )
 from golem.server.notifications_edit import notifications_get, notifications_set
 from golem.server.ollama_settings import ollama_settings_get, ollama_settings_set
+from golem.server.omlx_settings import omlx_settings_get, omlx_settings_set
 from golem.server.routines import (
     routine_get,
     routine_list,
@@ -531,6 +532,8 @@ from golem_protocol.commands import (
     OllamaSettingsSetParams,
     OllamaStartParams,
     OllamaStartResult,
+    OmlxSettingsGetParams,
+    OmlxSettingsSetParams,
     PermissionsSetModeParams,
     PermissionsSetModeResult,
     PingParams,
@@ -2479,12 +2482,11 @@ def _installer(ctx: RequestContext) -> OllamaInstaller:
     return installer
 
 
-def _only_ollama(engine: str) -> None:
-    """oMLX is a known engine, but golem does not install or start it yet (step 18.14.3)."""
-    if engine != "ollama":
-        raise RpcCallError(
-            INVALID_PARAMS, f"{omlx.NOT_YET}: {engine} cannot be installed or started"
-        )
+def _omlx_installer(ctx: RequestContext) -> BrewInstaller:
+    installer = ctx.state.omlx_installer
+    if installer is None:
+        raise RpcCallError(INTERNAL_ERROR, "the installer is not ready")
+    return installer
 
 
 async def _ollama_install(ctx: RequestContext, _params: OllamaInstallParams) -> OllamaInstallResult:
@@ -2502,7 +2504,12 @@ async def _ollama_install_cancel(
 
 
 async def _engine_install(ctx: RequestContext, params: EngineInstallParams) -> EngineInstallResult:
-    _only_ollama(params.engine)
+    if params.engine == "omlx":
+        try:
+            started = await _omlx_installer(ctx).start()
+        except InstallError as exc:
+            raise RpcCallError(OLLAMA_FAILED, str(exc), {"no_brew": exc.no_brew}) from exc
+        return EngineInstallResult(started=started)
     result = await _ollama_install(ctx, OllamaInstallParams())
     return EngineInstallResult(started=result.started)
 
@@ -2510,15 +2517,32 @@ async def _engine_install(ctx: RequestContext, params: EngineInstallParams) -> E
 async def _engine_install_cancel(
     ctx: RequestContext, params: EngineInstallCancelParams
 ) -> EngineInstallCancelResult:
-    _only_ollama(params.engine)
+    if params.engine == "omlx":
+        return EngineInstallCancelResult(cancelled=await _omlx_installer(ctx).cancel())
     result = await _ollama_install_cancel(ctx, OllamaInstallCancelParams())
     return EngineInstallCancelResult(cancelled=result.cancelled)
 
 
 async def _engine_start(ctx: RequestContext, params: EngineStartParams) -> EngineStartResult:
-    _only_ollama(params.engine)
+    if params.engine == "omlx":
+        return EngineStartResult(running=await _omlx_start(ctx))
     result = await _ollama_start(ctx, OllamaStartParams())
     return EngineStartResult(running=result.running)
+
+
+async def _omlx_start(ctx: RequestContext) -> bool:
+    local = ctx.state.local_servers
+    provider = _sessions(ctx).router.provider("omlx")
+    if local is None or local.omlx is None or provider is None or provider.kind != "omlx":
+        raise RpcCallError(INVALID_PARAMS, "no local oMLX is set up")
+    server = local.omlx.get("omlx", provider.base_url or OMLX_BASE_URL)
+    if server is None:
+        raise RpcCallError(INVALID_PARAMS, "oMLX is not on this machine")
+    try:
+        return await server.start()
+    except ModelUnreachable as exc:
+        text = f"{exc.message}: {exc.hint}" if exc.hint else exc.message
+        raise RpcCallError(OLLAMA_FAILED, text) from exc
 
 
 async def _ollama_start(ctx: RequestContext, _params: OllamaStartParams) -> OllamaStartResult:
@@ -2699,6 +2723,12 @@ def standard_methods() -> dict[str, Method]:
         ),
         "ollama.settings.get": Method(
             "ollama.settings.get", OllamaSettingsGetParams, True, ollama_settings_get
+        ),
+        "omlx.settings.get": Method(
+            "omlx.settings.get", OmlxSettingsGetParams, True, omlx_settings_get
+        ),
+        "omlx.settings.set": Method(
+            "omlx.settings.set", OmlxSettingsSetParams, True, omlx_settings_set
         ),
         "ollama.settings.set": Method(
             "ollama.settings.set", OllamaSettingsSetParams, True, ollama_settings_set

@@ -131,6 +131,7 @@ class DaemonState:
     apply_ollama: Callable[[], None] = field(default=lambda: None)
     """Hands the saved ``[ollama]`` table to the server manager and the call dispatcher."""
     installer: OllamaInstaller | None = None
+    omlx_installer: BrewInstaller | None = None
     runtimes: dict[str, BrewInstaller] = field(default_factory=dict[str, BrewInstaller])
     user_home: Path | None = None
     """The home folder other apps keep their config in. None means the real one."""

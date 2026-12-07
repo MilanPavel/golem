@@ -2141,10 +2141,18 @@ def _lower_when_spilled(router: ModelRouter, profile: str, loaded: Loaded) -> No
 def _held(
     router: ModelRouter, local: LocalServers | None, profile: str
 ) -> AbstractAsyncContextManager[None]:
-    """Hold the local Ollama that ``profile`` runs on, or nothing for any other model."""
-    target = None if local is None else router.ollama_server(profile)
-    server = None if local is None or target is None else local.get(*target)
-    return nullcontext() if server is None else server.hold()
+    """Hold the local Ollama or oMLX that ``profile`` runs on, or nothing for any other model."""
+    if local is None:
+        return nullcontext()
+    target = router.ollama_server(profile)
+    if target is not None:
+        server = local.get(*target)
+        return nullcontext() if server is None else server.hold()
+    omlx_target = router.omlx_server(profile)
+    if omlx_target is None or local.omlx is None:
+        return nullcontext()
+    engine = local.omlx.get(*omlx_target)
+    return nullcontext() if engine is None else engine.hold()
 
 
 @asynccontextmanager

@@ -4,7 +4,9 @@ export type Engine = 'ollama' | 'omlx';
 
 /**
  * ``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``
- * for ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``.
+ * for ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``, both with
+ * the ``engine`` that is being installed. An error says why when this Mac cannot run the engine
+ * or Homebrew is missing.
  */
 export interface EngineInstallParams {
   engine?: Engine;

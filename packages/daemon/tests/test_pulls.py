@@ -384,7 +384,7 @@ async def test_a_pull_shows_in_model_list_and_over_the_socket(short_home: Path) 
         await stop_daemon(app, task)
 
 
-async def test_omlx_over_the_socket_lists_engines_and_says_not_yet(short_home: Path) -> None:
+async def test_omlx_over_the_socket_lists_engines_and_pulls_say_not_yet(short_home: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/v1/models":
             return httpx.Response(200, json={"data": [{"id": "Qwen3-8B-4bit"}]})
@@ -411,9 +411,9 @@ async def test_omlx_over_the_socket_lists_engines_and_says_not_yet(short_home: P
         assert engines["omlx"]["running"] is True
         pull = await client.call("model.pull", {"name": "omlx/Qwen3-8B-4bit"})
         assert error_code(pull) == MODEL_PULL_FAILED
-        for method in ("engine.start", "engine.install", "engine.install_cancel"):
-            refused = await client.call(method, {"engine": "omlx"})
-            assert error_code(refused) == -32602, method
+        # Starting or installing would run real programs here, so only cancel is called.
+        cancelled = rpc_result(await client.call("engine.install_cancel", {"engine": "omlx"}))
+        assert cancelled == {"cancelled": False}
         bad = await client.call("engine.start", {"engine": "lmstudio"})
         assert error_code(bad) == -32602
     finally:

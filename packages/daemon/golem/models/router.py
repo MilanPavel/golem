@@ -509,6 +509,16 @@ class ModelRouter:
             return None
         return resolved.provider_name, _ollama_url(resolved.provider.base_url)
 
+    def omlx_server(self, profile: str) -> tuple[str, str] | None:
+        """``(provider, base URL)`` when ``profile`` runs on oMLX, or None."""
+        try:
+            resolved = self.resolve(profile)
+        except ModelConfigError:
+            return None
+        if resolved.provider.kind != "omlx":
+            return None
+        return resolved.provider_name, (resolved.provider.base_url or OMLX_BASE_URL)
+
     def local_line(self, profile: str) -> LineKey | None:
         """The dispatcher line ``profile`` runs on when it is a local model, or None."""
         server = self.ollama_server(profile)

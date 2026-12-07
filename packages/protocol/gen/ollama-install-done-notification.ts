@@ -2,6 +2,7 @@
 
 export type Jsonrpc = '2.0';
 export type Method = 'ollama.install.done';
+export type Engine = 'ollama' | 'omlx';
 export type Outcome = 'installed' | 'failed' | 'stopped';
 export type Reason = string | null;
 
@@ -14,12 +15,14 @@ export interface OllamaInstallDoneNotification {
   params: OllamaInstallDone;
 }
 /**
- * The install ended. ``reason`` says why when it ``failed``.
+ * The install ended. ``reason`` says why when it ``failed``. ``engine`` is the engine that
+ * was installed: ``ollama`` unless an ``engine.install`` named another.
  *
  * This interface was referenced by `OllamaInstallDoneNotification`'s JSON-Schema
  * via the `definition` "OllamaInstallDone".
  */
 export interface OllamaInstallDone {
+  engine?: Engine;
   outcome: Outcome;
   reason?: Reason;
 }

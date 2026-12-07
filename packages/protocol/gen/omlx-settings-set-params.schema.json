@@ -1,0 +1,72 @@
+{
+  "additionalProperties": false,
+  "description": "``omlx.settings.set``. Change keys of ``[omlx]`` in the user's ``config.toml``.\n\nOnly the keys sent change, and the file keeps its comments. Every value is checked first,\nand when any is wrong nothing is written. A change takes effect at the next start of the\nserver; one golem started keeps running with the old port. An empty ``api_key_env`` is\nwrong: send ``api_key_env`` only to set it.",
+  "properties": {
+    "api_key_env": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Api Key Env"
+    },
+    "base_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Url"
+    },
+    "idle_stop_minutes": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idle Stop Minutes"
+    },
+    "port": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Port"
+    },
+    "start": {
+      "anyOf": [
+        {
+          "enum": [
+            "auto",
+            "manual"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Start"
+    }
+  },
+  "title": "OmlxSettingsSetParams",
+  "type": "object"
+}

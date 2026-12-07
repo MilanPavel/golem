@@ -8455,7 +8455,11 @@ public struct EngineInstallCancelResult: Codable {
 }
 
 /// ``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``
-/// for ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``.
+/// for ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``, both
+/// with
+/// the ``engine`` that is being installed. An error says why when this Mac cannot run the
+/// engine
+/// or Homebrew is missing.
 // MARK: - EngineInstallParams
 public struct EngineInstallParams: Codable {
     public let engine: IDEnum?
@@ -22199,18 +22203,22 @@ public enum OllamaInstallDoneNotificationMethod: String, Codable {
     case ollamaInstallDone = "ollama.install.done"
 }
 
-/// The install ended. ``reason`` says why when it ``failed``.
+/// The install ended. ``reason`` says why when it ``failed``. ``engine`` is the engine that
+/// was installed: ``ollama`` unless an ``engine.install`` named another.
 // MARK: - OllamaInstallDoneNotificationParams
 public struct OllamaInstallDoneNotificationParams: Codable {
+    public let engine: IDEnum?
     public let outcome: ParamsOutcome
     public let reason: String?
 
     public enum CodingKeys: String, CodingKey {
+        case engine = "engine"
         case outcome = "outcome"
         case reason = "reason"
     }
 
-    public init(outcome: ParamsOutcome, reason: String?) {
+    public init(engine: IDEnum?, outcome: ParamsOutcome, reason: String?) {
+        self.engine = engine
         self.outcome = outcome
         self.reason = reason
     }
@@ -22222,18 +22230,22 @@ public enum ParamsOutcome: String, Codable {
     case stopped = "stopped"
 }
 
-/// The install ended. ``reason`` says why when it ``failed``.
+/// The install ended. ``reason`` says why when it ``failed``. ``engine`` is the engine that
+/// was installed: ``ollama`` unless an ``engine.install`` named another.
 // MARK: - OllamaInstallDone
 public struct OllamaInstallDone: Codable {
+    public let engine: IDEnum?
     public let outcome: ParamsOutcome
     public let reason: String?
 
     public enum CodingKeys: String, CodingKey {
+        case engine = "engine"
         case outcome = "outcome"
         case reason = "reason"
     }
 
-    public init(outcome: ParamsOutcome, reason: String?) {
+    public init(engine: IDEnum?, outcome: ParamsOutcome, reason: String?) {
+        self.engine = engine
         self.outcome = outcome
         self.reason = reason
     }
@@ -22263,30 +22275,38 @@ public enum OllamaInstallOutputNotificationMethod: String, Codable {
     case ollamaInstallOutput = "ollama.install.output"
 }
 
-/// Output from ``brew install ollama`` as it came, carriage returns included.
+/// Output from ``brew install`` as it came, carriage returns included. ``engine`` is the
+/// engine being installed: ``ollama`` unless an ``engine.install`` named another.
 // MARK: - OllamaInstallOutputNotificationParams
 public struct OllamaInstallOutputNotificationParams: Codable {
+    public let engine: IDEnum?
     public let text: String
 
     public enum CodingKeys: String, CodingKey {
+        case engine = "engine"
         case text = "text"
     }
 
-    public init(text: String) {
+    public init(engine: IDEnum?, text: String) {
+        self.engine = engine
         self.text = text
     }
 }
 
-/// Output from ``brew install ollama`` as it came, carriage returns included.
+/// Output from ``brew install`` as it came, carriage returns included. ``engine`` is the
+/// engine being installed: ``ollama`` unless an ``engine.install`` named another.
 // MARK: - OllamaInstallOutput
 public struct OllamaInstallOutput: Codable {
+    public let engine: IDEnum?
     public let text: String
 
     public enum CodingKeys: String, CodingKey {
+        case engine = "engine"
         case text = "text"
     }
 
-    public init(text: String) {
+    public init(engine: IDEnum?, text: String) {
+        self.engine = engine
         self.text = text
     }
 }
@@ -22693,6 +22713,179 @@ public struct OllamaStartResult: Codable {
 
     public init(running: Bool) {
         self.running = running
+    }
+}
+
+/// ``omlx.settings.get``. The ``[omlx]`` settings as golem uses them, and what oMLX's own
+/// settings file says about concurrency and its models folder.
+// MARK: - OmlxSettingsGetParams
+public struct OmlxSettingsGetParams: Codable {
+
+    public init() {
+    }
+}
+
+/// ``omlx.settings.set``. Change keys of ``[omlx]`` in the user's ``config.toml``.
+///
+/// Only the keys sent change, and the file keeps its comments. Every value is checked first,
+/// and when any is wrong nothing is written. A change takes effect at the next start of the
+/// server; one golem started keeps running with the old port. An empty ``api_key_env`` is
+/// wrong: send ``api_key_env`` only to set it.
+// MARK: - OmlxSettingsSetParams
+public struct OmlxSettingsSetParams: Codable {
+    public let apiKeyEnv: String?
+    public let baseURL: String?
+    public let idleStopMinutes: Int?
+    public let port: Int?
+    public let start: Start?
+
+    public enum CodingKeys: String, CodingKey {
+        case apiKeyEnv = "api_key_env"
+        case baseURL = "base_url"
+        case idleStopMinutes = "idle_stop_minutes"
+        case port = "port"
+        case start = "start"
+    }
+
+    public init(apiKeyEnv: String?, baseURL: String?, idleStopMinutes: Int?, port: Int?, start: Start?) {
+        self.apiKeyEnv = apiKeyEnv
+        self.baseURL = baseURL
+        self.idleStopMinutes = idleStopMinutes
+        self.port = port
+        self.start = start
+    }
+}
+
+public enum Start: String, Codable {
+    case auto = "auto"
+    case manual = "manual"
+}
+
+/// ``ok`` is false when a value was wrong, and the file is then untouched. ``values`` is
+/// what ``omlx.settings.get`` would now answer, set when ``ok``.
+// MARK: - OmlxSettingsSetResult
+public struct OmlxSettingsSetResult: Codable {
+    public let errors: [OmlxSettingsSetResultError]?
+    public let ok: Bool
+    public let values: OmlxSettingsValuesClass?
+
+    public enum CodingKeys: String, CodingKey {
+        case errors = "errors"
+        case ok = "ok"
+        case values = "values"
+    }
+
+    public init(errors: [OmlxSettingsSetResultError]?, ok: Bool, values: OmlxSettingsValuesClass?) {
+        self.errors = errors
+        self.ok = ok
+        self.values = values
+    }
+}
+
+/// One problem in a config text. ``line`` and ``column`` count from 1, when known.
+///
+/// ``path`` is the setting, as ``mcp.github.headers.Authorization``.
+// MARK: - OmlxSettingsSetResultError
+public struct OmlxSettingsSetResultError: Codable {
+    public let column: Int?
+    public let line: Int?
+    public let message: String
+    public let path: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case column = "column"
+        case line = "line"
+        case message = "message"
+        case path = "path"
+    }
+
+    public init(column: Int?, line: Int?, message: String, path: String?) {
+        self.column = column
+        self.line = line
+        self.message = message
+        self.path = path
+    }
+}
+
+/// ``[omlx]``. ``running`` is true when a server answers on ``base_url`` and
+/// ``started_by_golem`` when golem started it. ``at_once`` and ``models_dir`` are read from
+/// ``~/.omlx/settings.json`` and are null when that file does not say. golem never writes
+/// them.
+// MARK: - OmlxSettingsValuesClass
+public struct OmlxSettingsValuesClass: Codable {
+    public let apiKeyEnv: String?
+    public let atOnce: Int?
+    public let baseURL: String
+    public let idleStopMinutes: Int
+    public let modelsDir: String?
+    public let port: Int
+    public let running: Bool
+    public let start: Start
+    public let startedByGolem: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case apiKeyEnv = "api_key_env"
+        case atOnce = "at_once"
+        case baseURL = "base_url"
+        case idleStopMinutes = "idle_stop_minutes"
+        case modelsDir = "models_dir"
+        case port = "port"
+        case running = "running"
+        case start = "start"
+        case startedByGolem = "started_by_golem"
+    }
+
+    public init(apiKeyEnv: String?, atOnce: Int?, baseURL: String, idleStopMinutes: Int, modelsDir: String?, port: Int, running: Bool, start: Start, startedByGolem: Bool) {
+        self.apiKeyEnv = apiKeyEnv
+        self.atOnce = atOnce
+        self.baseURL = baseURL
+        self.idleStopMinutes = idleStopMinutes
+        self.modelsDir = modelsDir
+        self.port = port
+        self.running = running
+        self.start = start
+        self.startedByGolem = startedByGolem
+    }
+}
+
+/// ``[omlx]``. ``running`` is true when a server answers on ``base_url`` and
+/// ``started_by_golem`` when golem started it. ``at_once`` and ``models_dir`` are read from
+/// ``~/.omlx/settings.json`` and are null when that file does not say. golem never writes
+/// them.
+// MARK: - OmlxSettingsValues
+public struct OmlxSettingsValues: Codable {
+    public let apiKeyEnv: String?
+    public let atOnce: Int?
+    public let baseURL: String
+    public let idleStopMinutes: Int
+    public let modelsDir: String?
+    public let port: Int
+    public let running: Bool
+    public let start: Start
+    public let startedByGolem: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case apiKeyEnv = "api_key_env"
+        case atOnce = "at_once"
+        case baseURL = "base_url"
+        case idleStopMinutes = "idle_stop_minutes"
+        case modelsDir = "models_dir"
+        case port = "port"
+        case running = "running"
+        case start = "start"
+        case startedByGolem = "started_by_golem"
+    }
+
+    public init(apiKeyEnv: String?, atOnce: Int?, baseURL: String, idleStopMinutes: Int, modelsDir: String?, port: Int, running: Bool, start: Start, startedByGolem: Bool) {
+        self.apiKeyEnv = apiKeyEnv
+        self.atOnce = atOnce
+        self.baseURL = baseURL
+        self.idleStopMinutes = idleStopMinutes
+        self.modelsDir = modelsDir
+        self.port = port
+        self.running = running
+        self.start = start
+        self.startedByGolem = startedByGolem
     }
 }
 

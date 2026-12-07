@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``\nfor ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``.",
+  "description": "``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``\nfor ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``, both with\nthe ``engine`` that is being installed. An error says why when this Mac cannot run the engine\nor Homebrew is missing.",
   "properties": {
     "engine": {
       "default": "ollama",

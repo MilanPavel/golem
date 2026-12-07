@@ -170,6 +170,8 @@ public enum MethodAccess {
         "ollama.settings.get",
         "ollama.settings.set",
         "ollama.start",
+        "omlx.settings.get",
+        "omlx.settings.set",
         "permissions.set_mode",
         "ping",
         "policy.remove",

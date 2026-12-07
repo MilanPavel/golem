@@ -31,7 +31,7 @@ import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, NoReturn, Protocol
+from typing import TYPE_CHECKING, Literal, NoReturn, Protocol
 from urllib.parse import urlparse
 
 import httpx
@@ -42,6 +42,9 @@ from golem.models.ollama_probe import OverlapResult, probe_overlap
 from golem.net_tls import tls_context
 from golem.platform import current
 from golem.platform.process import FORCE_SIGNAL, send_signal
+
+if TYPE_CHECKING:
+    from golem.models.omlx_server import OmlxServers
 
 log = logging.getLogger(__name__)
 
@@ -456,6 +459,8 @@ class LocalServers:
         self._run_dir = run_dir
         self._make = make
         self._servers: dict[str, LocalServer] = {}
+        # The oMLX servers, kept here so a chat holds either engine the same way.
+        self.omlx: OmlxServers | None = None
         self.listener: Callable[[LocalServer, ServerState, str | None], None] = (
             lambda _server, _state, _message: None
         )
@@ -524,10 +529,14 @@ class LocalServers:
     async def stop_idle(self) -> None:
         for server in list(self._servers.values()):
             await server.stop_if_idle()
+        if self.omlx is not None:
+            await self.omlx.stop_idle()
 
     async def aclose(self) -> None:
         for server in list(self._servers.values()):
             await server.aclose()
+        if self.omlx is not None:
+            await self.omlx.aclose()
 
 
 async def _spawn(path: str, env: dict[str, str], log_file: Path) -> Process:

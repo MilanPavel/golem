@@ -1,0 +1,168 @@
+{
+  "$defs": {
+    "ConfigError": {
+      "additionalProperties": false,
+      "description": "One problem in a config text. ``line`` and ``column`` count from 1, when known.\n\n``path`` is the setting, as ``mcp.github.headers.Authorization``.",
+      "properties": {
+        "column": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "title": "ConfigError",
+      "type": "object"
+    },
+    "OmlxSettingsValues": {
+      "additionalProperties": false,
+      "description": "``[omlx]``. ``running`` is true when a server answers on ``base_url`` and\n``started_by_golem`` when golem started it. ``at_once`` and ``models_dir`` are read from\n``~/.omlx/settings.json`` and are null when that file does not say. golem never writes them.",
+      "properties": {
+        "api_key_env": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key Env"
+        },
+        "at_once": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At Once"
+        },
+        "base_url": {
+          "title": "Base Url",
+          "type": "string"
+        },
+        "idle_stop_minutes": {
+          "title": "Idle Stop Minutes",
+          "type": "integer"
+        },
+        "models_dir": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Models Dir"
+        },
+        "port": {
+          "title": "Port",
+          "type": "integer"
+        },
+        "running": {
+          "title": "Running",
+          "type": "boolean"
+        },
+        "start": {
+          "enum": [
+            "auto",
+            "manual"
+          ],
+          "title": "Start",
+          "type": "string"
+        },
+        "started_by_golem": {
+          "title": "Started By Golem",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "base_url",
+        "port",
+        "start",
+        "idle_stop_minutes",
+        "started_by_golem",
+        "running"
+      ],
+      "title": "OmlxSettingsValues",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``ok`` is false when a value was wrong, and the file is then untouched. ``values`` is\nwhat ``omlx.settings.get`` would now answer, set when ``ok``.",
+  "properties": {
+    "errors": {
+      "items": {
+        "$ref": "#/$defs/ConfigError"
+      },
+      "title": "Errors",
+      "type": "array"
+    },
+    "ok": {
+      "title": "Ok",
+      "type": "boolean"
+    },
+    "values": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OmlxSettingsValues"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "ok"
+  ],
+  "title": "OmlxSettingsSetResult",
+  "type": "object"
+}

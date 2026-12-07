@@ -1,7 +1,16 @@
 {
   "additionalProperties": false,
-  "description": "Output from ``brew install ollama`` as it came, carriage returns included.",
+  "description": "Output from ``brew install`` as it came, carriage returns included. ``engine`` is the\nengine being installed: ``ollama`` unless an ``engine.install`` named another.",
   "properties": {
+    "engine": {
+      "default": "ollama",
+      "enum": [
+        "ollama",
+        "omlx"
+      ],
+      "title": "Engine",
+      "type": "string"
+    },
     "text": {
       "title": "Text",
       "type": "string"

@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``omlx.settings.get``. The ``[omlx]`` settings as golem uses them, and what oMLX's own\nsettings file says about concurrency and its models folder.",
+  "properties": {},
+  "title": "OmlxSettingsGetParams",
+  "type": "object"
+}
