@@ -174,6 +174,45 @@ test("Ready offers the app alongside the keep note with no web job, but not insi
 
 // Engine
 
+const withOmlx = (listing: ModelListResult, omlx: { available?: boolean; installed?: boolean; running?: boolean; managed_by?: "golem" | "app" }): ModelListResult => ({
+  ...listing,
+  setup: { ...listing.setup, engines: [{ id: "omlx", available: true, installed: false, running: false, ...omlx }] },
+});
+
+test("Apple silicon: the question opens on Ollama with neither found, and picking oMLX offers its install", async () => {
+  const { user, fake } = mount(withOmlx(FRESH_LISTING, {}), { path: "/welcome" });
+  const group = await screen.findByRole("group", { name: "Run models with" });
+  expect((within(group).getByRole("radio", { name: /Ollama/ }) as HTMLInputElement).checked).toBe(true);
+  await user.click(within(group).getByRole("radio", { name: /oMLX/ }));
+  await user.click(screen.getByRole("button", { name: "Install oMLX" }));
+  expect(fake.raw.installEngine).toHaveBeenCalledWith("omlx");
+  expect(continueButton().disabled).toBe(true);
+});
+
+test("Apple silicon: an installed oMLX opens the question on oMLX, Start starts it, and it running unlocks Continue", async () => {
+  const { user, fake, relist } = mount(withOmlx(FRESH_LISTING, { installed: true }), { path: "/welcome" });
+  const group = await screen.findByRole("group", { name: "Run models with" });
+  expect((within(group).getByRole("radio", { name: /oMLX/ }) as HTMLInputElement).checked).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Start oMLX" }));
+  expect(fake.raw.startEngine).toHaveBeenCalledWith("omlx");
+  await relist(withOmlx(FRESH_LISTING, { installed: true, running: true }));
+  await screen.findByText(/^Running/);
+  expect(continueButton().disabled).toBe(false);
+  await user.click(continueButton());
+  await heading("Pick a model");
+  expect(await screen.findByText(/oMLX has no models picked/)).toBeTruthy();
+});
+
+test("without oMLX in the listing, or on a Mac that cannot run it, the Engine step has no question", async () => {
+  mount(FRESH_LISTING, { path: "/welcome" });
+  await screen.findByText(/Not installed/);
+  expect(screen.queryByRole("group", { name: "Run models with" })).toBeNull();
+  cleanup();
+  mount(withOmlx(FRESH_LISTING, { available: false }), { path: "/welcome" });
+  await screen.findByText(/Not installed/);
+  expect(screen.queryByRole("group", { name: "Run models with" })).toBeNull();
+});
+
 test("Ollama running: Continue is enabled and has focus, and goes to Model", async () => {
   const { user } = mount(RUNNING_LISTING, { path: "/welcome" });
   await screen.findByText("Running · no models yet");

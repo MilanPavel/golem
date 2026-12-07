@@ -6,6 +6,7 @@ import { fieldClass } from "../../ui/input.tsx";
 import { AddKey, NoGolemHint, canAddKey } from "../setup/add-key.tsx";
 import { Output, type KeyProvider } from "../setup/setup-form.tsx";
 import type { SetupActionsState } from "../setup/use-setup-actions.ts";
+import { foundWord, type LocalEngine, type OmlxPhase } from "./engine-pick.ts";
 import { StepCard, Working } from "./step-card.tsx";
 
 export type EngineChoice = "local" | "key";
@@ -13,7 +14,23 @@ export type EngineChoice = "local" | "key";
 /** Where Ollama is, as the card draws it. `no_brew` has no Homebrew to install it with. `stray` is a server left from an install that was removed. */
 export type OllamaPhase = "missing" | "installing" | "starting" | "no_brew" | "stopped" | "stray" | "running";
 
+/** The oMLX half of the step. Present on a Mac with Apple silicon, where "On your computer" asks which engine runs the models. */
+export type OmlxEngineProps = {
+  phase: OmlxPhase;
+  version?: string | null;
+  /** The oMLX models downloaded, for its line. */
+  downloaded: number;
+  actions: SetupActionsState;
+  onInstall: () => void;
+  onCancelInstall: () => void;
+  onStart: () => void;
+  /** The engine that runs the models, and its change. */
+  runWith: LocalEngine;
+  onRunWith: (engine: LocalEngine) => void;
+};
+
 export type EngineStepProps = {
+  omlx?: OmlxEngineProps | null;
   choice: EngineChoice;
   onChoice: (choice: EngineChoice) => void;
   ollama: OllamaPhase;
@@ -37,13 +54,132 @@ export type EngineStepProps = {
   onContinue: () => void;
 };
 
-const CHOICES: { id: EngineChoice; name: string; detail: string }[] = [
-  { id: "local", name: "On your computer", detail: "Models run on your computer with Ollama. Nothing leaves it. Free." },
+const choices = (apple: boolean): { id: EngineChoice; name: string; detail: string }[] => [
+  { id: "local", name: "On your computer", detail: apple ? "Models run on your computer. Nothing leaves it. Free." : "Models run on your computer with Ollama. Nothing leaves it. Free." },
   { id: "key", name: "With an API key", detail: "Anthropic, OpenAI and others. Bigger models; you pay per use." },
 ];
 
 const LINK =
   "rounded-md px-2 py-1 text-sm font-medium text-clay-ink underline underline-offset-2 outline-offset-2 outline-clay focus-visible:outline-2";
+
+const OMLX_URL = "https://omlx.ai";
+
+const ENGINES: { id: LocalEngine; name: string; detail: string }[] = [
+  { id: "ollama", name: "Ollama", detail: "Works with the most models. Takes turns when busy." },
+  { id: "omlx", name: "oMLX", detail: "Made for Apple Silicon. Answers several at once, keeps long chats fast." },
+];
+
+/** "Run models with": the engine of "On your computer", with what golem found of each. */
+function RunWith({ ollama, omlx }: { ollama: OllamaPhase; omlx: OmlxEngineProps }) {
+  const name = useId();
+  const words: Record<LocalEngine, string> = { ollama: foundWord(ollama), omlx: foundWord(omlx.phase) };
+  return (
+    <fieldset className="flex w-full flex-col gap-1 rounded-md border border-line p-3 text-left">
+      <legend className="px-1 text-sm font-semibold">Run models with</legend>
+      {ENGINES.map((item) => (
+        <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-md px-2 py-1.5 has-focus-visible:outline-2 has-focus-visible:outline-clay">
+          <input
+            type="radio"
+            name={name}
+            value={item.id}
+            checked={omlx.runWith === item.id}
+            onChange={() => {
+              omlx.onRunWith(item.id);
+            }}
+            className="mt-1 accent-clay"
+          />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="font-semibold">{item.name}</span>
+            <span className="text-sm text-muted">{item.detail}</span>
+          </span>
+          <span className="text-sm text-muted">{words[item.id]}</span>
+        </label>
+      ))}
+      <p className="px-2 pt-1 text-sm text-muted">You can add the other one later in Settings › Models.</p>
+    </fieldset>
+  );
+}
+
+function OmlxCard({ omlx }: { omlx: OmlxEngineProps }) {
+  const { phase, actions, onInstall, onCancelInstall, onStart, version, downloaded } = omlx;
+  const alert =
+    actions.error === null ? null : (
+      <p role="alert" className="text-sm text-deny">
+        {actions.error.text}
+      </p>
+    );
+  const site = (
+    <a href={OMLX_URL} target="_blank" rel="noopener noreferrer" className={LINK}>
+      or get the app at omlx.ai ↗<span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+  switch (phase) {
+    case "app":
+      return <StepCard mark="ok" name="oMLX" detail="Running · the oMLX app" />;
+    case "running": {
+      const have = downloaded === 0 ? "no models yet" : `${downloaded} model${downloaded === 1 ? "" : "s"} downloaded`;
+      return <StepCard mark="ok" name="oMLX" detail={["Running", version, have].filter((part) => part !== null && part !== undefined).join(" · ")} />;
+    }
+    case "installing":
+      return (
+        <StepCard
+          mark="spin"
+          name="oMLX"
+          detail="Installing with Homebrew…"
+          fix={
+            <Button size="sm" onClick={onCancelInstall}>
+              Stop
+            </Button>
+          }
+        >
+          <Output output={actions.output} running />
+        </StepCard>
+      );
+    case "starting":
+      return <StepCard mark="spin" name="oMLX" detail="Starting oMLX…" />;
+    case "no_brew":
+      return (
+        <StepCard mark="attn" name="oMLX" detail="Not installed, and Homebrew isn't here to install it." fix={site}>
+          <p className="text-sm text-muted">Install the app, and golem goes on by itself.</p>
+          {alert}
+        </StepCard>
+      );
+    case "stopped":
+      return (
+        <StepCard
+          mark="attn"
+          name="oMLX"
+          detail="Installed, but not running."
+          fix={
+            <Button size="sm" kind="ink" disabled={actions.running !== null} onClick={onStart}>
+              Start oMLX
+            </Button>
+          }
+        >
+          {alert}
+        </StepCard>
+      );
+    case "missing":
+      return (
+        <StepCard
+          mark="attn"
+          name="oMLX"
+          detail="Not installed. golem uses it to run models on your Mac."
+          fix={
+            <>
+              <Button size="sm" kind="ink" disabled={actions.running !== null} onClick={onInstall}>
+                Install oMLX
+              </Button>
+              {site}
+            </>
+          }
+        >
+          <p className="text-sm text-muted">Installs with Homebrew</p>
+          {alert}
+        </StepCard>
+      );
+  }
+}
 
 function OllamaCard({ props }: { props: EngineStepProps }) {
   const { ollama, actions, onInstall, onCancelInstall, onStart, onCheck, downloaded, version } = props;
@@ -219,7 +355,9 @@ function KeyCard({ props }: { props: EngineStepProps }) {
 
 /** Engine: how golem thinks. Two choices, the part that goes with the chosen one, and Continue once it is ready. */
 export function EngineStep(props: EngineStepProps) {
-  const { choice, onChoice, ready, onContinue } = props;
+  const { choice, onChoice, ready, onContinue, omlx } = props;
+  const asking = omlx !== null && omlx !== undefined;
+  const engine: LocalEngine = asking ? omlx.runWith : "ollama";
   const next = useRef<HTMLButtonElement>(null);
   // Continue takes focus once the engine is ready, so Enter goes on.
   const wasReady = useRef(false);
@@ -231,7 +369,7 @@ export function EngineStep(props: EngineStepProps) {
     <>
       <h2 className="font-prose text-2xl font-normal tracking-tight text-balance">How should golem think?</h2>
       <div role="group" aria-label="How golem thinks" className="grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
-        {CHOICES.map((item) => (
+        {choices(asking).map((item) => (
           <button
             key={item.id}
             type="button"
@@ -249,8 +387,9 @@ export function EngineStep(props: EngineStepProps) {
           </button>
         ))}
       </div>
-      <ul aria-label={choice === "local" ? "Ollama" : "API key"} className="flex w-full list-none flex-col gap-2 p-0">
-        {choice === "local" ? <OllamaCard props={props} /> : <KeyCard props={props} />}
+      {asking && choice === "local" ? <RunWith ollama={props.ollama} omlx={omlx} /> : null}
+      <ul aria-label={choice === "local" ? (engine === "omlx" ? "oMLX" : "Ollama") : "API key"} className="flex w-full list-none flex-col gap-2 p-0">
+        {choice === "local" ? asking && engine === "omlx" ? <OmlxCard omlx={omlx} /> : <OllamaCard props={props} /> : <KeyCard props={props} />}
       </ul>
       <div className="flex items-center justify-center gap-2.5">
         <Button ref={next} kind={ready ? "ink" : "secondary"} disabled={!ready} onClick={onContinue}>

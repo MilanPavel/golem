@@ -13,9 +13,11 @@ export type WelcomeProgress = {
   pending: { ref: string; name: string } | null;
   /** Bytes a second of the last download that was measured, for the time estimates of the Model step. */
   speed: number | null;
+  /** The engine the person picked on the first step, kept while the page is away from it. Null until they pick. */
+  engine: "ollama" | "omlx" | null;
 };
 
-const IDLE: WelcomeProgress = { leftAt: null, pending: null, speed: null };
+const IDLE: WelcomeProgress = { leftAt: null, pending: null, speed: null, engine: null };
 
 export const welcomeStore = createStore<WelcomeProgress>(IDLE);
 
@@ -30,7 +32,11 @@ export function leaveWelcome(step: WelcomeStep): void {
 
 /** Setup is over, or has its own way back: no strip on home. */
 export function finishWelcome(): void {
-  welcomeStore.set({ ...welcomeStore.getSnapshot(), leftAt: null });
+  welcomeStore.set({ ...welcomeStore.getSnapshot(), leftAt: null, engine: null });
+}
+
+export function setEngine(engine: WelcomeProgress["engine"]): void {
+  welcomeStore.set({ ...welcomeStore.getSnapshot(), engine });
 }
 
 export function setPendingModel(pending: WelcomeProgress["pending"]): void {

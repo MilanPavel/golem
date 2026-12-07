@@ -19,12 +19,14 @@ import { welcomePath } from "../../store/router.ts";
 import { pullShare, pullText, shortName } from "../models/index.ts";
 import type { KeyProvider } from "../setup/setup-form.tsx";
 import { toolsSummary } from "../setup/tools-summary.ts";
+import { useEngineActions } from "../setup/use-engine-actions.ts";
 import { useSetupActions } from "../setup/use-setup-actions.ts";
 import { useTools } from "../setup/use-tools.ts";
 import { ClaudeOffer } from "./claude-card.tsx";
 import type { EngineChoice, OllamaPhase } from "./engine-step.tsx";
 import type { ReadyModel } from "./ready-step.tsx";
-import { finishWelcome, leaveWelcome, setPendingModel, setPullSpeed, useWelcomeProgress } from "./welcome-store.ts";
+import { availableOmlx, preselectEngine, type LocalEngine, type OmlxPhase } from "./engine-pick.ts";
+import { finishWelcome, leaveWelcome, setEngine, setPendingModel, setPullSpeed, useWelcomeProgress } from "./welcome-store.ts";
 import { nextStep, stepStates, type WelcomeStep } from "./welcome-steps.ts";
 import { WelcomeView } from "./welcome-view.tsx";
 
@@ -82,8 +84,31 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
                 ? "no_brew"
                 : "missing";
 
-  // With no Homebrew the person installs Ollama themselves: look again every few seconds while the tab is seen.
-  const watching = step === "engine" && choice === "local" && phase === "no_brew";
+  // oMLX is asked about on a Mac with Apple silicon only; elsewhere the step is as it was.
+  const omlxInfo = availableOmlx(listing);
+  const omlxActions = useEngineActions("omlx");
+  const omlxPhase: OmlxPhase =
+    omlxActions.state.running === "install"
+      ? "installing"
+      : omlxActions.state.running === "start"
+        ? "starting"
+        : omlxInfo?.running === true
+          ? omlxInfo.managed_by === "app"
+            ? "app"
+            : "running"
+          : omlxInfo?.installed === true
+            ? "stopped"
+            : omlxActions.state.noBrew
+              ? "no_brew"
+              : "missing";
+  const runWith: LocalEngine =
+    omlxInfo === null
+      ? "ollama"
+      : (progress.engine ?? preselectEngine({ installed: setup?.ollama_installed === true, running: setup?.ollama_running === true }, { installed: omlxInfo.installed, running: omlxInfo.running }));
+  const onOmlx = omlxInfo !== null && runWith === "omlx";
+
+  // With no Homebrew the person installs the engine themselves: look again every few seconds while the tab is seen.
+  const watching = step === "engine" && choice === "local" && (onOmlx ? omlxPhase === "no_brew" : phase === "no_brew");
   useEffect(() => {
     if (!watching) return;
     const timer = setInterval(() => {
@@ -117,7 +142,7 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
     saved: keys.has(item.id) || (listing !== null && !keyMissing(listing, item.id) && listing.providers.some((each) => each.provider === item.id && each.status === "ready")),
   }));
   const provider = (providers.find((item) => item.id === pickedProvider) ?? providers.find((item) => !item.saved) ?? providers[0])?.id ?? "anthropic";
-  const engineReady = choice === "local" ? phase === "running" : providers.find((item) => item.id === provider)?.saved === true;
+  const engineReady = choice === "local" ? (onOmlx ? omlxPhase === "running" || omlxPhase === "app" : phase === "running") :providers.find((item) => item.id === provider)?.saved === true;
 
   const defaultModel = listing === null ? null : (listing.models.find((model) => namesModel(model, listing.default)) ?? null);
   const defaultReady = defaultModel?.status === "ready";
@@ -182,8 +207,9 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
     : activeRef === null
       ? null
       : activeRef.slice(0, activeRef.indexOf("/"));
-  const engineId = engineOf ?? (choice === "local" ? "ollama" : provider);
-  const engineLine = engineId === "ollama" ? "Ollama on your computer" : `${providerName(engineId)} with an API key`;
+  const engineId = engineOf ?? (choice === "local" ? runWith : provider);
+  const engineLine = engineId === "ollama" ? "Ollama on your computer" : engineId === "omlx" ? "oMLX on your computer" : `${providerName(engineId)} with an API key`;
+  const runs = engineId === "omlx" && defaultReady && defaultModel !== null ? `golem runs ${shortName(defaultModel.ref)} with oMLX on this Mac.` : null;
   const readyModel: ReadyModel =
     defaultReady && defaultModel !== null
       ? { kind: "ready", text: `${shortName(defaultModel.ref)} · default` }
@@ -220,7 +246,7 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
       rootRef={root}
       step={step}
       states={states}
-      working={phase === "installing" || phase === "starting" || downloading}
+      working={(onOmlx ? omlxPhase === "installing" || omlxPhase === "starting" : phase === "installing" || phase === "starting") || downloading}
       banner={banner}
       onStep={goTo}
       onLater={() => {
@@ -231,6 +257,20 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
         choice,
         onChoice: setPicked,
         ollama: phase,
+        omlx:
+          omlxInfo === null
+            ? null
+            : {
+                phase: omlxPhase,
+                version: omlxInfo.version ?? null,
+                downloaded: listing?.models.filter((model) => model.provider === "omlx" && model.status === "ready").length ?? 0,
+                actions: omlxActions.state,
+                onInstall: omlxActions.install,
+                onCancelInstall: omlxActions.cancelInstall,
+                onStart: omlxActions.start,
+                runWith,
+                onRunWith: setEngine,
+              },
         downloaded: listing?.models.filter((model) => model.provider === "ollama" && model.status === "ready").length ?? 0,
         actions: setupActions.state,
         onInstall: setupActions.install,
@@ -247,6 +287,7 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
         },
       }}
       model={{
+        ...(omlxInfo !== null && choice === "local" ? { engine: runWith } : {}),
         listing,
         pulls,
         speed: progress.speed,
@@ -304,6 +345,7 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
         keepNote: keepAt === null ? null : serviceKept ? { command: keepAt, page: "only" } : { command: keepAt },
         app: { offer: installOffer(appInstall.snapshot), host: location.host, onInstall: () => void appInstall.install() },
         fromSend: from === "send",
+        runs,
         onStart: () => void start(),
         claude: <ClaudeOffer />,
       }}
