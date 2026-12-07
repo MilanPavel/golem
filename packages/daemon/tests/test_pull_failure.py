@@ -77,6 +77,16 @@ def _manifest(models: Path, *digests: str) -> None:
     )
 
 
+GONE_RAW = "pull model manifest: open /Users/x/.ollama/id_ed25519: no such file or directory"
+MODELS_RAW = (
+    "pull model manifest: open /Users/x/.ollama/models/manifests/a/b: no such file or directory"
+)
+GONE = (
+    "Ollama's files are gone while it is still running. "
+    "Quit Ollama and start it again, then try the download again."
+)
+
+
 @pytest.mark.parametrize(
     ("model", "raw", "error", "detail"),
     [
@@ -84,6 +94,19 @@ def _manifest(models: Path, *digests: str) -> None:
         ("hf.co/u/r:Q4_K_M", "File does not exist.", PLAIN, "File does not exist."),
         ("qwen3:8b", "file does not exist", "file does not exist", None),
         ("hf.co/u/r:Q4_K_M", "no space left on device", "no space left on device", None),
+        ("qwen3:8b", GONE_RAW, GONE, GONE_RAW),
+        (
+            "qwen3:8b",
+            MODELS_RAW,
+            GONE,
+            MODELS_RAW,
+        ),
+        (
+            "qwen3:8b",
+            "open /tmp/other: no such file or directory",
+            "open /tmp/other: no such file or directory",
+            None,
+        ),
     ],
 )
 def test_plain_error_maps_known_cases_and_passes_the_rest(
@@ -196,3 +219,13 @@ async def test_cleanup_over_the_socket(short_home: Path) -> None:
     finally:
         await client.close()
         await stop_daemon(app, task)
+
+
+async def test_a_pull_that_fails_on_missing_ollama_files_says_to_restart_it(tmp_path: Path) -> None:
+    sent: list[BaseModel] = []
+    manager = _manager(FakeOllama(pull=_lines(_stream(GONE_RAW))), sent, tmp_path)
+    ref, _ = await manager.start("qwen3:8b")
+    await _until_done(manager, ref)
+    done = cast(dict[str, object], _dumped(sent)[-1]["params"])
+    assert done["error"] == GONE
+    assert done["detail"] == GONE_RAW

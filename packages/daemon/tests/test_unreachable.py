@@ -322,3 +322,16 @@ async def test_a_404_for_a_model_that_is_not_listed_is_left_alone(
 async def test_another_error_is_not_a_refused_model(monkeypatch: pytest.MonkeyPatch) -> None:
     _lists(monkeypatch, True)
     assert await ModelRouter(_settings()).refused("ollama/qwen3:8b", RuntimeError("x")) is None
+
+
+async def test_a_run_error_naming_a_missing_ollama_file_says_to_restart_ollama() -> None:
+    from ollama import ResponseError
+
+    raw = "open /Users/x/.ollama/id_ed25519: no such file or directory"
+    down = await ModelRouter(_settings()).refused("ollama/qwen3:8b", ResponseError(raw, 500))
+    assert down is not None
+    assert down.message == (
+        "Ollama's files are gone while it is still running. "
+        "Quit Ollama and start it again, then try again."
+    )
+    assert raw in down.hint

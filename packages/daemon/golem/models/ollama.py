@@ -23,6 +23,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -91,6 +92,25 @@ def down_text(is_installed: bool) -> str:
 STRAY_MESSAGE = "Ollama is still running from an install that was removed"
 STRAY_HINT = "quit it, then install Ollama again"
 STRAY_TEXT = f"{STRAY_MESSAGE}. {STRAY_HINT[0].upper()}{STRAY_HINT[1:]}."
+
+
+FILES_GONE_TEXT = (
+    "Ollama's files are gone while it is still running. "
+    "Quit Ollama and start it again, then try the download again."
+)
+FILES_GONE_RUN_TEXT = (
+    "Ollama's files are gone while it is still running. "
+    "Quit Ollama and start it again, then try again."
+)
+_FILE_GONE = re.compile(
+    r"open\s+\S*[/\\]\.ollama[/\\](?:id_ed25519|models[/\\]\S*)\s*:\s*no such file or directory",
+    re.IGNORECASE,
+)
+
+
+def files_gone(raw: str) -> bool:
+    """True when Ollama's error names a missing file under its folder (``~/.ollama``)."""
+    return _FILE_GONE.search(raw) is not None
 
 
 class Process(Protocol):
