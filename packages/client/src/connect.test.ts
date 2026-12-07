@@ -905,6 +905,24 @@ test("download progress and its end reach onPull", async () => {
   }
 });
 
+test("engine.install, engine.install_cancel and engine.start send the engine and read the answer", async () => {
+  const server = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: { "engine.install": { started: true }, "engine.install_cancel": { cancelled: false }, "engine.start": { running: true } },
+    });
+  });
+  const client = connectGolem({ socketPath: server.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    assert.deepEqual(await client.installEngine("omlx"), { started: true });
+    assert.deepEqual(await client.cancelEngineInstall("omlx"), { cancelled: false });
+    assert.deepEqual(await client.startEngine("omlx"), { running: true });
+  } finally {
+    client.close();
+    await server.close();
+  }
+});
+
 test("setup.status reads the rows, and the Ollama install's output reaches onOllamaInstall", async () => {
   const row = { part: "engine", name: "ollama", state: "warn", detail: "Ollama is not installed", action: "install_ollama" };
   const server = await listen((socket) => {

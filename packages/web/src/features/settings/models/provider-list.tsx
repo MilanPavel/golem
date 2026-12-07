@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
-import type { ListedModel } from "../../../store/models.ts";
+import type { ListedModel, ModelListResult } from "../../../store/models.ts";
 import { cn } from "../../../ui/cn.ts";
 import { ProviderIcon } from "../../../ui/provider-icons.tsx";
-import { Badge } from "../../../ui/badge.tsx";
-import { isStarred, modelsOf, type ProviderEntry, type ProviderGroups } from "./derive.ts";
+import { isStarred, modelsOf, omlxState, type ProviderEntry, type ProviderGroups } from "./derive.ts";
 
 export const ALL = "all";
 
@@ -61,23 +60,27 @@ export type ProviderListProps = {
   /** How many models the model menu lists. */
   starredCount: number;
   models: readonly ListedModel[] | null;
+  /** The listing, for oMLX's state: its row says "stopped" or "not installed" instead of a count. */
+  omlx?: ModelListResult | null;
 };
 
 /** The providers on the left, in the groups of the page. "All starred models" comes first. */
-export function ProviderList({ groups, selected, onSelect, starredCount, models }: ProviderListProps) {
+export function ProviderList({ groups, selected, onSelect, starredCount, models, omlx = null }: ProviderListProps) {
+  const state = omlxState(omlx);
   const row = (provider: ProviderEntry, unset = false) => {
-    if (provider.kind === "later") {
+    if (provider.id === "omlx" && state !== "running" && state !== "running_app") {
+      const word = state === "not_installed" ? "not installed" : "stopped";
       return (
         <Row
           key={provider.id}
-          label={`${provider.name}, later`}
+          label={`${provider.name}, ${word}`}
           selected={selected === provider.id}
           onSelect={() => {
             onSelect(provider.id);
           }}
           mark={<ProviderIcon provider={provider.id} name={provider.name} width="12" height="12" />}
           name={provider.name}
-          tail={<Badge className="px-1.5 py-0 text-meta">later</Badge>}
+          tail={word}
           dim
         />
       );

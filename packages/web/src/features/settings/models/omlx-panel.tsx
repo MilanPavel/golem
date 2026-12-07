@@ -1,0 +1,137 @@
+import type { ListedModel, ModelListResult } from "../../../store/models.ts";
+import type { PullsSnapshot } from "../../../store/pulls.ts";
+import { Button } from "../../../ui/button.tsx";
+import { installLog } from "../../setup/use-setup-actions.ts";
+import type { EngineActions } from "../../setup/use-engine-actions.ts";
+import { isStarred, type OmlxState } from "./derive.ts";
+import { ModelTable } from "./models-table.tsx";
+
+export type OmlxPanelProps = {
+  /** Null: the daemon does not list oMLX. */
+  state: OmlxState | null;
+  version: string | null;
+  listing: ModelListResult | null;
+  /** oMLX's models, as `model.list` has them. */
+  models: readonly ListedModel[];
+  pulls: PullsSnapshot;
+  engine: EngineActions;
+  busy: boolean;
+  /** Where the last star or default call failed, if it did. */
+  error: string | null;
+  onStar: (model: ListedModel) => void;
+  onMakeDefault: (model: ListedModel) => void;
+  onSettings: () => void;
+};
+
+const NOTE = "text-sm text-muted";
+const LINK = "font-medium text-clay-ink underline underline-offset-4";
+
+/** The install or the start of oMLX as one line a person can read, and what went wrong, in the daemon's words. */
+function EngineLine({ engine }: { engine: EngineActions }) {
+  const { running, error, noBrew, output } = engine.state;
+  const log = installLog(output).split("\n").at(-1) ?? "";
+  return (
+    <>
+      {running === "install" ? <p role="status" className={NOTE}>{`Installing oMLX${log === "" ? "…" : `: ${log}`}`}</p> : null}
+      {running === "start" ? (
+        <p role="status" className={NOTE}>
+          Starting oMLX…
+        </p>
+      ) : null}
+      {noBrew ? (
+        <p className={NOTE}>
+          Homebrew is not installed, so golem can&apos;t install oMLX for you. Get the app at{" "}
+          <a href="https://omlx.ai" target="_blank" rel="noreferrer" className={LINK}>
+            omlx.ai
+          </a>
+          , then come back here.
+        </p>
+      ) : null}
+      {error === null ? null : (
+        <p role="alert" className="text-sm text-deny">
+          {error.text}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * oMLX's page: not installed (Install oMLX, or the app from omlx.ai), installed but stopped (Start oMLX),
+ * and running, started by golem or by the oMLX app, with its models. What it says of memory and pins is
+ * the models table of step 18.14.7; here the models are the ones `model.list` has, with their stars.
+ */
+export function OmlxPanel({ state, version, listing, models, pulls, engine, busy, error, onStar, onMakeDefault, onSettings }: OmlxPanelProps) {
+  const working = engine.state.running !== null;
+  const installing = engine.state.running === "install";
+  if (state === null || state === "unavailable") {
+    return <p className="max-w-prose rounded-lg border border-dashed border-line-strong p-4 text-sm text-muted">oMLX runs MLX models on the chip of a Mac with Apple silicon. This computer can&apos;t run it, so golem uses Ollama here.</p>;
+  }
+  if (state === "not_installed") {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="max-w-prose text-sm text-muted">oMLX runs models on the chip of this Mac. It can answer several chats at once, and it keeps long chats ready on disk, so they pick up fast after a restart.</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {installing ? (
+            <Button size="sm" onClick={engine.cancelInstall}>
+              Stop the install
+            </Button>
+          ) : (
+            <Button size="sm" kind="primary" disabled={working} onClick={engine.install}>
+              Install oMLX
+            </Button>
+          )}
+          <a href="https://omlx.ai" target="_blank" rel="noreferrer" className={`text-sm ${LINK}`}>
+            or get the app at omlx.ai
+          </a>
+        </div>
+        <EngineLine engine={engine} />
+      </div>
+    );
+  }
+  if (state === "stopped") {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="max-w-prose text-sm text-muted">{working ? "Starting oMLX…" : "oMLX is installed but not running."}</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button size="sm" kind="primary" disabled={working} onClick={engine.start}>
+            Start oMLX
+          </Button>
+          <Button size="sm" aria-label="oMLX settings" onClick={onSettings}>
+            Settings
+          </Button>
+        </div>
+        <p className="text-sm text-faint">golem starts it when you pick an oMLX model.</p>
+        <EngineLine engine={engine} />
+      </div>
+    );
+  }
+  const defaultName = listing?.default ?? null;
+  const ready = models.filter((model) => model.status !== "pulling");
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+        <span>{`${models.filter(isStarred).length} of ${ready.length} starred`}</span>
+        {version === null ? null : <span>{`Version ${version}`}</span>}
+        <span className="ml-auto flex flex-wrap items-center gap-1.5">
+          <Button size="sm" aria-label="oMLX settings" onClick={onSettings}>
+            Settings
+          </Button>
+        </span>
+      </div>
+      <EngineLine engine={engine} />
+      {error === null ? null : (
+        <p role="alert" className="text-sm text-deny">
+          {error}
+        </p>
+      )}
+      {models.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-line-strong p-4 text-sm text-muted">
+          {state === "running_app" ? "The oMLX app has no models yet. Add one in the app, and it shows here." : "oMLX has no models yet. Add one to its models folder, and it shows here."}
+        </p>
+      ) : (
+        <ModelTable label="oMLX models" models={models} defaultName={defaultName} pulls={pulls} busy={busy} onStar={onStar} onMakeDefault={onMakeDefault} />
+      )}
+    </div>
+  );
+}

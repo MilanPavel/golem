@@ -2,11 +2,11 @@ import { HOSTED_PROVIDERS, namesModel } from "@golem/view";
 import type { AuthKeyStatus } from "../../../store/keys.ts";
 import type { ListedModel, ModelListResult } from "../../../store/models.ts";
 
-/** One provider of the list. The eight are fixed: Ollama, oMLX (later) and six hosted ones. */
+/** One provider of the list. The eight are fixed: Ollama, oMLX and six hosted ones. */
 export type ProviderEntry = {
   id: string;
   name: string;
-  kind: "mac" | "later" | "hosted";
+  kind: "mac" | "hosted";
   /** The variable the key can be set in, for a hosted provider. */
   envVar: string | null;
   /** Where to get a key, without the scheme. */
@@ -14,7 +14,7 @@ export type ProviderEntry = {
 };
 
 export const OLLAMA: ProviderEntry = { id: "ollama", name: "Ollama", kind: "mac", envVar: null, console: null };
-export const OMLX: ProviderEntry = { id: "omlx", name: "oMLX", kind: "later", envVar: null, console: null };
+export const OMLX: ProviderEntry = { id: "omlx", name: "oMLX", kind: "mac", envVar: null, console: null };
 
 /** The hosted providers, in the order of the mock: OpenAI, Anthropic, DeepSeek, Google, Moonshot, xAI. */
 const HOSTED_ORDER = ["openai", "anthropic", "deepseek", "google", "moonshot", "xai"];
@@ -42,9 +42,10 @@ export function keyWhere(provider: ProviderEntry, keys: readonly AuthKeyStatus[]
 export type ProviderGroups = { local: ProviderEntry[]; hosted: ProviderEntry[]; unset: ProviderEntry[] };
 
 /** The list's three groups: on this Mac, hosted with a key, and hosted without one. */
-export function groupProviders(keys: readonly AuthKeyStatus[]): ProviderGroups {
+export function groupProviders(keys: readonly AuthKeyStatus[], listing: ModelListResult | null = null): ProviderGroups {
   const hosted = HOSTED.filter((provider) => keyWhere(provider, keys).source !== null);
-  return { local: [OLLAMA, OMLX], hosted: [...hosted], unset: HOSTED.filter((provider) => !hosted.includes(provider)) };
+  const omlx = omlxState(listing);
+  return { local: omlx === null || omlx === "unavailable" ? [OLLAMA] : [OLLAMA, OMLX], hosted: [...hosted], unset: HOSTED.filter((provider) => !hosted.includes(provider)) };
 }
 
 /** An Ollama model is listed here once it is on this Mac or on its way. The rest of its catalog is in Get models. */
@@ -74,10 +75,45 @@ export function ollamaState(listing: ModelListResult | null): OllamaState | null
   return listing.setup.ollama_running ? "running" : "stopped";
 }
 
+/** oMLX's state from `model.list`'s setup. `unavailable` is a Mac without Apple silicon; null is a daemon that does not know oMLX, or no answer yet. */
+export type OmlxState = "unavailable" | "not_installed" | "stopped" | "running" | "running_app";
+
+export type EngineInfo = NonNullable<ModelListResult["setup"]["engines"]>[number];
+
+/** The oMLX entry of `setup.engines`, or null when the daemon lists none. */
+export function omlxEngine(listing: ModelListResult | null): EngineInfo | null {
+  return listing?.setup.engines?.find((engine) => engine.id === "omlx") ?? null;
+}
+
+export function omlxState(listing: ModelListResult | null): OmlxState | null {
+  const engine = omlxEngine(listing);
+  if (engine === null) return null;
+  if (!engine.available) return "unavailable";
+  if (!engine.installed && !engine.running) return "not_installed";
+  if (!engine.running) return "stopped";
+  return engine.managed_by === "app" ? "running_app" : "running";
+}
+
+/** The line under oMLX's name, as the mock words it. */
+export function omlxStatusText(state: OmlxState | null): string {
+  switch (state) {
+    case "not_installed":
+      return "Not installed";
+    case "stopped":
+      return "On this Mac · not running";
+    case "running":
+      return "On this Mac · started by golem";
+    case "running_app":
+      return "On this Mac · already running · the oMLX app";
+    default:
+      return "Needs a Mac with Apple silicon";
+  }
+}
+
 /** `$3 / $15` per million tokens in and out, `free` for a local model, `unknown` with no price. */
 export function priceText(model: ListedModel): string {
   const price = model.price;
-  if (price === null || price === undefined) return model.provider === "ollama" ? "free" : "unknown";
+  if (price === null || price === undefined) return model.provider === "ollama" || model.provider === "omlx" ? "free" : "unknown";
   if (price.input === 0 && price.output === 0) return "free";
   const num = (value: number): string => String(Number(value.toFixed(2)));
   return `$${num(price.input)} / $${num(price.output)}`;

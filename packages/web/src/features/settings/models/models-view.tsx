@@ -16,7 +16,10 @@ import type { HfActions, HfTabProps } from "./hf-tab.tsx";
 import type { OllamaLibraryActions, OllamaLibraryInitial } from "./ollama-library.ts";
 import { GetModelsPage, type GetModelsProps } from "./get-models-page.tsx";
 import { HostedModels } from "./hosted-models.tsx";
-import { groupProviders, isStarred, keyWhere, modelsOf, ollamaState, providerEntry, usableModels, type ProviderEntry } from "./derive.ts";
+import { groupProviders, isStarred, keyWhere, modelsOf, ollamaState, omlxEngine, omlxState, omlxStatusText, providerEntry, usableModels, type ProviderEntry } from "./derive.ts";
+import type { EngineActions } from "../../setup/use-engine-actions.ts";
+import { OmlxPanel } from "./omlx-panel.tsx";
+import { OmlxSettingsSheet } from "./omlx-settings-sheet.tsx";
 import { DefaultModel } from "../default-model.tsx";
 import { ModelTable } from "./models-table.tsx";
 import { OllamaPanel } from "./ollama-panel.tsx";
@@ -55,24 +58,27 @@ export type ModelsViewProps = {
   ollama: OllamaSettingsValues | null;
   pulls: PullsSnapshot;
   setup: SetupActions;
+  /** oMLX's install and start. Without it the page only reads. */
+  omlx?: EngineActions;
   actions: ModelsActions;
   /** Where the page starts, for the gallery. */
-  initial?: { selected?: string; sheet?: "get" | "settings" | "key"; tab?: string; removing?: string; hf?: HfTabProps["initial"]; library?: OllamaLibraryInitial; search?: string; filter?: GetModelsProps["initialFilter"] };
+  initial?: { selected?: string; sheet?: "get" | "settings" | "key" | "omlx"; tab?: string; removing?: string; hf?: HfTabProps["initial"]; library?: OllamaLibraryInitial; search?: string; filter?: GetModelsProps["initialFilter"] };
 };
 
-type Sheet = "get" | "settings" | "key" | null;
+type Sheet = "get" | "settings" | "key" | "omlx" | null;
+
+/** An engine that does nothing, for a page given none. */
+const NO_ENGINE: EngineActions = {
+  state: { running: null, output: "", noBrew: false, error: null, from: null },
+  install: () => undefined,
+  cancelInstall: () => undefined,
+  start: () => undefined,
+};
 
 function Head({ provider, status, children }: { provider: ProviderEntry; status: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <span
-        aria-hidden="true"
-        className={
-          provider.kind === "later"
-            ? "grid size-9 place-items-center rounded-md border-2 border-dashed border-line-strong text-faint"
-            : "grid size-9 place-items-center rounded-md bg-sunken text-muted"
-        }
-      >
+      <span aria-hidden="true" className="grid size-9 place-items-center rounded-md bg-sunken text-muted">
         <ProviderIcon provider={provider.id} name={provider.name} width="18" height="18" />
       </span>
       <div className="min-w-0">
@@ -101,13 +107,13 @@ function KeyLine({ source, envVar }: { source: "keychain" | "env"; envVar: strin
  * stars, where its key is, and for Ollama its state, Get models and Settings. Keys are set in a terminal, so
  * nothing here takes one.
  */
-export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initial, golemOnPath }: ModelsViewProps) {
+export function ModelsView({ listing, keys, ollama, pulls, setup, omlx = NO_ENGINE, actions, initial, golemOnPath }: ModelsViewProps) {
   const [selected, setSelected] = useState(initial?.selected ?? ALL);
   const [sheet, setSheet] = useState<Sheet>(initial?.sheet ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const shown = useMemo(() => withActivePulls(listing, pulls), [listing, pulls]);
-  const groups = useMemo(() => groupProviders(keys), [keys]);
+  const groups = useMemo(() => groupProviders(keys, listing), [keys, listing]);
   const usable = useMemo(() => usableModels(shown, keys), [shown, keys]);
   const starred = usable.filter(isStarred);
   const defaultName = shown?.default ?? null;
@@ -159,16 +165,26 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initi
         )}
       </div>
     );
-  } else if (provider.kind === "later") {
+  } else if (provider.id === "omlx") {
+    const state = omlxState(shown);
     detail = (
       <div className="flex flex-col gap-3">
-        <Head provider={provider} status="On this Mac · MLX models · not supported yet" />
-        <div className="flex max-w-prose flex-col gap-2 rounded-lg border border-dashed border-line-strong p-4 text-sm text-muted">
-          <p>
-            <b className="font-semibold text-ink">golem can&apos;t use oMLX yet.</b> oMLX runs MLX models, which are often faster than Ollama&apos;s on Apple silicon.
-          </p>
-          <p>Support is planned.</p>
-        </div>
+        <Head provider={provider} status={omlxStatusText(state)} />
+        <OmlxPanel
+          state={state}
+          version={omlxEngine(shown)?.version ?? null}
+          listing={shown}
+          models={modelsOf(shown?.models ?? [], provider.id)}
+          pulls={pulls}
+          engine={omlx}
+          busy={busy}
+          error={error}
+          onStar={onStar}
+          onMakeDefault={onMakeDefault}
+          onSettings={() => {
+            setSheet("omlx");
+          }}
+        />
       </div>
     );
   } else if (provider.kind === "mac") {
@@ -268,7 +284,7 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initi
       <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row" data-setting="key">
         {/* From md the page stays put: the provider list and the models scroll on their own. */}
         <div data-setting="provider" className="shrink-0 rounded-lg border border-line bg-sunken md:max-h-full md:w-60 md:self-start md:overflow-y-auto">
-          <ProviderList groups={groups} selected={selected} onSelect={pick} starredCount={starred.length} models={shown?.models ?? null} />
+          <ProviderList groups={groups} selected={selected} onSelect={pick} starredCount={starred.length} models={shown?.models ?? null} omlx={shown} />
           <p className="border-t border-line px-3 py-2 text-meta text-faint">Keys are set in a terminal. This page never sees one.</p>
         </div>
         <div className="min-w-0 flex-1 pb-8 md:min-h-0 md:overflow-y-auto">{detail}</div>
@@ -279,6 +295,12 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, actions, initi
           }}
           values={ollama}
           onSave={actions.saveOllama}
+        />
+        <OmlxSettingsSheet
+          open={sheet === "omlx"}
+          onOpenChange={(open) => {
+            setSheet(open ? "omlx" : null);
+          }}
         />
         {provider === undefined || provider.kind !== "hosted" ? null : (
           <KeySheet

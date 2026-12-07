@@ -3,6 +3,7 @@ import { useEffect, useMemo } from "react";
 import { actionErrorText } from "../../../store/errors.ts";
 import { useKeys, useModelList, useOllamaSettings, usePageActions, usePulls, useSetupStatus } from "../../../store/page-context.tsx";
 import { Button } from "../../../ui/button.tsx";
+import { useEngineActions } from "../../setup/use-engine-actions.ts";
 import { useSetupActions } from "../../setup/use-setup-actions.ts";
 import { ModelsView, type ModelsActions } from "./models-view.tsx";
 
@@ -20,6 +21,7 @@ export function ModelsSection() {
   const page = usePageActions();
   const { refetch } = listing;
   const setup = useSetupActions(refetch);
+  const omlx = useEngineActions("omlx");
 
   useEffect(
     () =>
@@ -66,5 +68,5 @@ export function ModelsSection() {
   if (keys.data === undefined || listing.data === undefined) {
     return <p className="text-body text-muted">asking the daemon…</p>;
   }
-  return <ModelsView listing={listing.data} keys={keys.data.providers} ollama={ollama.data ?? null} pulls={pulls} setup={setup} actions={actions} golemOnPath={status.data?.install?.binary !== null} />;
+  return <ModelsView listing={listing.data} keys={keys.data.providers} ollama={ollama.data ?? null} pulls={pulls} setup={setup} omlx={omlx} actions={actions} golemOnPath={status.data?.install?.binary !== null} />;
 }
