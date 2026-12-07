@@ -253,6 +253,9 @@ def test_project_key_without_a_marker_is_the_session_folder(tmp_path: Path) -> N
     assert Path(key) == here.resolve() or Path(key) in here.resolve().parents
 
 
+@pytest.mark.posix_only(
+    reason="the Windows temp folder sits under a profile folder that holds a project marker"
+)
 def test_project_key_does_not_take_golems_own_folder_as_a_marker(tmp_path: Path) -> None:
     home = tmp_path / "home"
     (home / ".golem").mkdir(parents=True)

@@ -37,6 +37,7 @@ from golem.data.database import (
     read_only_howto,
 )
 from golem.data.downloads import Downloads
+from golem.data.export import SYSTEM_FOLDERS
 from golem.data.notes import MAX_BYTES, Notes, notes_file, read_notes
 from golem.data.privacy import guess_privacy
 from golem.data.queries import (
@@ -75,10 +76,6 @@ WATCH_SECONDS = 5.0
 """How often a watched source's files are looked at."""
 REFRESH_SECONDS = 900.0
 """How often the url sources are looked at to see which are due for a new download."""
-_SYSTEM_FOLDERS = (
-    "/etc", "/System", "/private", "/var", "/usr", "/bin", "/sbin", "/dev", "/proc", "/sys",
-    "/boot", "/Library", "/Applications",
-)  # fmt: skip
 _NAME_CHARS = re.compile(r"[^A-Za-z0-9_]+")
 _WILDCARD = re.compile(r"[*?\[]")
 _NO_HEADER = re.compile(r"^column\d+$")
@@ -1634,7 +1631,7 @@ def _check_place(place: Path, shown: str) -> None:
     ]
     if any(real == p or p in real.parents for p in allowed):
         return
-    for folder in _SYSTEM_FOLDERS:
+    for folder in SYSTEM_FOLDERS:
         if real == Path(folder) or Path(folder) in real.parents:
             raise DataError(
                 f"{shown} is a system folder. Pick a file or folder of your own, "

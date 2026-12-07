@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -122,7 +123,8 @@ async def test_the_file_mode_and_line_endings_are_kept(project: Path) -> None:
     script.chmod(0o755)
     await _call(project, "edit_file", path="run.sh", old_string="one", new_string="two")
     assert script.read_bytes() == b"#!/bin/sh\r\necho two\r\n"
-    assert stat.S_IMODE(script.stat().st_mode) == 0o755
+    if sys.platform != "win32":  # no execute bit on Windows
+        assert stat.S_IMODE(script.stat().st_mode) == 0o755
     assert sorted(p.name for p in project.iterdir()) == ["run.sh", "src"]
 
 

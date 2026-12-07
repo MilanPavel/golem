@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
@@ -463,7 +464,9 @@ async def test_a_more_expensive_fallback_needs_the_sessions_yes(short_home: Path
 async def test_a_local_only_session_never_falls_back_to_a_hosted_model(
     short_home: Path,
 ) -> None:
-    settings = GolemSettings(routing=RoutingSettings.model_validate({"local_only": ["/"]}))
+    settings = GolemSettings(
+        routing=RoutingSettings.model_validate({"local_only": [os.path.abspath(os.sep)]})
+    )
     local = _flaky(httpx.ConnectError("down"))
     router = _Router(settings, {LOCAL: local, CHEAP: _flaky(), BIG: _flaky()})
     app, task, client = await _with(short_home, router)

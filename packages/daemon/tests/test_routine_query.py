@@ -217,7 +217,9 @@ async def real(tmp_path: Path, database: Database) -> AsyncIterator[tuple[Rig, D
     shop = tmp_path / "shop"
     shop.mkdir()
     (shop / "orders.csv").write_text("id,total\n1,10\n2,32.5\n3,7\n")
-    paths.config_file.write_text(f'[data.shop]\npath = "{shop}/*.csv"\n', encoding="utf-8")
+    paths.config_file.write_text(
+        f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n', encoding="utf-8"
+    )
     worker = DataWorker(DataSettings(query_timeout_seconds=10, threads=1), paths)
     sources = DataSources(worker, paths, trusted=lambda _root: True)
     await sources.save_query(None, "shop", "Big", "select * from orders where total > 8", None)

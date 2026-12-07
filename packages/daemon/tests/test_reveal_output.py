@@ -30,6 +30,9 @@ def _stub_open(monkeypatch: pytest.MonkeyPatch, code: int = 0) -> list[str]:
     return opened
 
 
+@pytest.mark.posix_only(
+    reason="the test fakes another system's sys.platform under a running daemon"
+)
 async def test_reveal_shows_a_file_a_run_marked_and_refuses_any_other(
     short_home: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

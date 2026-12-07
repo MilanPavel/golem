@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess
@@ -114,7 +113,7 @@ def job_facts(
     plist: Path,
     printer: Callable[[str], str | None] | None = None,
 ) -> Job:
-    text = (printer or _launchctl_print)(f"gui/{os.getuid()}/{label}")
+    text = (printer or _launchctl_print)(f"gui/{launchd.user_id()}/{label}")
     if text is None:
         return Job(label, str(plist), False, None)
     match = _PID.search(text)

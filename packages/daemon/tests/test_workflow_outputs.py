@@ -216,7 +216,9 @@ async def test_status_sends_the_outputs_and_read_output_only_reads_what_the_run_
     secret.write_text("secret", encoding="utf-8")
     folder = short_home / "workflows"
     folder.mkdir()
-    (folder / "noter.py").write_text(SERVED.format(marked=note, secret=secret), encoding="utf-8")
+    (folder / "noter.py").write_text(
+        SERVED.format(marked=note.as_posix(), secret=secret.as_posix()), encoding="utf-8"
+    )
     app, task = await start_daemon(short_home)
     try:
         client = await RpcClient.connect(app.paths.socket_path)

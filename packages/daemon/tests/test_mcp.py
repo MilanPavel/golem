@@ -277,6 +277,7 @@ def test_secrets_are_named_and_targets_shown() -> None:
     assert McpServerSettings(command="x", enabled="on_demand").enabled == "on_demand"
 
 
+@pytest.mark.posix_only(reason="the test launches the POSIX sh through a ':' PATH")
 def test_a_server_gets_a_small_environment_and_a_longer_path(tmp_path: Path) -> None:
     # /bin first: sh is there on macOS and Linux, and Linux also has /usr/bin/sh.
     environ = {"HOME": str(tmp_path), "PATH": "/bin:/usr/bin", "ANTHROPIC_API_KEY": "sk-ant"}
@@ -295,6 +296,7 @@ def test_a_server_gets_a_small_environment_and_a_longer_path(tmp_path: Path) -> 
         launch(McpServerSettings(command="no-such-tool"), environ, lambda _n: None)
 
 
+@pytest.mark.posix_only(reason="the test launches the POSIX sh through a ':' PATH")
 def test_a_project_server_runs_in_its_project(tmp_path: Path) -> None:
     (tmp_path / "sub").mkdir()
     environ = {"HOME": "/nowhere", "PATH": "/usr/bin:/bin"}
@@ -306,6 +308,7 @@ def test_a_project_server_runs_in_its_project(tmp_path: Path) -> None:
     assert inside.cwd == tmp_path / "sub"
 
 
+@pytest.mark.posix_only(reason="the test launches the POSIX sh through a ':' PATH")
 def test_secrets_fill_env_and_headers_when_the_server_starts() -> None:
     environ = {"HOME": "/tmp", "PATH": "/usr/bin:/bin"}
     stored = {"mcp/github": "ghp_123"}

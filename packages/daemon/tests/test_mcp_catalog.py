@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 from typing import Any, cast
 
@@ -206,7 +207,8 @@ async def test_add_from_the_catalog_fills_the_template_and_stores_the_secret(
         assert added["name"] == "filesystem"
         assert added["state"] != "idle" and added["on_demand"] is False
         text = (short_home / "config.toml").read_text(encoding="utf-8")
-        assert f'"{folder.resolve()}"' in text or f'"{folder}"' in text
+        args = tomllib.loads(text)["mcp"]["filesystem"]["args"]
+        assert str(folder.resolve()) in args or str(folder) in args
         assert "enabled" not in text
         # In the asking chat's scope with no toggle.
         listed = rpc_result(await client.call("mcp.list", {"session_id": session_id}))

@@ -28,7 +28,8 @@ from golem.tools.registry import ToolScope
 SERVER = str(Path(__file__).with_name("fake_mcp_server.py"))
 EVERYONE = ToolScope()
 ENVIRON = {"HOME": str(Path.home()), "PATH": "/usr/bin:/bin"}
-QUICK = Timeouts(resolve=5, initialize=1.5, tools=2, ping=2)
+# Windows takes about two seconds to refuse a connection to a closed port.
+QUICK = Timeouts(resolve=5, initialize=5 if sys.platform == "win32" else 1.5, tools=2, ping=2)
 
 
 def _stdio(*flags: str, **extra: object) -> McpServerSettings:
@@ -86,7 +87,7 @@ async def test_a_server_that_exits_at_once_says_why() -> None:
 async def test_a_server_that_never_answers_initialize_times_out() -> None:
     result = await probe(_stdio("--hang"), ENVIRON, lambda _ref: None, timeouts=QUICK)
     assert result.steps[2].state == "failed"
-    assert result.steps[2].detail == "initialize got no answer within 1.5 s"
+    assert result.steps[2].detail == f"initialize got no answer within {QUICK.initialize:g} s"
     assert result.hint is None  # python, not a package runner
 
 

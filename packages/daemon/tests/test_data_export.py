@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -189,7 +190,7 @@ async def test_a_path_inside_a_source_is_refused(
     statements.mkdir()
     (statements / "2026-01.csv").write_text("amount\n1\n")
     paths.config_file.parent.mkdir(parents=True, exist_ok=True)
-    paths.config_file.write_text(f'[data.bank]\npath = "{statements}"\n')
+    paths.config_file.write_text(f'[data.bank]\npath = "{statements.as_posix()}"\n')
     ident = await _result(sources, SMALL)
     for inside in (statements / "clean.csv", statements / "2026-01.csv"):
         with pytest.raises(ToolError, match="never written to"):
@@ -204,7 +205,7 @@ async def test_a_file_a_glob_would_read_is_refused(
     sources: DataSources, paths: GolemPaths, folder: Path
 ) -> None:
     paths.config_file.parent.mkdir(parents=True, exist_ok=True)
-    paths.config_file.write_text(f'[data.bank]\npath = "{folder}/stmt-*.csv"\n')
+    paths.config_file.write_text(f'[data.bank]\npath = "{folder.as_posix()}/stmt-*.csv"\n')
     (folder / "stmt-1.csv").write_text("a\n1\n")
     ident = await _result(sources, SMALL)
     with pytest.raises(ToolError, match="never written to"):
@@ -217,10 +218,12 @@ async def test_system_folders_credentials_and_git_are_refused(
 ) -> None:
     ident = await _result(sources, SMALL)
     ctx = _ctx(sources)
+    system = Path(os.environ.get("SYSTEMROOT", "C:/Windows") if os.name == "nt" else "/etc")
+    elsewhere = Path(os.environ.get("PUBLIC", "C:/Users/Public") if os.name == "nt" else "/opt")
     with pytest.raises(ToolError, match="system folder"):
-        await DATA_EXPORT.call({"result": ident, "path": "/etc/golem-test.csv"}, ctx)
+        await DATA_EXPORT.call({"result": ident, "path": str(system / "golem-test.csv")}, ctx)
     with pytest.raises(ToolError, match="outside your home folder"):
-        await DATA_EXPORT.call({"result": ident, "path": "/opt/golem-test.csv"}, ctx)
+        await DATA_EXPORT.call({"result": ident, "path": str(elsewhere / "golem-test.csv")}, ctx)
     (folder / ".git").mkdir()
     with pytest.raises(ToolError, match=r"\.git/ folder"):
         await DATA_EXPORT.call({"result": ident, "path": str(folder / ".git" / "x.csv")}, ctx)

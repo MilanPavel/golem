@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from golem import __version__
@@ -70,17 +71,30 @@ def describe_lock_held(error: DaemonAlreadyRunning) -> tuple[str, str]:
         return "another golem daemon holds the lock", "golem daemon restart"
     command = process_command(error.pid)
     holder = f"pid {error.pid}" if command is None else f"pid {error.pid}, {command}"
-    return f"another golem daemon holds the lock ({holder})", f"stop it with kill {error.pid}"
+    return (
+        f"another golem daemon holds the lock ({holder})",
+        f"stop it with {stop_command(error.pid)}",
+    )
+
+
+def stop_command(pid: int) -> str:
+    """The command that ends ``pid``, spelled for this system."""
+    return f"taskkill /PID {pid} /F" if sys.platform == "win32" else f"kill {pid}"
 
 
 def process_command(pid: int) -> str | None:
     """The command line of ``pid``, which shows a checkout's path for a ``uv run`` daemon."""
+    if sys.platform == "win32":
+        query = f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"
+        argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command", query]
+    else:
+        argv = ["/bin/ps", "-o", "command=", "-p", str(pid)]
     try:
         completed = subprocess.run(
-            ["/bin/ps", "-o", "command=", "-p", str(pid)],
+            argv,
             capture_output=True,
             text=True,
-            timeout=2,
+            timeout=10 if sys.platform == "win32" else 2,
             check=False,
         )
     except (OSError, subprocess.SubprocessError):

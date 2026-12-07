@@ -38,9 +38,16 @@ def send_signal(pid: int, sig: int) -> None:
     if sys.platform == "win32" and sig == 0:
         import ctypes
 
-        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
         if not handle:
             raise ProcessLookupError(pid)
-        ctypes.windll.kernel32.CloseHandle(handle)
+        try:
+            # A process that ended stays openable while anyone holds a handle to it.
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)) and code.value != 259:
+                raise ProcessLookupError(pid)  # 259 is STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
         return
     os.kill(pid, sig)

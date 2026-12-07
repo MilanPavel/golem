@@ -368,7 +368,7 @@ async def test_second_connection_is_rejected_at_capacity(short_home: Path) -> No
     try:
         hello = rpc_result(await first.call("hello", HELLO))
         assert hello["protocol_major"] == PROTOCOL_MAJOR
-        _reader, writer = await asyncio.open_unix_connection(os.fspath(app.paths.socket_path))
+        _reader, writer = await open_endpoint(current().endpoint(app.paths.socket_path))
         data = await asyncio.wait_for(_reader.read(16), timeout=1)
         assert data == b""
         writer.close()

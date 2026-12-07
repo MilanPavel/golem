@@ -744,7 +744,9 @@ async def test_only_a_url_source_can_be_downloaded(
     sources: DataSources, paths: GolemPaths, tmp_path: Path
 ) -> None:
     (tmp_path / "a.csv").write_text("x\n1\n")
-    paths.config_file.write_text(f'[data.local]\npath = "{tmp_path / "a.csv"}"\n', encoding="utf-8")
+    paths.config_file.write_text(
+        f'[data.local]\npath = "{(tmp_path / "a.csv").as_posix()}"\n', encoding="utf-8"
+    )
     with pytest.raises(DataError, match="not a file on the web"):
         await sources.download(None, "local")
     with pytest.raises(DataError, match="not a file on the web"):

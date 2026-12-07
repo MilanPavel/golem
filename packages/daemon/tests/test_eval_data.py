@@ -204,7 +204,7 @@ def test_the_run_is_staged_in_a_copy_of_the_dataset(tmp_path: Path) -> None:
     assert folder == tmp_path / "data" / "bank" and (folder / "transactions.csv").exists()
     arm = ARMS[0]
     config = live_config(arm, "off", ask, folder)
-    assert config.count("[data.") == 1 and f'path = "{folder}"' in config
+    assert config.count("[data.") == 1 and f"path = {json.dumps(str(folder))}" in config
     assert f'privacy = "{ask.privacy}"' in config
     local = live_config(arm, "on", ask, folder)
     assert '[agents.analyst]\nmodel = "same"' in local  # no second model on a local arm

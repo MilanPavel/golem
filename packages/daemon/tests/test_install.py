@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
@@ -198,9 +199,10 @@ def _runtime(
     folder = tmp_path / "bin"
     folder.mkdir(exist_ok=True)
     if program:
+        suffix = ".cmd" if sys.platform == "win32" else ""  # PATHEXT finds it by its bare name
         for tool in ("npx", "uvx"):
-            (folder / tool).write_text("#!/bin/sh\n")
-            (folder / tool).chmod(0o755)
+            (folder / f"{tool}{suffix}").write_text("#!/bin/sh\n")
+            (folder / f"{tool}{suffix}").chmod(0o755)
 
     async def spawn(command: str, args: list[str], env: Mapping[str, str]) -> Process:
         sent.append(CallRecord(command=command, args=args))

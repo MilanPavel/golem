@@ -53,7 +53,7 @@ async def probe_overlap(
     *,
     parallel: int,
     transport: httpx.AsyncBaseTransport | None = None,
-    clock: Callable[[], float] = time.monotonic,
+    clock: Callable[[], float] = time.perf_counter,  # monotonic ticks every 16 ms on Windows
     timeout: float = _TIMEOUT,
 ) -> OverlapResult | None:
     """Send two tiny calls at once to ``model`` at ``base_url``.

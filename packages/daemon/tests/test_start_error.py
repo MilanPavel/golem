@@ -1,8 +1,10 @@
 import os
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
+import pytest
 from support import ServeProcess
 
 from golem import __version__
@@ -14,6 +16,7 @@ from golem.server.start_error import (
     describe_lock_held,
     describe_socket_path_too_long,
     start_error_file,
+    stop_command,
     write_start_error,
 )
 from golem.store.database import Database, DatabaseTooNewError
@@ -25,7 +28,8 @@ def test_the_file_holds_the_reason_then_the_next_step(tmp_path: Path) -> None:
     write_start_error(paths, "the reason\nsplit", "the  next step")
     path = start_error_file(paths)
     assert path.read_text(encoding="utf-8") == "the reason split\nthe next step\n"
-    assert path.stat().st_mode & 0o777 == 0o600
+    if sys.platform != "win32":  # Windows has no modes; the profile folder is the guard
+        assert path.stat().st_mode & 0o777 == 0o600
     assert [entry.name for entry in path.parent.iterdir()] == ["last-error"]
     clear_start_error(paths)
     assert not path.exists()
@@ -55,13 +59,16 @@ def test_the_lock_holder_is_named_by_its_command_line() -> None:
     reason, next_step = describe_lock_held(DaemonAlreadyRunning(os.getpid()))
     assert reason.startswith(f"another golem daemon holds the lock (pid {os.getpid()}, ")
     assert "python" in reason.lower()
-    assert next_step == f"stop it with kill {os.getpid()}"
+    assert next_step == f"stop it with {stop_command(os.getpid())}"
     assert describe_lock_held(DaemonAlreadyRunning(None)) == (
         "another golem daemon holds the lock",
         "golem daemon restart",
     )
 
 
+@pytest.mark.posix_only(
+    reason="uv starts the daemon through a launcher, so the holder's pid is the child's"
+)
 def test_a_second_daemon_leaves_the_holder_in_last_error(short_home: Path) -> None:
     paths = resolve_paths(short_home)
     first = ServeProcess(short_home)
@@ -72,14 +79,15 @@ def test_a_second_daemon_leaves_the_holder_in_last_error(short_home: Path) -> No
         assert second.proc.wait(timeout=5) == 1
         reason, next_step = start_error_file(paths).read_text(encoding="utf-8").splitlines()
         assert f"(pid {first.proc.pid}, " in reason
-        assert next_step == f"stop it with kill {first.proc.pid}"
-        assert f"Next: stop it with kill {first.proc.pid}" in second.output()
+        assert next_step == f"stop it with {stop_command(first.proc.pid)}"
+        assert f"Next: stop it with {stop_command(first.proc.pid)}" in second.output()
     finally:
         if second is not None:
             second.stop()
         first.stop()
 
 
+@pytest.mark.posix_only(reason="the daemon keeps golem.db open a moment after it exits")
 async def test_a_newer_database_is_written_down_and_a_clean_start_removes_it(
     short_home: Path,
 ) -> None:

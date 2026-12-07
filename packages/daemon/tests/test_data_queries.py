@@ -78,9 +78,9 @@ async def test_the_store_round_trips_and_a_project_source_writes_into_the_projec
     project = tmp_path / "proj"
     (project / ".golem").mkdir(parents=True)
     (project / ".golem" / "config.toml").write_text(
-        f'[data.local_shop]\npath = "{shop}/*.csv"\n', encoding="utf-8"
+        f'[data.local_shop]\npath = "{shop.as_posix()}/*.csv"\n', encoding="utf-8"
     )
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     sources = make()
     sql = "select id,\n       total\nfrom orders\nwhere total > 8"
     mine = await sources.save_query(None, "shop", "Big orders", sql, "Orders over 8")
@@ -94,7 +94,7 @@ async def test_the_store_round_trips_and_a_project_source_writes_into_the_projec
 
 
 async def test_a_taken_name_needs_replace_and_a_rename_works(make: Make, paths: GolemPaths) -> None:
-    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent)}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent).as_posix()}/*.csv"\n')
     sources = make()
     await sources.save_query(None, "shop", "Totals", TOTALS, None)
     with pytest.raises(Exception, match=r'already a query called "Totals"'):
@@ -121,7 +121,7 @@ async def test_a_taken_name_needs_replace_and_a_rename_works(make: Make, paths: 
 async def test_a_writing_sql_is_refused_at_save_with_the_guards_sentence(
     make: Make, paths: GolemPaths
 ) -> None:
-    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent)}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent).as_posix()}/*.csv"\n')
     sources = make()
     with pytest.raises(Exception, match="Only queries that read"):
         await sources.save_query(None, "shop", "Bad", "drop table orders", None)
@@ -131,7 +131,7 @@ async def test_a_writing_sql_is_refused_at_save_with_the_guards_sentence(
 async def test_a_run_is_recorded_apart_and_the_toml_is_not_touched(
     make: Make, paths: GolemPaths
 ) -> None:
-    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent)}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent).as_posix()}/*.csv"\n')
     sources = make()
     await sources.save_query(None, "shop", "Totals", TOTALS, None)
     await sources.save_query(None, "shop", "Broken", "select nope from orders", None)
@@ -156,18 +156,21 @@ async def test_a_run_is_recorded_apart_and_the_toml_is_not_touched(
 
 async def test_removing_a_source_leaves_its_queries(make: Make, paths: GolemPaths) -> None:
     shop = _shop(paths.home.parent)
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     sources = make()
     await sources.save_query(None, "shop", "Totals", TOTALS, None)
     _config(paths, "")
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     assert [q.name for q in await sources.list_queries(None, "shop")] == ["Totals"]
 
 
 async def test_data_describe_lists_saved_queries_for_the_model(
     make: Make, paths: GolemPaths
 ) -> None:
-    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent)}/*.csv"\nprivacy = "schema"\n')
+    _config(
+        paths,
+        f'[data.shop]\npath = "{_shop(paths.home.parent).as_posix()}/*.csv"\nprivacy = "schema"\n',
+    )
     sources = make()
     ctx = _ctx(sources)
     assert "saved queries: none" in (await DATA_DESCRIBE.call({"source": "shop"}, ctx)).output
@@ -183,7 +186,7 @@ async def test_data_describe_lists_saved_queries_for_the_model(
 async def test_data_query_runs_a_saved_query_and_wants_exactly_one_of_sql_and_saved(
     make: Make, paths: GolemPaths
 ) -> None:
-    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent)}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent).as_posix()}/*.csv"\n')
     sources = make()
     ctx = _ctx(sources)
     await sources.save_query(None, "shop", "Totals", TOTALS, None)
@@ -209,7 +212,7 @@ def test_the_model_has_no_tool_to_save_a_query() -> None:
 
 
 async def test_a_broken_file_does_not_break_a_description(make: Make, paths: GolemPaths) -> None:
-    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent)}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{_shop(paths.home.parent).as_posix()}/*.csv"\n')
     sources = make()
     _file(paths).parent.mkdir(parents=True)
     _file(paths).write_text("[[query\nname =", encoding="utf-8")
@@ -243,7 +246,7 @@ async def test_the_queries_methods_save_describe_run_and_remove(short_home: Path
     shop = _shop(short_home.parent)
     short_home.mkdir(exist_ok=True)
     (short_home / "config.toml").write_text(
-        f'[data.shop]\npath = "{shop}/*.csv"\nprivacy = "schema"\n', encoding="utf-8"
+        f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\nprivacy = "schema"\n', encoding="utf-8"
     )
     async with _daemon(short_home) as (_, client):
         saved = await _call(

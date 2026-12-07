@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sqlite3
+import tomllib
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any, cast
@@ -228,7 +230,9 @@ async def test_inspect_refuses_what_is_missing_empty_or_a_system_folder(
     with pytest.raises(DataError, match="No CSV"):
         await sources.inspect(str(tmp_path / "empty"))
     with pytest.raises(DataError, match="system folder"):
-        await sources.inspect("/etc")
+        await sources.inspect(
+            os.environ.get("SYSTEMROOT", "C:/Windows") if os.name == "nt" else "/etc"
+        )
 
 
 async def test_inspect_leaves_nothing_open(make: Make, tmp_path: Path) -> None:
@@ -244,12 +248,14 @@ async def test_a_source_line_shows_files_and_the_months_of_a_date_column(
     from golem.data.section import line
 
     bank = _bank(tmp_path / "bank", months=3)
-    paths.config_file.write_text(f'[data.bank]\npath = "{bank}"\nprivacy = "local"\n')
+    paths.config_file.write_text(f'[data.bank]\npath = "{bank.as_posix()}"\nprivacy = "local"\n')
     sources = make()
     (info,) = [i for i in await sources.list(None) if i.name == "bank"]
     assert line(info) == "- bank  1 table · 3 files · 6 rows · rows local"
     for level in ("schema", "open"):
-        paths.config_file.write_text(f'[data.bank]\npath = "{bank}"\nprivacy = "{level}"\n')
+        paths.config_file.write_text(
+            f'[data.bank]\npath = "{bank.as_posix()}"\nprivacy = "{level}"\n'
+        )
         await sources.forget("bank")
         (other,) = [i for i in await sources.list(None) if i.name == "bank"]
         assert ("2026-01 … 2026-03" in line(other)) == (level == "open")
@@ -262,7 +268,7 @@ async def test_a_watched_folder_is_reopened_when_a_file_is_added(
     make: Make, paths: GolemPaths, tmp_path: Path
 ) -> None:
     bank = _bank(tmp_path / "bank", months=2)
-    paths.config_file.write_text(f'[data.bank]\npath = "{bank}"\nwatch = true\n')
+    paths.config_file.write_text(f'[data.bank]\npath = "{bank.as_posix()}"\nwatch = true\n')
     sources = make(watch_seconds=0.1)
     changes: list[tuple[str, str]] = []
     sources.changed = lambda name, reason: changes.append((name, reason))
@@ -289,7 +295,7 @@ async def test_a_source_that_is_not_watched_stays_as_it_was(
     make: Make, paths: GolemPaths, tmp_path: Path
 ) -> None:
     bank = _bank(tmp_path / "bank", months=1)
-    paths.config_file.write_text(f'[data.bank]\npath = "{bank}"\n')
+    paths.config_file.write_text(f'[data.bank]\npath = "{bank.as_posix()}"\n')
     sources = make(watch_seconds=0.05)
     changes: list[tuple[str, str]] = []
     sources.changed = lambda name, reason: changes.append((name, reason))
@@ -331,7 +337,7 @@ async def test_inspect_add_list_update_and_remove_over_the_socket(short_home: Pa
         assert added["source"]["watch"] is True  # a folder is watched unless it says otherwise
         text = config.read_text(encoding="utf-8")
         assert text.startswith("# my settings\n") and "[data.bank]" in text
-        assert f'path = "{bank}"' in text and "kind" not in text
+        assert tomllib.loads(text)["data"]["bank"]["path"] == str(bank) and "kind" not in text
 
         await client.take_events()
         assert {"source": "bank", "reason": "added"} in [
@@ -401,7 +407,7 @@ async def test_a_project_source_needs_a_trusted_project(short_home: Path, tmp_pa
         await stop_daemon(app, task)
 
     (short_home / "config.toml").write_text(
-        f'trusted_projects = ["{project.resolve()}"]\n', encoding="utf-8"
+        f'trusted_projects = ["{project.resolve().as_posix()}"]\n', encoding="utf-8"
     )
     app, task, client = await _start(short_home)
     try:

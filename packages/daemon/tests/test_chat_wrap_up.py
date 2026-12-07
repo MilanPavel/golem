@@ -7,6 +7,7 @@ call without tools, and the run ends ``completed`` with a line that says it stop
 # pyright: reportPrivateUsage=false
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
@@ -97,7 +98,9 @@ class _GreedyRouter(_Router):
 
 def _settings(calls: int | None, *, local_only: bool = False) -> GolemSettings:
     chat = ChatSettings() if calls is None else ChatSettings(max_model_calls=calls)
-    routing = RoutingSettings.model_validate({"local_only": ["/"] if local_only else []})
+    routing = RoutingSettings.model_validate(
+        {"local_only": [os.path.abspath(os.sep)] if local_only else []}
+    )
     return GolemSettings(chat=chat, routing=routing)
 
 

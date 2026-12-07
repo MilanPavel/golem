@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -49,7 +50,7 @@ class Rig:
     def config(self, extra: str = "") -> None:
         (self.home / "config.toml").write_text(
             '[[routine]]\nname = "receipts"\nprompt = "/receipt-to-csv {path}"\n'
-            f'on = {{ watch = "{self.inbox}", glob = "*.pdf" }}\n{extra}',
+            f'on = {{ watch = "{self.inbox.as_posix()}", glob = "*.pdf" }}\n{extra}',
             encoding="utf-8",
         )
 
@@ -89,7 +90,7 @@ async def test_a_new_matching_file_fires_once_with_its_path(rig: Rig) -> None:
     await rig.pass_(SETTLE)
     await rig.pass_(SETTLE)
     assert rig.launcher.created == ["receipts"]
-    assert rig.launcher.sent == [("s_1", f"/receipt-to-csv {receipt}")]
+    assert rig.launcher.sent == [("s_1", f"/receipt-to-csv {shlex.quote(str(receipt))}")]
     assert rig.launcher.read_folders == [(str(rig.inbox),)]
     [row] = await rig.rows()
     assert (row.trigger, row.status) == ("watch", "running")
@@ -203,6 +204,7 @@ async def test_a_disabled_routine_is_not_watched(rig: Rig) -> None:
     assert rig.launcher.created == []
 
 
+@pytest.mark.posix_only(reason="the test spells a POSIX path")
 def test_the_prompt_gets_path_name_and_dir() -> None:
     path = Path("/tmp/in box/it's.pdf")
     assert fill_prompt("Summarize {name} in {dir}: {path}", path) == (

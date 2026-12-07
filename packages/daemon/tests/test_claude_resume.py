@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -32,14 +34,31 @@ if [ -n "$FAKE_CLAUDE_FAIL" ]; then echo "$FAKE_CLAUDE_FAIL" >&2; exit 3; fi
 exit 0
 """
 
+FAKE_CLAUDE_PY = """import os, sys
+with open(os.environ["FAKE_CLAUDE_LOG"], "w", newline="\\n") as log:
+    log.write("cwd=" + os.getcwd() + "\\n")
+    log.write("config=" + os.environ.get("CLAUDE_CONFIG_DIR", "") + "\\n")
+    for a in sys.argv[1:]:
+        log.write("arg=" + a + "\\n")
+if os.environ.get("FAKE_CLAUDE_FAIL"):
+    print(os.environ["FAKE_CLAUDE_FAIL"], file=sys.stderr)
+    sys.exit(3)
+"""
+
 
 @pytest.fixture
 def fake_claude(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    script = bin_dir / "claude"
-    script.write_text(FAKE_CLAUDE, encoding="utf-8")
-    script.chmod(0o755)
+    if sys.platform == "win32":  # the same fake as a Python script behind a .cmd
+        (bin_dir / "fake_claude.py").write_text(FAKE_CLAUDE_PY, encoding="utf-8")
+        (bin_dir / "claude.cmd").write_text(
+            f'@"{sys.executable}" "%~dp0fake_claude.py" %*\r\n', encoding="utf-8", newline=""
+        )
+    else:
+        script = bin_dir / "claude"
+        script.write_text(FAKE_CLAUDE, encoding="utf-8")
+        script.chmod(0o755)
     log = tmp_path / "claude.log"
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
@@ -51,7 +70,7 @@ def fake_claude(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Pat
 def _transcript(home: Path, work: Path, age: float) -> None:
     projects = home / ".claude" / "projects" / "-Users-me-shop"
     projects.mkdir(parents=True)
-    text = FIXTURE.read_text("utf-8").replace("/Users/alex/code/shop", str(work))
+    text = FIXTURE.read_text("utf-8").replace("/Users/alex/code/shop", json.dumps(str(work))[1:-1])
     path = projects / f"{SOURCE_ID}.jsonl"
     path.write_text(text, encoding="utf-8")
     then = time.time() - age

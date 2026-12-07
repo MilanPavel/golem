@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
-import signal
 import sys
 import time
 from collections.abc import AsyncIterator
@@ -16,6 +14,7 @@ from golem.config import DataSettings
 from golem.data.client import DataWorker, Timing, worker_argv
 from golem.data.types import DataError, SourceSpec
 from golem.paths import GolemPaths
+from golem.platform.process import FORCE_SIGNAL, kill_group, send_signal
 
 FAST = Timing(backoff_first=0.05, backoff_max=0.2, kill_after=0.3, stop_seconds=1.0)
 SLOW_QUERY = "select count(*) from range(1000000000000) a, range(1000000000000) b"
@@ -137,7 +136,7 @@ async def test_a_worker_that_ignores_the_cancel_is_killed_and_replaced(tmp_path:
         await asyncio.sleep(0.1)
         assert client.pid is None
         with pytest.raises(ProcessLookupError):
-            os.kill(first, 0)
+            send_signal(first, 0)
         await client.request("ping", {})
         assert client.pid is not None
         assert client.pid != first
@@ -156,7 +155,7 @@ async def test_killing_the_worker_mid_query_is_a_clean_error_and_the_next_reques
         assert first is not None
         running = asyncio.create_task(client.query("nums", SLOW_QUERY))
         await asyncio.sleep(0.5)
-        os.killpg(first, signal.SIGKILL)
+        kill_group(first, FORCE_SIGNAL)
         with pytest.raises(DataError, match="The data worker stopped"):
             await running
         started = time.monotonic()
@@ -177,7 +176,7 @@ async def test_close_stops_the_worker_and_later_requests_are_refused(
     assert pid is not None
     await worker.close()
     with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)
+        send_signal(pid, 0)
     with pytest.raises(DataError, match="shut down"):
         await worker.query("nums", "select 1")
 

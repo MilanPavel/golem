@@ -110,10 +110,9 @@ async def test_branches_stop_at_200(home: Path, repo: Path) -> None:
     subprocess.run(
         ["git", "update-ref", "--stdin"],
         cwd=repo,
-        input="".join(f"create refs/heads/b{number} {head}\n" for number in range(205)),
+        input="".join(f"create refs/heads/b{number} {head}\n" for number in range(205)).encode(),
         check=True,
         capture_output=True,
-        text=True,
     )
     assert len((await git_branches(str(repo), home)).branches) == 200
 

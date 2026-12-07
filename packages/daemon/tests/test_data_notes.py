@@ -84,9 +84,9 @@ async def test_notes_live_in_the_users_data_folder_or_the_projects(
     project = tmp_path / "proj"
     (project / ".golem").mkdir(parents=True)
     (project / ".golem" / "config.toml").write_text(
-        f'[data.local_shop]\npath = "{shop}/*.csv"\n', encoding="utf-8"
+        f'[data.local_shop]\npath = "{shop.as_posix()}/*.csv"\n', encoding="utf-8"
     )
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     sources = make(trusted=_trusted)
     assert sources.notes_path(None, "shop") == paths.home / "data" / "shop" / "DATA.md"
     assert sources.notes_path(None, "golem") == paths.home / "data" / "golem" / "DATA.md"
@@ -123,7 +123,7 @@ async def test_data_describe_shows_the_notes_file_fresh_and_says_when_it_was_cut
     paths: GolemPaths,
 ) -> None:
     shop = _shop(paths.home.parent)
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     ctx = _ctx(make())
     plain = (await DATA_DESCRIBE.call({"source": "shop"}, ctx)).output
     assert "notes:" not in plain
@@ -141,11 +141,11 @@ async def test_removing_a_source_leaves_its_notes_and_adding_it_again_finds_them
     paths: GolemPaths,
 ) -> None:
     shop = _shop(paths.home.parent)
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     write_notes(paths.home / "data" / "shop" / "DATA.md", "kept")
     paths.config_file.write_text("", encoding="utf-8")
     assert (paths.home / "data" / "shop" / "DATA.md").read_text() == "kept\n"
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     found = await make().describe(None, "shop")
     assert found.notes == "kept\n"
 
@@ -159,7 +159,7 @@ async def _described(
     privacy: str,
     shop: Path,
 ) -> Any:
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\nprivacy = "{privacy}"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\nprivacy = "{privacy}"\n')
     return await make().describe(None, "shop", sample=20)
 
 
@@ -213,7 +213,7 @@ async def _call(client: RpcClient, method: str, **params: object) -> dict[str, A
 async def test_get_set_and_clear_notes_announce_the_change(short_home: Path) -> None:
     shop = _csv(short_home)
     short_home.mkdir(exist_ok=True)
-    (short_home / "config.toml").write_text(f'[data.shop]\npath = "{shop}/*.csv"\n')
+    (short_home / "config.toml").write_text(f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     app, task, client = await _start(short_home)
     try:
         path = str(short_home / "data" / "shop" / "DATA.md")
@@ -252,7 +252,9 @@ async def test_notes_of_an_untrusted_project_source_are_not_saved(
     shop = _shop(short_home)
     project = tmp_path / "proj"
     (project / ".golem").mkdir(parents=True)
-    (project / ".golem" / "config.toml").write_text(f'[data.mine]\npath = "{shop}/*.csv"\n')
+    (project / ".golem" / "config.toml").write_text(
+        f'[data.mine]\npath = "{shop.as_posix()}/*.csv"\n'
+    )
     short_home.mkdir(exist_ok=True)
     app, task, client = await _start(short_home)
     try:
@@ -267,7 +269,9 @@ async def test_notes_of_an_untrusted_project_source_are_not_saved(
     finally:
         await client.close()
         await stop_daemon(app, task)
-    (short_home / "config.toml").write_text(f'trusted_projects = ["{project.resolve()}"]\n')
+    (short_home / "config.toml").write_text(
+        f'trusted_projects = ["{project.resolve().as_posix()}"]\n'
+    )
     app, task, client = await _start(short_home)
     try:
         created = rpc_result(await client.call("session.create", {"cwd": str(project)}))
@@ -296,7 +300,7 @@ async def _drafted(
     shop = _csv(home)
     home.mkdir(exist_ok=True)
     (home / "config.toml").write_text(
-        f'[data.shop]\npath = "{shop}/*.csv"\nprivacy = "{privacy}"\n'
+        f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\nprivacy = "{privacy}"\n'
     )
     model = ScriptedChatModel(replies=[reply])
     app, task, client = await _start(home, model)
@@ -354,7 +358,7 @@ async def test_a_draft_of_a_local_source_has_no_rows_for_a_hosted_model(
 async def test_an_empty_reply_is_a_sentence_not_an_empty_proposal(short_home: Path) -> None:
     shop = _csv(short_home)
     short_home.mkdir(exist_ok=True)
-    (short_home / "config.toml").write_text(f'[data.shop]\npath = "{shop}/*.csv"\n')
+    (short_home / "config.toml").write_text(f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     app, task, client = await _start(short_home, ScriptedChatModel(replies=[" "]))
     try:
         refused = await client.call("data.notes.draft", {"source": "shop"}, timeout=20)
@@ -370,7 +374,7 @@ async def test_a_spent_budget_stops_a_paid_draft(
     _tier(monkeypatch, "frontier")
     shop = _csv(short_home)
     short_home.mkdir(exist_ok=True)
-    (short_home / "config.toml").write_text(f'[data.shop]\npath = "{shop}/*.csv"\n')
+    (short_home / "config.toml").write_text(f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     model = ScriptedChatModel(replies=["# shop"])
     app, task, client = await _start(short_home, model)
 

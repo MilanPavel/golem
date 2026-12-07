@@ -210,7 +210,7 @@ async def test_a_project_server_needs_a_trusted_project(short_home: Path, tmp_pa
         await client.close()
         await stop_daemon(app, task)
 
-    trusted = f'trusted_projects = ["{project.resolve()}"]\n'
+    trusted = f'trusted_projects = ["{project.resolve().as_posix()}"]\n'
     (short_home / "config.toml").write_text(trusted, encoding="utf-8")
     app, task, client = await _start(short_home)
     try:

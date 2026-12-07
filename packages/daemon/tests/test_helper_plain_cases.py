@@ -277,6 +277,7 @@ async def test_a_question_about_one_file_starts_no_helper(
     await _assert_plain(chat, model, events, JobEstimate(read_tokens=800), ["read_file"])
 
 
+@pytest.mark.posix_only(reason="the task runs a command in the POSIX shell tool")
 @pytest.mark.parametrize("setup", SETUPS)
 async def test_a_find_fix_check_task_starts_no_helper(
     database: Database, tmp_path: Path, setup: Setup

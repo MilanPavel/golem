@@ -276,7 +276,7 @@ async def test_create_in_both_scopes_and_refuse_a_taken_or_bad_name(short_home: 
     project = short_home / "project"
     project.mkdir()
     (short_home / "config.toml").write_text(
-        f'trusted_projects = ["{project.resolve()}"]\n', encoding="utf-8"
+        f'trusted_projects = ["{project.resolve().as_posix()}"]\n', encoding="utf-8"
     )
     app, task = await start_daemon(short_home)
     client = await RpcClient.connect(app.paths.socket_path)

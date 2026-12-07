@@ -7,6 +7,7 @@ defaults, which end with ``tool = "*"``, ``action = "ask"``.
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -159,9 +160,11 @@ def path_pattern(glob: str, *, root: Path | None, home: Path) -> re.Pattern[str]
     the call resolves to. ``dir/**`` also matches ``dir`` itself.
     """
     text = glob.strip()
+    if os.name == "nt":  # a Windows path reads with / in a glob
+        text = text.replace("\\", "/")
     if text == "~" or text.startswith("~/"):
         text = home.as_posix() + text[1:]
-    if not text.startswith("/"):
+    if not (text.startswith("/") or re.match(r"[A-Za-z]:/", text)):  # a Windows drive is absolute
         if root is None:
             return None
         text = f"{root.as_posix().rstrip('/')}/{text}"

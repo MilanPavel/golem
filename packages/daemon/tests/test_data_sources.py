@@ -211,7 +211,7 @@ async def test_a_missing_database_gives_empty_tables(make: Make, tmp_path: Path)
 
 async def test_a_users_source_is_listed_and_queried(make: Make, paths: GolemPaths) -> None:
     shop = _shop(paths.home.parent)
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\nprivacy = "open"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\nprivacy = "open"\n')
     sources = make()
     listed = await sources.list(None)
     assert [s.name for s in listed] == ["golem", "shop"]
@@ -231,7 +231,7 @@ async def test_a_trusted_projects_source_replaces_the_users_in_that_folder(
     make: Make, paths: GolemPaths, tmp_path: Path
 ) -> None:
     user = _shop(paths.home.parent)
-    _config(paths, f'[data.shop]\npath = "{user}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{user.as_posix()}/*.csv"\n')
     project = tmp_path / "proj"
     (project / ".golem").mkdir(parents=True)
     (project / "orders.csv").write_text("id,total\n1,1\n")
@@ -281,7 +281,9 @@ async def test_a_source_that_cannot_open_says_why_and_the_others_work(
 async def test_the_table_filter_hides_tables(make: Make, paths: GolemPaths) -> None:
     shop = _shop(paths.home.parent)
     (shop / "audit_log.csv").write_text("who\nme\n")
-    _config(paths, f'[data.shop]\npath = "{shop}"\ntables = {{ exclude = ["audit_*"] }}\n')
+    _config(
+        paths, f'[data.shop]\npath = "{shop.as_posix()}"\ntables = {{ exclude = ["audit_*"] }}\n'
+    )
     sources = make()
     listed = {s.name: s for s in await sources.list(None)}
     assert [t.name for t in listed["shop"].tables or ()] == ["orders"]
@@ -308,7 +310,7 @@ async def test_cancel_stops_a_query_by_its_result_id(make: Make) -> None:
 
 async def test_data_sources_lists_one_line_each(make: Make, paths: GolemPaths) -> None:
     shop = _shop(paths.home.parent)
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     result = await DATA_SOURCES.call({}, _ctx(make()))
     assert result.output.splitlines() == [
         "golem  builtin · 5 tables · 6 rows · rows open",
@@ -322,8 +324,11 @@ async def test_data_describe_shows_samples_unless_the_source_is_schema_only(
     shop = _shop(paths.home.parent)
     _config(
         paths,
-        f'[data.shop]\npath = "{shop}/*.csv"\n[data.open_shop]\npath = "{shop}/*.csv"\n'
-        'privacy = "open"\n[data.hidden]\npath = "' + str(shop) + '/*.csv"\nprivacy = "schema"\n',
+        f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n'
+        f'[data.open_shop]\npath = "{shop.as_posix()}/*.csv"\n'
+        'privacy = "open"\n[data.hidden]\npath = "'
+        + shop.as_posix()
+        + '/*.csv"\nprivacy = "schema"\n',
     )
     ctx = _ctx(make())
     local = (await DATA_DESCRIBE.call({"source": "shop"}, ctx)).output
@@ -509,7 +514,7 @@ async def test_the_section_fills_in_counts_after_the_first_call(
     import asyncio
 
     shop = _shop(paths.home.parent)
-    _config(paths, f'[data.shop]\npath = "{shop}/*.csv"\n')
+    _config(paths, f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\n')
     sources = make()
     section = data_section(sources)
     context = PromptContext(state={}, tools=("data_query",))

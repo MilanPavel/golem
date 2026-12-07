@@ -1,5 +1,6 @@
 """The definition root (GOLEM_APP), the state root (GOLEM_HOME) and the run folder (GOLEM_RUN)."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -48,7 +49,7 @@ def test_a_write_under_the_definition_root_names_the_path(
     monkeypatch.setenv("GOLEM_APP", str(tmp_path / "app"))
     monkeypatch.setenv("GOLEM_HOME", str(tmp_path / "data"))
     target = tmp_path / "app" / "agents" / "x.md"
-    with pytest.raises(DefinitionRootError, match=r"app/agents/x\.md"):
+    with pytest.raises(DefinitionRootError, match=re.escape(str(Path("app/agents/x.md")))):
         guard_definition_write(target)
     guard_definition_write(tmp_path / "data" / "golem.db")
 
@@ -72,7 +73,7 @@ def test_a_config_edit_under_the_definition_root_fails(
     monkeypatch.setenv("GOLEM_APP", str(tmp_path / "app"))
     monkeypatch.setenv("GOLEM_HOME", str(tmp_path / "data"))
     config = resolve_paths().config_file
-    with pytest.raises(DefinitionRootError, match=r"app/config\.toml"):
+    with pytest.raises(DefinitionRootError, match=re.escape(str(Path("app/config.toml")))):
         set_default_model(config, "m")
     assert not config.exists()
 

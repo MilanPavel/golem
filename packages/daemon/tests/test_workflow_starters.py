@@ -299,7 +299,10 @@ def with_lists(tmp_path: Path, projects: list[str], logs: list[str], feeds: list
     text = starter("morning_briefing").read_text(encoding="utf-8")
     for name, value in (("PROJECTS", projects), ("LOGS", logs), ("FEEDS", feeds)):
         text, n = re.subn(
-            rf"^{name}(: list\[str\])? = .*$", f"{name} = {value!r}", text, flags=re.M
+            rf"^{name}(: list\[str\])? = .*$",
+            lambda _match, name=name, value=value: f"{name} = {value!r}",  # no escapes in a path
+            text,
+            flags=re.M,
         )
         assert n == 1
     path = tmp_path / "morning_briefing.py"
@@ -342,7 +345,11 @@ async def test_the_briefing_is_a_text_result_with_a_summary_and_a_saved_copy(
     rid = await run_starter(store, fakes, "morning_briefing", {}, path)
     [(prompt, wish)] = fakes.prompts
     assert wish is None
-    assert "boom 42" in prompt and "boom #" in prompt and str(repo) in prompt
+    assert (
+        "boom 42" in prompt
+        and "boom #" in prompt
+        and (str(repo) in prompt or repo.as_posix() in prompt)
+    )
     assert "markdown" in prompt and "Fresh" in prompt
     saved = sorted((home / ".golem" / "briefings").glob("*.md"))
     assert len(saved) == 1
@@ -427,7 +434,7 @@ async def test_the_briefing_does_not_read_trusted_projects(
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
-    (home / ".golem" / "config.toml").write_text(f'trusted_projects = ["{repo}"]\n')
+    (home / ".golem" / "config.toml").write_text(f'trusted_projects = ["{repo.as_posix()}"]\n')
     monkeypatch.setenv("HOME", str(home))
     path = with_lists(tmp_path, [], [], [])
     assert "trusted_projects" not in path.read_text(encoding="utf-8")

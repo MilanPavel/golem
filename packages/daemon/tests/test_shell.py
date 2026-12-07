@@ -28,6 +28,9 @@ def root(tmp_path: Path) -> Path:
     return folder
 
 
+@pytest.mark.posix_only(
+    reason="the shell tool runs a POSIX shell, and the sandbox profile is macOS"
+)
 def test_the_profile_limits_writes_network_and_secret_reads(tmp_path: Path) -> None:
     home = tmp_path / "home"
     root = tmp_path / "project"
@@ -190,6 +193,9 @@ async def test_the_shell_tool_ends_with_the_exit_code(root: Path) -> None:
     assert (slow.summary, slow.failed) == ("timed out after 1s", True)
 
 
+@pytest.mark.posix_only(
+    reason="the shell tool runs a POSIX shell, and the sandbox profile is macOS"
+)
 async def test_a_killed_command_leaves_no_open_transport(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -328,6 +334,9 @@ def test_shell_settings_come_from_the_user_config(tmp_path: Path) -> None:
     assert Policy(None, home=tmp_path).shell() == ShellSettings()
 
 
+@pytest.mark.posix_only(
+    reason="the shell tool runs a POSIX shell, and the sandbox profile is macOS"
+)
 async def test_an_unsandboxed_command_writes_anywhere_and_keeps_credentials(
     root: Path, short_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

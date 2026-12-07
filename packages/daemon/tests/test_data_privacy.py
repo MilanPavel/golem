@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sqlite3
+import sys
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 from typing import cast
@@ -78,13 +79,13 @@ def test_the_reason_says_which_level_kept_the_rows_back() -> None:
     assert may_use_rows("schema", ChatPrivacy(), ON_DEVICE).reason == "source_schema"
 
 
-HOME = Path("/Users/ann")
+HOME = Path("C:/Users/ann" if sys.platform == "win32" else "/Users/ann")
 
 
 @pytest.mark.parametrize(
     ("location", "columns", "level", "reason"),
     [
-        ("/Users/ann/Documents/bank.csv", [], "local", "in your home folder"),
+        (f"{HOME.as_posix()}/Documents/bank.csv", [], "local", "in your home folder"),
         ("~/Documents/bank.csv", [], "local", "in your home folder"),
         ("/data/sales.csv", ["id", "email"], "local", "has an `email` column"),
         ("/data/sales.csv", ["id", "Amount"], "local", "has an `Amount` column"),
@@ -129,7 +130,7 @@ def _shop(paths: GolemPaths, level: str) -> None:
     (shop / "orders.csv").write_text("id,total\n1,10\n2,32.5\n3,7\n")
     paths.config_file.parent.mkdir(parents=True, exist_ok=True)
     paths.config_file.write_text(
-        f'[data.shop]\npath = "{shop}/*.csv"\nprivacy = "{level}"\n', encoding="utf-8"
+        f'[data.shop]\npath = "{shop.as_posix()}/*.csv"\nprivacy = "{level}"\n', encoding="utf-8"
     )
 
 

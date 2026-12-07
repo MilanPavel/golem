@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 from typing import Any, cast
 
@@ -29,7 +30,7 @@ from golem.server.dispatcher import APPROVAL_NOT_FOUND
 
 def _router(paid: str = "ask", *, local_only: bool = False) -> _Router:
     routing = RoutingSettings.model_validate(
-        {"paid": paid, "local_only": ["/"] if local_only else []}
+        {"paid": paid, "local_only": [os.path.abspath(os.sep)] if local_only else []}
     )
     return _Router(
         GolemSettings(routing=routing),

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from typing import Literal
 
 Fit = Literal["fits", "tight", "too_big"]
@@ -22,6 +23,8 @@ TIGHT_SHARE = 0.75
 
 def total_ram_gb() -> float | None:
     """Physical memory in GiB, or None when the OS does not say."""
+    if sys.platform == "win32":
+        return _windows_ram_gb()
     try:
         pages = os.sysconf("SC_PHYS_PAGES")
         page_size = os.sysconf("SC_PAGE_SIZE")
@@ -36,6 +39,33 @@ def total_ram_gb() -> float | None:
         return int(out.stdout.strip()) / 2**30
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
+
+
+def _windows_ram_gb() -> float | None:
+    """Windows has no ``sysconf`` or ``sysctl``: ``GlobalMemoryStatusEx`` knows."""
+    import ctypes
+
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [
+            ("length", ctypes.c_ulong),
+            ("load", ctypes.c_ulong),
+            ("total_physical", ctypes.c_ulonglong),
+            ("available_physical", ctypes.c_ulonglong),
+            ("total_page_file", ctypes.c_ulonglong),
+            ("available_page_file", ctypes.c_ulonglong),
+            ("total_virtual", ctypes.c_ulonglong),
+            ("available_virtual", ctypes.c_ulonglong),
+            ("available_extended", ctypes.c_ulonglong),
+        ]
+
+    status = MemoryStatus()
+    status.length = ctypes.sizeof(MemoryStatus)
+    try:
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
+            return None
+    except (AttributeError, OSError):
+        return None
+    return status.total_physical / 2**30
 
 
 def kv_gb(ctx: int, slots: int = 1) -> float:
