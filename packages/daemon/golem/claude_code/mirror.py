@@ -183,6 +183,10 @@ class ClaudeMirror:
 
     async def _loop(self) -> None:
         while True:
+            # Cleared before the pass, not after: an apply() that lands while the pass runs
+            # (the folder changed after it listed the old one) must start the next pass at once,
+            # not wait out SLOW with nobody attached.
+            self._wake.clear()
             try:
                 if self._settings().show_sessions:
                     await self.scan()
@@ -190,7 +194,6 @@ class ClaudeMirror:
                 raise
             except Exception:
                 log.exception("the Claude Code watcher failed; it goes on")
-            self._wake.clear()
             wait = FAST if self._attached() else SLOW
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), wait)
