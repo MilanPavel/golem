@@ -9,7 +9,7 @@ from collections.abc import Callable
 import pytest
 
 from golem.models.dispatcher import Call, Dispatcher, Grant, LineKey, Wait
-from golem.models.engine import OLLAMA, EngineProfile
+from golem.models.engine import OLLAMA, OMLX, EngineProfile
 
 SERVER = "http://127.0.0.1:11434"
 QWEN = LineKey.local("ollama", SERVER, "qwen3:14b")
@@ -645,3 +645,50 @@ async def test_provider_only_makes_only_provider_lines_and_asks_no_engine(
     assert order == ["a", "b"]
     await a.finish()
     await b.finish()
+
+
+# --- an engine that keeps its own line (oMLX) ----------------------------------
+
+OMLX_SERVER = "http://127.0.0.1:8000"
+MLX_A = LineKey.local("omlx", OMLX_SERVER, "qwen3-8b")
+MLX_B = LineKey.local("omlx", OMLX_SERVER, "llama3-3b")
+
+
+async def test_an_engine_queue_sends_up_to_max_slots_across_models() -> None:
+    clock = FakeClock()
+    d, order = _dispatcher(clock), list[str]()  # local_slots=1 does not limit an engine queue
+    probes = [await _start(d, MLX_A if i % 2 == 0 else MLX_B, f"c{i}", order) for i in range(8)]
+    assert len(order) == OMLX.max_slots  # two models, one server: all eight run at once
+    probes.append(await _start(d, MLX_A, "ninth", order))
+    assert "ninth" not in order
+    await probes[0].finish()
+    assert "ninth" in order
+    for p in probes[1:]:
+        await p.finish()
+
+
+async def test_an_engine_queue_orders_no_model_swap() -> None:
+    clock = FakeClock()
+    d, order = _dispatcher(clock), list[str]()
+    a = await _start(d, MLX_A, "a", order)
+    b = await _start(d, MLX_B, "b", order)  # Ollama would make this wait for a model swap
+    assert b.entered.is_set()
+    await a.finish()
+    await b.finish()
+
+
+async def test_an_engine_queue_does_not_share_slots_with_another_server() -> None:
+    clock = FakeClock()
+    other = LineKey.local("omlx", "http://127.0.0.1:8001", "qwen3-8b")
+    profile = dataclasses.replace(OMLX, max_slots=1)
+    d, order = _dispatcher(clock, profiles={"omlx": profile}), list[str]()
+    a = await _start(d, MLX_A, "a", order)
+    b = await _start(d, other, "b", order)
+    c = await _start(d, MLX_B, "c", order)
+    assert a.entered.is_set()
+    assert b.entered.is_set()
+    assert not c.entered.is_set()
+    await a.finish()
+    assert c.entered.is_set()
+    await b.finish()
+    await c.finish()

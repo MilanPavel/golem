@@ -40,6 +40,13 @@ export type Status1 = 'ready' | 'needs_key' | 'server_down' | 'not_installed' | 
 export type Providers = ListedProvider[];
 export type RamGb = number | null;
 export type DefaultStatus = ('ready' | 'needs_key' | 'not_installed' | 'server_down' | 'pulling' | 'unknown') | null;
+export type Available = boolean;
+export type Id = 'ollama' | 'omlx';
+export type Installed = boolean;
+export type ManagedBy = 'app' | 'golem' | 'none';
+export type Running = boolean;
+export type Version = string | null;
+export type Engines = EngineInfo[];
 export type Keys = string[];
 export type OllamaInstalled = boolean;
 export type OllamaRunning = boolean;
@@ -174,8 +181,9 @@ export interface ListedProvider {
  * ``keys`` are the providers with a key, from the environment or the
  * Keychain. ``default_status`` is the default model's status, ``unknown``
  * when it names a model golem does not list, and null when no default is
- * chosen. ``ollama_stray`` is true when a local Ollama answers but no
- * ``ollama`` binary is installed: a server left from a removed install, which
+ * chosen. ``engines`` lists every local engine golem knows, Ollama first; a daemon
+ * that does not know them leaves it empty. ``ollama_stray`` is true when a local Ollama
+ * answers but no ``ollama`` binary is installed: a server left from a removed install, which
  * lists its models and cannot load them. It is then neither installed nor
  * running here.
  *
@@ -184,8 +192,28 @@ export interface ListedProvider {
  */
 export interface ModelSetup {
   default_status?: DefaultStatus;
+  engines?: Engines;
   keys?: Keys;
   ollama_installed: OllamaInstalled;
   ollama_running: OllamaRunning;
   ollama_stray?: OllamaStray;
+}
+/**
+ * One local engine, as the first-run screen and the model settings show it.
+ *
+ * ``available`` is false when this machine cannot run the engine (oMLX needs Apple
+ * Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
+ * says who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),
+ * or ``none`` (nothing runs it, or someone else started it).
+ *
+ * This interface was referenced by `ModelListResult`'s JSON-Schema
+ * via the `definition` "EngineInfo".
+ */
+export interface EngineInfo {
+  available: Available;
+  id: Id;
+  installed: Installed;
+  managed_by?: ManagedBy;
+  running: Running;
+  version?: Version;
 }

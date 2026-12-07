@@ -1,0 +1,17 @@
+{
+  "additionalProperties": false,
+  "description": "``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``\nfor ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``.",
+  "properties": {
+    "engine": {
+      "default": "ollama",
+      "enum": [
+        "ollama",
+        "omlx"
+      ],
+      "title": "Engine",
+      "type": "string"
+    }
+  },
+  "title": "EngineInstallParams",
+  "type": "object"
+}

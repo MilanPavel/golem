@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from golem.config import OllamaSettings
-from golem.models.engine import OLLAMA, EngineState, LoadedModel, engine_for
+from golem.models.engine import OLLAMA, OMLX, EngineState, LoadedModel, engine_for
 
 URL = "http://127.0.0.1:11434"
 
@@ -143,3 +143,53 @@ def test_importing_the_module_touches_no_network_and_no_binary() -> None:
         "assert e.engine_for('anthropic') is None and e.engine_for('ollama') is e.OLLAMA\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+# --- oMLX ---------------------------------------------------------------------
+
+OMLX_URL = "http://127.0.0.1:8000/v1"
+
+
+def test_the_lookup_returns_omlxs_profile_for_kind_omlx() -> None:
+    assert engine_for("omlx") is OMLX
+
+
+def test_omlxs_profile_has_the_values_of_the_plan() -> None:
+    assert (OMLX.id, OMLX.at_once, OMLX.max_slots) == ("omlx", "batch", 8)
+    assert (OMLX.capacity, OMLX.window, OMLX.queue) == ("memory", "dynamic", "engine")
+    assert OMLX.prefix_cache == "shared+file"
+    assert (OMLX.tools, OMLX.owns_server) == ("parsed", True)
+
+
+async def test_omlx_state_reads_v1_models_and_skips_unloaded_entries() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "Qwen3-8B-4bit", "loaded": True},
+                    {"id": "Llama-3.2-3B", "loaded": False},
+                ]
+            },
+        )
+
+    state = await OMLX.read_state(OMLX_URL, transport=_transport(handler))
+    assert seen == ["http://127.0.0.1:8000/v1/models"]
+    assert state == EngineState((LoadedModel("Qwen3-8B-4bit"),))
+
+
+async def test_omlx_state_is_none_when_the_server_does_not_answer() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    assert await OMLX.read_state(OMLX_URL, transport=_transport(handler)) is None
+
+
+async def test_omlx_state_is_none_for_an_unreadable_body() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"oops": 1})
+
+    assert await OMLX.read_state(OMLX_URL, transport=_transport(handler)) is None

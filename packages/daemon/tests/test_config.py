@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from golem.config import load_settings
+from golem.config import GolemSettings, OmlxSettings, ProviderSettings, load_settings
 
 
 def _write(path: Path, text: str) -> None:
@@ -295,3 +295,35 @@ def test_data_settings_refuse_nonsense(tmp_path: Path, line: str) -> None:
     _write(home / "config.toml", f"[data]\n{line}\n")
     with pytest.raises(ValidationError):
         load_settings(home=home, project_dir=tmp_path / "p")
+
+
+def test_the_omlx_section_has_loopback_defaults_and_no_key() -> None:
+    settings = GolemSettings()
+    assert settings.omlx.base_url == "http://127.0.0.1:8000/v1"
+    assert (settings.omlx.port, settings.omlx.start, settings.omlx.api_key_env) == (
+        8000,
+        "auto",
+        None,
+    )
+    assert settings.omlx.idle_stop_minutes == 30
+
+
+def test_the_omlx_section_reads_a_manual_start_and_a_key_variable(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    _write(
+        home / "config.toml",
+        '[omlx]\nport = 8123\nstart = "manual"\napi_key_env = "OMLX_KEY"\nidle_stop_minutes = 0\n',
+    )
+    settings = load_settings(home=home, project_dir=tmp_path / "project")
+    assert (settings.omlx.port, settings.omlx.start) == (8123, "manual")
+    assert settings.omlx.api_key_env == "OMLX_KEY"
+
+
+def test_the_omlx_section_refuses_an_unknown_start_mode() -> None:
+    with pytest.raises(ValueError):
+        OmlxSettings(start="sometimes")  # pyright: ignore[reportArgumentType]
+
+
+def test_omlx_is_a_provider_kind_a_user_can_set() -> None:
+    settings = GolemSettings(providers={"omlx": ProviderSettings(kind="omlx")})
+    assert settings.providers["omlx"].kind == "omlx"

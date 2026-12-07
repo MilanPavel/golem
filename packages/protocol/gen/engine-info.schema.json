@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "description": "One local engine, as the first-run screen and the model settings show it.\n\n``available`` is false when this machine cannot run the engine (oMLX needs Apple\nSilicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``\nsays who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),\nor ``none`` (nothing runs it, or someone else started it).",
+  "properties": {
+    "available": {
+      "title": "Available",
+      "type": "boolean"
+    },
+    "id": {
+      "enum": [
+        "ollama",
+        "omlx"
+      ],
+      "title": "Id",
+      "type": "string"
+    },
+    "installed": {
+      "title": "Installed",
+      "type": "boolean"
+    },
+    "managed_by": {
+      "default": "none",
+      "enum": [
+        "app",
+        "golem",
+        "none"
+      ],
+      "title": "Managed By",
+      "type": "string"
+    },
+    "running": {
+      "title": "Running",
+      "type": "boolean"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Version"
+    }
+  },
+  "required": [
+    "id",
+    "available",
+    "installed",
+    "running"
+  ],
+  "title": "EngineInfo",
+  "type": "object"
+}
