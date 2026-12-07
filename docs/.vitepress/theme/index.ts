@@ -33,6 +33,7 @@ import Callout from "./install/Callout.vue";
 import CopyCommand from "./install/CopyCommand.vue";
 import DmgWindow from "./install/DmgWindow.vue";
 import DownloadCard from "./install/DownloadCard.vue";
+import LinuxCard from "./install/LinuxCard.vue";
 import FirstRun from "./install/FirstRun.vue";
 import GotoTab from "./install/GotoTab.vue";
 import KindCards from "./install/KindCards.vue";
@@ -75,6 +76,7 @@ export default {
     app.component("CopyCommand", CopyCommand);
     app.component("DmgWindow", DmgWindow);
     app.component("DownloadCard", DownloadCard);
+    app.component("LinuxCard", LinuxCard);
     app.component("FirstRun", FirstRun);
     app.component("GotoTab", GotoTab);
     app.component("KeychainPrompt", KeychainPrompt);

@@ -19,6 +19,11 @@ name: release
 # and published under its versioned name only, the notes say so, and the cask is not made.
 # The tap needs the secret HOMEBREW_TAP_TOKEN (docs/ops/release.md, Setting up the tap).
 #
+# The Linux app (ADR-066, ticket 25.9): the job app-linux builds Golem.AppImage and a tar.gz on Ubuntu 22.04 for
+# x64 and arm64, from the Linux archive `build` made. The AppImage is signed for the updater. No deb, no rpm. The
+# parts of the updater feed of the three builds are joined into latest.json in `draft`. The job verify-app-linux
+# opens the published files on fresh runners. Stable names: Golem-linux-x64.AppImage and Golem-linux-arm64.AppImage.
+#
 # It also pushes the images of golem and of the relay to GHCR, and a stable version deploys the
 # default relay to Fly.io when the secret FLY_API_TOKEN is set (docs/ops/relay.md).
 
@@ -227,7 +232,7 @@ jobs:
           COPYFILE_DISABLE=1 tar -czf "$archive" -C "$(dirname "$APP")" Golem.app
           (cd apps/desktop && pnpm tauri signer sign "$archive")
           python3 scripts/update_feed.py "$version" "$GITHUB_REPOSITORY" "$archive" "$archive.sig" \
-            --notes "$RUNNER_TEMP/notes.md" > "$out/latest.json"
+            --notes "$RUNNER_TEMP/notes.md" > "$out/feed-darwin-arm64.json"
           echo "UPDATE_DIR=$out" >> "$GITHUB_ENV"
 
       - name: Keep the update archive and feed for the draft release
@@ -298,9 +303,122 @@ jobs:
             security delete-keychain "$GOLEM_SIGN_KEYCHAIN" || true
           fi
 
-  draft:
-    # One job makes the draft, so the three builds never race to create it.
+  app-linux:
+    # The Linux app, on Ubuntu 22.04: an AppImage carries what it was built against, so the oldest base runs on the
+    # most systems. The tree inside is the Linux archive of `build`, byte for byte.
     needs: build
+    name: app-linux (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-22.04 }
+          - { target: linux-arm64, runner: ubuntu-22.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: The tag's changelog section
+        run: sh scripts/changelog.sh notes "$TAG" > "$RUNNER_TEMP/notes.md"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: archive-${{ matrix.target }}
+          path: ${{ runner.temp }}/archive
+
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl file patchelf libssl-dev libxdo-dev librsvg2-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install Node dependencies
+        run: pnpm install --frozen-lockfile --filter @golem/desktop...
+
+      - name: Build the AppImage
+        env:
+          # The public half of the updater key (a variable, not a secret). Without it the app is built
+          # with its updater off.
+          GOLEM_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          set -euo pipefail
+          version=$(sh scripts/version.sh)
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "$RUNNER_TEMP"/archive/golem-*-${{ matrix.target }}.tar.gz -C "$RUNNER_TEMP/unpacked"
+          tree=$(ls -d "$RUNNER_TEMP"/unpacked/golem-*)
+          built=$(sh scripts/package_app_linux.sh build "$tree" "$version")
+          out="$RUNNER_TEMP/app"
+          mkdir -p "$out"
+          appimage="$out/Golem-$version-${{ matrix.target }}.AppImage"
+          cp "$built" "$appimage"
+          echo "APPIMAGE_FILE=$appimage" >> "$GITHUB_ENV"
+          echo "APP_OUT=$out" >> "$GITHUB_ENV"
+
+      - name: Check what is inside
+        run: sh scripts/package_app_linux.sh check "$APPIMAGE_FILE" "$(sh scripts/version.sh)"
+
+      - name: Make the tar.gz
+        run: |
+          set -euo pipefail
+          version=$(sh scripts/version.sh)
+          sh scripts/package_app_linux.sh tarball "$APPIMAGE_FILE" "$APP_OUT/Golem-$version-${{ matrix.target }}.tar.gz"
+
+      # The updater downloads the AppImage itself and swaps it in. Without the key pair the release still goes
+      # out, without a feed entry, and says so (docs/ops/release.md, Updates inside the app).
+      - name: Sign the AppImage and make its part of the feed
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$TAURI_UPDATER_PUBKEY" ]; then
+            echo "::notice title=No update feed::The secret TAURI_SIGNING_PRIVATE_KEY or the variable TAURI_UPDATER_PUBKEY is not set, so the Linux app of this release has no feed entry and installed apps will not update to it. See docs/ops/release.md, Updates inside the app."
+            exit 0
+          fi
+          version=$(sh scripts/version.sh)
+          case "${{ matrix.target }}" in
+            linux-x64) platforms="--platform linux-x86_64 --platform linux-x86_64-appimage" ;;
+            linux-arm64) platforms="--platform linux-aarch64 --platform linux-aarch64-appimage" ;;
+          esac
+          (cd apps/desktop && pnpm tauri signer sign "$APPIMAGE_FILE")
+          # shellcheck disable=SC2086
+          python3 scripts/update_feed.py "$version" "$GITHUB_REPOSITORY" "$APPIMAGE_FILE" "$APPIMAGE_FILE.sig" \
+            --notes "$RUNNER_TEMP/notes.md" $platforms > "$APP_OUT/feed-${{ matrix.target }}.json"
+
+      - name: Checksums
+        run: |
+          set -eu
+          cd "$APP_OUT"
+          for f in *.AppImage *.tar.gz; do
+            sha256sum "$f" > "$f.sha256"
+          done
+          ls -l
+
+      - name: Keep the files for the draft release
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.target }}
+          path: ${{ env.APP_OUT }}
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    # One job makes the draft, so the builds never race to create it.
+    needs: [build, app-linux]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -310,6 +428,7 @@ jobs:
           fetch-depth: 0
           sparse-checkout: |
             scripts/changelog.sh
+            scripts/update_feed.py
             CHANGELOG.md
           sparse-checkout-cone-mode: false
 
@@ -327,12 +446,30 @@ jobs:
           name: dmg-darwin-arm64
           path: ${{ runner.temp }}/archives
 
+      # The Linux app: the AppImage and the tar.gz of both computers, and, when the updater key pair is set, the
+      # signatures and their parts of the feed.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          path: ${{ runner.temp }}/archives
+          merge-multiple: true
+
       # Present only when the updater key pair is set; the release goes out without a feed otherwise.
       - uses: actions/download-artifact@v8
         with:
           pattern: update-*
           path: ${{ runner.temp }}/archives
           merge-multiple: true
+
+      # The Mac's and the Linux builds each wrote their part of the feed; the app reads one latest.json.
+      - name: The updater feed
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/archives"
+          ls feed-*.json > /dev/null 2>&1 || { echo "no update feed in this release"; exit 0; }
+          python3 "$GITHUB_WORKSPACE/scripts/update_feed.py" --merge feed-*.json > latest.json
+          rm feed-*.json
+          cat latest.json
 
       # Only a notarized DMG gets the stable name that the download link and the cask use,
       # and only a notarized one is released without a warning.
@@ -369,14 +506,29 @@ jobs:
             printf '%s  %s\n' "$sha" "golem-$t.tar.gz" > "golem-$t.tar.gz.sha256"
           done
 
+      # The Linux AppImage also gets the name the download button uses. A prerelease does not.
+      - name: The AppImages' stable names
+        run: |
+          set -eu
+          case "$TAG" in *-*) exit 0 ;; esac
+          cd "$RUNNER_TEMP/archives"
+          for a in x64 arm64; do
+            cp Golem-*-linux-"$a".AppImage "Golem-linux-$a.AppImage"
+            sha=$(awk '{print $1}' Golem-*-linux-"$a".AppImage.sha256)
+            echo "$sha  Golem-linux-$a.AppImage" | sha256sum -c - > /dev/null
+            printf '%s  %s\n' "$sha" "Golem-linux-$a.AppImage" > "Golem-linux-$a.AppImage.sha256"
+          done
+
       - name: Upload to a draft release
         run: |
           set -eu
           files=$(ls "$RUNNER_TEMP"/archives/golem-*.tar.gz "$RUNNER_TEMP"/archives/golem-*.tar.gz.sha256 \
-            "$RUNNER_TEMP"/archives/Golem-*.dmg "$RUNNER_TEMP"/archives/Golem-*.dmg.sha256)
+            "$RUNNER_TEMP"/archives/Golem-*.dmg "$RUNNER_TEMP"/archives/Golem-*.dmg.sha256 \
+            "$RUNNER_TEMP"/archives/Golem-*.AppImage "$RUNNER_TEMP"/archives/Golem-*.AppImage.sha256 \
+            "$RUNNER_TEMP"/archives/Golem-*-linux-*.tar.gz "$RUNNER_TEMP"/archives/Golem-*-linux-*.tar.gz.sha256)
           # The update archive, its signature and the feed, when the updater key pair is set.
           for f in "$RUNNER_TEMP"/archives/Golem-*.app.tar.gz "$RUNNER_TEMP"/archives/Golem-*.app.tar.gz.sig \
-            "$RUNNER_TEMP"/archives/latest.json; do
+            "$RUNNER_TEMP"/archives/Golem-*.AppImage.sig "$RUNNER_TEMP"/archives/latest.json; do
             [ -f "$f" ] && files="$files $f"
           done
           state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo missing)
@@ -524,8 +676,90 @@ jobs:
       - name: Smoke the tree inside the app
         run: python3 scripts/smoke_dist.py "$APP/Contents/Resources/golem"
 
+  verify-app-linux:
+    # The AppImage and the tar.gz, as a user's computer gets them: a fresh runner, a download, no build tools. The
+    # 22.04 runners are the oldest base, the 24.04 ones the newest: Ubuntu 24.04 ships no FUSE 2.
+    needs: draft
+    name: verify-app (${{ matrix.target }}, ${{ matrix.image }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, image: ubuntu-22.04, runner: ubuntu-22.04 }
+          - { target: linux-arm64, image: ubuntu-22.04, runner: ubuntu-22.04-arm }
+          - { target: linux-x64, image: ubuntu-24.04, runner: ubuntu-24.04 }
+          - { target: linux-arm64, image: ubuntu-24.04, runner: ubuntu-24.04-arm }
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            scripts/smoke_dist.py
+            scripts/package_app_linux.sh
+            examples/serve/app/workflows/count_words.py
+            packages/protocol/golem_protocol/version.py
+          sparse-checkout-cone-mode: false
+
+      - name: Download the draft release
+        run: gh release download "$TAG" --pattern 'Golem-*-${{ matrix.target }}.*' --dir "$RUNNER_TEMP/release"
+
+      - name: Check the files
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/release"
+          sha256sum -c ./*.sha256
+          appimage=$(ls "$PWD"/Golem-*-${{ matrix.target }}.AppImage | head -n 1)
+          echo "APPIMAGE_FILE=$appimage" >> "$GITHUB_ENV"
+          sh "$GITHUB_WORKSPACE/scripts/package_app_linux.sh" check "$appimage" "${TAG#v}"
+
+      # A stable release also has the AppImage under its stable name; fetch it as the download button does.
+      - name: Check the stable name
+        run: |
+          set -eu
+          case "$TAG" in *-*) echo "prerelease: no stable names"; exit 0 ;; esac
+          mkdir "$RUNNER_TEMP/stable"
+          cd "$RUNNER_TEMP/stable"
+          gh release download "$TAG" --pattern "Golem-${{ matrix.target }}.AppImage*"
+          sha256sum -c "Golem-${{ matrix.target }}.AppImage.sha256"
+          cmp "Golem-${{ matrix.target }}.AppImage" "$APPIMAGE_FILE"
+
+      # The FUSE question, answered where the release is: does this image run an AppImage as it is? Ubuntu 24.04 has
+      # no libfuse2, so there it may not; docs/install.md names the fallbacks. Never fails the release.
+      - name: Does it run without extracting?
+        run: |
+          chmod +x "$APPIMAGE_FILE"
+          if "$APPIMAGE_FILE" --appimage-version; then
+            echo "::notice title=FUSE on ${{ matrix.image }}::the AppImage runs as it is"
+          else
+            echo "::notice title=FUSE on ${{ matrix.image }}::the AppImage needs FUSE 2 here; use --appimage-extract-and-run or the tar.gz"
+          fi
+        continue-on-error: true
+
+      - name: Smoke the tree inside the AppImage
+        run: |
+          set -eu
+          work=$(mktemp -d)
+          (cd "$work" && "$APPIMAGE_FILE" --appimage-extract > /dev/null)
+          tree=$(find "$work/squashfs-root" -type d -name golem -path '*/usr/lib/*' | head -n 1)
+          python3 scripts/smoke_dist.py "$tree"
+
+      - name: Start the app headless
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb dbus-x11
+          sh scripts/package_app_linux.sh boot "$APPIMAGE_FILE"
+
+      - name: Start the tar.gz headless
+        run: |
+          set -eu
+          mkdir "$RUNNER_TEMP/tgz"
+          tar -xzf "$RUNNER_TEMP"/release/Golem-*-${{ matrix.target }}.tar.gz -C "$RUNNER_TEMP/tgz"
+          sh scripts/package_app_linux.sh boot "$RUNNER_TEMP/tgz/Golem/AppRun"
+
   publish:
-    needs: [verify, verify-app]
+    needs: [verify, verify-app, verify-app-linux]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

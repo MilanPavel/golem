@@ -388,6 +388,132 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo fmt --check
 
+  # The desktop app on Linux (ticket 25.9), on Ubuntu 22.04, the oldest base the release builds on, for x64 and
+  # arm64: build, clippy and the tests, then the AppImage itself with a placeholder golem tree (the tree is
+  # tested by dist-linux). It checks what the AppImage holds (the tree, WebKitGTK, the tray library), makes the
+  # tar.gz, and starts the app headless under xvfb for 20 seconds. A part of the required check, so it always
+  # runs; the filter step skips the work on a pull request that leaves the app alone.
+  desktop-linux:
+    name: desktop-linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Does this change touch the desktop app?
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --depth=1 origin "$BASE_SHA"
+          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(apps/desktop/|scripts/package_app_linux\.sh$|\.github/workflows/ci\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The desktop app is untouched, so it is not built."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: System libraries
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl file patchelf libssl-dev libxdo-dev librsvg2-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            xvfb dbus-x11 zenity
+
+      - name: Cache cargo
+        if: steps.filter.outputs.run == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Build
+        if: steps.filter.outputs.run == 'true'
+        working-directory: apps/desktop/src-tauri
+        run: cargo build --locked
+
+      - name: Clippy and format
+        if: steps.filter.outputs.run == 'true'
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo fmt --check
+
+      - name: Test
+        if: steps.filter.outputs.run == 'true'
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked
+
+      - uses: pnpm/action-setup@v6
+        if: steps.filter.outputs.run == 'true'
+
+      - uses: actions/setup-node@v7
+        if: steps.filter.outputs.run == 'true'
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install Node dependencies
+        if: steps.filter.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile --filter @golem/desktop...
+
+      - name: Build the AppImage
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          tree="$RUNNER_TEMP/tree"
+          mkdir -p "$tree/bin" "$tree/libexec"
+          printf '#!/bin/sh\necho "golem 0.0.0"\n' > "$tree/bin/golem"
+          chmod +x "$tree/bin/golem"
+          appimage=$(sh scripts/package_app_linux.sh build "$tree" 0.0.0)
+          echo "APPIMAGE_FILE=$appimage" >> "$GITHUB_ENV"
+
+      - name: Check what is inside
+        if: steps.filter.outputs.run == 'true'
+        run: sh scripts/package_app_linux.sh check "$APPIMAGE_FILE" 0.0.0
+
+      - name: The tar.gz
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          sh scripts/package_app_linux.sh tarball "$APPIMAGE_FILE" "$RUNNER_TEMP/Golem.tar.gz"
+          ls -l "$APPIMAGE_FILE" "$RUNNER_TEMP/Golem.tar.gz"
+          tar -tzf "$RUNNER_TEMP/Golem.tar.gz" > "$RUNNER_TEMP/tar.list"
+          grep -qx 'Golem/AppRun' "$RUNNER_TEMP/tar.list"
+
+      - name: Start it headless
+        if: steps.filter.outputs.run == 'true'
+        run: sh scripts/package_app_linux.sh boot "$APPIMAGE_FILE"
+
+      # The FUSE question: an AppImage mounts itself with FUSE 2, which Ubuntu 24.04 and Fedora no longer install.
+      # A container has no /dev/fuse either way, so this only shows whether the library is the first thing missing.
+      # It never fails the job; the answer goes to docs/install.md.
+      - name: FUSE 2 on Ubuntu 24.04 and Fedora
+        if: steps.filter.outputs.run == 'true'
+        continue-on-error: true
+        run: |
+          chmod +x "$APPIMAGE_FILE"
+          # A runtime that links libfuse.so.2 would show it here. The new static one shows nothing.
+          ldd "$APPIMAGE_FILE" || true
+          for image in ubuntu:24.04 fedora:latest; do
+            echo "::group::$image"
+            docker run --rm -v "$APPIMAGE_FILE:/Golem.AppImage:ro" "$image" /Golem.AppImage --appimage-version || true
+            docker run --rm -v "$APPIMAGE_FILE:/Golem.AppImage:ro" "$image" /Golem.AppImage --appimage-extract-and-run --appimage-version || true
+            echo "::endgroup::"
+          done
+
   # golem on Windows (ADR-067): the Python daemon test files listed in .github/windows-tests.txt (the
   # list grows as Windows bugs are fixed), the TypeScript client, the gateway's Node tests, and the
   # web job's Run value. Part of the required check. Tests that need POSIX carry the `posix_only`
@@ -450,7 +576,7 @@ jobs:
 
   check:
     if: always()
-    needs: [gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux, golem-image, desktop, windows]
+    needs: [gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux, golem-image, desktop, desktop-linux, windows]
     runs-on: ubuntu-24.04
     steps:
       - name: Every part passed

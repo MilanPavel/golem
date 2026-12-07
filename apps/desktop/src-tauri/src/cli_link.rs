@@ -17,12 +17,17 @@ pub struct Installed {
 impl Installed {
     pub fn message(&self) -> String {
         let link = self.link.display();
+        let rc = if cfg!(target_os = "macos") {
+            ".zshrc"
+        } else {
+            ".profile"
+        };
         if self.on_path {
             format!("The golem command is installed at {link}.")
         } else {
             format!(
                 "The golem command is installed at {link}, but ~/.local/bin is not on your PATH. \
-                 Add it with: echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc"
+                 Add it with: echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/{rc}"
             )
         }
     }
@@ -35,7 +40,12 @@ pub fn dir_on_path(dir: &Path, path_var: &str) -> bool {
 
 /// PATH as the user's login shell sees it. The app's own PATH is the minimal one macOS gives apps.
 fn login_path() -> String {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let fallback = if cfg!(target_os = "macos") {
+        "/bin/zsh"
+    } else {
+        "/bin/sh"
+    };
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| fallback.into());
     std::process::Command::new(shell)
         .args(["-lc", "printf %s \"$PATH\""])
         .output()

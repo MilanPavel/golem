@@ -8,7 +8,7 @@ import { osTab, type OsTab } from "./tab.ts";
 
 const TABS: { id: OsTab; name: string; hint: string }[] = [
   { id: "mac", name: "Mac", hint: "app or Homebrew" },
-  { id: "linux", name: "Linux", hint: "terminal · app soon" },
+  { id: "linux", name: "Linux", hint: "app or terminal" },
   { id: "windows", name: "Windows", hint: "coming soon" },
 ];
 

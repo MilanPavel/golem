@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Get started, for the visitor's computer: three steps and the terminal way on a Mac, the terminal
-// install on Linux, and "coming soon" on Windows. The footer is the same for everyone.
+// download on Linux, and "coming soon" on Windows. The footer is the same for everyone.
 import { withBase } from "vitepress";
 import AppIcon from "../install/AppIcon.vue";
 import { useCopy } from "../install/copy.ts";
-import { BREW_FORMULA, MAC_DMG, REPO, archiveUrl } from "../install/links.ts";
+import { BREW_FORMULA, MAC_DMG, REPO, archiveUrl, linuxAppImage } from "../install/links.ts";
 import PixelGolem from "../PixelGolem.vue";
 import HomeRain from "./HomeRain.vue";
 import HomeTear from "./HomeTear.vue";
@@ -65,6 +65,8 @@ const linuxCommands = (a: string) =>
       </template>
 
       <template v-else-if="os === 'linux'">
+        <div class="cta"><a class="btn pri" :href="linuxAppImage(arch ?? 'x64')">↓ Download for Linux</a></div>
+        <p class="soonbig small">One AppImage for your user. No sudo. Make it executable and open it.</p>
         <div class="box term" :data-n="`linux · ${arch ?? 'x64'} · no sudo`">
           <button class="cp" type="button" @click="linux.copy(linuxCommands(arch ?? 'x64'))">
             {{ linux.copied.value ? "copied" : "copy" }}
@@ -76,7 +78,7 @@ const linuxCommands = (a: string) =>
 <span class="p">$</span> <span class="k">golem install</span>     <span class="c"># a systemd user service</span>
 <span class="p">$</span> <span class="k">golem</span>             <span class="c"># open golem in your browser</span></pre>
         </div>
-        <div class="cta"><a class="btn pri" :href="withBase('/install?os=linux')">Linux install steps</a></div>
+        <div class="cta"><a class="btn" :href="withBase('/install?os=linux')">Linux install steps</a></div>
       </template>
 
       <template v-else>

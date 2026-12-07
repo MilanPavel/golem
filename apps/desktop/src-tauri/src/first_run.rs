@@ -64,17 +64,20 @@ impl Owner {
     }
 }
 
-const PLISTS: [&str; 3] = [
+/// The job files of a Mac and the units of a Linux user systemd. The ones this system has not are never there.
+const PLISTS: [&str; 5] = [
     "dev.golem.daemon.plist",
     "dev.golem.web.plist",
     "homebrew.mxcl.golem.plist",
+    "golem-daemon.service",
+    "golem-web.service",
 ];
 
 /// Reads the plist text and says who put it there, by the program path inside it.
 pub fn classify(plist_text: &str) -> Owner {
     if plist_text.contains("/Cellar/") || plist_text.contains("homebrew") {
         Owner::Homebrew
-    } else if plist_text.contains(".app/Contents/") {
+    } else if plist_text.contains(".app/Contents/") || plist_text.contains(crate::linux::APP_ID) {
         Owner::App
     } else {
         Owner::Archive
@@ -128,6 +131,27 @@ pub fn service_state(launch_agents: &Path, plist: &str, trees: &[PathBuf]) -> Se
 /// The launchd job files `golem daemon install` and `golem web install` write.
 pub const DAEMON_PLIST: &str = "dev.golem.daemon.plist";
 pub const WEB_PLIST: &str = "dev.golem.web.plist";
+/// The systemd user units they write on Linux.
+pub const DAEMON_UNIT: &str = "golem-daemon.service";
+pub const WEB_UNIT: &str = "golem-web.service";
+
+/// The two job files of this system: `(daemon, web)`.
+pub fn job_files() -> (&'static str, &'static str) {
+    if cfg!(target_os = "linux") {
+        (DAEMON_UNIT, WEB_UNIT)
+    } else {
+        (DAEMON_PLIST, WEB_PLIST)
+    }
+}
+
+/// The folder those job files are in: `~/Library/LaunchAgents`, or the user's systemd unit folder.
+pub fn agents_dir() -> PathBuf {
+    if cfg!(target_os = "linux") {
+        crate::linux::unit_dir(&home(), std::env::var("XDG_CONFIG_HOME").ok().as_deref())
+    } else {
+        home().join("Library/LaunchAgents")
+    }
+}
 
 /// The paths this app's golem tree goes by.
 pub fn tree_paths(tree: &Path) -> Vec<PathBuf> {
@@ -148,7 +172,7 @@ pub fn home() -> PathBuf {
 
 /// "golem's service is run by ..." for the About text, or None when nothing is installed.
 pub fn owner_note() -> Option<String> {
-    owner_in(&home().join("Library/LaunchAgents")).map(|o| o.describe().to_string())
+    owner_in(&agents_dir()).map(|o| o.describe().to_string())
 }
 
 /// The `.app` folder that holds `exe`, if there is one.
@@ -349,7 +373,7 @@ pub fn on_down(app: &AppHandle, message: &str) {
         // The app moved and relaunched; finish what the user chose.
         return finish_login(app);
     }
-    let owner = owner_in(&home().join("Library/LaunchAgents"));
+    let owner = owner_in(&agents_dir());
     if needs_page(owner, choice) {
         crate::set_status(app, "firstrun", "");
     } else {
@@ -373,10 +397,35 @@ pub fn first_run_choose(app: AppHandle, choice: String) {
         },
         "app" => {
             write_choice(&data_dir(&app), Some(Choice::AppOnly));
+            integrate(&app);
             crate::start_golem(app.clone());
         }
         _ => app.exit(0),
     });
+}
+
+/// After an update replaced the copy of the tree: the units this app installed are written again, which
+/// restarts them on the new tree. Services of other installs are not touched.
+pub fn reinstall_services(app: &AppHandle) {
+    let trees = tree_paths(&crate::tree(app));
+    let (daemon_job, web_job) = job_files();
+    for (job, args) in [
+        (daemon_job, ["daemon", "install"]),
+        (web_job, ["web", "install"]),
+    ] {
+        if service_state(&agents_dir(), job, &trees) == Service::Ours {
+            let _ = run_cli(app, &args);
+        }
+    }
+}
+
+/// On Linux the first run also gives the app its `.desktop` entry and the `golem` command. A Mac asks for the
+/// command from the menu instead.
+fn integrate(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    crate::linux::first_run_files(&crate::tree(app));
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
 }
 
 pub(crate) fn run_cli(app: &AppHandle, args: &[&str]) -> Result<(), String> {
@@ -409,6 +458,7 @@ fn finish_login(app: &AppHandle) {
     match done {
         Ok(()) => {
             write_choice(&data_dir(app), Some(Choice::Login));
+            integrate(app);
             crate::open_page(app);
         }
         Err(e) => {
@@ -462,12 +512,13 @@ pub fn stop_golem(app: &AppHandle) {
         return;
     }
     crate::stop_children(app);
-    let agents = home().join("Library/LaunchAgents");
+    let agents = agents_dir();
     let trees = tree_paths(&crate::tree(app));
     let mut left = Vec::new();
+    let (daemon_job, web_job) = job_files();
     for (plist, args) in [
-        (DAEMON_PLIST, ["daemon", "uninstall"]),
-        (WEB_PLIST, ["web", "uninstall"]),
+        (daemon_job, ["daemon", "uninstall"]),
+        (web_job, ["web", "uninstall"]),
     ] {
         match service_state(&agents, plist, &trees) {
             Service::Ours => {
@@ -499,9 +550,10 @@ fn confirm(title: &str, text: &str) -> bool {
         .is_ok_and(|o| o.status.success())
 }
 
+/// Without zenity or kdialog there is nobody to ask: the menu click was the answer.
 #[cfg(not(target_os = "macos"))]
-fn confirm(_title: &str, _text: &str) -> bool {
-    true
+fn confirm(title: &str, text: &str) -> bool {
+    crate::linux::tool().is_none() || crate::linux::confirm(title, text, "Stop Golem")
 }
 
 /// "Install the golem command" or "Remove the golem command", and what happened.
@@ -534,7 +586,7 @@ pub fn menu_items() -> Vec<(&'static str, &'static str)> {
     vec![
         ("install_cli", cli_link_label()),
         ("stop_golem", "Stop Golem"),
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         ("remove_golem", "Remove Golem…"),
     ]
 }
@@ -556,6 +608,11 @@ pub fn on_menu_event(app: &AppHandle, id: &str) -> bool {
             std::thread::spawn(move || crate::remove::run(&app));
             true
         }
+        #[cfg(target_os = "linux")]
+        "remove_golem" => {
+            std::thread::spawn(move || crate::remove_linux::run(&app));
+            true
+        }
         _ => false,
     }
 }
@@ -570,7 +627,9 @@ pub(crate) fn notify(text: &str) {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn notify(_text: &str) {}
+pub(crate) fn notify(text: &str) {
+    crate::linux::tell("Golem", text);
+}
 
 #[cfg(test)]
 mod tests {

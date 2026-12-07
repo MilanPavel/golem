@@ -6,7 +6,7 @@ import { withBase } from "vitepress";
 import { computed } from "vue";
 import Icon from "../install/Icon.vue";
 import { useCopy } from "../install/copy.ts";
-import { BREW_FORMULA, MAC_DMG, REPO } from "../install/links.ts";
+import { BREW_FORMULA, MAC_DMG, REPO, linuxAppImage } from "../install/links.ts";
 import type { OS } from "./shared.ts";
 
 const props = defineProps<{ os: OS; arch: "x64" | "arm64" | null; tab: boolean }>();
@@ -36,15 +36,17 @@ const { copied, copy } = useCopy(1400);
 
   <template v-else-if="os === 'linux'">
     <div class="cta">
-      <a class="dl" :href="install('linux')" :tabindex="ti">
-        <span class="ic" aria-hidden="true"><Icon name="prompt" /></span>
-        <span><b>Install on Linux</b><small>in the terminal · {{ arch ?? "x64 or arm64" }}</small></span>
+      <a class="dl" :href="arch ? linuxAppImage(arch) : install('linux')" :tabindex="ti">
+        <span class="ic" aria-hidden="true">↓</span>
+        <span><b>Download for Linux</b><small>AppImage · {{ arch ?? "x64 or arm64" }}{{ ver }}</small></span>
       </a>
       <a class="more" :href="install('linux')" :tabindex="ti">All downloads →</a>
     </div>
     <div class="easy"><span class="ok">No sudo</span><span class="sep">·</span><span class="ok">Runs as your user</span></div>
-    <div class="orbrew">Desktop app</div>
-    <div style="margin-top: 10px"><span class="soonchip">◷ Linux app · coming soon</span></div>
+    <div class="orbrew">Or in the terminal</div>
+    <div style="margin-top: 10px">
+      <a class="more" :href="install('linux')" :tabindex="ti"><Icon name="prompt" /> Install steps for the terminal →</a>
+    </div>
   </template>
 
   <template v-else-if="os === 'windows'">
@@ -64,14 +66,14 @@ const { copied, copy } = useCopy(1400);
     <div class="cta">
       <a class="dl" :href="install()" :tabindex="ti">
         <span class="ic" aria-hidden="true">→</span>
-        <span><b>Get golem</b><small>Mac app · Linux in the terminal</small></span>
+        <span><b>Get golem</b><small>Mac and Linux apps</small></span>
       </a>
     </div>
     <div class="easy">Open this page on your computer to download.</div>
   </template>
 
   <div class="plat">
-    Mac app today · Linux in the terminal · Windows soon ·
+    Mac and Linux apps · Windows soon ·
     <a :href="install()" :tabindex="ti">install guide</a>
   </div>
 </template>

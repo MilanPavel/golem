@@ -103,6 +103,23 @@ A browser download of a self-signed DMG is blocked by Gatekeeper, which is why o
 
 The cask `golem-app` (`packaging/homebrew/golem-app.rb.in`, rendered by `scripts/render_formula.sh <version> <sha256> <owner/repo> golem-app.rb.in`) goes to `Casks/golem-app.rb` in the same tap pull request as the formula. The formula is unchanged, except for a caveat: install the formula or the cask, not both, because they share one launchd job.
 
+### The Linux app
+
+The job `app-linux` runs on `ubuntu-22.04` (x64) and `ubuntu-22.04-arm` (arm64), after `build`: an AppImage carries the libraries it was built against, so the oldest base runs on the most systems. It unpacks the Linux archive `build` made, so the app carries the release tree byte for byte, and `scripts/package_app_linux.sh` does the rest.
+
+| Step | What it does |
+|---|---|
+| `build` | Copies the tree into the app, writes `libexec/install-kind` (`app`), and runs `pnpm tauri build --bundles appimage`. No deb, no rpm. Tauri downloads linuxdeploy; `APPIMAGE_EXTRACT_AND_RUN=1` means no FUSE is needed to build |
+| `check` | Extracts the AppImage and looks for the tree, `libwebkit2gtk-4.1` and `libayatana-appindicator3` (the tray), and runs `golem --version` of the tree inside |
+| `tarball` | The same files as `Golem-<version>-linux-<arch>.tar.gz`: the extracted AppDir, started with `Golem/AppRun`. For a computer without FUSE 2 |
+| Sign | `pnpm tauri signer sign` on the AppImage (`.sig`), and the feed entries `linux-x86_64`, `linux-x86_64-appimage` or the `aarch64` pair, with the same key as the Mac. The Tauri updater downloads the AppImage itself and replaces the file in place |
+
+The release gets `Golem-<version>-linux-x64.AppImage` and `-arm64.AppImage` (each with `.sha256` and `.sig`), the two `.tar.gz` files, and a stable release also `Golem-linux-x64.AppImage` and `Golem-linux-arm64.AppImage`, which the download buttons use. The Mac and the Linux builds each write their part of the feed (`feed-*.json`); the `draft` job joins them into the one `latest.json` with `scripts/update_feed.py --merge`.
+
+The job `verify-app-linux` opens the draft on fresh runners, `ubuntu-22.04` and `ubuntu-24.04`, x64 and arm64: checksums, `package_app_linux.sh check`, `smoke_dist.py` on the tree inside, and the app started under `xvfb-run` for 20 seconds with `--hidden` (it must stay alive and keep its copy of the tree). The tar.gz starts the same way. It also runs `--appimage-version` on the plain AppImage and prints a notice whether it needs FUSE 2 on that image. `publish` waits for it. The same checks run for every pull request that touches `apps/desktop` (ci.yml, `desktop-linux`), with a placeholder tree.
+
+What a pipeline cannot show: how the page looks in WebKitGTK, and how the tray looks in a real desktop. The pull request of the app has a checklist for a VM.
+
 ### Updates inside the app
 
 The app checks for a newer release a minute after it starts, then once a day, and on the tray item "Check for updates…". It has its own key pair, not the Apple certificate: the plugin installs only an archive whose signature matches the public key built into the app.
@@ -113,7 +130,7 @@ The app checks for a newer release a minute after it starts, then once a day, an
 2. In the repository settings add the secret `TAURI_SIGNING_PRIVATE_KEY` (the content of `~/golem-updater.key`), the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the variable (not secret) `TAURI_UPDATER_PUBKEY` (the public key line, from `~/golem-updater.key.pub`).
 3. Keep the key file safe. A user's app trusts only this key, so losing it means every installed app needs a manual download of a build with a new key.
 
-**What a release does.** After signing the app, the `build` job makes `Golem-<version>-darwin-arm64.app.tar.gz` from the same `Golem.app` as the DMG, signs it with `pnpm tauri signer sign` (`.sig`), and writes `latest.json` with `scripts/update_feed.py` (the version, the release notes, the archive's URL and signature for `darwin-aarch64`). The `draft` job uploads all three with the DMG. The app is built with `GOLEM_UPDATER_PUBKEY` (compiled in) and with the tag as its own version, which the updater compares with the feed.
+**What a release does.** After signing the app, the `build` job makes `Golem-<version>-darwin-arm64.app.tar.gz` from the same `Golem.app` as the DMG, signs it with `pnpm tauri signer sign` (`.sig`), and writes its part of the feed with `scripts/update_feed.py` (the version, the release notes, the archive's URL and signature for `darwin-aarch64`). The Linux jobs write theirs for the AppImages (see The Linux app). The `draft` job joins the parts into `latest.json` and uploads it with the archives and the DMG. The app is built with `GOLEM_UPDATER_PUBKEY` (compiled in) and with the tag as its own version, which the updater compares with the feed.
 
 **Without the key pair** the release still goes out: the update step prints a notice and makes no archive and no `latest.json`, and the app of that release has the updater off (the tray says "Updates are off in this build"). Installed apps do not update to it.
 
