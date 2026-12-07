@@ -444,3 +444,29 @@ async def test_changing_the_folder_swaps_the_listed_sessions_without_a_restart(
     finally:
         await client.close()
         await stop_daemon(app, task)
+
+
+async def test_a_settings_change_during_a_pass_starts_the_next_pass_at_once(rig: _Rig) -> None:
+    mirror = rig.mirror()
+    passes = 0
+    inside = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_scan() -> None:
+        nonlocal passes
+        passes += 1
+        if passes == 1:
+            inside.set()
+            await release.wait()
+
+    mirror.scan = slow_scan  # type: ignore[method-assign]
+    mirror.start()
+    try:
+        await asyncio.wait_for(inside.wait(), 5)
+        mirror.apply()  # the folder changed while the first pass still listed the old one
+        release.set()
+        async with asyncio.timeout(5):
+            while passes < 2:
+                await asyncio.sleep(0.01)
+    finally:
+        await mirror.aclose()
