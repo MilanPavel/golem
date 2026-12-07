@@ -2,6 +2,15 @@
 
 What changed in each release of golem, newest first. `just release` writes each section from the commit messages on `main` ([CONTRIBUTING.md](CONTRIBUTING.md)), and the release pull request is the place to edit it. The GitHub release shows the same section. How a release is made is in [docs/sre.md](docs/sre.md), section 5.
 
+## [0.27.1] - 2026-12-07
+
+### Fixes
+
+- **tui:** turning Claude Code sessions off drops them from the session list ([#2383](https://github.com/MilanPavel/golem/pull/2383))
+- **daemon:** Ollama errors about its deleted files say to quit and start it again ([#2384](https://github.com/MilanPavel/golem/pull/2384))
+- **daemon:** the start lists hosted catalog models without reading their stored keys ([#2385](https://github.com/MilanPavel/golem/pull/2385))
+- **daemon:** a Claude folder change during a mirror pass starts the next pass at once ([#2387](https://github.com/MilanPavel/golem/pull/2387))
+
 ## [0.27.0] - 2026-12-07
 
 ### Features
