@@ -12,7 +12,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import os
 import signal
 from collections import deque
 from collections.abc import Awaitable, Callable, Mapping
@@ -24,6 +23,7 @@ import httpx
 
 from golem.mcp.oauth import NeedsAuth, TokenSource
 from golem.net_tls import tls_context
+from golem.platform.process import FORCE_SIGNAL, kill_group
 from golem.secrets import SecretStoreError
 
 log = logging.getLogger(__name__)
@@ -177,10 +177,10 @@ class StdioTransport:
             with contextlib.suppress(OSError):
                 process.stdin.close()
         if process is not None and process.returncode is None:
-            for sig in (None, signal.SIGTERM, signal.SIGKILL):
+            for sig in (None, signal.SIGTERM, FORCE_SIGNAL):
                 if sig is not None:
                     with contextlib.suppress(ProcessLookupError, PermissionError):
-                        os.killpg(process.pid, sig)
+                        kill_group(process.pid, sig)
                 try:
                     await asyncio.wait_for(process.wait(), self._stop_seconds)
                     break

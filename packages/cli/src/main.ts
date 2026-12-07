@@ -75,10 +75,12 @@ import { parseServeArgs, runServe, runServeCheck, runServeKeys, runServeMeasure 
 import { findLiveQuietly, type WebDeps } from "./web-live.ts";
 import {
   installWebJob,
+  jobInstalled,
   jobLoaded,
   kickstart,
   jobProgram,
   restartWebWithDaemon,
+  runValueProgram,
   uninstallWebJob,
   webPlistPath,
 } from "./web-launchd.ts";
@@ -524,7 +526,7 @@ async function runOpen(given: string[]): Promise<number> {
     if (known !== 0) return known;
   }
   if (parsed.notified) {
-    const target = chooseTarget(parsed.sessionId, openIn, existsSync(webPlistPath(launchDeps())));
+    const target = chooseTarget(parsed.sessionId, openIn, jobInstalled(launchDeps()));
     return target.kind === "web" ? openSessionPage(target.path) : openTui(parsed.sessionId);
   }
   if (parsed.web) {
@@ -1238,7 +1240,7 @@ function restartWebJobIfInstalled(): Promise<void> {
   const deps = launchDeps();
   return restartWebWithDaemon(
     () => Promise.resolve(kickstart(deps)),
-    () => existsSync(webPlistPath(deps)),
+    () => jobInstalled(deps),
     (line) => process.stderr.write(`${line}\n`),
   );
 }
@@ -1273,10 +1275,11 @@ async function runWebJob(kind: "install" | "uninstall", port: number | null, qui
 async function webJobCheck(): Promise<Check> {
   const deps = launchDeps();
   const path = webPlistPath(deps);
-  const plist = existsSync(path);
+  const plist = jobInstalled(deps);
   let program: string[] | null = null;
   try {
-    program = plist ? jobProgram(deps, readFileSync(path, "utf8")) : null;
+    if (deps.service === "run-key") program = runValueProgram(deps);
+    else program = plist ? jobProgram(deps, readFileSync(path, "utf8")) : null;
   } catch {
     program = null;
   }
@@ -1287,7 +1290,7 @@ async function webJobCheck(): Promise<Check> {
     program: program?.[0] ?? null,
     programExists: program !== null && existsSync(program[0] ?? ""),
     loaded: plist && jobLoaded(deps),
-    manager: deps.service === "systemd" ? "systemd" : "launchd",
+    manager: deps.service === "systemd" || deps.service === "run-key" ? deps.service : "launchd",
     live: found === null ? null : { port: found.port, version: found.health.version },
   });
 }

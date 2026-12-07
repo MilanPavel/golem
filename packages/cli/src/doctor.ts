@@ -81,8 +81,8 @@ export interface WebJobFacts {
   program: string | null;
   programExists: boolean;
   loaded: boolean;
-  /** Who keeps the job: `launchd` (the default) or `systemd`. */
-  manager?: "launchd" | "systemd";
+  /** Who keeps the job: `launchd` (the default), `systemd`, or `run-key` (the Windows Run value). */
+  manager?: "launchd" | "systemd" | "run-key";
   /** The gateway `run/web.json` names, when its `/healthz` answers. */
   live: { port: number; version: string | undefined } | null;
 }

@@ -37,6 +37,7 @@ import json
 import re
 import shutil
 import statistics
+import sys
 import tempfile
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
@@ -239,7 +240,9 @@ async def compute_expected(asks: Sequence[DataAsk]) -> dict[str, list[Any]]:
     from golem.data.types import DataError
     from golem.paths import GolemPaths
 
-    home = Path(tempfile.mkdtemp(prefix="gd", dir="/var/tmp")).resolve()
+    home = Path(
+        tempfile.mkdtemp(prefix="gd", dir=None if sys.platform == "win32" else "/var/tmp")
+    ).resolve()
     found: dict[str, list[Any]] = {}
     try:
         folders = {name: stage_source(name, home) for name in sorted({a.source for a in asks})}

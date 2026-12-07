@@ -90,6 +90,8 @@ from golem.models.tiers import Tier, blended
 from golem.models.window import ContextWindow
 from golem.paths import GolemPaths
 from golem.permissions.policy import Policy
+from golem.platform import current
+from golem.platform.tcp import open_endpoint
 from golem.sessions.bus import EventBus
 from golem.sessions.log import SessionLog
 from golem.sessions.manager import SessionManager
@@ -1189,7 +1191,9 @@ class LiveDriver:
         """Start a daemon in a new throwaway golem home with ``config`` and connect to it."""
         from golem_protocol import PROTOCOL_MAJOR
 
-        root = Path(tempfile.mkdtemp(prefix="gh", dir="/var/tmp")).resolve()
+        root = Path(
+            tempfile.mkdtemp(prefix="gh", dir=None if sys.platform == "win32" else "/var/tmp")
+        ).resolve()
         home, user = root / "g", root / "h"
         for folder in (home, user):
             folder.mkdir(parents=True)
@@ -1206,7 +1210,7 @@ class LiveDriver:
                 if socket.exists():
                     break
                 await asyncio.sleep(0.2)
-            reader, writer = await asyncio.open_unix_connection(str(socket))
+            reader, writer = await open_endpoint(current().endpoint(socket))
             client = _Client(reader, writer)
             hello = {"protocol_major": PROTOCOL_MAJOR, "protocol_minor": 0, "client": "tui"}
             await client.call("hello", hello)
@@ -1236,7 +1240,9 @@ class LiveDriver:
 
         async def one(ask: Ask) -> Run:
             question = cast("dm.DataAsk", ask)
-            staging = Path(tempfile.mkdtemp(prefix="gd", dir="/var/tmp")).resolve()
+            staging = Path(
+                tempfile.mkdtemp(prefix="gd", dir=None if sys.platform == "win32" else "/var/tmp")
+            ).resolve()
             try:
                 config = dm.live_config(arm, mode, question, dm.stage(question, staging))
                 root, daemon, client = await self._start(arm, config)

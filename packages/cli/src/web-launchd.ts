@@ -1,8 +1,8 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { serviceManager } from "@golem/client/node";
-import { basename, dirname, isAbsolute, join, sep } from "node:path";
+import { dirname, isAbsolute, join, sep } from "node:path";
 
 /**
  * The web page's job: a launchd agent `dev.golem.web` on macOS, a systemd user unit
@@ -47,12 +47,28 @@ export interface LaunchDeps {
   systemctl(args: string[]): Launched;
   /** The gateway that already runs, if any. */
   liveGateway(): Promise<{ port: number; pid: number } | null>;
+  /** `reg.exe` with these arguments (Windows: the `HKCU` Run value of the job). */
+  reg(args: string[]): Launched;
+  /** Starts the program now, detached, with no window (Windows: the Run value starts only at logon). */
+  startNow(program: string[]): void;
 }
+
+/** The `HKCU` key whose values Windows starts at logon, and the web job's value in it (ADR-067). */
+export const RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+export const WEB_VALUE = "GolemWeb";
 
 function run(command: string, args: string[]): Launched {
   const result = spawnSync(command, args, { encoding: "utf8" });
   if (result.error !== undefined) return { ok: false, output: `${command} not found` };
   return { ok: result.status === 0, output: `${result.stderr ?? ""}${result.stdout ?? ""}`.trim() };
+}
+
+function startDetached(program: string[]): void {
+  const [command, ...args] = program;
+  if (command === undefined) return;
+  const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
+  child.on("error", () => undefined);
+  child.unref();
 }
 
 function configHome(): string {
@@ -75,10 +91,12 @@ export function realLaunchDeps(
     systemdUserDir: join(configHome(), "systemd", "user"),
     systemctl: (args) => run("systemctl", ["--user", ...args]),
     liveGateway,
+    reg: (args) => run("reg", args),
+    startNow: startDetached,
   };
 }
 
-/** The file that holds the job: the plist on macOS, the unit on Linux. */
+/** The file that holds the job: the plist on macOS, the unit on Linux. Windows keeps a registry value instead. */
 export function webPlistPath(deps: Pick<LaunchDeps, "launchAgentsDir" | "systemdUserDir" | "service">): string {
   if (deps.service === "systemd") return join(deps.systemdUserDir, WEB_UNIT);
   return join(deps.launchAgentsDir, `${WEB_LABEL}.plist`);
@@ -216,13 +234,78 @@ export function unitProgram(text: string): string[] | null {
   return parts.length > 0 ? parts : null;
 }
 
+/** One word of a Windows command line, quoted the way `CommandLineToArgvW` reads it back. */
+function quoteWindows(word: string): string {
+  if (word !== "" && !/[\s"]/.test(word)) return word;
+  const escaped = word.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1");
+  return `"${escaped}"`;
+}
+
+/** A Run value back into its words, with the quote rules `CommandLineToArgvW` uses. */
+export function splitWindowsCommand(command: string): string[] {
+  const words: string[] = [];
+  let current = "";
+  let quoted = false;
+  let started = false;
+  let slashes = 0;
+  for (const char of command) {
+    if (char === "\\") {
+      slashes += 1;
+      continue;
+    }
+    if (char === '"') {
+      current += "\\".repeat(Math.floor(slashes / 2));
+      if (slashes % 2 === 1) current += '"';
+      else quoted = !quoted;
+      slashes = 0;
+      started = true;
+      continue;
+    }
+    current += "\\".repeat(slashes);
+    slashes = 0;
+    if ((char === " " || char === "\t") && !quoted) {
+      if (started) words.push(current);
+      current = "";
+      started = false;
+    } else {
+      current += char;
+      started = true;
+    }
+  }
+  current += "\\".repeat(slashes);
+  if (started) words.push(current);
+  return words;
+}
+
+/** The Run value the web job writes: its command line. */
+export function renderWebRunValue(deps: LaunchDeps, port: number | null): string {
+  return webProgram(deps.execPath, port).map(quoteWindows).join(" ");
+}
+
+/** The command of the web job's Run value, or null when there is none. */
+export function runValueProgram(deps: LaunchDeps): string[] | null {
+  const found = deps.reg(["query", RUN_KEY, "/v", WEB_VALUE]);
+  if (!found.ok) return null;
+  const line = new RegExp(`^\\s*${WEB_VALUE}\\s+REG_(?:EXPAND_)?SZ\\s+(.*?)\\s*$`, "m").exec(found.output);
+  if (line === null) return null;
+  const words = splitWindowsCommand(line[1] ?? "");
+  return words.length > 0 ? words : null;
+}
+
+/** The web job is installed: its plist or unit exists, or its Run value does. */
+export function jobInstalled(deps: LaunchDeps): boolean {
+  if (deps.service === "run-key") return runValueProgram(deps) !== null;
+  return existsSync(webPlistPath(deps));
+}
+
 /** The command the job file names, whichever service manager wrote it. */
 export function jobProgram(deps: Pick<LaunchDeps, "service">, text: string): string[] | null {
   return deps.service === "systemd" ? unitProgram(text) : plistProgram(text);
 }
 
-/** The service manager has the job loaded (launchd) or running (systemd). */
+/** The service manager has the job loaded (launchd), running (systemd), or registered (Run value). */
 export function jobLoaded(deps: LaunchDeps): boolean {
+  if (deps.service === "run-key") return runValueProgram(deps) !== null;
   if (deps.service === "systemd") return deps.systemctl(["is-active", "--quiet", WEB_UNIT]).ok;
   return deps.launchctl(["print", target(deps)]).ok;
 }
@@ -230,6 +313,8 @@ export function jobLoaded(deps: LaunchDeps): boolean {
 /** Swaps the running gateway for a new one. False when the job is not loaded. */
 export function kickstart(deps: LaunchDeps): boolean {
   if (!jobLoaded(deps)) return false;
+  // Nothing supervises a Run value: it cannot be swapped in place, so the next login starts the new page.
+  if (deps.service === "run-key") return false;
   if (deps.service === "systemd") return deps.systemctl(["restart", WEB_UNIT]).ok;
   return deps.launchctl(["kickstart", "-k", target(deps)]).ok;
 }
@@ -247,7 +332,7 @@ export const RUNTIME_REFUSAL =
 
 /** True when the program is a JS runtime (a checkout run through bun or node), not the compiled `golem`. */
 export function runsOnRuntime(execPath: string): boolean {
-  return /^(bun|node|nodejs|deno)(\.exe)?$/i.test(basename(execPath));
+  return /^(bun|node|nodejs|deno)(\.exe)?$/i.test(execPath.split(/[\\/]/).pop() ?? "");
 }
 
 export const INSTALLED_LINE = "golem web: the page now starts at login · golem opens it";
@@ -275,14 +360,36 @@ function enableUnit(deps: LaunchDeps): string | null {
   return null;
 }
 
+/** Windows: writes the Run value, and starts the page now unless one already runs. */
+async function installRunValue(deps: LaunchDeps, port: number | null): Promise<JobResult> {
+  try {
+    mkdirSync(join(deps.golemHome, "logs"), { recursive: true });
+  } catch (error) {
+    return { ok: false, out: [], err: [`golem web install: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+  const added = deps.reg(["add", RUN_KEY, "/v", WEB_VALUE, "/t", "REG_SZ", "/d", renderWebRunValue(deps, port), "/f"]);
+  if (!added.ok) return { ok: false, out: [], err: [failed("reg add", added)] };
+  const live = await deps.liveGateway();
+  if (live !== null) {
+    return {
+      ok: true,
+      out: [`a gateway already runs on port ${live.port} (pid ${live.pid}); the job starts at the next login`, INSTALLED_LINE],
+      err: [],
+    };
+  }
+  deps.startNow(webProgram(deps.execPath, port));
+  return { ok: true, out: [INSTALLED_LINE], err: [] };
+}
+
 /** Writes the job file and starts the job. Reloads it when it is already loaded. */
 export async function installWebJob(deps: LaunchDeps, port: number | null): Promise<JobResult> {
   if (deps.service === "none") {
-    return { ok: false, out: [], err: ["golem web install needs launchd (macOS) or systemd (Linux)"] };
+    return { ok: false, out: [], err: ["golem web install needs launchd (macOS), systemd (Linux) or Windows"] };
   }
   if (runsOnRuntime(deps.execPath)) {
     return { ok: false, out: [], err: [RUNTIME_REFUSAL] };
   }
+  if (deps.service === "run-key") return installRunValue(deps, port);
   const plist = webPlistPath(deps);
   try {
     mkdirSync(join(deps.golemHome, "logs"), { recursive: true, mode: 0o700 });
@@ -306,7 +413,12 @@ export async function installWebJob(deps: LaunchDeps, port: number | null): Prom
 /** Unloads the job and deletes the plist. `run/` and the logs stay. */
 export function uninstallWebJob(deps: LaunchDeps): JobResult {
   if (deps.service === "none") {
-    return { ok: false, out: [], err: ["golem web uninstall needs launchd (macOS) or systemd (Linux)"] };
+    return { ok: false, out: [], err: ["golem web uninstall needs launchd (macOS), systemd (Linux) or Windows"] };
+  }
+  if (deps.service === "run-key") {
+    if (runValueProgram(deps) === null) return { ok: true, out: [], err: [NOT_INSTALLED_LINE] };
+    const gone = deps.reg(["delete", RUN_KEY, "/v", WEB_VALUE, "/f"]);
+    return gone.ok ? { ok: true, out: [], err: [] } : { ok: false, out: [], err: [failed("reg delete", gone)] };
   }
   const systemd = deps.service === "systemd";
   const plist = webPlistPath(deps);

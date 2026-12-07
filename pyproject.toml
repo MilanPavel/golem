@@ -46,5 +46,8 @@ testpaths = ["packages/protocol/tests", "packages/daemon/tests"]
 pythonpath = ["packages/daemon/tests"]
 addopts = ["--strict-markers", "--strict-config", "-p", "shard"]
 asyncio_mode = "auto"
+markers = [
+    "posix_only(reason): skipped on Windows; the test needs Unix sockets, modes, process groups or a POSIX shell",
+]
 # A subprocess or socket left to the garbage collector after its event loop closed fails the test run.
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]

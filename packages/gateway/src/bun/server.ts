@@ -1,4 +1,6 @@
-import { Socket, createConnection } from "node:net";
+import { Socket } from "node:net";
+
+import { connectEndpoint } from "@golem/client/node";
 
 import {
   CLOSE_DAEMON_DOWN,
@@ -127,7 +129,7 @@ export function startGateway(opts: GatewayOptions): Gateway {
   function connectDaemon(ws: Bun.ServerWebSocket<SocketData>): void {
     let socket: Socket;
     try {
-      socket = createConnection(opts.socketPath);
+      socket = connectEndpoint(opts.socketPath);
     } catch {
       // Some bad paths throw at once instead of emitting "error".
       ws.close(CLOSE_DAEMON_DOWN, "golem daemon is not running");

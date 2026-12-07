@@ -1,5 +1,6 @@
 import os
 import shutil
+import sys
 import tempfile
 import uuid
 from collections.abc import AsyncIterator, Iterator
@@ -8,6 +9,17 @@ from pathlib import Path
 import pytest
 
 from golem.store.database import Database
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Skip the tests marked ``posix_only`` on Windows, saying why."""
+    if sys.platform != "win32":
+        return
+    for item in items:
+        marker = item.get_closest_marker("posix_only")
+        if marker is not None:
+            reason = str(marker.kwargs.get("reason") or "needs POSIX")
+            item.add_marker(pytest.mark.skip(reason=f"not on Windows: {reason}"))
 
 
 @pytest.fixture(autouse=True)

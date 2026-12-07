@@ -388,15 +388,13 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo fmt --check
 
-  # The parts of golem that must run on Windows (ADR-067): the platform seam, the loopback transport,
-  # the pid lock, and the TypeScript client. NOT part of the required check yet: it is not in `check`'s
-  # needs, and `continue-on-error` keeps a failure from turning the run red. Most of the Python suite
-  # is not Windows-ready, so only the files named here run. Add the job to `check` once it has been
-  # green for a while, and grow the list.
+  # golem on Windows (ADR-067): the Python daemon test files listed in .github/windows-tests.txt (the
+  # list grows as Windows bugs are fixed), the TypeScript client, the gateway's Node tests, and the
+  # web job's Run value. Part of the required check. Tests that need POSIX carry the `posix_only`
+  # marker and are skipped with their reason.
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
-    continue-on-error: true
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -420,22 +418,39 @@ jobs:
         run: |
           uv sync --all-packages --frozen --no-install-package cryptography
           uv pip install --only-binary :all: "cryptography>=44,<50"
+          # Windows has no system time zone database, and the routines use zoneinfo. Like cryptography,
+          # outside uv.lock: the lock refresh is a follow-up (#2330).
+          uv pip install --only-binary :all: tzdata
       - name: Install Node dependencies
         shell: bash
         run: pnpm install --frozen-lockfile
 
-      - name: Python platform tests
+      - name: Python daemon tests
+        timeout-minutes: 30
         shell: bash
-        run: uv run --no-sync pytest packages/daemon/tests/test_platform.py packages/daemon/tests/test_platform_windows.py packages/daemon/tests/test_lock.py packages/daemon/tests/test_paths.py
+        run: uv run --no-sync pytest -p no:cacheprovider $(grep -vE '^(#|$)' .github/windows-tests.txt | tr '\n' ' ')
 
       - name: Client tests
         timeout-minutes: 10
         shell: bash
         run: pnpm --filter @golem/client test
 
+      # The gateway's Node tests, but not the file-mode ones (run-dir, run-file, session-file, token-file:
+      # POSIX modes and owners, issue 8.3.2); its Bun tests need a Bun runtime, which this job does not install.
+      - name: Gateway tests
+        timeout-minutes: 10
+        shell: bash
+        run: pnpm --filter @golem/gateway exec bash -c 'ls src/*.test.ts | grep -vE "/(run-dir|run-file|session-file|token-file)[.]test[.]ts$" | xargs node --experimental-strip-types --test'
+
+      # The launchd and systemd tests that compare POSIX paths and modes are skipped here (issue 8.3.2).
+      - name: CLI web job tests
+        timeout-minutes: 10
+        shell: bash
+        run: pnpm --filter @golem/cli exec node --experimental-strip-types --test-skip-pattern "the plist holds|values with XML|install writes a 0600|the unit runs golem|systemd install writes" --test src/web-launchd.test.ts
+
   check:
     if: always()
-    needs: [gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux, golem-image, desktop]
+    needs: [gen, lint, typecheck, docs, test-py, test-js, test-web, relay-image, swift, dist-linux, golem-image, desktop, windows]
     runs-on: ubuntu-24.04
     steps:
       - name: Every part passed

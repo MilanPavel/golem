@@ -32,6 +32,7 @@ from pathlib import Path
 
 from golem.config import ShellSettings
 from golem.platform import current
+from golem.platform.process import FORCE_SIGNAL, kill_group
 
 SANDBOX_EXEC = Path("/usr/bin/sandbox-exec")
 
@@ -366,11 +367,11 @@ class _Capture:
 
 
 async def _kill(process: asyncio.subprocess.Process) -> None:
-    for sig, wait in ((signal.SIGTERM, KILL_GRACE_SECONDS), (signal.SIGKILL, 5.0)):
+    for sig, wait in ((signal.SIGTERM, KILL_GRACE_SECONDS), (FORCE_SIGNAL, 5.0)):
         if process.returncode is not None:
             return
         with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, sig)
+            kill_group(process.pid, sig)
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(process.wait(), wait)
 

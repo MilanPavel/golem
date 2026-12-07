@@ -49,8 +49,9 @@ test("findOnPath walks PATH in order", () => {
   assert.equal(findOnPath("x", {}, () => true), null);
 });
 
-test("only macOS has a service manager so far", () => {
+test("each system has its own service manager", () => {
   assert.equal(serviceManager("darwin"), "launchd");
   assert.equal(serviceManager("linux"), "systemd");
-  assert.equal(serviceManager("win32"), "none");
+  assert.equal(serviceManager("win32"), "run-key");
+  assert.equal(serviceManager("freebsd"), "none");
 });

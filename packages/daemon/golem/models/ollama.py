@@ -41,6 +41,7 @@ from golem.models.errors import ModelUnreachable
 from golem.models.ollama_probe import OverlapResult, probe_overlap
 from golem.net_tls import tls_context
 from golem.platform import current
+from golem.platform.process import FORCE_SIGNAL, send_signal
 
 log = logging.getLogger(__name__)
 
@@ -162,7 +163,7 @@ class LocalServer:
         spawn: Spawn | None = None,
         find_binary: Callable[[], str | None] = binary,
         is_ollama: Callable[[int], bool] | None = None,
-        kill: Callable[[int, int], None] = os.kill,
+        kill: Callable[[int, int], None] = send_signal,
         clock: Callable[[], float] = time.monotonic,
         start_timeout: float = _START_TIMEOUT,
         poll_seconds: float = _POLL_SECONDS,
@@ -416,7 +417,7 @@ class LocalServer:
                 return
             await asyncio.sleep(self._poll)
         with contextlib.suppress(ProcessLookupError):
-            self._kill(pid, signal.SIGKILL)
+            self._kill(pid, FORCE_SIGNAL)
 
     async def _answers(self) -> bool:
         try:
