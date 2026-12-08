@@ -211,3 +211,28 @@ test("a Claude Code session is read-only: pill, origin note, no composer, no Ren
   expect(screen.queryByRole("menuitem", { name: "Fork" })).toBeNull();
   expect(screen.getByRole("menuitem", { name: "Close" })).toBeTruthy();
 });
+
+test("a Claude Code session has no trace: no Inspect button, no ⌘. and no inspector from a link", async () => {
+  const user = userEvent.setup();
+  const { fake } = await open();
+  act(() => {
+    fake.emitSummary({
+      ...summary("a", "2026-11-01T11:59:00Z", "/Users/you/repos/golem"),
+      title: "UTF-8 split",
+      origin: "claude-code",
+      external: { tool: "claude-code", source_id: "s1", transcript_path: "/x.jsonl", cwd: "/Users/you/repos/golem", live: "working", read_only: true, last_via: null },
+    });
+  });
+  expect(within(screen.getByRole("banner")).queryByRole("button", { name: "Inspect" })).toBeNull();
+  act(() => {
+    history.pushState(null, "", "/s/a?inspect=m_1");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(screen.queryByRole("complementary", { name: "Trace inspector" })).toBeNull();
+  act(() => {
+    history.pushState(null, "", "/s/a");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await user.keyboard("{Meta>}.{/Meta}{Control>}.{/Control}");
+  expect(screen.queryByRole("complementary", { name: "Trace inspector" })).toBeNull();
+});

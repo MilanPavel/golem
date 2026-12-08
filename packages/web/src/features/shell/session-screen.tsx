@@ -236,7 +236,8 @@ export function SessionFrame({ id, children }: { id: string; children: ReactNode
   const inspectToggle = useRef<HTMLButtonElement>(null);
   const route = useRoute();
   const navigate = useNavigate();
-  const inspect = route.name === "session" ? route.inspect : null;
+  // Claude Code sessions have no golem trace, so they get no inspector.
+  const inspect = route.name === "session" && !isClaude ? route.inspect : null;
   const atMessage = useSession(id, selectForkPoint);
   const session = useSessionActions();
   const titleActions = useMemo(
@@ -263,7 +264,7 @@ export function SessionFrame({ id, children }: { id: string; children: ReactNode
   // ⌘. (Ctrl+. elsewhere) toggles the inspector from anywhere on the chat.
   const inspecting = inspect !== null;
   useEffect(() => {
-    if (route.name !== "session") return;
+    if (route.name !== "session" || isClaude) return;
     function onKeyDown(event: KeyboardEvent): void {
       if (event.defaultPrevented || event.isComposing || event.repeat) return;
       if (event.key !== "." || !hasMod(event) || event.shiftKey || event.altKey) return;
@@ -272,7 +273,7 @@ export function SessionFrame({ id, children }: { id: string; children: ReactNode
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [route.name, inspecting, id, navigate]);
+  }, [route.name, inspecting, id, navigate, isClaude]);
 
   if (header.status === "gone") {
     return <GoneScreen />;
@@ -299,7 +300,7 @@ export function SessionFrame({ id, children }: { id: string; children: ReactNode
               {localOnlyLabel(summary)}
             </Badge>
           )}
-          {route.name === "session" ? (
+          {route.name === "session" && !isClaude ? (
             <InspectToggle
               ref={inspectToggle}
               open={inspecting}
