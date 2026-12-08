@@ -88,18 +88,35 @@ test("the oMLX panel installs, can be stopped, and goes on to start", () => {
   const missing = { phase: "missing", selected: 0, note: null } as const;
   assert.ok(omlxLines(missing, 0).some((line) => line.kind === "status" && line.text === "oMLX isn't installed"));
   const installing = pressOmlx(missing, "enter", 10);
-  assert.deepEqual(installing.effect, { kind: "install" });
+  assert.deepEqual(installing.effect, { kind: "install", method: "brew" });
   assert.equal(installing.state.phase, "installing");
   assert.ok(omlxLines(installing.state, 12_000).some((line) => line.kind === "status" && line.text.startsWith("brew install jundot/omlx/omlx")));
   assert.deepEqual(pressOmlx(installing.state, "enter", 11).effect, { kind: "none" });
   assert.deepEqual(pressOmlx(installing.state, "back", 11).effect, { kind: "cancel" });
   assert.deepEqual(omlxInstallEnded(installing.state, "installed", "", 20), { phase: "starting", since: 20, installed: true });
   assert.equal(omlxInstallEnded(installing.state, "stopped", "", 20).phase, "missing");
-  assert.equal(omlxInstallEnded(installing.state, "no_brew", "", 20).phase, "waiting");
+  const noBrew = omlxInstallEnded(installing.state, "no_brew", "", 20);
+  assert.equal(noBrew.phase, "failed");
+  assert.ok(omlxLines(noBrew, 0).some((line) => line.kind === "option" && line.label === "Install the oMLX app instead"));
   const failed = omlxInstallEnded(installing.state, "failed", "no space", 20);
   assert.equal(failed.phase, "failed");
   assert.ok(omlxLines(failed, 0).some((line) => line.kind === "option" && line.label === "Retry"));
   assert.equal(pressOmlx(failed, "enter", 30).state.phase, "installing");
+});
+
+test("after a failed install the panel offers the oMLX app, whose install says so and can be tried again", () => {
+  const failed = omlxInstallEnded({ phase: "installing", since: 0, last: "", method: "brew" }, "failed", "pip 403", 20);
+  const labels = omlxLines(failed, 0).flatMap((line) => (line.kind === "option" ? [line.label] : []));
+  assert.deepEqual(labels, ["Retry", "Install the oMLX app instead", "Open omlx.ai"]);
+  const app = pressOmlx(failed, "down", 1);
+  const started = pressOmlx(app.state, "enter", 2);
+  assert.deepEqual(started.effect, { kind: "install", method: "app" });
+  assert.ok(omlxLines(started.state, 3_000).some((line) => line.kind === "status" && line.text === "installing the oMLX app"));
+  const again = omlxInstallEnded(started.state, "failed", "ditto broke", 9);
+  assert.deepEqual(
+    omlxLines(again, 0).flatMap((line) => (line.kind === "option" ? [line.label] : [])),
+    ["Try the oMLX app install again", "Install with Homebrew", "Open omlx.ai"],
+  );
 });
 
 test("the oMLX panel opens omlx.ai and waits, and Esc goes back", () => {

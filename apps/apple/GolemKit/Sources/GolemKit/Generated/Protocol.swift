@@ -8386,9 +8386,13 @@ public struct EmptyEventData: Codable {
 /// ``available`` is false when this machine cannot run the engine (oMLX needs Apple
 /// Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
 /// says who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),
-/// or ``none`` (nothing runs it, or someone else started it).
+/// or ``none`` (nothing runs it, or someone else started it). ``app_on_disk_image`` is true
+/// when
+/// that app runs from a mounted disk image (``/Volumes/...``): it stops when the image is
+/// ejected.
 // MARK: - EngineInfo
 public struct EngineInfo: Codable {
+    public let appOnDiskImage: Bool?
     public let available: Bool
     public let id: IDEnum
     public let installed: Bool
@@ -8397,6 +8401,7 @@ public struct EngineInfo: Codable {
     public let version: String?
 
     public enum CodingKeys: String, CodingKey {
+        case appOnDiskImage = "app_on_disk_image"
         case available = "available"
         case id = "id"
         case installed = "installed"
@@ -8405,7 +8410,8 @@ public struct EngineInfo: Codable {
         case version = "version"
     }
 
-    public init(available: Bool, id: IDEnum, installed: Bool, managedBy: ManagedBy?, running: Bool, version: String?) {
+    public init(appOnDiskImage: Bool?, available: Bool, id: IDEnum, installed: Bool, managedBy: ManagedBy?, running: Bool, version: String?) {
+        self.appOnDiskImage = appOnDiskImage
         self.available = available
         self.id = id
         self.installed = installed
@@ -8459,18 +8465,28 @@ public struct EngineInstallCancelResult: Codable {
 /// with
 /// the ``engine`` that is being installed. An error says why when this Mac cannot run the
 /// engine
-/// or Homebrew is missing.
+/// or Homebrew is missing. ``method`` ``app`` installs the engine's app from its disk image
+/// instead (oMLX only, for a network where Homebrew cannot build it); it reports the same
+/// way.
 // MARK: - EngineInstallParams
 public struct EngineInstallParams: Codable {
     public let engine: IDEnum?
+    public let method: EngineInstallParamsMethod?
 
     public enum CodingKeys: String, CodingKey {
         case engine = "engine"
+        case method = "method"
     }
 
-    public init(engine: IDEnum?) {
+    public init(engine: IDEnum?, method: EngineInstallParamsMethod?) {
         self.engine = engine
+        self.method = method
     }
+}
+
+public enum EngineInstallParamsMethod: String, Codable {
+    case app = "app"
+    case brew = "brew"
 }
 
 /// ``started`` is false when an install was already running.
@@ -20429,9 +20445,13 @@ public enum DefaultStatus: String, Codable {
 /// ``available`` is false when this machine cannot run the engine (oMLX needs Apple
 /// Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
 /// says who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),
-/// or ``none`` (nothing runs it, or someone else started it).
+/// or ``none`` (nothing runs it, or someone else started it). ``app_on_disk_image`` is true
+/// when
+/// that app runs from a mounted disk image (``/Volumes/...``): it stops when the image is
+/// ejected.
 // MARK: - SetupEngine
 public struct SetupEngine: Codable {
+    public let appOnDiskImage: Bool?
     public let available: Bool
     public let id: IDEnum
     public let installed: Bool
@@ -20440,6 +20460,7 @@ public struct SetupEngine: Codable {
     public let version: String?
 
     public enum CodingKeys: String, CodingKey {
+        case appOnDiskImage = "app_on_disk_image"
         case available = "available"
         case id = "id"
         case installed = "installed"
@@ -20448,7 +20469,8 @@ public struct SetupEngine: Codable {
         case version = "version"
     }
 
-    public init(available: Bool, id: IDEnum, installed: Bool, managedBy: ManagedBy?, running: Bool, version: String?) {
+    public init(appOnDiskImage: Bool?, available: Bool, id: IDEnum, installed: Bool, managedBy: ManagedBy?, running: Bool, version: String?) {
+        self.appOnDiskImage = appOnDiskImage
         self.available = available
         self.id = id
         self.installed = installed
@@ -21817,9 +21839,13 @@ public struct ModelSetup: Codable {
 /// ``available`` is false when this machine cannot run the engine (oMLX needs Apple
 /// Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
 /// says who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),
-/// or ``none`` (nothing runs it, or someone else started it).
+/// or ``none`` (nothing runs it, or someone else started it). ``app_on_disk_image`` is true
+/// when
+/// that app runs from a mounted disk image (``/Volumes/...``): it stops when the image is
+/// ejected.
 // MARK: - ModelSetupEngine
 public struct ModelSetupEngine: Codable {
+    public let appOnDiskImage: Bool?
     public let available: Bool
     public let id: IDEnum
     public let installed: Bool
@@ -21828,6 +21854,7 @@ public struct ModelSetupEngine: Codable {
     public let version: String?
 
     public enum CodingKeys: String, CodingKey {
+        case appOnDiskImage = "app_on_disk_image"
         case available = "available"
         case id = "id"
         case installed = "installed"
@@ -21836,7 +21863,8 @@ public struct ModelSetupEngine: Codable {
         case version = "version"
     }
 
-    public init(available: Bool, id: IDEnum, installed: Bool, managedBy: ManagedBy?, running: Bool, version: String?) {
+    public init(appOnDiskImage: Bool?, available: Bool, id: IDEnum, installed: Bool, managedBy: ManagedBy?, running: Bool, version: String?) {
+        self.appOnDiskImage = appOnDiskImage
         self.available = available
         self.id = id
         self.installed = installed

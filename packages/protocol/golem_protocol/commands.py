@@ -1349,7 +1349,8 @@ class EngineInfo(BaseModel):
     ``available`` is false when this machine cannot run the engine (oMLX needs Apple
     Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
     says who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),
-    or ``none`` (nothing runs it, or someone else started it).
+    or ``none`` (nothing runs it, or someone else started it). ``app_on_disk_image`` is true when
+    that app runs from a mounted disk image (``/Volumes/...``): it stops when the image is ejected.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -1360,6 +1361,7 @@ class EngineInfo(BaseModel):
     running: bool
     version: str | None = None
     managed_by: Literal["app", "golem", "none"] = "none"
+    app_on_disk_image: bool = False
 
 
 class ModelSetup(BaseModel):
@@ -6099,11 +6101,13 @@ class EngineInstallParams(BaseModel):
     """``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``
     for ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``, both with
     the ``engine`` that is being installed. An error says why when this Mac cannot run the engine
-    or Homebrew is missing."""
+    or Homebrew is missing. ``method`` ``app`` installs the engine's app from its disk image
+    instead (oMLX only, for a network where Homebrew cannot build it); it reports the same way."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     engine: EngineId = "ollama"
+    method: Literal["brew", "app"] = "brew"
 
 
 class EngineInstallCancelParams(BaseModel):

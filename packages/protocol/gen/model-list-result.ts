@@ -42,6 +42,7 @@ export type Status1 = 'ready' | 'needs_key' | 'server_down' | 'not_installed' | 
 export type Providers = ListedProvider[];
 export type RamGb = number | null;
 export type DefaultStatus = ('ready' | 'needs_key' | 'not_installed' | 'server_down' | 'pulling' | 'unknown') | null;
+export type AppOnDiskImage = boolean;
 export type Available = boolean;
 export type Id = 'ollama' | 'omlx';
 export type Installed = boolean;
@@ -210,12 +211,14 @@ export interface ModelSetup {
  * ``available`` is false when this machine cannot run the engine (oMLX needs Apple
  * Silicon and macOS 15). ``version`` is null when the engine did not say. ``managed_by``
  * says who runs the server: ``app`` (the engine's own app), ``golem`` (golem started it),
- * or ``none`` (nothing runs it, or someone else started it).
+ * or ``none`` (nothing runs it, or someone else started it). ``app_on_disk_image`` is true when
+ * that app runs from a mounted disk image (``/Volumes/...``): it stops when the image is ejected.
  *
  * This interface was referenced by `ModelListResult`'s JSON-Schema
  * via the `definition` "EngineInfo".
  */
 export interface EngineInfo {
+  app_on_disk_image?: AppOnDiskImage;
   available: Available;
   id: Id;
   installed: Installed;

@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``\nfor ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``, both with\nthe ``engine`` that is being installed. An error says why when this Mac cannot run the engine\nor Homebrew is missing.",
+  "description": "``engine.install``. Install a local engine with Homebrew. Same as ``ollama.install``\nfor ``ollama``. Output: ``ollama.install.output``, then ``ollama.install.done``, both with\nthe ``engine`` that is being installed. An error says why when this Mac cannot run the engine\nor Homebrew is missing. ``method`` ``app`` installs the engine's app from its disk image\ninstead (oMLX only, for a network where Homebrew cannot build it); it reports the same way.",
   "properties": {
     "engine": {
       "default": "ollama",
@@ -9,6 +9,15 @@
         "omlx"
       ],
       "title": "Engine",
+      "type": "string"
+    },
+    "method": {
+      "default": "brew",
+      "enum": [
+        "brew",
+        "app"
+      ],
+      "title": "Method",
       "type": "string"
     }
   },

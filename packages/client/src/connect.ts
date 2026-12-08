@@ -896,8 +896,11 @@ export interface GolemClient {
   cancelOllamaInstall(): Promise<OllamaInstallCancelResult>;
   /** Start the local Ollama now. `running` is false when golem may not start it. */
   startOllama(): Promise<OllamaStartResult>;
-  /** `engine.install`: installs a local engine with Homebrew. Its output reaches {@link GolemClient.onOllamaInstall}. */
-  installEngine(engine: "ollama" | "omlx"): Promise<OllamaInstallResult>;
+  /**
+   * `engine.install`: installs a local engine with Homebrew, or, with `method` `app`, oMLX's app from its disk
+   * image. Its output reaches {@link GolemClient.onOllamaInstall}.
+   */
+  installEngine(engine: "ollama" | "omlx", method?: "brew" | "app"): Promise<OllamaInstallResult>;
   /** `engine.install_cancel`: stops that engine's install. */
   cancelEngineInstall(engine: "ollama" | "omlx"): Promise<OllamaInstallCancelResult>;
   /** `engine.start`: starts a local engine now. `running` is false when golem may not start it. */
@@ -3081,9 +3084,9 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       }
       return { running: result["running"] };
     },
-    async installEngine(engine: "ollama" | "omlx"): Promise<OllamaInstallResult> {
+    async installEngine(engine: "ollama" | "omlx", method: "brew" | "app" = "brew"): Promise<OllamaInstallResult> {
       await ready;
-      const result = await call("engine.install", { engine });
+      const result = await call("engine.install", method === "app" ? { engine, method } : { engine });
       if (!isRecord(result) || typeof result["started"] !== "boolean") {
         throw new Error("invalid engine.install result");
       }

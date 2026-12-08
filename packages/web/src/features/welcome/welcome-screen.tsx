@@ -266,6 +266,7 @@ export function WelcomeScreen({ step, from }: { step: WelcomeStep; from: "send" 
                 downloaded: listing?.models.filter((model) => model.provider === "omlx" && model.status === "ready").length ?? 0,
                 actions: omlxActions.state,
                 onInstall: omlxActions.install,
+                method: omlxActions.method,
                 onCancelInstall: omlxActions.cancelInstall,
                 onStart: omlxActions.start,
                 runWith,

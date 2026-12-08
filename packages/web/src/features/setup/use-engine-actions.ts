@@ -5,7 +5,12 @@ import { usePageActions } from "../../store/page-context.tsx";
 import type { SetupActions, SetupActionsState } from "./use-setup-actions.ts";
 
 /** What the page does to a local engine other than Ollama: install it, stop the install, start it. */
-export type EngineActions = Pick<SetupActions, "state" | "install" | "cancelInstall" | "start">;
+export type EngineActions = Pick<SetupActions, "state" | "cancelInstall" | "start"> & {
+  /** `app`: oMLX's app from its disk image, for a network where Homebrew cannot build it. */
+  install: (method?: "brew" | "app") => void;
+  /** How the install that ran last went: with Homebrew or as the app. */
+  method: "brew" | "app";
+};
 
 const MAX_OUTPUT = 20_000;
 const IDLE: SetupActionsState = { running: null, output: "", noBrew: false, error: null, from: null };
@@ -18,6 +23,7 @@ const IDLE: SetupActionsState = { running: null, output: "", noBrew: false, erro
 export function useEngineActions(engine: "ollama" | "omlx"): EngineActions {
   const actions = usePageActions();
   const [state, setState] = useState<SetupActionsState>(IDLE);
+  const [method, setMethod] = useState<"brew" | "app">("brew");
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -47,7 +53,8 @@ export function useEngineActions(engine: "ollama" | "omlx"): EngineActions {
     );
   }, [actions, change, engine]);
 
-  const install = useCallback((): void => {
+  const install = useCallback((how: "brew" | "app" = "brew"): void => {
+    if (mounted.current) setMethod(how);
     change(() => ({ running: "install", output: "", noBrew: false, error: null, from: null }));
     let tail: InstallTail = { last: "", partial: "" };
     actions
@@ -63,7 +70,7 @@ export function useEngineActions(engine: "ollama" | "omlx"): EngineActions {
         }
         change((current) => ({ ...current, running: null }));
         void actions.refreshModels();
-      })
+      }, how)
       .then(
         (result) => {
           if (result === "no_brew") change((current) => ({ ...current, running: null, noBrew: true }));
@@ -80,5 +87,5 @@ export function useEngineActions(engine: "ollama" | "omlx"): EngineActions {
     });
   }, [actions, change, engine]);
 
-  return { state, install, cancelInstall, start };
+  return { state, install, cancelInstall, start, method };
 }

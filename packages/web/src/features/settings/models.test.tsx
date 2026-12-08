@@ -213,6 +213,38 @@ test("a failed oMLX install keeps brew's output open as a log, with the daemon's
   expect(log?.textContent).toContain("==> Installing omlx from jundot/omlx");
 });
 
+test("after a failed brew install the panel offers the oMLX app, which installs it with method app", async () => {
+  const { fake, user } = mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("not_installed", []));
+  await user.click(await screen.findByRole("button", { name: "oMLX, not installed" }));
+  expect(screen.queryByRole("button", { name: "Install the oMLX app instead" })).toBeNull();
+  await user.click(await screen.findByRole("button", { name: "Install oMLX" }));
+  act(() => fake.emitInstall({ kind: "done", done: { outcome: "failed", reason: "brew install jundot/omlx/omlx exited with code 1" } }));
+  await user.click(await screen.findByRole("button", { name: "Install the oMLX app instead" }));
+  expect(fake.raw.installEngine).toHaveBeenLastCalledWith("omlx", "app");
+  expect(await screen.findByText("Installing the oMLX app…")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Install the oMLX app instead" })).toBeNull();
+  expect(screen.getByRole("link", { name: "or get the app at omlx.ai" })).toBeTruthy();
+});
+
+test("with no Homebrew the panel offers the oMLX app and keeps the omlx.ai link", async () => {
+  const { fake, user } = mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("not_installed", []));
+  const { RpcError, OLLAMA_FAILED } = await import("@golem/client");
+  fake.raw.installEngine.mockRejectedValueOnce(new RpcError(OLLAMA_FAILED, "no Homebrew", { no_brew: true }));
+  await user.click(await screen.findByRole("button", { name: "oMLX, not installed" }));
+  await user.click(await screen.findByRole("button", { name: "Install oMLX" }));
+  await user.click(await screen.findByRole("button", { name: "Install the oMLX app instead" }));
+  expect(fake.raw.installEngine).toHaveBeenLastCalledWith("omlx", "app");
+  expect(screen.getByRole("link", { name: "or get the app at omlx.ai" })).toBeTruthy();
+});
+
+test("an oMLX app that runs from a disk image says to move it to Applications", async () => {
+  const listing = withOmlx("running_app");
+  const engines = listing.setup.engines.map((engine) => (engine.id === "omlx" ? { ...engine, app_on_disk_image: true } : engine));
+  const { user } = mount("/settings/models", KEYS, OLLAMA_VALUES, { ...listing, setup: { ...listing.setup, engines } });
+  await user.click(await screen.findByRole("button", { name: "oMLX, 2 of 4 starred" }));
+  expect(await screen.findByText(/Move it to Applications: it stops working when the disk image is ejected/)).toBeTruthy();
+});
+
 test("oMLX stopped starts with Start oMLX, and shows the daemon's refusal in the page", async () => {
   const { fake, user } = mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("stopped", []));
   fake.raw.startEngine.mockRejectedValue(new Error("oMLX is not set up from golem yet."));

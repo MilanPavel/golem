@@ -73,6 +73,7 @@ type Sheet = "get" | "settings" | "key" | "omlx" | null;
 const NO_ENGINE: EngineActions = {
   state: { running: null, output: "", noBrew: false, error: null, from: null },
   install: () => undefined,
+  method: "brew",
   cancelInstall: () => undefined,
   start: () => undefined,
 };
@@ -176,6 +177,7 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, omlx = NO_ENGI
         <OmlxPanel
           state={state}
           version={omlxEngine(shown)?.version ?? null}
+          onDiskImage={omlxEngine(shown)?.app_on_disk_image === true}
           listing={shown}
           models={modelsOf(shown?.models ?? [], provider.id)}
           pulls={pulls}
