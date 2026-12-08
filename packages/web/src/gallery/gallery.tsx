@@ -27,7 +27,7 @@ import type { McpServer } from "../store/mcp.ts";
 import { ConnectionScreen } from "../features/connection/connection-screen.tsx";
 import { connectionScreen, type ConnectionHost } from "../features/connection/connection-screen.ts";
 import { ChecksStrip, EditCards, ToolLine, TranscriptMessages, WritingRow, type TurnUndo } from "../features/chat/index.ts";
-import { COST_CASES, CUT_REPLY, SAMPLE_CHAT, SAMPLE_TOOLS, THINKING_CASES, TURN_CHAT, NOTICE_CHAT, ROUTED_CASES, ROUTED_SESSION } from "../features/chat/sample.ts";
+import { COST_CASES, CUT_REPLY, SAMPLE_CHAT, SAMPLE_TOOLS, THINKING_CASES, TURN_CHAT, NOTICE_CHAT, CLAUDE_ENVELOPE_CHAT, ROUTED_CASES, ROUTED_SESSION } from "../features/chat/sample.ts";
 import { ApprovalBar } from "../features/approval/index.ts";
 import { DockCounter } from "../features/approval/dock-counter.tsx";
 import { HelperBatchCard } from "../features/approval/helper-batch-card.tsx";
@@ -3489,6 +3489,10 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               <TranscriptMessages chat={NOTICE_CHAT} detail={detail} />
             </div>
           ))}
+          <div aria-label="Claude Code envelopes and a wordy table" role="group" className="flex flex-col gap-6 rounded-lg border border-line bg-bg p-4">
+            <p className="font-mono text-xs text-faint">claude code: a slash command and task notifications as quiet lines; a wordy table keeps whole words</p>
+            <TranscriptMessages chat={CLAUDE_ENVELOPE_CHAT} />
+          </div>
           <div aria-label="Undo in the chat" role="group" className="flex flex-col gap-6 rounded-lg border border-line bg-bg p-4">
             <p className="font-mono text-xs text-faint">undo: the newest turn offers Undo this turn; a rewound one is muted and offers Redo</p>
             <TranscriptMessages chat={UNDO_CHAT} undo={UNDO_STATE} />
