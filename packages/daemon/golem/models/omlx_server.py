@@ -42,6 +42,8 @@ from golem_protocol.rpc import OllamaInstallDoneNotification, OllamaInstallOutpu
 log = logging.getLogger(__name__)
 
 FORMULA = "jundot/omlx/omlx"
+# The formula lives in oMLX's own repository, not a homebrew-omlx one, so the tap names it.
+TAP = ("jundot/omlx", "https://github.com/jundot/omlx")
 UNSUPPORTED = "oMLX needs a Mac with Apple Silicon and macOS 15"
 NO_BREW = "Homebrew isn't installed. Download the oMLX app from https://omlx.ai"
 _DEFAULT_PORT = 8000
@@ -466,8 +468,8 @@ class OmlxServers:
 
 
 class OmlxInstaller(BrewInstaller):
-    """``brew install jundot/omlx/omlx``, reported as ``ollama.install.output`` and ``.done``
-    with ``engine`` set to ``omlx``."""
+    """``brew tap jundot/omlx <repo>``, then ``brew install jundot/omlx/omlx``, reported as
+    ``ollama.install.output`` and ``.done`` with ``engine`` set to ``omlx``."""
 
     def __init__(
         self,
@@ -495,6 +497,7 @@ class OmlxInstaller(BrewInstaller):
             spawn=spawn,
             env=env,
             stop_grace=stop_grace,
+            tap=TAP,
         )
         self._can_run = can_run
 

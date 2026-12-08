@@ -251,14 +251,16 @@ async def test_version_comes_from_the_command_or_is_none(tmp_path: Path) -> None
     assert await _server(fake, tmp_path, find_binary=lambda: None).version() is None
 
 
-def _installer(brew: FakeBrew) -> tuple[OmlxInstaller, list[BaseModel], list[list[str]]]:
+def _installer(*brews: FakeBrew) -> tuple[OmlxInstaller, list[BaseModel], list[list[str]]]:
+    """An installer whose brew runs are ``brews`` in turn: the tap first, then the install."""
     sent: list[BaseModel] = []
     calls: list[list[str]] = []
+    queue = list(brews)
 
     async def spawn(command: str, args: list[str], env: object) -> BrewProcess:
         del env
         calls.append([command, *args])
-        return brew
+        return queue.pop(0)
 
     installer = OmlxInstaller(
         broadcast=sent.append,
@@ -271,25 +273,49 @@ def _installer(brew: FakeBrew) -> tuple[OmlxInstaller, list[BaseModel], list[lis
     return installer, sent, calls
 
 
-async def test_brew_installs_the_omlx_tap_and_events_name_the_engine() -> None:
-    installer, sent, calls = _installer(FakeBrew([b"==> Tapping\n"]))
-    assert await installer.start() is True
+async def _until_done(installer: OmlxInstaller) -> None:
     for _ in range(100):
         if not installer.running:
-            break
+            return
         await asyncio.sleep(0.01)
-    assert calls == [["/opt/homebrew/bin/brew", "install", "jundot/omlx/omlx"]]
-    out, done = sent
-    assert isinstance(out, OllamaInstallOutputNotification)
-    assert (out.params.text, out.params.engine) == ("==> Tapping\n", "omlx")
+
+
+async def test_brew_taps_omlx_from_its_repository_then_installs() -> None:
+    installer, sent, calls = _installer(
+        FakeBrew([b"==> Tapping jundot/omlx\n"]), FakeBrew([b"==> Pouring omlx\n"])
+    )
+    assert await installer.start() is True
+    await _until_done(installer)
+    assert calls == [
+        ["/opt/homebrew/bin/brew", "tap", "jundot/omlx", "https://github.com/jundot/omlx"],
+        ["/opt/homebrew/bin/brew", "install", "jundot/omlx/omlx"],
+    ]
+    tap_out, install_out, done = sent
+    assert isinstance(tap_out, OllamaInstallOutputNotification)
+    assert (tap_out.params.text, tap_out.params.engine) == ("==> Tapping jundot/omlx\n", "omlx")
+    assert isinstance(install_out, OllamaInstallOutputNotification)
     assert isinstance(done, OllamaInstallDoneNotification)
     assert (done.params.outcome, done.params.engine) == ("installed", "omlx")
 
 
+async def test_a_failed_tap_stops_before_the_install_and_says_so() -> None:
+    installer, sent, calls = _installer(FakeBrew([b"fatal: not found\n"], code=1))
+    await installer.start()
+    await _until_done(installer)
+    assert [call[1] for call in calls] == ["tap"]
+    done = sent[-1]
+    assert isinstance(done, OllamaInstallDoneNotification)
+    assert done.params.outcome == "failed"
+    assert done.params.reason is not None
+    assert done.params.reason.startswith("brew tap jundot/omlx")
+    assert done.params.reason.endswith("fatal: not found")
+
+
 async def test_omlx_install_can_be_cancelled() -> None:
-    installer, sent, _calls = _installer(FakeBrew([b"x"], hang=True))
+    installer, sent, calls = _installer(FakeBrew([b"x"], hang=True))
     await installer.start()
     assert await installer.cancel() is True
+    assert [call[1] for call in calls] == ["tap"]
     done = sent[-1]
     assert isinstance(done, OllamaInstallDoneNotification)
     assert (done.params.outcome, done.params.engine) == ("stopped", "omlx")

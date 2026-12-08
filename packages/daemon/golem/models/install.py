@@ -129,8 +129,11 @@ class BrewInstaller:
         spawn: Spawn = spawn_brew,
         env: Mapping[str, str] | None = None,
         stop_grace: float = _STOP_GRACE,
+        tap: tuple[str, str] | None = None,
     ) -> None:
         self.formula = formula
+        # A formula outside homebrew-core is tapped first: ``brew tap <name> <url>``.
+        self._tap = tap
         self.broadcast: Broadcast = broadcast or (lambda _model: None)
         self._output = output
         self._done = done
@@ -156,12 +159,15 @@ class BrewInstaller:
         if brew is None:
             raise InstallError(self._no_brew, no_brew=True)
         self._stopping = False
+        steps = [["install", self.formula]]
+        if self._tap is not None:
+            steps.insert(0, ["tap", *self._tap])
         try:
-            self._process = await self._spawn(brew, ["install", self.formula], brew_env(self._env))
+            self._process = await self._spawn(brew, steps[0], brew_env(self._env))
         except OSError as exc:
             raise InstallError(f"could not run {brew}: {exc}") from exc
         log.info("installing %s with %s", self.formula, brew)
-        self._task = asyncio.create_task(self._follow(self._process))
+        self._task = asyncio.create_task(self._follow(brew, self._process, steps))
         return True
 
     async def cancel(self) -> bool:
@@ -184,14 +190,23 @@ class BrewInstaller:
     async def aclose(self) -> None:
         await self.cancel()
 
-    async def _follow(self, process: Process) -> None:
-        tail = ""
-        if process.stdout is not None:
-            while chunk := await process.stdout.read(_READ_BYTES):
-                text = chunk.decode("utf-8", errors="replace")
-                tail = (tail + text)[-400:]
-                self._send(self._output(text))
-        code = await process.wait()
+    async def _follow(self, brew: str, process: Process, steps: list[list[str]]) -> None:
+        """Run ``steps`` one after another (the first is already ``process``); stop at a failure."""
+        code, tail, step = 0, "", steps[0]
+        for index, step in enumerate(steps):
+            if index > 0:
+                if self._stopping:
+                    break
+                try:
+                    process = await self._spawn(brew, step, brew_env(self._env))
+                except OSError as exc:
+                    self._process = None
+                    self._send(self._done("failed", f"could not run {brew}: {exc}"))
+                    return
+                self._process = process
+            code, tail = await self._drain(process)
+            if code != 0 or self._stopping:
+                break
         self._process = None
         reason: str | None = None
         if self._stopping:
@@ -201,10 +216,20 @@ class BrewInstaller:
         else:
             outcome = "failed"
             last = next((line for line in reversed(tail.splitlines()) if line.strip()), "")
-            reason = f"brew install {self.formula} exited with code {code}"
+            reason = f"brew {' '.join(step)} exited with code {code}"
             reason = f"{reason}: {last}" if last else reason
         log.info("%s install ended outcome=%s", self.formula, outcome)
         self._send(self._done(outcome, reason))
+
+    async def _drain(self, process: Process) -> tuple[int, str]:
+        """Pass ``process``'s output on as it comes; its exit code and the last of its output."""
+        tail = ""
+        if process.stdout is not None:
+            while chunk := await process.stdout.read(_READ_BYTES):
+                text = chunk.decode("utf-8", errors="replace")
+                tail = (tail + text)[-400:]
+                self._send(self._output(text))
+        return await process.wait(), tail
 
     def _send(self, notification: BaseModel) -> None:
         try:
