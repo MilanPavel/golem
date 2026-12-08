@@ -140,8 +140,10 @@ def test_total_ram_is_known_here() -> None:
 def test_the_local_catalog_is_sorted_by_size_and_names_ollama_refs() -> None:
     entries = load_local_catalog()
     assert len(entries) >= 8
-    assert [entry.size_gb for entry in entries] == sorted(entry.size_gb for entry in entries)
-    assert all(entry.ref.startswith("ollama/") for entry in entries)
+    for engine in ("ollama/", "omlx/"):
+        sizes = [entry.size_gb for entry in entries if entry.ref.startswith(engine)]
+        assert sizes == sorted(sizes)
+    assert all(entry.ref.startswith(("ollama/", "omlx/")) for entry in entries)
     assert len({entry.ref for entry in entries}) == len(entries)
 
 
