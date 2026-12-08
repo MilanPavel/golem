@@ -498,7 +498,7 @@ def test_omlx_on_this_mac_sends_the_key_from_omlxs_own_settings() -> None:
     assert router.api_key("omlx") == "1234"
     model = router.chat_model("omlx/Qwen3-8B-4bit")
     assert isinstance(model, ChatOpenAI)
-    assert model.openai_api_key is not None
+    assert isinstance(model.openai_api_key, SecretStr)
     assert model.openai_api_key.get_secret_value() == "1234"
 
 
