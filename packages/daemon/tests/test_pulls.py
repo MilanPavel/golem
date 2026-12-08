@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import cast
@@ -385,6 +386,7 @@ async def test_a_pull_shows_in_model_list_and_over_the_socket(short_home: Path) 
         await stop_daemon(app, task)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="oMLX runs only on Apple Silicon Macs")
 async def test_omlx_over_the_socket_lists_engines_and_pulls_say_not_yet(short_home: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/health":
