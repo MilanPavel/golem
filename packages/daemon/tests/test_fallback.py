@@ -63,6 +63,7 @@ class ReadTimeout(Exception):
         (_Http(429), "rate_limited"),
         (_Http(500), "server_error"),
         (_Http(503), "server_error"),
+        (_Http(507), "too_big"),
         (_Http(401), "auth"),
         (_Http(403), "auth"),
         (_Http(402), "no_credit"),
@@ -107,6 +108,9 @@ def test_each_failure_has_a_code_and_a_hint() -> None:
     assert (credit.code, credit.hint) == ("no_credit", "add credit at deepseek")
     key = provider_error("deepseek", "auth")
     assert (key.code, key.hint) == ("auth_failed", "/login deepseek")
+    big = provider_error("omlx", "too_big")
+    assert big.message == "omlx cannot fit the model in memory"
+    assert big.hint == "pick a smaller model with /model, or close other apps"
 
 
 # Health

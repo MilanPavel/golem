@@ -120,7 +120,9 @@ class BudgetExceeded(BudgetSpent):
         self.retry_after = retry_after
 
 
-Failure = Literal["unreachable", "rate_limited", "server_error", "auth", "no_credit", "other"]
+Failure = Literal[
+    "unreachable", "rate_limited", "server_error", "too_big", "auth", "no_credit", "other"
+]
 """How a call to a provider failed, as :func:`failure_of` reads it."""
 
 RETRY_WAIT = 2.0
@@ -183,6 +185,8 @@ def failure_of(exc: BaseException) -> Failure:
             return "no_credit"
         if status == 429:
             return "rate_limited"
+        if status == 507:
+            return "too_big"  # oMLX: the model does not fit in memory; waiting will not help
         if 500 <= status <= 599:
             return "server_error"
         if status in (401, 403):
@@ -234,6 +238,12 @@ def provider_error(provider: str, failure: Failure) -> ModelUnreachable:
             hint=f"/login {provider}",
             code="auth_failed",
         )
+    if failure == "too_big":
+        return ModelUnreachable(
+            f"{provider} cannot fit the model in memory",
+            provider=provider,
+            hint="pick a smaller model with /model, or close other apps",
+        )
     if failure == "server_error":
         return ModelUnreachable(
             f"{provider} had a server error",
@@ -250,6 +260,7 @@ def failure_note(provider: str, failure: Failure) -> str:
     return {
         "rate_limited": f"{provider} is rate-limited",
         "server_error": f"{provider} had a server error",
+        "too_big": f"{provider} cannot fit the model in memory",
         "auth": f"{provider} did not accept the key",
         "no_credit": f"{provider} has no credit left",
     }.get(failure, f"{provider} is not answering")
