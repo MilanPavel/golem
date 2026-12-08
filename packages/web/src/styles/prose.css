@@ -163,9 +163,14 @@
 
 .prose th,
 .prose td {
+  min-width: 5.5em;
   padding: 6px 12px;
   border: 1px solid var(--color-line);
   text-align: left;
+  vertical-align: top;
+  /* .prose breaks anywhere, which lets a cell shrink to one letter per line. Words stay whole
+     here; a too-wide table scrolls sideways instead. */
+  overflow-wrap: break-word;
 }
 
 .prose th {
