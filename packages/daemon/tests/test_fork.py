@@ -9,6 +9,7 @@ import pytest
 from fakes import GatedChatModel, ScriptedChatModel
 from langchain_core.language_models.chat_models import BaseChatModel
 from langgraph.checkpoint.memory import InMemorySaver
+from timeouts import scaled
 
 from golem.graphs.adapter import plain_messages
 from golem.graphs.chat import ChatRuntime, open_chat
@@ -128,7 +129,7 @@ async def test_a_running_session_can_be_forked_at_a_finished_message(database: D
     model.release.clear()
     model.started.clear()
     await chat.manager.send(source, "two")
-    await asyncio.wait_for(model.started.wait(), timeout=2)
+    await asyncio.wait_for(model.started.wait(), timeout=scaled(2))
     reply = (await chat.completed(source))[1]
 
     fork = await chat.manager.fork(source, reply.data.message_id)

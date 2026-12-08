@@ -10,6 +10,7 @@ import pytest
 from fakes import ScriptedChatModel, ToolCallingChatModel
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.memory import InMemorySaver
+from timeouts import scaled
 
 from golem.config import GolemSettings, ModelPrice
 from golem.graphs.chat import open_chat
@@ -305,7 +306,7 @@ async def test_shutdown_cancels_a_title_still_being_chosen(database: Database) -
     manager, events = _manager(database, ScriptedChatModel(replies=["Hi"]), titles)
     session_id = await manager.create(None)
     await manager.send(session_id, "hello")
-    await asyncio.wait_for(titles.asked.wait(), timeout=2)
+    await asyncio.wait_for(titles.asked.wait(), timeout=scaled(2))
 
     await manager.cancel_all()
 
@@ -338,7 +339,7 @@ async def test_a_title_set_by_hand_wins_over_one_being_chosen(database: Database
     manager, events = _manager(database, ScriptedChatModel(replies=["Hi", "Again"]), titles)
     session_id = await manager.create(None)
     await manager.send(session_id, "hello")
-    await asyncio.wait_for(titles.asked.wait(), timeout=2)
+    await asyncio.wait_for(titles.asked.wait(), timeout=scaled(2))
 
     await manager.rename(session_id, "Mine")
     titles.release.set()

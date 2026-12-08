@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import BaseModel
+from timeouts import scaled
 
 from golem.config import McpServerSettings
 from golem.mcp import McpServerError, McpSupervisor, Timing
@@ -281,7 +282,7 @@ async def test_prepare_does_not_wait_forever_for_a_slow_start(running: list[McpS
     )
     running.append(supervisor)
     supervisor.start()
-    await asyncio.wait_for(supervisor.prepare(EVERYONE), 2)
+    await asyncio.wait_for(supervisor.prepare(EVERYONE), scaled(2))
     assert _state(supervisor, "slow").state == "starting"
     assert supervisor.tools(EVERYONE) == []
 

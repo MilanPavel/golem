@@ -11,6 +11,7 @@ from typing import Any, cast
 
 import pytest
 from pydantic import BaseModel
+from timeouts import scaled
 
 from golem.config import McpServerSettings, load_mcp, load_settings
 from golem.mcp.client import CallResult, McpClient, McpError, McpTool
@@ -106,7 +107,7 @@ async def test_close_stops_a_busy_server() -> None:
     await busy.start(10)
     call = asyncio.create_task(busy.call_tool("slow", {}, 60))
     await asyncio.sleep(0.1)
-    await asyncio.wait_for(busy.close(), 10)
+    await asyncio.wait_for(busy.close(), scaled(10))
     with pytest.raises(McpError, match="stopped"):
         await call
 

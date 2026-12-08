@@ -12,6 +12,7 @@ from fakes import GatedChatModel, ScriptedChatModel
 from langchain_core.messages import BaseMessage
 from langchain_core.outputs import ChatGenerationChunk
 from langgraph.checkpoint.memory import InMemorySaver
+from timeouts import scaled
 
 from golem.config import GolemSettings, ProviderSettings
 from golem.graphs.chat import open_chat
@@ -245,7 +246,7 @@ async def test_a_retry_waits_for_its_backoff_with_no_slot_and_takes_one_again(
 
     chat = _Chat(database, dispatcher, _Flaky(reply="ok"), sleep=sleep)
     run = await chat.send("hi")
-    await asyncio.wait_for(entered.wait(), 3)
+    await asyncio.wait_for(entered.wait(), scaled(3))
 
     # The first call failed and the retry is in its backoff: nobody holds the line.
     assert all(not line.holders for line in dispatcher.snapshot())

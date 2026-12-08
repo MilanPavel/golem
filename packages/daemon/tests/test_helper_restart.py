@@ -14,6 +14,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatResult
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import PrivateAttr
+from timeouts import scaled
 
 from golem.config import GolemSettings, ModelPrice, RoutingSettings
 from golem.graphs.chat import ChatRuntime, open_chat
@@ -255,7 +256,7 @@ async def test_a_restart_in_the_middle_of_a_helper_resumes_it_and_the_lead_finis
     before = _chat(database, [_delegate("hang")], setup, project, tmp_path)
     lead = await before.lead(project)
     await before.manager.send(lead, "go")
-    await asyncio.wait_for(before.model.waiting.wait(), 5)
+    await asyncio.wait_for(before.model.waiting.wait(), scaled(5))
     await before.until(lead, "helper.wait")
     (helper,) = await before.records.open_helpers(lead)
     # The lead is parked: it asks nothing of you, so it shows as running.
@@ -290,7 +291,7 @@ async def test_a_restart_with_the_helper_ended_wakes_the_lead(
     lead = await before.lead(project)
     await before.manager.send(lead, "go")
     # The helper answers only after the lead has parked, so the order does not depend on speed.
-    await asyncio.wait_for(before.model.waiting.wait(), 5)
+    await asyncio.wait_for(before.model.waiting.wait(), scaled(5))
     await before.until(lead, "helper.wait")
     (helper,) = await _helpers(before, lead)
     before.model.release()
@@ -333,7 +334,7 @@ async def test_cancelling_a_parked_lead_cancels_its_helpers_and_the_next_turn_go
     chat = _chat(database, [_delegate("hang"), "next answer"], setup, project, tmp_path)
     lead = await chat.lead(project)
     await chat.manager.send(lead, "go")
-    await asyncio.wait_for(chat.model.waiting.wait(), 5)
+    await asyncio.wait_for(chat.model.waiting.wait(), scaled(5))
     await chat.until(lead, "helper.wait")
     (helper,) = await chat.records.open_helpers(lead)
     waiting = await chat.runs.waiting(lead)
@@ -366,7 +367,7 @@ async def test_a_lead_whose_run_fails_cancels_its_helpers(
     chat = _chat(database, [_delegate("hang")], _Setup(False), project, tmp_path)
     lead = await chat.lead(project)
     await chat.manager.send(lead, "go")
-    await asyncio.wait_for(chat.model.waiting.wait(), 5)
+    await asyncio.wait_for(chat.model.waiting.wait(), scaled(5))
     (helper,) = await chat.records.open_helpers(lead)
 
     # A run of the lead that ended in failure: the manager looks at it once the run is over.
@@ -385,7 +386,7 @@ async def test_a_closed_helper_counts_as_ended(
     chat = _chat(database, [_delegate("hang")], _Setup(False), project, tmp_path)
     lead = await chat.lead(project)
     await chat.manager.send(lead, "go")
-    await asyncio.wait_for(chat.model.waiting.wait(), 5)
+    await asyncio.wait_for(chat.model.waiting.wait(), scaled(5))
     (helper,) = await chat.records.open_helpers(lead)
     led = await chat.until(lead, "helper.started")
     call_id = next(e for e in led if e.type == "helper.started").data.call_id

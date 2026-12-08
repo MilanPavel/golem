@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from timeouts import scaled
 
 from golem.config import AgentSettings
 from golem.sessions.bus import EventBus
@@ -271,7 +272,7 @@ async def test_the_loop_runs_at_start_and_then_every_hour(fx: _Fixture) -> None:
 
     fx.trimmer = fx.make(sleep=sleep)
     fx.trimmer.start()
-    await asyncio.wait_for(gate.wait(), 5)
+    await asyncio.wait_for(gate.wait(), scaled(5))
     await fx.trimmer.aclose()
     assert sleeps[:2] == [3600.0, 3600.0]
     assert sorted(fx.dropped) == ["s_h1", "s_h2"]
