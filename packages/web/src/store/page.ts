@@ -439,7 +439,7 @@ export type PageActions = {
   /** Keeps an oMLX model in memory, or lets it go (`model.pin`). */
   pinModel(ref: string, pinned: boolean): Promise<void>;
   /** Looks for GGUF repos on Hugging Face. Only the query leaves this Mac. */
-  searchHf(query: string): Promise<HfSearchResult>;
+  searchHf(query: string, library?: "gguf" | "mlx"): Promise<HfSearchResult>;
   /** The sizes of one Hugging Face repo, each with a fit check for this Mac. */
   hfFiles(repo: string): Promise<HfFilesResult>;
   /** Names of the Ollama library that contain the query, with sizes and fit. An empty query lists them all. */
@@ -1560,8 +1560,8 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
         await client.cleanupPull(ref);
         pulls.cleaned(ref);
       },
-      searchHf(query) {
-        return client.searchHf(query);
+      searchHf(query, library) {
+        return library === undefined ? client.searchHf(query) : client.searchHf(query, undefined, library);
       },
       hfFiles(repo) {
         return client.hfFiles(repo);

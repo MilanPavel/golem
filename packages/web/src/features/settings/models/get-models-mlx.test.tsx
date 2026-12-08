@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { GetModelsPage } from "./get-models-page.tsx";
-import { estimateGb, bitsOf, mlxRepos, mlxRef } from "./get-models-mlx.tsx";
+import { estimateGb, bitsOf, mlxCatalog, mlxRepos, mlxRef } from "./get-models-mlx.tsx";
 import { ModelTable } from "./models-table.tsx";
-import { NO_ACTIONS, NO_PULLS, OMLX_MODELS, SAMPLE_LISTING, omlxEngines } from "./models-sample.ts";
+import { NO_ACTIONS, NO_PULLS, MLX_LISTING, OMLX_MODELS, SAMPLE_LISTING, omlxEngines } from "./models-sample.ts";
 
-const withOmlx = { ...SAMPLE_LISTING, setup: { ...SAMPLE_LISTING.setup, engines: omlxEngines("running") } };
+const withOmlx = MLX_LISTING;
 
 function page(props: { listing?: typeof SAMPLE_LISTING; engine?: "ollama" | "omlx"; onEngine?: (engine: "ollama" | "omlx") => void; onPull?: (ref: string) => Promise<void> }) {
   return (
@@ -46,17 +46,27 @@ test("the switch asks for the other engine, and oMLX has two tabs", () => {
 test("downloading an MLX pick pulls the omlx ref", () => {
   const onPull = vi.fn(() => Promise.resolve());
   render(page({ engine: "omlx", onPull }));
-  fireEvent.click(screen.getByRole("button", { name: "Download Qwen3 · 14B" }));
-  expect(onPull).toHaveBeenCalledWith("omlx/mlx-community/Qwen3-14B-4bit");
+  fireEvent.click(screen.getByRole("button", { name: "Download Qwen3.5 9B (MLX)" }));
+  expect(onPull).toHaveBeenCalledWith("omlx/Qwen3.5-9B-4bit");
 });
 
-test("an MLX repo's size is read from its name, and only MLX repos are listed", () => {
+test("the picks are the omlx entries of the catalog, with their sizes", () => {
+  const picks = mlxCatalog(withOmlx);
+  expect(picks.length).toBeGreaterThan(0);
+  expect(picks.every((pick) => pick.ref.startsWith("omlx/") && pick.source === "catalog")).toBe(true);
+  render(page({ engine: "omlx" }));
+  const list = screen.getByRole("list", { name: "MLX models for this Mac" });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(picks.length);
+  expect(within(list).getByText("6 GB")).toBeTruthy();
+});
+
+test("an MLX repo's size is read from its name, and mlx-community comes first", () => {
   expect(bitsOf("Qwen3-8B-4bit")).toBe(4);
   expect(bitsOf("Llama-bf16")).toBe(16);
   expect(estimateGb("Qwen3-8B-4bit")).toBeCloseTo(4.2, 1);
   expect(estimateGb("Qwen3")).toBeNull();
   expect(mlxRef("mlx-community/x")).toBe("omlx/mlx-community/x");
-  const found = mlxRepos({ repos: [{ id: "a/b-GGUF", downloads: 1, likes: 1, gated: false }, { id: "o/x-mlx", downloads: 1, likes: 1, gated: false }, { id: "mlx-community/y", downloads: 1, likes: 1, gated: false }] });
+  const found = mlxRepos({ repos: [{ id: "o/x-mlx", downloads: 1, likes: 1, gated: false }, { id: "mlx-community/y", downloads: 1, likes: 1, gated: false }] });
   expect(found.map((repo) => repo.id)).toEqual(["mlx-community/y", "o/x-mlx"]);
 });
 
@@ -67,4 +77,12 @@ test("oMLX's table has an In memory column and a pin toggle", () => {
   expect(screen.getByText("Pinned")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Keep Qwen3 · 8B · 4-bit in memory" }));
   expect(pin).toHaveBeenCalledWith(expect.objectContaining({ label: "Qwen3 · 8B · 4-bit" }), true);
+  expect(screen.getByRole("columnheader", { name: "Context" })).toBeTruthy();
+  expect(screen.getAllByText("40K").length).toBeGreaterThan(0);
+});
+
+test("the oMLX Hugging Face tab asks for MLX repos", async () => {
+  const search = vi.fn(() => Promise.resolve({ repos: [] }));
+  render(<GetModelsPage listing={withOmlx} pulls={NO_PULLS} onPull={() => Promise.resolve()} onStop={() => Promise.resolve()} hf={{ ...NO_ACTIONS.hf, search }} library={NO_ACTIONS.library} onBack={() => {}} engine="omlx" initialTab="hf" initialSearch="qwen" />);
+  await waitFor(() => expect(search).toHaveBeenCalledWith("qwen", "mlx"));
 });

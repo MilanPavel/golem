@@ -40,7 +40,7 @@ export function ModelsSection() {
       pull: (ref) => page.pull(ref),
       cleanup: (ref) => page.cleanupPull(ref),
       memory: { load: (ref) => page.loadModel(ref), unload: (ref) => page.unloadModel(ref), pin: (ref, pinned) => page.pinModel(ref, pinned) },
-      hf: { search: (query) => page.searchHf(query), files: (repo) => page.hfFiles(repo) },
+      hf: { search: (query, library) => page.searchHf(query, library), files: (repo) => page.hfFiles(repo) },
       library: { search: (query) => page.ollamaLibrary(query) },
       saveOllama: (params) => page.setOllamaSettings(params),
     }),

@@ -112,7 +112,10 @@ export function OmlxPanel({ state, version, listing, models, pulls, engine, busy
   }
   const defaultName = listing?.default ?? null;
   const ready = models.filter((model) => model.status !== "pulling");
-  const inMemory = ready.filter((model) => model.in_memory === true).length;
+  const loaded = ready.filter((model) => model.in_memory === true);
+  const inMemory = loaded.length;
+  const usedGb = Math.round(loaded.reduce((sum, model) => sum + (model.size_gb ?? 0), 0) * 10) / 10;
+  const ramGb = listing?.ram_gb ?? null;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
@@ -139,7 +142,10 @@ export function OmlxPanel({ state, version, listing, models, pulls, engine, busy
           {state === "running_app" ? "The oMLX app has no models yet. Add one in the app, and it shows here." : "oMLX has no models yet. Add one to its models folder, and it shows here."}
         </p>
       ) : (
-        <ModelTable label="oMLX models" models={models} defaultName={defaultName} pulls={pulls} busy={busy} onStar={onStar} onMakeDefault={onMakeDefault} memory={memory} />
+        <>
+          <ModelTable label="oMLX models" models={models} defaultName={defaultName} pulls={pulls} busy={busy} onStar={onStar} onMakeDefault={onMakeDefault} memory={memory} />
+          {ramGb === null ? null : <p className="text-sm text-faint">{`Memory ${usedGb} of ${ramGb} GB in use by oMLX models`}</p>}
+        </>
       )}
     </div>
   );

@@ -156,7 +156,7 @@ const MLX_TABS: readonly TabEntry[] = [
     label: "Picked for this Mac",
     icon: <ProviderIcon provider="omlx" name="oMLX" />,
     placeholder: "Search golem's picks",
-    count: ({ search }) => mlxPicks(search).length,
+    count: ({ listing, search }) => mlxPicks(listing, search).length,
     panel: ({ listing, pulls, search, failure, pull, stop, goTo }) => <MlxPicksTab listing={listing} pulls={pulls} search={search} pull={pull} onStop={stop} failure={failure} onPlace={goTo} />,
   },
   {

@@ -32,11 +32,20 @@ const mlx = (name: string, label: string, size: number, fields: Partial<ListedMo
   ...fields,
 });
 
+/** The MLX picks the daemon's catalog has on a Mac where oMLX runs, as `model.list` gives them: refs are `omlx/<repo name>`. */
+const MLX_CATALOG: ListedModel[] = [
+  mlx("Qwen3.5-4B-MLX-4bit", "Qwen3.5 4B (MLX)", 3.1, { source: "catalog", status: "not_installed", fit: "fits", tags: ["small", "general", "mlx"], categories: ["general"] }),
+  mlx("Qwen2.5-Coder-7B-Instruct-4bit", "Qwen2.5 Coder 7B (MLX)", 4.3, { source: "catalog", status: "not_installed", fit: "fits", tags: ["coding", "mlx"], categories: ["coding"] }),
+  mlx("Qwen3.5-9B-4bit", "Qwen3.5 9B (MLX)", 6, { source: "catalog", status: "not_installed", fit: "fits", recommended: true, tags: ["general", "mlx"], categories: ["general"] }),
+  mlx("Devstral-Small-2-24B-Instruct-2512-4bit", "Devstral Small 2 24B (MLX)", 15.1, { source: "catalog", status: "not_installed", fit: "tight", tags: ["coding", "mlx"], categories: ["coding"] }),
+  mlx("Qwen3.8-27B-4bit", "Qwen3.8 27B (MLX)", 16.1, { source: "catalog", status: "not_installed", fit: "tight", tags: ["general", "reasoning", "mlx"], categories: ["general", "reasoning"] }),
+];
+
 /** oMLX's models on a Mac where it runs. */
 export const OMLX_MODELS: ListedModel[] = [
-  mlx("Qwen3-8B-4bit", "Qwen3 · 8B · 4-bit", 4.6, { starred: true, in_memory: true, pinned: false }),
-  mlx("Qwen3-30B-A3B-4bit", "Qwen3 · 30B-A3B · 4-bit", 17, { starred: true, in_memory: false, pinned: false }),
-  mlx("Llama-3.2-3B-Instruct-4bit", "Llama 3.2 · 3B · 4-bit", 1.8, { in_memory: true, pinned: true }),
+  mlx("Qwen3-8B-4bit", "Qwen3 · 8B · 4-bit", 4.6, { ctx: 40960, starred: true, in_memory: true, pinned: false }),
+  mlx("Qwen3-30B-A3B-4bit", "Qwen3 · 30B-A3B · 4-bit", 17, { ctx: 40960, starred: true, in_memory: false, pinned: false }),
+  mlx("Llama-3.2-3B-Instruct-4bit", "Llama 3.2 · 3B · 4-bit", 1.8, { ctx: 131072, in_memory: true, pinned: true }),
   mlx("bge-small-en-v1.5-4bit", "Embeddings, not for chat", 0.1, { tools: false }),
 ];
 
@@ -124,10 +133,11 @@ const CATALOG: ListedModel[] = [
 ];
 
 /** The catalog on a Mac where oMLX runs: Get models draws the For switch. */
-const MLX_LISTING = listing([...CATALOG, mlx("Qwen3-14B-4bit", "Qwen3 · 14B · 4-bit", 8.3, { in_memory: false, pinned: false })], { engines: omlxEngines("running") });
+export const MLX_LISTING = listing([...CATALOG, ...MLX_CATALOG, mlx("Qwen3-14B-4bit", "Qwen3 · 14B · 4-bit", 8.3, { in_memory: false, pinned: false })], { engines: omlxEngines("running") });
 
 const MLX_REPOS: HfSearchResult = {
   repos: [
+    { id: "mlx-community/Qwen3.5-9B-4bit", downloads: 301_000, likes: 150, updated: "2026-11-20T10:00:00Z", gated: false },
     { id: "mlx-community/Qwen3-8B-4bit", downloads: 612_000, likes: 340, updated: "2026-11-02T10:00:00Z", gated: false },
     { id: "mlx-community/Qwen3-30B-A3B-4bit", downloads: 388_000, likes: 220, updated: "2026-11-05T10:00:00Z", gated: false },
     { id: "mlx-community/gemma-3-12b-it-4bit", downloads: 233_000, likes: 110, updated: "2026-10-14T10:00:00Z", gated: false },
@@ -136,7 +146,7 @@ const MLX_REPOS: HfSearchResult = {
 };
 
 const MLX_DOWNLOADING: PullsSnapshot = {
-  active: new Map([["omlx/mlx-community/Qwen3-14B-4bit", { track: { completed: 3.1e9, total: 8.3e9, samples: [] }, status: "pulling", progress: null }]]),
+  active: new Map([["omlx/Qwen3.5-9B-4bit", { track: { completed: 3.1e9, total: 6e9, samples: [] }, status: "pulling", progress: null }]]),
   failed: new Map(),
 };
 
