@@ -1375,6 +1375,41 @@ function ModelListDemo() {
   );
 }
 
+const ENGINE_LISTING: typeof SAMPLE_LISTING = {
+  ...SAMPLE_LISTING,
+  models: [
+    ...SAMPLE_LISTING.models.filter((model) => model.ref === "ollama/qwen3:8b" || model.ref === "ollama/gemma4:e4b" || model.ref === "anthropic/claude-sonnet-4"),
+    { ref: "omlx/Qwen3-8B-4bit", label: "Qwen3 8B 4-bit", provider: "omlx", source: "installed", status: "ready", tier: "local", starred: true, price: { input: 0, output: 0 }, size_gb: 4.6, fit: "fits", ctx: 40960, in_memory: true, pinned: false },
+    { ref: "omlx/gemma-3-12b-it-4bit", label: "Gemma 3 12B 4-bit", provider: "omlx", source: "installed", status: "ready", tier: "local", starred: true, price: { input: 0, output: 0 }, size_gb: 7.6, fit: "fits", ctx: 131072, in_memory: true, pinned: true },
+    { ref: "omlx/Qwen3-30B-A3B-4bit", label: "Qwen3 30B-A3B 4-bit", provider: "omlx", source: "installed", status: "server_down", tier: "local", starred: true, price: { input: 0, output: 0 }, size_gb: 17, ctx: 40960, in_memory: false, pinned: false },
+  ],
+};
+
+/** The model list with models of both engines: each row has its engine's mark, and oMLX's say where they are in memory. */
+function ModelListEnginesDemo() {
+  const [query, setQuery] = useState("");
+  const [activeId, setActiveId] = useState<string | null>(null);
+  return (
+    <div className="flex h-96 max-w-2xl flex-col rounded-lg border border-line bg-bg p-4">
+      <ModelList
+        className="min-h-0 flex-1"
+        listClassName="flex-1"
+        listing={ENGINE_LISTING}
+        groups={pickerGroups(ENGINE_LISTING, query, null)}
+        profile="local"
+        category={null}
+        pulls={{ active: new Map(), failed: new Map() }}
+        query={query}
+        onQueryChange={setQuery}
+        activeId={activeId}
+        onActiveChange={setActiveId}
+        onActivate={() => {}}
+        empty={<p className="px-3 py-6 text-center text-sm text-muted">No matching models.</p>}
+      />
+    </div>
+  );
+}
+
 const SAMPLE_ENTRY = [...SAMPLE_PULLS.active.values()][0]!;
 const SAMPLE_LABELS = new Map([
   ["ollama/gemma3:12b", "Gemma 3 12B"],
@@ -3218,6 +3253,7 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
           </div>
           <ContextBannerView text="The model no longer sees the start of this chat." actions={bestActions(CONTEXT_CHIP_CASES[1]!.actions)} onRun={async () => {}} />
           <WaitHintView text="≈ 3 min to first token on qwen3:27b" />
+          <WaitHintView text="Starting oMLX…" pulse />
           <WaitHintView text="≈ 3 min to first token on qwen3:27b · deepseek-chat ≈ 2 s for ≈ $0.01" />
           <DockView
             busy
@@ -3620,6 +3656,8 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
       <section className="mt-6" id={anchor("Model list")}>
         <h3 className="mb-2 font-mono text-xs text-faint">Model list</h3>
         <ModelListDemo />
+        <h3 className="mb-2 mt-6 font-mono text-xs text-faint">Model list, two engines</h3>
+        <ModelListEnginesDemo />
       </section>
       </Only>
 

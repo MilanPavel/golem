@@ -204,6 +204,9 @@ import type { HfFilesResult } from "../../protocol/gen/hf-files-result.ts";
 import type { HfSearchResult } from "../../protocol/gen/hf-search-result.ts";
 import type { OllamaLibraryResult } from "../../protocol/gen/ollama-library-result.ts";
 import type { ModelDeleteResult } from "../../protocol/gen/model-delete-result.ts";
+import type { ModelLoadResult } from "../../protocol/gen/model-load-result.ts";
+import type { ModelPinResult } from "../../protocol/gen/model-pin-result.ts";
+import type { ModelUnloadResult } from "../../protocol/gen/model-unload-result.ts";
 import type { ModelProbeResult } from "../../protocol/gen/model-probe-result.ts";
 import type { ModelBenchDone } from "../../protocol/gen/model-bench-done.ts";
 import type { ModelBenchProgress } from "../../protocol/gen/model-bench-progress.ts";
@@ -767,6 +770,12 @@ export interface GolemClient {
   /** Remove the parts a failed download left on disk (the `leftover_gb` of its `done`). */
   cleanupPull(ref: string): Promise<ModelPullCleanupResult>;
   deleteModel(name: string): Promise<ModelDeleteResult>;
+  /** `model.load`: loads an oMLX model (`omlx/<id>`) into memory. */
+  loadModel(name: string): Promise<ModelLoadResult>;
+  /** `model.unload`: takes an oMLX model out of memory. */
+  unloadModel(name: string): Promise<ModelUnloadResult>;
+  /** `model.pin`: keeps an oMLX model in memory (`pinned` true) or lets it go (false). */
+  pinModel(name: string, pinned: boolean): Promise<ModelPinResult>;
   /** Looks for GGUF repos on Hugging Face. Only the query leaves this Mac. */
   searchHf(query: string, limit?: number): Promise<HfSearchResult>;
   /** The sizes of one repo, each with a fit check for this Mac. */
@@ -2724,6 +2733,30 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         throw new Error("invalid model.delete result");
       }
       return result as ModelDeleteResult;
+    },
+    async loadModel(name: string): Promise<ModelLoadResult> {
+      await ready;
+      const result = await call("model.load", { name });
+      if (!isRefResult(result, "in_memory")) {
+        throw new Error("invalid model.load result");
+      }
+      return result as ModelLoadResult;
+    },
+    async unloadModel(name: string): Promise<ModelUnloadResult> {
+      await ready;
+      const result = await call("model.unload", { name });
+      if (!isRefResult(result, "in_memory")) {
+        throw new Error("invalid model.unload result");
+      }
+      return result as ModelUnloadResult;
+    },
+    async pinModel(name: string, pinned: boolean): Promise<ModelPinResult> {
+      await ready;
+      const result = await call("model.pin", { name, pinned });
+      if (!isRefResult(result, "pinned")) {
+        throw new Error("invalid model.pin result");
+      }
+      return result as ModelPinResult;
     },
     onPull(listener: (update: PullUpdate) => void): () => void {
       pullListeners.add(listener);

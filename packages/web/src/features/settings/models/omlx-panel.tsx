@@ -4,7 +4,7 @@ import { Button } from "../../../ui/button.tsx";
 import { installLog } from "../../setup/use-setup-actions.ts";
 import type { EngineActions } from "../../setup/use-engine-actions.ts";
 import { isStarred, type OmlxState } from "./derive.ts";
-import { ModelTable } from "./models-table.tsx";
+import { ModelTable, type MemoryActions } from "./models-table.tsx";
 
 export type OmlxPanelProps = {
   /** Null: the daemon does not list oMLX. */
@@ -21,6 +21,10 @@ export type OmlxPanelProps = {
   onStar: (model: ListedModel) => void;
   onMakeDefault: (model: ListedModel) => void;
   onSettings: () => void;
+  /** Opens Get models for oMLX. */
+  onGetModels: () => void;
+  /** Load, unload and pin. */
+  memory: MemoryActions;
 };
 
 const NOTE = "text-sm text-muted";
@@ -61,7 +65,7 @@ function EngineLine({ engine }: { engine: EngineActions }) {
  * and running, started by golem or by the oMLX app, with its models. What it says of memory and pins is
  * the models table of step 18.14.7; here the models are the ones `model.list` has, with their stars.
  */
-export function OmlxPanel({ state, version, listing, models, pulls, engine, busy, error, onStar, onMakeDefault, onSettings }: OmlxPanelProps) {
+export function OmlxPanel({ state, version, listing, models, pulls, engine, busy, error, onStar, onMakeDefault, onSettings, onGetModels, memory }: OmlxPanelProps) {
   const working = engine.state.running !== null;
   const installing = engine.state.running === "install";
   if (state === null || state === "unavailable") {
@@ -108,12 +112,17 @@ export function OmlxPanel({ state, version, listing, models, pulls, engine, busy
   }
   const defaultName = listing?.default ?? null;
   const ready = models.filter((model) => model.status !== "pulling");
+  const inMemory = ready.filter((model) => model.in_memory === true).length;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
         <span>{`${models.filter(isStarred).length} of ${ready.length} starred`}</span>
+        {inMemory === 0 ? null : <span>{`${inMemory} in memory`}</span>}
         {version === null ? null : <span>{`Version ${version}`}</span>}
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
+          <Button size="sm" kind="primary" onClick={onGetModels}>
+            Get models
+          </Button>
           <Button size="sm" aria-label="oMLX settings" onClick={onSettings}>
             Settings
           </Button>
@@ -130,7 +139,7 @@ export function OmlxPanel({ state, version, listing, models, pulls, engine, busy
           {state === "running_app" ? "The oMLX app has no models yet. Add one in the app, and it shows here." : "oMLX has no models yet. Add one to its models folder, and it shows here."}
         </p>
       ) : (
-        <ModelTable label="oMLX models" models={models} defaultName={defaultName} pulls={pulls} busy={busy} onStar={onStar} onMakeDefault={onMakeDefault} />
+        <ModelTable label="oMLX models" models={models} defaultName={defaultName} pulls={pulls} busy={busy} onStar={onStar} onMakeDefault={onMakeDefault} memory={memory} />
       )}
     </div>
   );

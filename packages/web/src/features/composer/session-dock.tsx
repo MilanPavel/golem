@@ -12,7 +12,7 @@ import { ModeChip } from "./mode-chip.tsx";
 import { NotesChip } from "./notes-chip.tsx";
 import { ModelBarChip } from "./model-bar-chip.tsx";
 import { SessionFolder } from "./folder-bar-chip.tsx";
-import { WaitHint } from "./wait-hint.tsx";
+import { EngineStartHint, WaitHint } from "./wait-hint.tsx";
 import { ContextBanner } from "./context-banner.tsx";
 import { ContextChip } from "./context-chip.tsx";
 import { useMentions } from "./use-mentions.ts";
@@ -128,6 +128,7 @@ export function SessionDock({ sessionId }: { sessionId: string }) {
           <>
             <ContextBanner sessionId={sessionId} />
             <WaitHint sessionId={sessionId} />
+            <EngineStartHint sessionId={sessionId} busy={run.busy} />
           </>
         }
         composer={

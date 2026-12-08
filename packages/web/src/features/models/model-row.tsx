@@ -6,6 +6,7 @@ import { Badge } from "../../ui/badge.tsx";
 import { Code } from "../../ui/code.tsx";
 import { cn } from "../../ui/cn.ts";
 import { CheckIcon } from "../../ui/icons.tsx";
+import { ProviderIcon } from "../../ui/provider-icons.tsx";
 import { PullBar } from "./pull-bar.tsx";
 import { pullShare, pullText, shortName } from "./model-text.ts";
 
@@ -38,6 +39,8 @@ function reason(model: ListedModel, providerMissing: boolean): ReactNode {
         <>
           Ollama is not answering. Run <Command>ollama serve</Command>.
         </>
+      ) : model.provider === "omlx" ? (
+        "oMLX is not running. golem starts it when you pick this model."
       ) : (
         `${model.provider} is not answering.`
       );
@@ -78,8 +81,11 @@ export function ModelRow({ model, providerMissing, current, isDefault, category,
   const usage = [contextLabel(model.ctx), priceLabel(model)].filter((part) => part.length > 0).join(" · ");
   const size = [sizeLabel(model), estimate ?? ""].filter((part) => part.length > 0).join(" · ");
   const status = statusLabel(model, providerMissing);
+  // An oMLX model says where it is: pinned, or loaded for now.
+  const memory = model.provider !== "omlx" ? "" : model.pinned === true ? "pinned in memory" : model.in_memory === true ? "in memory" : "";
   const facts = [
     { text: usage, tone: "text-muted" },
+    { text: memory, tone: "text-allow" },
     { text: size, tone: model.fit === "too_big" ? "text-deny" : "text-muted" },
     { text: status, tone: "text-clay-ink" },
   ].filter((fact) => fact.text.length > 0);
@@ -101,6 +107,9 @@ export function ModelRow({ model, providerMissing, current, isDefault, category,
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
+          {model.provider === "ollama" || model.provider === "omlx" ? (
+            <ProviderIcon provider={model.provider} name={model.provider === "omlx" ? "oMLX" : "Ollama"} width="14" height="14" className="mt-0.5 shrink-0 self-center text-muted" />
+          ) : null}
           <span className={cn("text-sm font-medium", ready ? "text-ink" : "text-muted")}>{label}</span>
           {detail === "" ? null : <span className="text-meta text-faint">{detail}</span>}
           {isDefault ? <Badge className="px-1.5 py-0">default</Badge> : null}
