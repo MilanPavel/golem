@@ -61,6 +61,7 @@ from golem.models.install import RUNTIMES, OllamaInstaller, runtime_installer
 from golem.models.keys import ProviderKeys
 from golem.models.ollama import LocalServer, LocalServers, ServerState
 from golem.models.ollama_library import OllamaLibrary
+from golem.models.omlx_app import OmlxAppInstaller
 from golem.models.omlx_models import OmlxModels
 from golem.models.omlx_server import OmlxInstaller, OmlxServers
 from golem.models.pulls import PullManager
@@ -746,6 +747,7 @@ class DaemonApp:
                 )
                 self.state.installer = OllamaInstaller(broadcast=self._broadcast)
                 self.state.omlx_installer = OmlxInstaller(broadcast=self._broadcast)
+                self.state.omlx_app_installer = OmlxAppInstaller(broadcast=self._broadcast)
                 self.state.runtimes = {
                     name: runtime_installer(name, broadcast=self._broadcast) for name in RUNTIMES
                 }
@@ -821,6 +823,9 @@ class DaemonApp:
             if self.state.omlx_installer is not None:
                 await self.state.omlx_installer.aclose()
             self.state.omlx_installer = None
+            if self.state.omlx_app_installer is not None:
+                await self.state.omlx_app_installer.aclose()
+            self.state.omlx_app_installer = None
             for runtime in self.state.runtimes.values():
                 await runtime.aclose()
             self.state.runtimes = {}

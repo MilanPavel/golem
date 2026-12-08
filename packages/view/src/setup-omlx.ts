@@ -87,10 +87,13 @@ export function pressWhich(
 
 export type OmlxState =
   | { phase: "missing"; selected: number; note: string | null }
-  | { phase: "installing"; since: number; last: string }
+  | { phase: "installing"; since: number; last: string; method: OmlxMethod }
   | { phase: "starting"; since: number; installed: boolean }
   | { phase: "waiting"; since: number }
-  | { phase: "failed"; reason: string; selected: number };
+  | { phase: "failed"; reason: string; selected: number; method: OmlxMethod };
+
+/** How oMLX is installed: with Homebrew, or as the app from its disk image (for a network where Homebrew cannot build it). */
+export type OmlxMethod = "brew" | "app";
 
 /** The panel as it opens: oMLX is missing, stopped (start it now), or running (nothing to do). */
 export function omlxAtOpen(listing: ModelListResult | null, now: number): OmlxState | "running" {
@@ -104,13 +107,17 @@ export function omlxAtOpen(listing: ModelListResult | null, now: number): OmlxSt
   return { phase: "missing", selected: 0, note: null };
 }
 
-type OmlxChoice = "install" | "website";
+type OmlxChoice = "install" | "app" | "website";
 
 function omlxChoices(state: OmlxState): Choice<OmlxChoice>[] {
-  return [
-    { id: "install", label: state.phase === "failed" ? "Retry" : "Install with Homebrew", detail: "" },
-    { id: "website", label: "Open omlx.ai", detail: "" },
-  ];
+  const website: Choice<OmlxChoice> = { id: "website", label: "Open omlx.ai", detail: "" };
+  if (state.phase !== "failed") {
+    return [{ id: "install", label: "Install with Homebrew", detail: "" }, website];
+  }
+  // After a failed install both ways are offered: the one that failed first, to try again.
+  return state.method === "app"
+    ? [{ id: "app", label: "Try the oMLX app install again", detail: "" }, { id: "install", label: "Install with Homebrew", detail: "" }, website]
+    : [{ id: "install", label: "Retry", detail: "" }, { id: "app", label: "Install the oMLX app instead", detail: "" }, website];
 }
 
 export function omlxLines(state: OmlxState, now: number): SetupLine[] {
@@ -130,8 +137,8 @@ export function omlxLines(state: OmlxState, now: number): SetupLine[] {
     case "installing":
       return [
         ...head,
-        { kind: "status", mark: "spin", text: OMLX_BREW, right: formatElapsed(now - state.since) },
-        { kind: "text", text: state.last.length > 0 ? state.last : "asking Homebrew…", dim: true },
+        { kind: "status", mark: "spin", text: state.method === "app" ? "installing the oMLX app" : OMLX_BREW, right: formatElapsed(now - state.since) },
+        { kind: "text", text: state.last.length > 0 ? state.last : state.method === "app" ? "asking GitHub…" : "asking Homebrew…", dim: true },
       ];
     case "starting":
       return [
@@ -158,7 +165,7 @@ export function omlxLines(state: OmlxState, now: number): SetupLine[] {
   }
 }
 
-export type OmlxEffect = { kind: "none" } | { kind: "install" } | { kind: "website" } | { kind: "cancel" } | { kind: "back" };
+export type OmlxEffect = { kind: "none" } | { kind: "install"; method: OmlxMethod } | { kind: "website" } | { kind: "cancel" } | { kind: "back" };
 
 export function pressOmlx(state: OmlxState, key: PanelKey, now: number): { state: OmlxState; effect: OmlxEffect } {
   const none = { kind: "none" } as const;
@@ -178,10 +185,11 @@ export function pressOmlx(state: OmlxState, key: PanelKey, now: number): { state
   if (choices[state.selected]?.id === "website") {
     return { state: { phase: "waiting", since: now }, effect: { kind: "website" } };
   }
-  return { state: { phase: "installing", since: now, last: "" }, effect: { kind: "install" } };
+  const method: OmlxMethod = choices[state.selected]?.id === "app" ? "app" : "brew";
+  return { state: { phase: "installing", since: now, last: "", method }, effect: { kind: "install", method } };
 }
 
-/** How the daemon's install ended. No Homebrew sends the user to the website. */
+/** How the daemon's install ended. No Homebrew is a failure like any other: the panel then offers the app. */
 export function omlxInstallEnded(
   state: OmlxState,
   outcome: "installed" | "failed" | "stopped" | "no_brew",
@@ -194,10 +202,10 @@ export function omlxInstallEnded(
     case "stopped":
       return { phase: "missing", selected: 0, note: "stopped the install" };
     case "no_brew":
-      return { phase: "waiting", since: now };
+      return { phase: "failed", reason: reason === "" ? "Homebrew isn't installed" : reason, selected: 1, method: "brew" };
     case "failed":
       return state.phase === "installing" || state.phase === "missing" || state.phase === "failed"
-        ? { phase: "failed", reason, selected: 0 }
+        ? { phase: "failed", reason, selected: 0, method: state.phase === "missing" ? "brew" : state.method }
         : state;
   }
 }

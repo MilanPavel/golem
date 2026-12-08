@@ -3960,12 +3960,12 @@ export function App({
         }
       })
       .catch((error: unknown) => {
-        updateSetup((ui) => ({ ...ui, omlx: { phase: "failed", reason: messageOf(error), selected: 0 } }));
+        updateSetup((ui) => ({ ...ui, omlx: { phase: "failed", reason: messageOf(error), selected: 0, method: "brew" } }));
       });
   }
 
   /** The daemon installs oMLX with Homebrew; its output reaches every window. */
-  function installOmlxHere(): void {
+  function installOmlxHere(method: "brew" | "app"): void {
     let tail: InstallTail = { last: "", partial: "" };
     const stop = client.onOllamaInstall((update) => {
       if (update.kind === "done" && update.done.engine !== "omlx") {
@@ -3980,17 +3980,16 @@ export function App({
       }
       stop();
       const outcome = event.kind === "error" ? "failed" : event.stopped ? "stopped" : event.code === 0 ? "installed" : "failed";
-      const reason = event.kind === "error" ? event.message : tail.last.length > 0 ? tail.last : "brew install jundot/omlx/omlx failed";
+      const reason = event.kind === "error" ? event.message : tail.last.length > 0 ? tail.last : method === "app" ? "the oMLX app install failed" : "brew install jundot/omlx/omlx failed";
       updateSetup((ui) => ({ ...ui, omlx: omlxInstallEnded(ui.omlx, outcome, reason, Date.now()) }));
       if (outcome === "installed") {
         startOmlxNow();
       }
     });
-    client.installEngine("omlx").catch((error: unknown) => {
+    (method === "app" ? client.installEngine("omlx", "app") : client.installEngine("omlx")).catch((error: unknown) => {
       stop();
       if (error instanceof RpcError && error.code === OLLAMA_FAILED && error.data?.["no_brew"] === true) {
-        updateSetup((ui) => ({ ...ui, omlx: omlxInstallEnded(ui.omlx, "no_brew", "", Date.now()) }));
-        launch(openProgram(OMLX_SITE));
+        updateSetup((ui) => ({ ...ui, omlx: omlxInstallEnded(ui.omlx, "no_brew", "Homebrew isn't installed. Install the oMLX app instead, or open omlx.ai.", Date.now()) }));
         return;
       }
       updateSetup((ui) => ({ ...ui, omlx: omlxInstallEnded(ui.omlx, "failed", messageOf(error), Date.now()) }));
@@ -4005,7 +4004,7 @@ export function App({
     showSetup({ ...ui, omlx: pressed.state });
     switch (pressed.effect.kind) {
       case "install":
-        installOmlxHere();
+        installOmlxHere(pressed.effect.method);
         break;
       case "website":
         launch(openProgram(OMLX_SITE));

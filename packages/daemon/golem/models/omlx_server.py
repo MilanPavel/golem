@@ -110,6 +110,23 @@ def app_running() -> bool:
     return result.returncode == 0
 
 
+def app_on_disk_image() -> bool:
+    """True when the oMLX app runs from a mounted disk image, as ``/Volumes/oMLX/oMLX.app``.
+
+    It stops working when the image is ejected, so the panel says to move it to Applications.
+    """
+    try:
+        result = subprocess.run(
+            ["pgrep", "-f", "^/Volumes/.*/oMLX.app/Contents/MacOS"],
+            capture_output=True,
+            timeout=2,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
 def command_version(path: str) -> str | None:
     """What ``omlx --version`` prints, or None when it does not say within a moment."""
     try:

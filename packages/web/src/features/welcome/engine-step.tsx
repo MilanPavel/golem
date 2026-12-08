@@ -21,7 +21,10 @@ export type OmlxEngineProps = {
   /** The oMLX models downloaded, for its line. */
   downloaded: number;
   actions: SetupActionsState;
-  onInstall: () => void;
+  /** `app` installs the oMLX app from its disk image, for a network where Homebrew cannot build oMLX. */
+  onInstall: (method?: "brew" | "app") => void;
+  /** How the install that ran last went. */
+  method?: "brew" | "app";
   onCancelInstall: () => void;
   onStart: () => void;
   /** The engine that runs the models, and its change. */
@@ -101,7 +104,12 @@ function RunWith({ ollama, omlx }: { ollama: OllamaPhase; omlx: OmlxEngineProps 
 }
 
 function OmlxCard({ omlx }: { omlx: OmlxEngineProps }) {
-  const { phase, actions, onInstall, onCancelInstall, onStart, version, downloaded } = omlx;
+  const { phase, actions, onInstall, onCancelInstall, onStart, version, downloaded, method = "brew" } = omlx;
+  const appButton = (
+    <Button size="sm" kind="ink" disabled={actions.running !== null} onClick={() => onInstall("app")}>
+      {method === "app" && actions.error !== null ? "Try the oMLX app install again" : "Install the oMLX app instead"}
+    </Button>
+  );
   const alert =
     actions.error === null ? null : (
       <p role="alert" className="text-sm text-deny">
@@ -125,7 +133,7 @@ function OmlxCard({ omlx }: { omlx: OmlxEngineProps }) {
         <StepCard
           mark="spin"
           name="oMLX"
-          detail="Installing with Homebrew…"
+          detail={method === "app" ? "Installing the oMLX app…" : "Installing with Homebrew…"}
           fix={
             <Button size="sm" onClick={onCancelInstall}>
               Stop
@@ -139,7 +147,7 @@ function OmlxCard({ omlx }: { omlx: OmlxEngineProps }) {
       return <StepCard mark="spin" name="oMLX" detail="Starting oMLX…" />;
     case "no_brew":
       return (
-        <StepCard mark="attn" name="oMLX" detail="Not installed, and Homebrew isn't here to install it." fix={site}>
+        <StepCard mark="attn" name="oMLX" detail="Not installed, and Homebrew isn't here to install it." fix={<>{appButton}{site}</>}>
           <p className="text-sm text-muted">Install the app, and golem goes on by itself.</p>
           {alert}
         </StepCard>
@@ -167,15 +175,17 @@ function OmlxCard({ omlx }: { omlx: OmlxEngineProps }) {
           detail="Not installed. golem uses it to run models on your Mac."
           fix={
             <>
-              <Button size="sm" kind="ink" disabled={actions.running !== null} onClick={onInstall}>
+              <Button size="sm" kind="ink" disabled={actions.running !== null} onClick={() => onInstall()}>
                 Install oMLX
               </Button>
+              {actions.error?.action === "install" ? appButton : null}
               {site}
             </>
           }
         >
           <p className="text-sm text-muted">Installs with Homebrew</p>
           {alert}
+          {actions.error?.action === "install" ? <Output output={actions.output} running /> : null}
         </StepCard>
       );
   }

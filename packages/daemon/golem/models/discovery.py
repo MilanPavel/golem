@@ -51,6 +51,7 @@ from golem.models.keys import KeyStoreError
 from golem.models.locality import is_engine, is_local
 from golem.models.ollama import LocalServers
 from golem.models.omlx_server import OmlxServer
+from golem.models.omlx_server import app_on_disk_image as omlx_app_on_disk_image
 from golem.models.omlx_server import app_running as omlx_app_running
 from golem.models.router import (
     GOOGLE_BASE_URL,
@@ -164,6 +165,7 @@ class EngineStatus:
     running: bool
     version: str | None = None
     managed_by: Literal["app", "golem", "none"] = "none"
+    app_on_disk_image: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -965,7 +967,10 @@ class ModelDiscovery:
         elif running and owner != "golem" and await asyncio.to_thread(omlx_app_running):
             managed = "app"
         version = None if server is None else await server.version()
-        return EngineStatus("omlx", omlx.available(), installed, running, version, managed)
+        on_image = managed == "app" and await asyncio.to_thread(omlx_app_on_disk_image)
+        return EngineStatus(
+            "omlx", omlx.available(), installed, running, version, managed, on_image
+        )
 
     def _omlx_server(self, base: str) -> OmlxServer | None:
         """The server golem manages at ``base``, or None when nothing manages it here."""

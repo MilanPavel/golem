@@ -27,6 +27,7 @@ from golem.models.huggingface import HuggingFace
 from golem.models.install import BrewInstaller, OllamaInstaller
 from golem.models.ollama import LocalServers
 from golem.models.ollama_library import OllamaLibrary
+from golem.models.omlx_app import OmlxAppInstaller
 from golem.models.omlx_models import OmlxModels
 from golem.models.pulls import PullManager
 from golem.models.scores import Scores
@@ -134,6 +135,7 @@ class DaemonState:
     """Hands the saved ``[ollama]`` table to the server manager and the call dispatcher."""
     installer: OllamaInstaller | None = None
     omlx_installer: BrewInstaller | None = None
+    omlx_app_installer: OmlxAppInstaller | None = None
     runtimes: dict[str, BrewInstaller] = field(default_factory=dict[str, BrewInstaller])
     user_home: Path | None = None
     """The home folder other apps keep their config in. None means the real one."""

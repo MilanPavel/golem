@@ -915,6 +915,7 @@ test("engine.install, engine.install_cancel and engine.start send the engine and
   const client = connectGolem({ socketPath: server.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
   try {
     assert.deepEqual(await client.installEngine("omlx"), { started: true });
+    assert.deepEqual(await client.installEngine("omlx", "app"), { started: true });
     assert.deepEqual(await client.cancelEngineInstall("omlx"), { cancelled: false });
     assert.deepEqual(await client.startEngine("omlx"), { running: true });
   } finally {

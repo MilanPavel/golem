@@ -14,7 +14,6 @@ import shutil
 from pathlib import Path
 from typing import Any, cast
 
-_APP = Path("/Applications/oMLX.app")
 _MIN_MACOS = 15
 
 
@@ -36,8 +35,13 @@ def binary() -> str | None:
 
 
 def app_installed() -> bool:
-    """True when the oMLX menu bar app is in ``/Applications``."""
-    return _APP.exists()
+    """True when the oMLX menu bar app is in ``/Applications`` or ``~/Applications``."""
+    return any((folder / "oMLX.app").exists() for folder in app_folders())
+
+
+def app_folders() -> tuple[Path, ...]:
+    """Where the oMLX app is looked for: the system's Applications folder, then the user's."""
+    return (Path("/Applications"), Path.home() / "Applications")
 
 
 def installed() -> bool:

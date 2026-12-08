@@ -61,6 +61,7 @@ from golem.models.install import BrewInstaller, InstallError, OllamaInstaller
 from golem.models.keys import KeyStore, KeyStoreError, MemoryKeyStore
 from golem.models.locality import is_engine
 from golem.models.ollama_library import OllamaLibraryError
+from golem.models.omlx_app import OmlxAppInstaller
 from golem.models.omlx_models import OmlxModelError, OmlxModels
 from golem.models.pulls import PullError, PullManager
 from golem.models.router import OLLAMA_BASE_URL, OMLX_BASE_URL, ModelConfigError, ModelRouter
@@ -1772,6 +1773,7 @@ async def _model_list(ctx: RequestContext, params: ModelListParams) -> ModelList
                     running=engine.running,
                     version=engine.version,
                     managed_by=engine.managed_by,
+                    app_on_disk_image=engine.app_on_disk_image,
                 )
                 for engine in listing.setup.engines
             ],
@@ -2550,10 +2552,24 @@ async def _ollama_install_cancel(
     return OllamaInstallCancelResult(cancelled=await _installer(ctx).cancel())
 
 
+def _omlx_app_installer(ctx: RequestContext) -> OmlxAppInstaller:
+    installer = ctx.state.omlx_app_installer
+    if installer is None:
+        raise RpcCallError(INTERNAL_ERROR, "the installer is not ready")
+    return installer
+
+
 async def _engine_install(ctx: RequestContext, params: EngineInstallParams) -> EngineInstallResult:
     if params.engine == "omlx":
         try:
-            started = await _omlx_installer(ctx).start()
+            if params.method == "app":
+                if _omlx_installer(ctx).running:
+                    return EngineInstallResult(started=False)
+                started = await _omlx_app_installer(ctx).start()
+            else:
+                if _omlx_app_installer(ctx).running:
+                    return EngineInstallResult(started=False)
+                started = await _omlx_installer(ctx).start()
         except InstallError as exc:
             raise RpcCallError(OLLAMA_FAILED, str(exc), {"no_brew": exc.no_brew}) from exc
         return EngineInstallResult(started=started)
@@ -2565,7 +2581,9 @@ async def _engine_install_cancel(
     ctx: RequestContext, params: EngineInstallCancelParams
 ) -> EngineInstallCancelResult:
     if params.engine == "omlx":
-        return EngineInstallCancelResult(cancelled=await _omlx_installer(ctx).cancel())
+        brew = await _omlx_installer(ctx).cancel()
+        app = await _omlx_app_installer(ctx).cancel()
+        return EngineInstallCancelResult(cancelled=brew or app)
     result = await _ollama_install_cancel(ctx, OllamaInstallCancelParams())
     return EngineInstallCancelResult(cancelled=result.cancelled)
 

@@ -617,7 +617,7 @@ export type PageActions = {
   /** Starts a local engine. True when it answers afterwards. Rejects with the daemon's words. */
   startEngine(engine: "ollama" | "omlx"): Promise<boolean>;
   /** Installs a local engine with Homebrew, as `installOllama` does for Ollama. */
-  installEngine(engine: "ollama" | "omlx", onEvent: (event: InstallEvent) => void): Promise<"started" | "no_brew">;
+  installEngine(engine: "ollama" | "omlx", onEvent: (event: InstallEvent) => void, method?: "brew" | "app"): Promise<"started" | "no_brew">;
   /** Stops that engine's install. */
   cancelEngineInstall(engine: "ollama" | "omlx"): Promise<void>;
 };
@@ -1621,14 +1621,14 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
         void queryClient.invalidateQueries({ queryKey: SETUP_STATUS_KEY });
         return running;
       },
-      async installEngine(engine, onEvent) {
+      async installEngine(engine, onEvent, method = "brew") {
         const off = client.onOllamaInstall((update) => {
           const event = installEventOf(update);
           if (event.kind !== "output") off();
           onEvent(event);
         });
         try {
-          await client.installEngine(engine);
+          await (method === "app" ? client.installEngine(engine, method) : client.installEngine(engine));
           return "started";
         } catch (error) {
           off();

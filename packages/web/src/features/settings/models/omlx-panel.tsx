@@ -10,6 +10,8 @@ export type OmlxPanelProps = {
   /** Null: the daemon does not list oMLX. */
   state: OmlxState | null;
   version: string | null;
+  /** The running oMLX app was opened from its disk image, so it stops when the image is ejected. */
+  onDiskImage?: boolean;
   listing: ModelListResult | null;
   /** oMLX's models, as `model.list` has them. */
   models: readonly ListedModel[];
@@ -33,11 +35,12 @@ const LINK = "font-medium text-clay-ink underline underline-offset-4";
 /** The install or the start of oMLX, brew's output as a log, and what went wrong, in the daemon's words. */
 function EngineLine({ engine }: { engine: EngineActions }) {
   const { running, error, noBrew, output } = engine.state;
+  const brewFailed = running === null && engine.method === "brew" && (noBrew || error?.action === "install");
   return (
     <>
       {running === "install" ? (
         <p role="status" className={NOTE}>
-          Installing oMLX with Homebrew…
+          {engine.method === "app" ? "Installing the oMLX app…" : "Installing oMLX with Homebrew…"}
         </p>
       ) : null}
       {running === "start" ? (
@@ -47,7 +50,7 @@ function EngineLine({ engine }: { engine: EngineActions }) {
       ) : null}
       {noBrew ? (
         <p className={NOTE}>
-          Homebrew is not installed, so golem can&apos;t install oMLX for you. Get the app at{" "}
+          Homebrew is not installed, so golem can&apos;t install oMLX with it. Install the oMLX app instead, or get it at{" "}
           <a href="https://omlx.ai" target="_blank" rel="noreferrer" className={LINK}>
             omlx.ai
           </a>
@@ -60,6 +63,13 @@ function EngineLine({ engine }: { engine: EngineActions }) {
         </p>
       )}
       <Output output={output} running={running === "install" || error?.action === "install"} />
+      {brewFailed || (running === null && engine.method === "app" && error?.action === "install") ? (
+        <div>
+          <Button size="sm" kind={brewFailed ? "primary" : undefined} onClick={() => engine.install("app")}>
+            {brewFailed ? "Install the oMLX app instead" : "Try the oMLX app install again"}
+          </Button>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -69,7 +79,7 @@ function EngineLine({ engine }: { engine: EngineActions }) {
  * and running, started by golem or by the oMLX app, with its models. What it says of memory and pins is
  * the models table of step 18.14.7; here the models are the ones `model.list` has, with their stars.
  */
-export function OmlxPanel({ state, version, listing, models, pulls, engine, busy, error, onStar, onMakeDefault, onSettings, onGetModels, memory }: OmlxPanelProps) {
+export function OmlxPanel({ state, version, onDiskImage = false, listing, models, pulls, engine, busy, error, onStar, onMakeDefault, onSettings, onGetModels, memory }: OmlxPanelProps) {
   const working = engine.state.running !== null;
   const installing = engine.state.running === "install";
   if (state === null || state === "unavailable") {
@@ -85,7 +95,7 @@ export function OmlxPanel({ state, version, listing, models, pulls, engine, busy
               Stop the install
             </Button>
           ) : (
-            <Button size="sm" kind="primary" disabled={working} onClick={engine.install}>
+            <Button size="sm" kind="primary" disabled={working} onClick={() => engine.install()}>
               Install oMLX
             </Button>
           )}
@@ -135,6 +145,11 @@ export function OmlxPanel({ state, version, listing, models, pulls, engine, busy
           </Button>
         </span>
       </div>
+      {onDiskImage ? (
+        <p role="status" className="text-sm text-deny">
+          oMLX runs from its disk image. Move it to Applications: it stops working when the disk image is ejected.
+        </p>
+      ) : null}
       <EngineLine engine={engine} />
       {error === null ? null : (
         <p role="alert" className="text-sm text-deny">

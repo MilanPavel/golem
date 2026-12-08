@@ -165,6 +165,7 @@ export const IDLE_SETUP: SetupActions = {
 export const engineState = (state: Partial<EngineActions["state"]>): EngineActions => ({
   state: { running: null, output: "", noBrew: false, error: null, from: null, ...state },
   install: () => undefined,
+  method: "brew",
   cancelInstall: () => undefined,
   start: () => undefined,
 });
