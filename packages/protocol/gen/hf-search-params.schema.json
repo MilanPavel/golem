@@ -1,7 +1,16 @@
 {
   "additionalProperties": false,
-  "description": "``hf.search``. Look for GGUF models on Hugging Face. Only the query leaves this Mac.\n\nAn empty ``query`` lists the most downloaded GGUF repos. A pasted link such as\n``https://huggingface.co/<user>/<repo>`` or ``hf.co/<user>/<repo>`` is read as that repo's id.",
+  "description": "``hf.search``. Look for GGUF (or MLX) models on Hugging Face. Only the query leaves this Mac.\n\n``library`` is ``gguf`` for Ollama and ``mlx`` for oMLX. An empty ``query`` lists the most\ndownloaded repos of that library. A pasted link such as\n``https://huggingface.co/<user>/<repo>`` or ``hf.co/<user>/<repo>`` is read as that repo's id.",
   "properties": {
+    "library": {
+      "default": "gguf",
+      "enum": [
+        "gguf",
+        "mlx"
+      ],
+      "title": "Library",
+      "type": "string"
+    },
     "limit": {
       "default": 20,
       "maximum": 100,

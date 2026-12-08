@@ -1854,9 +1854,10 @@ class ModelPullCancelResult(BaseModel):
 
 
 class HfSearchParams(BaseModel):
-    """``hf.search``. Look for GGUF models on Hugging Face. Only the query leaves this Mac.
+    """``hf.search``. Look for GGUF (or MLX) models on Hugging Face. Only the query leaves this Mac.
 
-    An empty ``query`` lists the most downloaded GGUF repos. A pasted link such as
+    ``library`` is ``gguf`` for Ollama and ``mlx`` for oMLX. An empty ``query`` lists the most
+    downloaded repos of that library. A pasted link such as
     ``https://huggingface.co/<user>/<repo>`` or ``hf.co/<user>/<repo>`` is read as that repo's id.
     """
 
@@ -1864,6 +1865,7 @@ class HfSearchParams(BaseModel):
 
     query: str = ""
     limit: int = Field(default=20, ge=1, le=100)
+    library: Literal["gguf", "mlx"] = "gguf"
 
 
 class HfRepo(BaseModel):

@@ -27,9 +27,10 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel
 
-from golem.models import hardware, ollama, omlx, registry
+from golem.models import hardware, ollama, registry
 from golem.models.errors import ModelUnreachable
-from golem.models.router import OLLAMA_BASE_URL, ModelRouter, Provider
+from golem.models.omlx_models import OmlxModelError, OmlxModels
+from golem.models.router import OLLAMA_BASE_URL, OMLX_BASE_URL, ModelRouter, Provider
 from golem.net_tls import tls_context
 from golem_protocol.commands import ModelPullDone, ModelPullProgress
 from golem_protocol.rpc import ModelPullDoneNotification, ModelPullProgressNotification
@@ -40,6 +41,9 @@ Broadcast = Callable[[BaseModel], None]
 
 _SEND_EVERY_SECONDS = 0.25
 _SPACE_MARGIN = 1.1
+_OMLX_POLL_SECONDS = 1.0
+_OMLX_MISSES = 3
+_OMLX_REPO_OWNER = "mlx-community"
 _OLLAMA_TIMEOUT = 5.0
 _LEFTOVER_MIN_GB = 0.1
 _DIGEST = re.compile(r"^sha256:([0-9a-f]{64})$")
@@ -91,6 +95,9 @@ class _Pull:
     error: str | None = None
     # Hex digests of every layer seen in the stream, for the parts a failure leaves behind.
     digests: set[str] = field(default_factory=lambda: set[str]())
+    # oMLX: the id of its download task, and whether the person stopped it.
+    omlx_task: str | None = None
+    stopped: bool = False
 
     @property
     def completed(self) -> int | None:
@@ -114,6 +121,12 @@ class _Target:
     provider_name: str
     base_url: str
     model_id: str
+    kind: str = "ollama"
+
+    @property
+    def repo_id(self) -> str:
+        """The Hugging Face repo oMLX downloads: ``mlx-community/<name>`` for a bare name."""
+        return self.model_id if "/" in self.model_id else f"{_OMLX_REPO_OWNER}/{self.model_id}"
 
     @property
     def ref(self) -> str:
@@ -133,6 +146,8 @@ class PullManager:
         models_dir: Path | None = None,
         clock: Callable[[], float] = time.monotonic,
         ollama_installed: Callable[[], bool] | None = None,
+        omlx_poll: float = _OMLX_POLL_SECONDS,
+        hf_token: Callable[[], str | None] | None = None,
     ) -> None:
         self._router = router
         self._transport = transport
@@ -141,6 +156,9 @@ class PullManager:
         self._models_dir = models_dir if models_dir is not None else _ollama_models_dir()
         self._clock = clock
         self._ollama_installed = ollama_installed or ollama.installed
+        self._omlx = OmlxModels(router, transport=transport)
+        self._omlx_poll = omlx_poll
+        self._hf_token = hf_token or _env_hf_token
         self._client: httpx.AsyncClient | None = None
         self._pulls: dict[str, _Pull] = {}
         # Per ref, the hex digests of the parts its last failed download left unused.
@@ -163,6 +181,7 @@ class PullManager:
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+        await self._omlx.aclose()
         if self._client is not None:
             await self._client.aclose()
             self._client = None
@@ -170,6 +189,8 @@ class PullManager:
     async def probe(self, name: str) -> Probe:
         """Whether ``name`` is installed, exists in the registry, and how big it is."""
         target = self._target(name)
+        if target.kind == "omlx":
+            return Probe(target.ref, False, None, None, None, None)
         with contextlib.suppress(PullError):
             await self._start_server(target)
         installed = await self._installed(target)
@@ -198,6 +219,8 @@ class PullManager:
         existing = self._pulls.get(target.ref)
         if existing is not None:
             return target.ref, False
+        if target.kind == "omlx":
+            return await self._start_omlx(target)
         await self._start_server(target)
         if await self._installed(target) is None:
             raise PullError(self._down_hint())
@@ -239,6 +262,7 @@ class PullManager:
         pull = self._pulls.get(target.ref)
         if pull is None or pull.task is None:
             return target.ref, False
+        pull.stopped = True
         pull.task.cancel()
         await asyncio.gather(pull.task, return_exceptions=True)
         return target.ref, True
@@ -250,6 +274,8 @@ class PullManager:
         again: a part that a model now names, or that any download is fetching, stays.
         """
         target = self._target(name)
+        if target.kind == "omlx":
+            return target.ref, 0.0
         digests = self._leftovers.pop(target.ref, [])
         if target.ref in self._pulls or not digests:
             return target.ref, 0.0
@@ -274,6 +300,8 @@ class PullManager:
         target = self._target(name)
         if target.ref in self._pulls:
             raise PullError(f"{target.model_id} is still downloading: stop it first")
+        if target.kind == "omlx":
+            raise PullError("remove an oMLX model through oMLX's own delete, not a pull")
         await self._start_server(target)
         try:
             response = await self._http().request(
@@ -303,13 +331,107 @@ class PullManager:
             provider_name, model_id = prefix, rest
         provider: Provider | None = providers.get(provider_name)
         if provider is not None and provider.kind == "omlx":
-            raise PullError(f"{omlx.NOT_YET}: downloads for {provider_name} come later")
+            if model_id == "":
+                raise PullError("name a model to download, for example Qwen3-8B-4bit")
+            base = provider.base_url or OMLX_BASE_URL
+            return _Target(provider_name, base, model_id, kind="omlx")
         if provider is None or provider.kind != "ollama":
             raise PullError(f"only Ollama models can be downloaded, not {provider_name}")
         if model_id == "":
             raise PullError("name a model to download, for example qwen3:8b")
         base = (provider.base_url or OLLAMA_BASE_URL).rstrip("/").removesuffix("/v1")
         return _Target(provider_name=provider_name, base_url=base, model_id=model_id)
+
+    async def _start_omlx(self, target: _Target) -> tuple[str, bool]:
+        """Start, join or retry oMLX's download of the repo, then follow it in the background."""
+        token = self._hf_token()
+        try:
+            tasks = await self._omlx.download_tasks(target.ref)
+            repo = target.repo_id
+            mine = [task for task in tasks if task.get("repo_id") == repo]
+            running = next((t for t in mine if t.get("status") in ("pending", "downloading")), None)
+            if running is not None:
+                task = running
+            elif mine and mine[-1].get("status") in ("failed", "cancelled"):
+                task = await self._omlx.retry_download(target.ref, str(mine[-1]["task_id"]), token)
+            else:
+                task = await self._omlx.start_download(target.ref, repo, token)
+        except OmlxModelError as exc:
+            raise PullError(str(exc)) from exc
+        if target.ref in self._pulls:
+            return target.ref, False
+        pull = _Pull(ref=target.ref, omlx_task=str(task["task_id"]))
+        self._pulls[target.ref] = pull
+        pull.task = asyncio.create_task(
+            self._run_omlx(target, pull), name=f"golem-pull-{target.ref}"
+        )
+        log.info("pull started ref=%s engine=omlx task=%s", target.ref, pull.omlx_task)
+        return target.ref, True
+
+    async def _run_omlx(self, target: _Target, pull: _Pull) -> None:
+        """Poll oMLX's task list about once a second and turn each step into ``model.pull.*``."""
+        error: str | None = None
+        misses = 0
+        try:
+            while True:
+                try:
+                    tasks = await self._omlx.download_tasks(target.ref)
+                except OmlxModelError as exc:
+                    misses += 1
+                    if misses >= _OMLX_MISSES:
+                        error = str(exc)
+                        break
+                    await asyncio.sleep(self._omlx_poll)
+                    continue
+                misses = 0
+                task = next((t for t in tasks if t.get("task_id") == pull.omlx_task), None)
+                if task is None:
+                    error = "oMLX no longer lists this download"
+                    break
+                status = task.get("status")
+                if status == "completed":
+                    self._omlx_progress(pull, task, done=True)
+                    break
+                if status == "cancelled":
+                    error = "cancelled"
+                    break
+                if status == "failed":
+                    raw = task.get("error")
+                    error = raw if isinstance(raw, str) and raw else "oMLX failed the download"
+                    break
+                self._omlx_progress(pull, task)
+                await asyncio.sleep(self._omlx_poll)
+        except asyncio.CancelledError:
+            error = "cancelled"
+            if pull.stopped and pull.omlx_task is not None:
+                with contextlib.suppress(OmlxModelError):
+                    await self._omlx.cancel_download(target.ref, pull.omlx_task)
+        finally:
+            pull.error = error
+            self._pulls.pop(target.ref, None)
+            done = ModelPullDone(ref=target.ref, ok=error is None, error=error)
+            self._send(ModelPullDoneNotification(params=done))
+            log.info(
+                "pull ended ref=%s engine=omlx ok=%s error=%s", target.ref, error is None, error
+            )
+
+    def _omlx_progress(self, pull: _Pull, task: dict[str, Any], *, done: bool = False) -> None:
+        total = _count(task.get("total_size"))
+        completed = _count(task.get("downloaded_size"))
+        if done and total is not None:
+            completed = total
+        share = _fraction(task.get("progress"))
+        if done:
+            share = 1.0
+        elif share is None and total and completed is not None:
+            share = min(1.0, completed / total)
+        pull.layers = {"omlx": (completed, total)} if completed is not None and total else {}
+        status = "success" if done else _omlx_status(task)
+        pull.status = status
+        progress = ModelPullProgress(
+            ref=pull.ref, status=status, completed=completed, total=total, progress=share
+        )
+        self._send(ModelPullProgressNotification(params=progress))
 
     def _server(self, target: _Target) -> ollama.LocalServer | None:
         return None if self.local is None else self.local.get(target.provider_name, target.base_url)
@@ -502,6 +624,46 @@ class PullManager:
 
     def _down_hint(self) -> str:
         return ollama.down_text(self._ollama_installed())
+
+
+def _env_hf_token() -> str | None:
+    for name in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value
+    return None
+
+
+def _count(value: object) -> int | None:
+    ok = isinstance(value, int | float) and not isinstance(value, bool) and value >= 0
+    return int(cast(float, value)) if ok else None
+
+
+def _fraction(value: object) -> float | None:
+    """oMLX's ``progress`` is a percent (0-100); the event wants 0-1."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return min(1.0, max(0.0, float(value) / 100))
+
+
+def _omlx_status(task: dict[str, Any]) -> str:
+    """``downloading``, with the speed and the time left when oMLX says them."""
+    word = str(task.get("status") or "downloading")
+    if word == "pending":
+        return "waiting"
+    parts = [word]
+    speed = task.get("speed_bps")
+    if isinstance(speed, int | float) and not isinstance(speed, bool) and speed > 0:
+        parts.append(f"{speed / 1e6:.1f} MB/s")
+    eta = task.get("eta_seconds")
+    if isinstance(eta, int | float) and not isinstance(eta, bool) and eta > 0:
+        seconds = int(eta)
+        parts.append(
+            f"{seconds // 60} min {seconds % 60:02d} s left"
+            if seconds >= 60
+            else f"{seconds} s left"
+        )
+    return " · ".join(parts)
 
 
 def _ollama_models_dir() -> Path:
