@@ -33,6 +33,8 @@ import { DockCounter } from "../features/approval/dock-counter.tsx";
 import { HelperBatchCard } from "../features/approval/helper-batch-card.tsx";
 import { HelperQuestion } from "../features/approval/helper-question.tsx";
 import { UseHelpers } from "../features/settings/use-helpers-setting.tsx";
+import { DEFAULTS as CLAUDE_DEFAULTS, Found as ClaudeFound } from "../features/settings/claude-code-section.tsx";
+import type { ClaudeSettings } from "../store/claude.ts";
 import { ConsentBar } from "../features/consent/consent-bar.tsx";
 import { ANSWERED, PENDING_EDIT, PENDING_SHELL } from "../features/approval/sample.ts";
 import { DiffModeSwitch, DiffView } from "../features/diff/index.ts";
@@ -3005,6 +3007,28 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
       <section className="mt-6" id={anchor("Agent limits")}>
         <h3 className="mb-2 font-mono text-xs text-faint">Agent limits</h3>
         <AgentLimitsDemo />
+      </section>
+      </Only>
+
+      <Only id="claude-code-settings">
+      <section className="mt-6" id={anchor("Claude Code settings")}>
+        <h3 className="mb-2 font-mono text-xs text-faint">Claude Code settings, the folder card: found, with Change…; not found</h3>
+        <div className="flex flex-col gap-4">
+          <section aria-label="Claude Code settings, found" className="rounded-lg border border-line bg-bg p-4">
+            <ClaudeFound
+              settings={{ ...CLAUDE_DEFAULTS, config_dir: null } as Required<ClaudeSettings>}
+              hooks={{ found: true, installed: true, missing: [], session_count: 66, settings_path: "/Users/you/.claude-personal/settings.json", cli_found: true }}
+              onChange={() => {}}
+            />
+          </section>
+          <section aria-label="Claude Code settings, not found" className="rounded-lg border border-line bg-bg p-4">
+            <ClaudeFound
+              settings={{ ...CLAUDE_DEFAULTS, config_dir: null } as Required<ClaudeSettings>}
+              hooks={{ found: false, installed: false, missing: [], session_count: 0, settings_path: null, cli_found: false }}
+              onChange={() => {}}
+            />
+          </section>
+        </div>
       </section>
       </Only>
 
