@@ -259,6 +259,10 @@ The design pages list these as open. The pages give no recommendation in writing
 - Whether a provider's rate-limit headers reach golem through the LangChain clients is not checked. 18.10 begins with that check.
 - A hosted model that thinks silently for over 90 s trips the watchdog. The limit is a setting.
 
+## Note, 2026-12-08: oMLX is the second engine
+
+Step 18.14 (#1207) added oMLX as a second local engine, and it needed no change to this record. It is the second instance the engine profile was written for ("a second engine adds an instance, not a rewrite"): `golem/models/engine.py` has an `OMLX` profile next to `OLLAMA`, and the dispatcher picks the profile from the provider's kind. oMLX batches requests itself, so its profile (`at_once="batch"`, up to 8 at once) does not serialise in front of it (the rule in section 4, Q19). Whether a provider is local is one answer in `golem/models/locality.py` (`runs_on`), shared by Ollama and oMLX, so routing and local-only folders treat the two the same. The steps, the end-to-end check with a stub server, and the user guide are in #2400. See [Models](../architecture/models.md), section "Engines: Ollama and oMLX".
+
 ## References
 
 - [ADR-008: Cancellation](008-cancellation.md)

@@ -57,9 +57,9 @@ golem uses a wrapper library, LangChain's chat models, behind its own **model ro
 One model call, in the order it runs:
 
 1. **A name.** Each session stores a model name. It is either a *profile* from your `config.toml`, such as `qwen`, or a *ref*, a provider and a model id, such as `ollama/qwen3:8b`.
-2. **The router resolves it.** It looks the profile up, splits the ref on its first `/`, and finds the provider: a built-in one, such as `anthropic`, `openai`, or `ollama`.
+2. **The router resolves it.** It looks the profile up, splits the ref on its first `/`, and finds the provider: a built-in one, such as `anthropic`, `openai`, `ollama`, or `omlx`.
 3. **A key, if it needs one.** For a hosted provider, the router reads the API key at the moment of the call, from an environment variable or from the macOS Keychain. The key is never written into the chat's saved state.
-4. **A local server, if it needs one.** For a model in Ollama on this Mac, golem starts Ollama when nothing answers, and keeps it running while the call holds it.
+4. **A local server, if it needs one.** For a model in Ollama or oMLX on this Mac, golem starts the engine when nothing answers, and keeps it running while the call holds it.
 5. **The call streams.** The chat model streams tokens back. golem sends each piece to your screen as a `message.delta` event.
 
 Here is the daemon's log of a session that switches model and then calls a server that is not running. It was recorded against a throwaway home with two profiles on an OpenAI-compatible server, `local` and `other`:
@@ -82,6 +82,8 @@ Line 2 is `/model other`: the switch is a stored fact, and it applies from the n
 - `packages/daemon/golem/models/keys.py` and `packages/daemon/golem/secrets.py`: the keys, in the Keychain.
 - `packages/daemon/golem/models/ollama.py`: `LocalServer`, which starts and stops a local Ollama.
 - `packages/daemon/golem/models/discovery.py`: every model you can use or download, for `/model` and `golem models`.
+- `packages/daemon/golem/models/omlx.py`, `omlx_server.py`, and `omlx_models.py`: whether oMLX can run here, its server and Homebrew install, and its model list, load, pin, and delete.
+- `packages/daemon/golem/models/locality.py`: which providers run on this Mac.
 - `packages/daemon/golem/models/pulls.py`: downloads.
 
 :::
@@ -360,9 +362,32 @@ The daemon starts a local Ollama when a model call, `model.list`, or a download 
 
 **Setup status.** `setup.status` returns the `golem doctor` checks, each with the part of golem it is about and what a setup screen can do about it.
 
+### Engines: Ollama and oMLX
+
+A local engine is a server on this Mac that golem starts, holds, and stops (`ENGINE_KINDS` in `golem/models/locality.py`). There are two:
+
+| | Ollama | oMLX |
+|---|---|---|
+| Models | GGUF, from the Ollama registry or a Hugging Face repo | MLX, from Hugging Face (`mlx-community` first) |
+| Runs on | any Mac, Linux, Windows | a Mac with Apple silicon and macOS 15 or later (`omlx.available()`) |
+| Chat wire | its native API (`/api/chat`) | OpenAI-compatible `/v1/chat/completions` |
+| Is it up | `/api/tags` | `GET /health` (`loading` while pinned models preload) |
+| Model list | `/api/tags`, `/api/show`, `/api/ps` | `GET /v1/models/status`, then `/v1/models` |
+| Memory | loaded by a call, dropped by `keep_alive` | `POST /v1/models/{id}/load` and `/unload`, and a pin through `PUT /admin/api/models/{id}/settings` |
+| Downloads | `/api/pull`, streamed | `POST /admin/api/hf/download`, then `GET /admin/api/hf/tasks` polled about once a second |
+| Settings | `[ollama]` | `[omlx]` |
+
+**`runs_on` decides what is local.** A provider of kind `ollama` or `omlx` runs on this Mac when its address is loopback or empty, and its models are free, need no key, and are allowed in a local-only folder (`is_local`). That one answer decides everything that cares: routing in `local` mode, a folder with `[routing] local_only = true`, and the model picker's "on this Mac". An engine at another address is a server someone else hosts, and is not local. A ref carries the provider, so `omlx/Qwen3.5-4B-MLX-4bit` and `ollama/qwen3:8b` are two models even when the weights are the same.
+
+**Downloads look the same to a client.** `model.pull` on an `omlx/` ref starts oMLX's download of `mlx-community/<name>` and follows its task. It ends in the same `model.pull.progress` and `model.pull.done` notifications as Ollama's, so the web tray and the TUI need no second code path. A download oMLX already has running is joined, and a failed one is retried. `model.delete`, `model.pin`, `model.load` and `model.unload` for an oMLX model call oMLX's routes. Pin and delete are admin routes, which need its main API key or skip-verification on this Mac. When they are refused, the error says so.
+
+**What golem starts, and what it does not.** golem runs `omlx serve --headless --port <port>` only when nothing answers `/health`, `[omlx] start` is `auto`, and the oMLX menu bar app is not running. A server it started is stopped after `idle_stop_minutes`, and one it did not start (a terminal, the app, `brew services`) is never touched. The dispatcher gives oMLX an engine profile of its own, so two chats on it can run at once ([ADR-060](../adr/060-dispatcher-and-engine-profile.md)).
+
+The end-to-end test for this is `packages/web/e2e/omlx.spec.ts`, which runs the daemon and the page against a stub of oMLX (`fake-omlx.ts`).
+
 ### Downloads
 
-Downloads go through Ollama (`golem/models/pulls.py`):
+Downloads go through Ollama, or through oMLX for an `omlx/` ref (see Engines above) (`golem/models/pulls.py`):
 - **`model.probe`** reports whether a model is installed, whether the Ollama registry has it, its download size (from the registry manifest, `golem/models/registry.py`), whether it fits in memory, and the free disk space.
 - **`model.pull`** starts a daemon task that streams Ollama's `/api/pull`, so it keeps going after the client closes. It refuses a name the registry does not know, or a download the disk cannot hold, with error `-32009` and a message that says what to do.
 - **Progress:** it is summed over layers and goes out as `model.pull.progress` at most four times a second, and `model.pull.done` goes out at the end. Both go to every welcomed connection. They are the first notifications outside a session, and they are not stored, because a download is not a fact about any session.
