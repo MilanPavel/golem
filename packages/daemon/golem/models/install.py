@@ -48,6 +48,17 @@ BREW = "/opt/homebrew/bin/brew"
 _PATH = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
 _READ_BYTES = 4096
 _STOP_GRACE = 5.0
+_TAIL = 8000
+
+# After a failed build brew searches GitHub for issues about it; when that search fails, its
+# message ("Validation Failed: ...") is the last line, though it says nothing of the failure.
+_NOISE = (
+    "Validation Failed",
+    "[notice]",
+    "Do not report this issue",
+    "These open issues",
+    "If reporting this issue",
+)
 
 
 class InstallError(Exception):
@@ -104,6 +115,14 @@ def brew_env(base: Mapping[str, str]) -> dict[str, str]:
     env["HOMEBREW_NO_ENV_HINTS"] = "1"
     env["NONINTERACTIVE"] = "1"
     return env
+
+
+def failure_line(output: str) -> str:
+    """The line of brew's output that says why it failed: its last error line, else its last."""
+    lines = [line.strip() for line in output.splitlines()]
+    lines = [line for line in lines if line and not any(noise in line for noise in _NOISE)]
+    errors = [line for line in lines if line.lower().startswith(("error:", "error "))]
+    return errors[-1] if errors else (lines[-1] if lines else "")
 
 
 Outcome = Literal["installed", "failed", "stopped"]
@@ -215,7 +234,7 @@ class BrewInstaller:
             outcome = "installed"
         else:
             outcome = "failed"
-            last = next((line for line in reversed(tail.splitlines()) if line.strip()), "")
+            last = failure_line(tail)
             reason = f"brew {' '.join(step)} exited with code {code}"
             reason = f"{reason}: {last}" if last else reason
         log.info("%s install ended outcome=%s", self.formula, outcome)
@@ -227,7 +246,7 @@ class BrewInstaller:
         if process.stdout is not None:
             while chunk := await process.stdout.read(_READ_BYTES):
                 text = chunk.decode("utf-8", errors="replace")
-                tail = (tail + text)[-400:]
+                tail = (tail + text)[-_TAIL:]
                 self._send(self._output(text))
         return await process.wait(), tail
 

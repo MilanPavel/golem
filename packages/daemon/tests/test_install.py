@@ -19,6 +19,7 @@ from golem.models.install import (
     OllamaInstaller,
     Process,
     brew_env,
+    failure_line,
     runtime_installer,
 )
 from golem.server.dispatcher import OLLAMA_FAILED
@@ -271,3 +272,23 @@ async def test_runtime_install_over_the_socket_takes_only_node_and_uv(short_home
     finally:
         await client.close()
         await stop_daemon(app, task)
+
+
+def test_a_failure_names_brews_error_not_its_issue_search() -> None:
+    output = "\n".join(
+        [
+            "==> Installing omlx from jundot/omlx",
+            "        ERROR: HTTP error 403 while getting https://files.pythonhosted.org/x.whl",
+            "ERROR: Failed to build 'omlx-0.8.6rc1' when installing build dependencies",
+            "[notice] A new release of pip is available: 26.2.2 -> 26.3",
+            "Do not report this issue to Homebrew/brew or Homebrew/homebrew-core!",
+            'Validation Failed: [{"message" => "The listed users and repositories cannot be"}]',
+        ]
+    )
+    built = "ERROR: Failed to build 'omlx-0.8.6rc1' when installing build dependencies"
+    assert failure_line(output) == built
+
+
+def test_a_failure_without_an_error_line_names_the_last_line() -> None:
+    assert failure_line("==> Downloading\nsomething broke\n\n") == "something broke"
+    assert failure_line("") == ""

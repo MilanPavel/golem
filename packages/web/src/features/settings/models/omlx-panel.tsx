@@ -1,7 +1,7 @@
 import type { ListedModel, ModelListResult } from "../../../store/models.ts";
 import type { PullsSnapshot } from "../../../store/pulls.ts";
 import { Button } from "../../../ui/button.tsx";
-import { installLog } from "../../setup/use-setup-actions.ts";
+import { Output } from "../../setup/setup-form.tsx";
 import type { EngineActions } from "../../setup/use-engine-actions.ts";
 import { isStarred, type OmlxState } from "./derive.ts";
 import { ModelTable, type MemoryActions } from "./models-table.tsx";
@@ -30,13 +30,16 @@ export type OmlxPanelProps = {
 const NOTE = "text-sm text-muted";
 const LINK = "font-medium text-clay-ink underline underline-offset-4";
 
-/** The install or the start of oMLX as one line a person can read, and what went wrong, in the daemon's words. */
+/** The install or the start of oMLX, brew's output as a log, and what went wrong, in the daemon's words. */
 function EngineLine({ engine }: { engine: EngineActions }) {
   const { running, error, noBrew, output } = engine.state;
-  const log = installLog(output).split("\n").at(-1) ?? "";
   return (
     <>
-      {running === "install" ? <p role="status" className={NOTE}>{`Installing oMLX${log === "" ? "…" : `: ${log}`}`}</p> : null}
+      {running === "install" ? (
+        <p role="status" className={NOTE}>
+          Installing oMLX with Homebrew…
+        </p>
+      ) : null}
       {running === "start" ? (
         <p role="status" className={NOTE}>
           Starting oMLX…
@@ -56,6 +59,7 @@ function EngineLine({ engine }: { engine: EngineActions }) {
           {error.text}
         </p>
       )}
+      <Output output={output} running={running === "install" || error?.action === "install"} />
     </>
   );
 }
