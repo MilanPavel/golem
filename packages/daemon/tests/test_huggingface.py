@@ -364,3 +364,14 @@ async def test_a_manifest_answering_400_marks_the_size_as_a_problem() -> None:
     assert problems["Q4_K_M-balanced"] == MISSING_FILE
     assert problems["Q8_0-verbose"] is None
     assert problems["Q4_K_M-verbose"] is None
+
+
+async def test_library_mlx_filters_the_search_to_mlx_repos() -> None:
+    fake = FakeHub()
+    await _hub(fake).search("qwen", 5, "mlx")
+    assert dict(fake.requests[0].url.params) == {
+        "search": "qwen",
+        "filter": "mlx",
+        "sort": "downloads",
+        "limit": "5",
+    }

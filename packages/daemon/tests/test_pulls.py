@@ -253,13 +253,6 @@ async def test_a_pull_that_cannot_start_says_why(tmp_path: Path) -> None:
     await missing.aclose()
 
 
-async def test_an_omlx_ref_is_routed_to_a_clear_not_yet_error(tmp_path: Path) -> None:
-    manager = _manager(FakeOllama(), [], tmp_path)
-    with pytest.raises(PullError, match="not set up from golem yet"):
-        await manager.start("omlx/Qwen3-8B-4bit")
-    await manager.aclose()
-
-
 async def test_a_full_disk_refuses_the_pull(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -387,7 +380,9 @@ async def test_a_pull_shows_in_model_list_and_over_the_socket(short_home: Path) 
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="oMLX runs only on Apple Silicon Macs")
-async def test_omlx_over_the_socket_lists_engines_and_pulls_say_not_yet(short_home: Path) -> None:
+async def test_omlx_over_the_socket_lists_engines_and_a_pull_without_admin_fails(
+    short_home: Path,
+) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/health":
             return httpx.Response(200, json={"status": "healthy"})
@@ -413,6 +408,7 @@ async def test_omlx_over_the_socket_lists_engines_and_pulls_say_not_yet(short_ho
         assert list(engines) == ["ollama", "omlx"]
         assert engines["omlx"]["running"] is True
         pull = await client.call("model.pull", {"name": "omlx/Qwen3-8B-4bit"})
+        # This fake oMLX answers no admin call, so the pull says why and starts nothing.
         assert error_code(pull) == MODEL_PULL_FAILED
         # Starting or installing would run real programs here, so only cancel is called.
         cancelled = rpc_result(await client.call("engine.install_cancel", {"engine": "omlx"}))

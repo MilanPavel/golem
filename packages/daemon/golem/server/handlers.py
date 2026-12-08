@@ -2376,7 +2376,7 @@ def _hf(ctx: RequestContext) -> HuggingFace:
 
 async def _hf_search(ctx: RequestContext, params: HfSearchParams) -> HfSearchResult:
     try:
-        repos = await _hf(ctx).search(params.query, params.limit)
+        repos = await _hf(ctx).search(params.query, params.limit, params.library)
     except HuggingFaceError as exc:
         raise RpcCallError(MODEL_PULL_FAILED, str(exc)) from exc
     return HfSearchResult(repos=[HfRepo(**repo) for repo in repos])

@@ -87,12 +87,19 @@ class HuggingFace:
         except ValueError as exc:
             raise HuggingFaceError(SLOW) from exc
 
-    async def search(self, query: str, limit: int = 20) -> list[dict[str, Any]]:
+    async def search(
+        self, query: str, limit: int = 20, library: str = "gguf"
+    ) -> list[dict[str, Any]]:
         """Repos as dicts of ``id``, ``downloads``, ``likes``, ``updated``, ``gated``.
 
-        An empty query lists the most downloaded GGUF repos. A pasted link is read as its repo id.
+        An empty query lists the most downloaded repos of the library (``gguf`` or ``mlx``).
+        A pasted link is read as its repo id.
         """
-        params: dict[str, str | int] = {"filter": "gguf", "sort": "downloads", "limit": limit}
+        params: dict[str, str | int] = {
+            "filter": "mlx" if library == "mlx" else "gguf",
+            "sort": "downloads",
+            "limit": limit,
+        }
         words = repo_of(query)
         if words:
             params["search"] = words

@@ -51,6 +51,8 @@ async def check(path: Path = CATALOG) -> int:
     async with httpx.AsyncClient(verify=tls_context()) as client:
         for entry in entries:
             ref = str(entry["ref"])
+            if ref.startswith("omlx/"):
+                continue  # an MLX pick: the Ollama registry knows nothing about it
             parsed = registry.parse_name(ref)
             if parsed is None:
                 missing.append(f"{ref}: not a library name")

@@ -2,7 +2,7 @@
 
 oMLX is an OpenAI-compatible server for MLX models on Apple Silicon. "Running" means its
 ``GET /health`` answers (no key needed; ``loading`` while pinned models preload).
-Nothing here starts a process. Starting the server is step 18.14.3, downloads 18.14.6.
+Nothing here starts a process. Starting the server is step 18.14.3.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ import shutil
 from pathlib import Path
 from typing import Any, cast
 
-NOT_YET = "oMLX is not set up from golem yet"
 _APP = Path("/Applications/oMLX.app")
 _MIN_MACOS = 15
 

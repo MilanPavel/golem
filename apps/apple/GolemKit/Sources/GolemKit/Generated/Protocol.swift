@@ -13802,25 +13802,36 @@ public struct HFRepo: Codable {
     }
 }
 
-/// ``hf.search``. Look for GGUF models on Hugging Face. Only the query leaves this Mac.
+/// ``hf.search``. Look for GGUF (or MLX) models on Hugging Face. Only the query leaves this
+/// Mac.
 ///
-/// An empty ``query`` lists the most downloaded GGUF repos. A pasted link such as
+/// ``library`` is ``gguf`` for Ollama and ``mlx`` for oMLX. An empty ``query`` lists the
+/// most
+/// downloaded repos of that library. A pasted link such as
 /// ``https://huggingface.co/<user>/<repo>`` or ``hf.co/<user>/<repo>`` is read as that
 /// repo's id.
 // MARK: - HFSearchParams
 public struct HFSearchParams: Codable {
+    public let library: Library?
     public let limit: Int?
     public let query: String?
 
     public enum CodingKeys: String, CodingKey {
+        case library = "library"
         case limit = "limit"
         case query = "query"
     }
 
-    public init(limit: Int?, query: String?) {
+    public init(library: Library?, limit: Int?, query: String?) {
+        self.library = library
         self.limit = limit
         self.query = query
     }
+}
+
+public enum Library: String, Codable {
+    case gguf = "gguf"
+    case mlx = "mlx"
 }
 
 // MARK: - HFSearchResult

@@ -1,6 +1,6 @@
 # The models golem suggests, and the only model list kept by hand.
 #
-# [[local]] entries are models to download with Ollama. [[hosted]] entries are
+# [[local]] entries are models to download with Ollama (or oMLX, refs omlx/...). [[hosted]] entries are
 # the current models of the six hosted providers: golem offers one when the
 # provider's live list has it too. A ref you type always works, entry or not.
 # categories come from a fixed set: general, coding, reasoning, vision, fast,
@@ -146,6 +146,60 @@ min_ram_gb = 64
 tags = ["general", "reasoning"]
 categories = ["general", "reasoning"]
 think = ["low", "medium", "high"]
+
+# MLX picks for oMLX (Apple Silicon only). The ref is omlx/<repo name>; golem downloads
+# mlx-community/<repo name> through oMLX. size_gb is the repo's file total on Hugging Face
+# (just catalog skips these: the Ollama registry has no say about them). The same model in both
+# engines is two refs. They carry no "starter" tag, so the recommended first download stays an
+# Ollama one.
+
+[[local]]
+ref = "omlx/Qwen3.5-4B-MLX-4bit"
+label = "Qwen3.5 4B (MLX)"
+size_gb = 3.1
+min_ram_gb = 8
+tags = ["small", "general", "mlx"]
+categories = ["general"]
+
+[[local]]
+ref = "omlx/Qwen2.5-Coder-7B-Instruct-4bit"
+label = "Qwen2.5 Coder 7B (MLX)"
+size_gb = 4.3
+min_ram_gb = 8
+tags = ["coding", "mlx"]
+categories = ["coding"]
+
+[[local]]
+ref = "omlx/gemma-4-e4b-it-4bit"
+label = "Gemma 4 E4B (MLX)"
+size_gb = 5.2
+min_ram_gb = 8
+tags = ["small", "general", "vision", "mlx"]
+categories = ["general", "vision"]
+
+[[local]]
+ref = "omlx/Qwen3.5-9B-4bit"
+label = "Qwen3.5 9B (MLX)"
+size_gb = 6.0
+min_ram_gb = 16
+tags = ["general", "mlx"]
+categories = ["general"]
+
+[[local]]
+ref = "omlx/Devstral-Small-2-24B-Instruct-2512-4bit"
+label = "Devstral Small 2 24B (MLX)"
+size_gb = 15.1
+min_ram_gb = 32
+tags = ["coding", "mlx"]
+categories = ["coding"]
+
+[[local]]
+ref = "omlx/Qwen3.8-27B-4bit"
+label = "Qwen3.8 27B (MLX)"
+size_gb = 16.1
+min_ram_gb = 32
+tags = ["general", "reasoning", "mlx"]
+categories = ["general", "reasoning"]
 
 [[hosted]]
 ref = "anthropic/claude-fable-5-1"

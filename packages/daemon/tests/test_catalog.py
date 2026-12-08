@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from golem.config import HOSTED_PROVIDERS
 from golem.models.catalog import (
     CATEGORIES,
@@ -54,7 +56,7 @@ def test_the_schema_check_names_what_is_wrong() -> None:
 
 
 def test_local_and_hosted_entries_share_one_file_without_mixing() -> None:
-    assert all(entry.ref.startswith("ollama/") for entry in load_local_catalog())
+    assert all(entry.ref.startswith(("ollama/", "omlx/")) for entry in load_local_catalog())
     assert not any(entry.ref.startswith("ollama/") for entry in load_hosted_catalog())
 
 
@@ -97,3 +99,28 @@ def test_a_hosted_entry_may_set_a_tier_and_a_wrong_one_is_a_problem() -> None:
     assert not any("openai/gpt" in line for line in hosted_problems([*good, ok]))
     bad = HostedEntry("openai/gpt-x", "G", "one line", ("general",), tier="cheap")  # type: ignore[arg-type]
     assert any("openai/gpt-x" in line and "tier" in line for line in hosted_problems([*good, bad]))
+
+
+def test_each_mlx_pick_has_a_label_a_size_and_no_starter_tag() -> None:
+    picks = [entry for entry in load_local_catalog() if entry.ref.startswith("omlx/")]
+    assert picks
+    for entry in picks:
+        assert entry.label and entry.size_gb > 0 and entry.min_ram_gb is not None
+        assert "starter" not in entry.tags
+        assert not entry.ref.removeprefix("omlx/").startswith("mlx-community/")
+
+
+def test_mlx_picks_show_only_where_oMLX_runs_and_come_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from golem.models import omlx
+    from golem.models.discovery import _for_this_mac  # pyright: ignore[reportPrivateUsage]
+
+    entries = load_local_catalog()
+    monkeypatch.setattr(omlx, "available", lambda: False)
+    assert not any(entry.ref.startswith("omlx/") for entry in _for_this_mac(entries))
+    monkeypatch.setattr(omlx, "available", lambda: True)
+    ordered = _for_this_mac(entries)
+    mlx = sum(entry.ref.startswith("omlx/") for entry in ordered)
+    assert mlx and all(entry.ref.startswith("omlx/") for entry in ordered[:mlx])
+    assert len(ordered) == len(entries)

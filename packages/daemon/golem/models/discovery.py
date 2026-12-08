@@ -263,6 +263,13 @@ class _ProviderResult:
     stray: bool = False
 
 
+def _for_this_mac(entries: list[CatalogEntry]) -> list[CatalogEntry]:
+    """The bundled picks that apply here: MLX picks only where oMLX runs, and first there."""
+    if omlx.available():
+        return sorted(entries, key=lambda entry: not entry.ref.startswith("omlx/"))
+    return [entry for entry in entries if not entry.ref.startswith("omlx/")]
+
+
 class ModelDiscovery:
     """Builds :class:`ModelListing` for ``model.list``.
 
@@ -314,7 +321,7 @@ class ModelDiscovery:
         self._ram_gb = ram_gb if ram_gb is not None or not detect_ram else hardware.total_ram_gb()
         self._budget = budget
         self._clock = clock
-        self._catalog = load_local_catalog() if catalog is None else catalog
+        self._catalog = _for_this_mac(load_local_catalog()) if catalog is None else catalog
         self._hosted = load_hosted_catalog() if hosted is None else hosted
         self._prices = prices.PriceBook.load(cache_dir) if price_book is None else price_book
         self._remote: dict[str, _Remote] = {}
@@ -860,7 +867,15 @@ class ModelDiscovery:
                     for entry in of_category
                     if entry.min_ram_gb is not None and entry.min_ram_gb <= ram
                 ]
-                fitting = sorted(fitting, key=lambda entry: (entry.min_ram_gb or 0, entry.size_gb))
+                # On a tie the MLX pick wins: it runs faster than the same model in Ollama.
+                fitting = sorted(
+                    fitting,
+                    key=lambda entry: (
+                        entry.min_ram_gb or 0,
+                        entry.size_gb,
+                        entry.ref.startswith("omlx/"),
+                    ),
+                )
                 fitting = fitting[-1:]
             for entry in fitting:
                 picks.setdefault(entry.ref, []).append(category)
