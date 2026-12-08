@@ -228,3 +228,40 @@ export const NOTICE_CHAT: Pick<ChatState, "messages" | "error" | "notice" | "not
   error: null,
   notice: null,
 };
+
+/** Claude Code's raw envelopes (a background task, a slash command) and a wordy three-column table. */
+export const CLAUDE_ENVELOPE_CHAT: Pick<ChatState, "messages" | "error" | "notice" | "notices"> = {
+  messages: [
+    { id: "cu1", role: "user", text: "<command-name>/rename</command-name>\n<command-message>rename</command-message>\n<command-args>ui polish</command-args>", streaming: false },
+    {
+      id: "cs1",
+      role: "assistant",
+      text: [
+        "Two agents are now building the next pair.",
+        "",
+        "| Ticket | What gets built | Notes |",
+        "| --- | --- | --- |",
+        "| #2397, daemon | Downloading MLX models through oMLX, with progress, cancel and retry. Also MLX-only search on Hugging Face. | The only PR allowed to change the protocol this round. Tests use a fake oMLX, so nothing is downloaded. |",
+        "| #2398, web | In Get models, a \"For: Ollama \\| oMLX\" switch. In the models table, an \"In memory\" column and pins. | It changes only the web app, not the protocol. |",
+      ].join("\n"),
+      streaming: false,
+      durationMs: 3200,
+    },
+    {
+      id: "cu2",
+      role: "user",
+      text: "<task-notification>\n<task-id>b45o3w29e</task-id>\n<tool-use-id>toolu_016FmKT9yBi9wVzvNr7UvtCa</tool-use-id>\n<output-file>/private/tmp/claude-502/tasks/b45o3w29e.output</output-file>\n<status>completed</status>\n<summary>Background command \"Rerun the Windows job on #2391 and wait\" completed (exit code 0)</summary>\n</task-notification>",
+      streaming: false,
+    },
+    { id: "cs2", role: "assistant", text: "**The rerun passed.** The failure was timing, not a bug.", streaming: false, durationMs: 1500 },
+    {
+      id: "cu3",
+      role: "user",
+      text: "<task-notification>\n<status>failed</status>\n<summary>Background command \"just check\" failed (exit code 1)</summary>\n</task-notification>\nWhy did it fail?",
+      streaming: false,
+    },
+  ] satisfies ChatMessage[],
+  notices: [],
+  error: null,
+  notice: null,
+};

@@ -31,6 +31,8 @@ import { TurnSources } from "./sources-list.tsx";
 import { redoTargets, useUndo } from "../workbench/undo.tsx";
 import { claudeOf, originWhen } from "../sessions/claude-session.ts";
 import { SourceIcon } from "../../ui/source-icon.tsx";
+import { type ClaudeNotice, parseUserText } from "./claude-notice.ts";
+import { Code } from "../../ui/code.tsx";
 
 function ToolResult({ tool }: { tool: ToolBlock }) {
   switch (tool.status) {
@@ -300,22 +302,56 @@ function golemState(steps: readonly ChatMessage[]): GolemState {
 export const UserMessage = memo(function UserMessage({ message }: { message: ChatMessage }) {
   const shown = useTimesShown();
   const time = shown ? formatClock(message.at) : "";
+  const { notices, text } = parseUserText(message.text);
+  const tasks = notices.filter((notice) => notice.kind === "task");
+  const commands = notices.filter((notice) => notice.kind === "command");
+  const bubble = text !== "" || message.skill !== undefined || notices.length === 0;
   return (
-    <article aria-label="You" className="flex max-w-xl flex-col items-end self-end">
-      <div className="min-w-0 rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat wrap-anywhere whitespace-pre-wrap">
-        {message.skill ? (
-          <span className="mb-1 block">
-            <span className="inline-block rounded-full bg-clay-soft px-2 py-0.5 text-meta text-clay-ink">
-              {message.skill.name}
-            </span>
-          </span>
-        ) : null}
-        {message.text}
-      </div>
-      {time ? <time dateTime={message.at} className="mt-1 text-meta text-muted">{time}</time> : null}
-    </article>
+    <>
+      {/* A background task finishing is the system talking, so it reads like golem's own notices. */}
+      {tasks.map((notice, index) => (
+        <TaskNoticeLine key={index} notice={notice} />
+      ))}
+      {!bubble && commands.length === 0 ? null : (
+        <article aria-label="You" className="flex max-w-xl flex-col items-end gap-1 self-end">
+          {commands.map((notice, index) => (
+            <Code key={index} tone="muted" className="rounded-full bg-slip px-2.5 py-0.5">
+              {notice.command}
+            </Code>
+          ))}
+          {!bubble ? null : (
+            <div className="min-w-0 rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat wrap-anywhere whitespace-pre-wrap">
+              {message.skill ? (
+                <span className="mb-1 block">
+                  <span className="inline-block rounded-full bg-clay-soft px-2 py-0.5 text-meta text-clay-ink">
+                    {message.skill.name}
+                  </span>
+                </span>
+              ) : null}
+              {text}
+            </div>
+          )}
+          {time ? <time dateTime={message.at} className="text-meta text-muted">{time}</time> : null}
+        </article>
+      )}
+    </>
   );
 });
+
+/** A Claude Code background task that finished, as one quiet line with its status dot. */
+function TaskNoticeLine({ notice }: { notice: Extract<ClaudeNotice, { kind: "task" }> }) {
+  const failed = /fail|error|kill/i.test(notice.status);
+  const done = /complete|success|done/i.test(notice.status);
+  return (
+    <p role="note" data-notice="task" title={notice.status} className="flex items-start gap-2 text-xs text-muted">
+      <span
+        aria-hidden="true"
+        className={cn("mt-[0.3rem] size-1.5 shrink-0 rounded-full", failed ? "bg-deny" : done ? "bg-allow" : "bg-faint")}
+      />
+      <span className="min-w-0 text-pretty">{notice.summary}</span>
+    </p>
+  );
+}
 
 /** The tools whose results are web pages. */
 const WEB_TOOLS: ReadonlySet<string> = new Set(["web_search", "web_fetch"]);
