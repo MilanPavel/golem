@@ -1,4 +1,4 @@
-# The Python daemon test files that run, and must pass, on Windows (the required `windows` CI job).
+# The Python daemon test files that run, and must pass, on Windows in the full suite (the `windows-full` workflow: push to main and nightly). Pull requests run the short windows-smoke.txt.
 # This list grows as Windows bugs are fixed: see the issue 8.3.2 "Windows: the rest of the daemon suite".
 # One path per line; blank lines and # lines are ignored.
 packages/daemon/tests/test_adapter.py

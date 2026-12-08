@@ -72,7 +72,7 @@ jobs:
           touches golem-image '^(packages/|skills/|packaging/docker/|scripts/(dist|package|version|smoke_dist|smoke_image)|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|\.github/(workflows/ci\.yml|actions/setup/))'
           touches desktop '^(apps/desktop/|\.github/workflows/ci\.yml$)'
           touches desktop-linux '^(apps/desktop/|scripts/package_app_linux\.sh$|\.github/workflows/ci\.yml$)'
-          touches windows '^(packages/(daemon|protocol|client|gateway|cli)/|\.github/windows-tests\.txt$|pyproject\.toml$|uv\.lock$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'
+          touches windows '^(packages/(daemon|protocol|client|gateway|cli)/|\.github/windows-(tests|smoke)\.txt$|pyproject\.toml$|uv\.lock$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'
 
   gen:
     needs: changes
@@ -408,20 +408,17 @@ jobs:
             echo "::endgroup::"
           done
 
-  # golem on Windows (ADR-067): the Python daemon test files listed in .github/windows-tests.txt (the
-  # list grows as Windows bugs are fixed), in shards like test-py, and the Node tests in `windows-js`.
-  # Part of the required check. Tests that need POSIX carry the `posix_only` marker and are skipped
-  # with their reason. The tests' short waits are scaled up (GOLEM_TEST_TIMEOUT_SCALE) for this slower runner.
+  # golem on Windows (ADR-067): the short Python set in .github/windows-smoke.txt (what differs on Windows:
+  # paths, transport, processes, file modes, time zones, the database, one chat round), and the Node tests
+  # in `windows-js`. Part of the required check. The whole daemon suite runs on push to main and nightly
+  # in windows-full.yml, and a failure there opens an issue instead of blocking pull requests. Tests that
+  # need POSIX carry the `posix_only` marker and are skipped with their reason. The tests' short waits are
+  # scaled up (GOLEM_TEST_TIMEOUT_SCALE) for this slower runner.
   windows:
     needs: changes
     if: needs.changes.outputs.windows == 'true'
-    name: windows (${{ matrix.shard }})
     runs-on: windows-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
+    timeout-minutes: 30
     env:
       GOLEM_TEST_TIMEOUT_SCALE: "5"
     steps:
@@ -454,10 +451,10 @@ jobs:
         shell: bash
         run: pnpm install --frozen-lockfile
 
-      - name: Python daemon tests
-        timeout-minutes: 30
+      - name: Python daemon smoke tests
+        timeout-minutes: 15
         shell: bash
-        run: uv run --no-sync pytest -p no:cacheprovider --maxfail=5 --shard=${{ matrix.shard }}/4 $(grep -vE '^(#|$)' .github/windows-tests.txt | tr '\n' ' ')
+        run: uv run --no-sync pytest -p no:cacheprovider --maxfail=5 $(grep -vE '^(#|$)' .github/windows-smoke.txt | tr '\n' ' ')
 
   # The Node tests on Windows, in a job of their own: they are quick, so a break shows up early.
   windows-js:

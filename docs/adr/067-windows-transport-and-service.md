@@ -50,4 +50,4 @@ On macOS and Linux the daemon listens on a Unix socket in `run/`, mode 0600, so 
 - Any process of the same user can read the token file and connect: the same trust as a Unix socket in the user's home. Another local user can reach the port but has no token.
 - A port is open on loopback while the daemon runs.
 - Nothing restarts a crashed daemon until the next `golem` or app start.
-- Run only on a CI runner so far, not on a real Windows machine. The CI job `windows` is part of the required check: the whole daemon suite runs there, minus the tests marked `posix_only`.
+- Run only on a CI runner so far, not on a real Windows machine. The CI job `windows` is part of the required check: it runs a short smoke set (`windows-smoke.txt`, about 200 tests). The whole daemon suite, minus the tests marked `posix_only`, runs on push to main and nightly (`windows-full.yml`), and a failure there opens or updates one issue.
