@@ -24,6 +24,7 @@
   --color-slip: light-dark(#ECE3D8, #2A221B);
   --color-golem-body: light-dark(#9C6B3C, #A8733F);
   --color-golem-eye: light-dark(#2A1408, #0E0704);
+  --color-golem-eye-lit: light-dark(#FFFFFF, #FFF8EE);
   --color-allow: light-dark(#3F7342, #86B57F);
   --color-allow-soft: light-dark(#DFEBDD, #1F2B1E);
   --color-deny: light-dark(#A8402F, #E58474);

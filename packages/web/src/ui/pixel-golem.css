@@ -12,8 +12,9 @@
   fill: var(--color-golem-eye);
 }
 
+/* The working golem's eyes light up white and pulse, so it stands out from the resting ones. */
 .pixel-golem[data-state="thinking"] .eye {
-  fill: var(--color-clay);
+  fill: var(--color-golem-eye-lit);
   animation: golem-glow 1.4s ease-in-out infinite;
 }
 

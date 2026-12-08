@@ -507,6 +507,7 @@ export type StrongerAction = { title: string; onClick: () => void };
 /** One run: one golem, each model step in order, one activity line for all their tools, and one footer once the run is done. */
 export function GolemTurn({
   steps,
+  latest = true,
   pendingId = null,
   thinkingShown,
   detail: detailOverride,
@@ -518,7 +519,7 @@ export function GolemTurn({
   stronger,
   batches,
   isLocal,
-}: { batches?: ChatState["batches"]; isLocal?: IsLocal; steps: readonly ChatMessage[]; pendingId?: string | null; thinkingShown?: boolean; detail?: Detail; plan?: PlanActions; checks?: ReturnType<typeof checksSummary> | null; notices?: readonly ChatNotice[]; routedNote?: string; undo?: TurnUndo; stronger?: StrongerAction }) {
+}: { batches?: ChatState["batches"]; isLocal?: IsLocal; steps: readonly ChatMessage[]; /** Only the newest turn's golem shows a live state; older ones rest. */ latest?: boolean; pendingId?: string | null; thinkingShown?: boolean; detail?: Detail; plan?: PlanActions; checks?: ReturnType<typeof checksSummary> | null; notices?: readonly ChatNotice[]; routedNote?: string; undo?: TurnUndo; stronger?: StrongerAction }) {
   const chosenDetail = useDetail();
   const detail = detailOverride ?? chosenDetail;
   const footerChoice = useFooter();
@@ -540,7 +541,7 @@ export function GolemTurn({
     : [];
   return (
     <article aria-label="golem" className="flex min-w-0 flex-col gap-2.5">
-      <PixelGolem state={golemState(steps)} size="sm" />
+      <PixelGolem state={latest ? golemState(steps) : "idle"} size="sm" />
       {steps.map((message) => (
         <Fragment key={message.id}>
           <GolemStep message={message} thinkingShown={thinkingShown} sources={sources} />
@@ -659,6 +660,7 @@ export function TranscriptMessages({ chat, thinkingShown, detail, waiting = null
           <QuestionContext.Provider key={turn.id} value={questionBefore(turns, index)}>
           <GolemTurn
             steps={turn.steps}
+            latest={index === turns.length - 1}
             pendingId={pendingId}
             thinkingShown={thinkingShown}
             detail={detail ?? chosenDetail}

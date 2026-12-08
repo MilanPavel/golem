@@ -723,3 +723,17 @@ test("Leave out what says nothing drops $0.00 on a local turn, and showing every
   turn([goodStep], { call });
   expect(screen.getByText(/\$0\.00/)).toBeTruthy();
 });
+
+test("only the newest turn's golem shows a live state; older ones rest", () => {
+  const { container } = render(
+    <TranscriptMessages
+      chat={chat([
+        answer({ id: "old", text: "", tools: [{ callId: "1", name: "run", args: {}, status: "waiting" }] }),
+        { id: "u", role: "user", text: "next", streaming: false },
+        answer({ id: "new", text: "Working", streaming: true }),
+      ])}
+    />,
+  );
+  const states = [...container.querySelectorAll("svg[data-state]")].map((svg) => svg.getAttribute("data-state"));
+  expect(states).toEqual(["idle", "thinking"]);
+});
