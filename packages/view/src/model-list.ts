@@ -1,4 +1,4 @@
-import type { ListedModel, ModelListResult } from "@golem/client";
+import type { EngineInfo, ListedModel, ModelListResult } from "@golem/client";
 
 import { namesModel } from "./first-run.ts";
 
@@ -259,6 +259,58 @@ export function statusLabel(model: ListedModel, missing: boolean): string {
     case "server_down":
       return "down";
   }
+}
+
+/** The title of the oMLX group in the terminal's model picker. */
+export const OMLX_GROUP = "On this Mac · oMLX";
+
+/** The oMLX entry of the listing when this Mac can run it, else null: Intel, Linux and a daemon that does not know oMLX get none. */
+export function omlxEngine(listing: ModelListResult | null): EngineInfo | null {
+  const found = listing?.setup.engines?.find((engine) => engine.id === "omlx");
+  return found?.available === true ? found : null;
+}
+
+/** The server line under the oMLX group: running, not running, or not installed. */
+export function omlxStatusLine(engine: EngineInfo): string {
+  if (engine.running) {
+    return engine.managed_by === "app" ? "oMLX · running (the oMLX app)" : "oMLX · running";
+  }
+  return engine.installed ? "oMLX · not running · Enter on a model starts it" : "oMLX · not installed · Enter on a model sets it up";
+}
+
+/** `in memory`, `pinned`, or nothing: what oMLX says of a model's place in memory. A pin wins. */
+export function omlxMemoryLabel(model: ListedModel): string {
+  if (model.pinned === true) {
+    return "pinned";
+  }
+  return model.in_memory === true ? "in memory" : "";
+}
+
+/**
+ * The picker's groups with the oMLX models in a group of their own, after the others, when this Mac
+ * can run oMLX. The group stays while it has no model, so its server line is there to read.
+ */
+export function pickerGroupsWithOmlx(listing: ModelListResult, query: string, category: Category | null = null): PickerGroup[] {
+  const groups = pickerGroups(listing, query, category);
+  if (omlxEngine(listing) === null) {
+    return groups;
+  }
+  const isOmlx = (model: ListedModel): boolean => model.provider === "omlx" && model.source !== "profile" && (model.profiles ?? []).length === 0;
+  const omlx = groups.flatMap((group) => group.models.filter(isOmlx));
+  const rest = groups
+    .map((group) => ({ ...group, models: group.models.filter((model) => !isOmlx(model)) }))
+    .filter((group) => group.models.length > 0);
+  if (omlx.length === 0 && (query.length > 0 || category !== null)) {
+    return rest;
+  }
+  const at = rest.findIndex((group) => !["Profiles", "Installed", "Download"].includes(group.title));
+  const placed = at < 0 ? rest.length : at;
+  return [...rest.slice(0, placed), { title: OMLX_GROUP, models: omlx }, ...rest.slice(placed)];
+}
+
+/** Every model the picker offers, in the order {@link pickerGroupsWithOmlx} shows them. */
+export function pickerModelsWithOmlx(listing: ModelListResult | null, query: string, category: Category | null = null): ListedModel[] {
+  return listing === null ? [] : pickerGroupsWithOmlx(listing, query, category).flatMap((group) => group.models);
 }
 
 function trim(value: number): string {

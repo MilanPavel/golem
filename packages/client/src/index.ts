@@ -331,7 +331,7 @@ export type { ConfigRouting } from "../../protocol/gen/config-routing.ts";
 export type { ModelRejection, ModelRoutedData } from "../../protocol/gen/model-routed-data.ts";
 export type { SessionSetRouteParams } from "../../protocol/gen/session-set-route-params.ts";
 export type { TraceRoute } from "../../protocol/gen/trace-route.ts";
-export type { ListedModel, ModelListResult } from "../../protocol/gen/model-list-result.ts";
+export type { EngineInfo, ListedModel, ModelListResult } from "../../protocol/gen/model-list-result.ts";
 export type { DirEntry, FsListDirsResult } from "../../protocol/gen/fs-list-dirs-result.ts";
 export type { FsChooseFolderResult } from "../../protocol/gen/fs-choose-folder-result.ts";
 export type { GitBranch, GitBranchesResult } from "../../protocol/gen/git-branches-result.ts";

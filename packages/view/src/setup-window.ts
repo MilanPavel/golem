@@ -12,7 +12,10 @@ import { firstRunChoice, hostedProviders, namesModel } from "./first-run.ts";
  * panel and goes back where it came from. The overview lists what is set up.
  * Nothing here draws: each panel gives lines, and each UI draws them its own way.
  */
-export type SetupPanel = "service" | "engine" | "ollama" | "provider" | "key" | "model" | "tools" | "ready";
+/** The engine that runs models on this Mac. */
+export type LocalEngine = "ollama" | "omlx";
+
+export type SetupPanel = "service" | "engine" | "which" | "ollama" | "omlx" | "provider" | "key" | "model" | "tools" | "ready";
 
 export type SetupStep = "Service" | "Engine" | "Model" | "Tools" | "Ready";
 
@@ -21,7 +24,9 @@ export const SETUP_STEPS: readonly SetupStep[] = ["Service", "Engine", "Model", 
 const STEP_OF: Record<SetupPanel, SetupStep> = {
   service: "Service",
   engine: "Engine",
+  which: "Engine",
   ollama: "Engine",
+  omlx: "Engine",
   provider: "Engine",
   key: "Engine",
   model: "Model",
@@ -48,6 +53,8 @@ export type SetupResult =
   | { kind: "done" }
   | { kind: "cancelled" }
   | { kind: "local" }
+  /** The "which engine?" question: the engine picked. */
+  | { kind: "engine"; engine: LocalEngine }
   | { kind: "key" }
   | { kind: "later" }
   | { kind: "provider"; provider: string }
@@ -58,6 +65,9 @@ export type SetupResult =
 /** What the navigation needs to know about golem as it is now. */
 export type SetupFacts = {
   ollamaRunning: boolean;
+  /** This Mac can run oMLX: the Engine panel asks which engine. */
+  omlxAvailable?: boolean;
+  omlxRunning?: boolean;
   /**
    * True when the user config has no `[mcp]` table, so there is something to offer. Left out,
    * it is false and Model goes straight to Ready.
@@ -136,7 +146,13 @@ function guidedNext(panel: SetupPanel, result: SetupResult, facts: SetupFacts): 
       if (result.kind === "key") {
         return "provider";
       }
+      return facts.omlxAvailable === true ? "which" : facts.ollamaRunning ? "model" : "ollama";
+    case "which":
+      if (result.kind === "engine" && result.engine === "omlx") {
+        return facts.omlxRunning === true ? "model" : "omlx";
+      }
       return facts.ollamaRunning ? "model" : "ollama";
+    case "omlx":
     case "ollama":
     case "key":
       return "model";
@@ -515,6 +531,7 @@ const PROVIDER_NAMES: Record<string, string> = {
   xai: "xAI",
   moonshot: "Moonshot",
   ollama: "Ollama",
+  omlx: "oMLX",
 };
 
 /** A provider as the screens name it. */
@@ -527,7 +544,7 @@ export function engineChoices(origin: SetupOrigin, listing: ModelListResult | nu
   const hosted = listing === null ? [] : hostedProviders(listing).map(providerName);
   const names = hosted.length === 0 ? "a hosted provider" : hosted.slice(0, 4).join(", ") + (hosted.length > 4 ? "…" : "");
   const choices: Choice<EngineChoice>[] = [
-    { id: "local", label: "On this Mac", detail: "private, free · uses Ollama" },
+    { id: "local", label: "On this Mac", detail: listing?.setup.engines?.some((engine) => engine.id === "omlx" && engine.available) === true ? "private, free · Ollama or oMLX" : "private, free · uses Ollama" },
     { id: "key", label: "With an API key", detail: names },
   ];
   if (origin !== "send") {
