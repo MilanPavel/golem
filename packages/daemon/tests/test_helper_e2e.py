@@ -27,6 +27,7 @@ from test_helper_restart import (  # pyright: ignore
     _Setup,
     _tool_results,
 )
+from timeouts import scaled
 
 from golem.sessions import manager as manager_module
 from golem.sessions.recovery import recover_runs
@@ -138,7 +139,7 @@ async def test_the_lead_has_started_and_ended_and_a_restart_in_the_middle_resume
     before = _chat(database, [_delegate("hang")], setup, project, tmp_path)
     lead = await before.lead(project)
     await before.manager.send(lead, "go")
-    await asyncio.wait_for(before.model.waiting.wait(), 5)
+    await asyncio.wait_for(before.model.waiting.wait(), scaled(5))
     await before.until(lead, "helper.wait")
     (helper,) = await before.records.open_helpers(lead)
     assert "helper.ended" not in _kinds(await before.stored(lead))
@@ -168,7 +169,7 @@ async def test_a_helper_resumed_after_a_restart_is_still_stopped_by_time(
     before = _chat(database, [_delegate("hang")], setup, project, tmp_path)
     lead = await before.lead(project)
     await before.manager.send(lead, "go")
-    await asyncio.wait_for(before.model.waiting.wait(), 5)
+    await asyncio.wait_for(before.model.waiting.wait(), scaled(5))
     await before.until(lead, "helper.wait")
     (helper,) = await before.records.open_helpers(lead)
 

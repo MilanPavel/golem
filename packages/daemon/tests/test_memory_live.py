@@ -37,6 +37,7 @@ from test_step_up import (
 from test_step_up import (
     _router as _scripted_router,
 )
+from timeouts import scaled
 
 from golem.config import ContextSettings, GolemSettings, MemorySettings
 from golem.graphs.chat import ChatRuntime, open_chat
@@ -599,7 +600,7 @@ async def test_a_helper_resumed_after_a_restart_has_neither_memory_tool(
         before.manager.memory = service
         lead = await before.lead(project)
         await before.manager.send(lead, "go")
-        await asyncio.wait_for(before.model.waiting.wait(), 5)
+        await asyncio.wait_for(before.model.waiting.wait(), scaled(5))
         await before.until(lead, "helper.wait")
         after = _Chat(
             database,

@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import x25519
 from test_devices import new_key
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
+from timeouts import scaled
 
 from golem.relay_keys import SIGN_PREFIX, b64, device_id, unb64, verify
 from golem.secrets import MemorySecrets
@@ -228,7 +229,7 @@ async def test_a_call_from_a_revoked_device_is_refused_and_its_connection_closed
         rpc_result(await client.call("hello", HELLO))
         # The registry closes the connection of a device the moment it is revoked.
         await devices.revoke(device.id, AT)
-        await asyncio.wait_for(client._pump, 2)  # pyright: ignore[reportPrivateUsage]
+        await asyncio.wait_for(client._pump, scaled(2))  # pyright: ignore[reportPrivateUsage]
         # Another client is not touched.
         assert rpc_result(await other.call("ping", {"nonce": "y"}))["nonce"] == "y"
     finally:
@@ -252,7 +253,7 @@ async def test_every_call_of_a_revoked_device_is_refused_even_if_it_was_still_op
             "approval.respond", {"session_id": "s", "call_id": "c", "decision": "allow"}
         )
         assert error_code(refused) == DEVICE_REFUSED
-        await asyncio.wait_for(client._pump, 2)  # pyright: ignore[reportPrivateUsage]
+        await asyncio.wait_for(client._pump, scaled(2))  # pyright: ignore[reportPrivateUsage]
     finally:
         await client.close()
 

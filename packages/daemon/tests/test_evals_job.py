@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 from fakes import ToolCallingChatModel
 from test_server import HELLO, RpcClient, rpc_result, start_daemon, stop_daemon
+from timeouts import scaled
 
 from golem.config import DelegateSettings
 from golem.evals.helpers import (
@@ -363,7 +364,7 @@ async def test_low_memory_in_the_middle_of_a_run_stops_the_measurement(tmp_path:
     started = await jobs.start(["local-32k"])
     await driver.began.wait()
     mac.low = True
-    await asyncio.wait_for(jobs.wait(), 5)
+    await asyncio.wait_for(jobs.wait(), scaled(5))
     got = jobs.get(started)
     assert got is not None and got.state == "stopped"
     assert got.stop_reason == "The Mac is running low on memory."

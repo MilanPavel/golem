@@ -11,6 +11,7 @@ from typing import Any, cast
 from fakes import GatedChatModel, ScriptedChatModel, ToolCallingChatModel
 from langchain_core.language_models import BaseChatModel
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
+from timeouts import scaled
 
 from golem.config import GolemSettings
 from golem.data.section import HEADING as DATA_HEADING
@@ -1060,7 +1061,7 @@ async def test_daemon_shutdown_stops_the_daemon_without_a_signal(short_home: Pat
         status = rpc_result(await client.call("daemon.status"))
         assert status["sandbox"] in ("sandbox-exec", "none")
         assert rpc_result(await client.call("daemon.shutdown")) == {"draining": True}
-        await asyncio.wait_for(task, timeout=10)
+        await asyncio.wait_for(task, timeout=scaled(10))
     finally:
         await client.close()
         await stop_daemon(app, task)

@@ -12,6 +12,7 @@ from typing import Any, cast
 
 import pytest
 from pydantic import BaseModel
+from timeouts import scaled
 
 from golem.server.dispatcher import ASK_CANCELLED, RequestContext, RpcCallError
 from golem.server.workflows import workflow_propose, workflow_propose_cancel
@@ -225,7 +226,7 @@ async def test_stop_cancels_the_model_call_and_the_request_fails_as_cancelled(
     asking = asyncio.ensure_future(
         workflow_propose(ctx, WorkflowProposeParams(id="w1", code=OLD, ask="x", ask_id="a2"))
     )
-    await asyncio.wait_for(llm.started.wait(), 2)
+    await asyncio.wait_for(llm.started.wait(), scaled(2))
     stopped = await workflow_propose_cancel(ctx, WorkflowProposeCancelParams(ask_id="a2"))
     assert stopped.cancelled is True
     with pytest.raises(RpcCallError) as caught:
@@ -248,7 +249,7 @@ async def test_a_request_that_is_dropped_stops_the_model_call_too(
             "a3", lambda say: service.propose_code(cast(Any, entry), OLD, "x", None, say)
         )
     )
-    await asyncio.wait_for(llm.started.wait(), 2)
+    await asyncio.wait_for(llm.started.wait(), scaled(2))
     asking.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asking

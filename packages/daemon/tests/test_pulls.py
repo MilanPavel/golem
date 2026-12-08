@@ -12,6 +12,7 @@ import httpx
 import pytest
 from pydantic import BaseModel
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
+from timeouts import scaled
 
 from golem.config import GolemSettings
 from golem.models import registry
@@ -210,7 +211,7 @@ async def test_wait_returns_when_the_pull_lands_or_none_runs(tmp_path: Path) -> 
     await asyncio.sleep(0.05)
     assert not waiter.done()
     gate.set()
-    await asyncio.wait_for(waiter, 2)
+    await asyncio.wait_for(waiter, scaled(2))
     await manager.aclose()
 
 

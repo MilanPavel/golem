@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from pydantic import BaseModel
+from timeouts import scaled
 
 from golem.store.database import Database
 from golem.store.workflow_runs import WorkflowRuns
@@ -117,7 +118,7 @@ async def test_a_run_stopped_after_step_two_continues_with_step_three(
     first = service(tmp_path, store, Sent())
     run_id = await new_run(store, path)
     first.launch(run_id)
-    await asyncio.wait_for(calls.reached.wait(), 5)
+    await asyncio.wait_for(calls.reached.wait(), scaled(5))
     await first.aclose()
     run = await store.get_run(run_id)
     assert run is not None and run.status == "running"
@@ -261,7 +262,7 @@ async def test_resume_refuses_a_run_in_flight_done_or_unknown(
     svc = service(tmp_path, store, Sent())
     run_id = await new_run(store, path)
     svc.launch(run_id)
-    await asyncio.wait_for(calls.reached.wait(), 5)
+    await asyncio.wait_for(calls.reached.wait(), scaled(5))
     with pytest.raises(ResumeError, match="already running"):
         await svc.resume(run_id)
     calls.gate.set()

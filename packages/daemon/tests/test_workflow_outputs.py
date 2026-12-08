@@ -13,6 +13,7 @@ from typing import Any, cast
 
 import pytest
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
+from timeouts import scaled
 
 from golem.server.dispatcher import INVALID_PARAMS
 from golem.store.database import Database
@@ -116,7 +117,7 @@ async def test_outputs_survive_a_restart_and_a_resume_does_not_repeat_them(
         store = WorkflowRuns(db)
         run_id = await new_run(store, path)
         task = asyncio.create_task(WorkflowEngine(store).execute(run_id))
-        await asyncio.wait_for(calls.reached.wait(), 5)
+        await asyncio.wait_for(calls.reached.wait(), scaled(5))
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task

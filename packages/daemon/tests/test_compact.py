@@ -19,6 +19,7 @@ from test_context_summary import (
     _Summing,
 )
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
+from timeouts import scaled
 
 from golem.config import ContextSettings
 from golem.graphs.adapter import message_text
@@ -153,7 +154,7 @@ async def test_a_session_with_a_run_in_flight_is_busy(database: Database) -> Non
     )
     session_id = await manager.create(None)
     await manager.send(session_id, "hello")
-    await asyncio.wait_for(model.started.wait(), 5)
+    await asyncio.wait_for(model.started.wait(), scaled(5))
 
     with pytest.raises(SessionBusyError):
         await manager.compact(session_id, "clear", None)

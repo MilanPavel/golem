@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from test_server import HELLO, RpcClient, rpc_result, start_daemon, stop_daemon
+from timeouts import scaled
 
 from golem.lock import DaemonAlreadyRunning, DaemonLock
 from golem.paths import resolve_paths
@@ -167,7 +168,7 @@ async def test_the_daemon_serves_over_the_loopback_transport(short_home: Path) -
             try:
                 assert "result" in await client.call("hello", HELLO)
                 assert rpc_result(await client.call("daemon.shutdown")) == {"draining": True}
-                await asyncio.wait_for(task, timeout=10)
+                await asyncio.wait_for(task, timeout=scaled(10))
             finally:
                 await client.close()
             assert not app.paths.socket_path.exists()

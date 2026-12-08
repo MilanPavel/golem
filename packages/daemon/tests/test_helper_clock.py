@@ -10,6 +10,7 @@ import pytest
 from fakes import GatedChatModel
 from langgraph.checkpoint.memory import InMemorySaver
 from test_dispatcher_wiring import _dispatcher, _started, _until  # pyright: ignore
+from timeouts import scaled
 
 from golem.config import GolemSettings
 from golem.graphs.chat import open_chat
@@ -302,7 +303,7 @@ async def test_a_helper_that_waited_40_seconds_for_you_is_not_stopped_at_20_seco
     # It has worked 1 s before the question and 4 s since.
     assert timer.asked[-1] == pytest.approx(15)
     await timer.step(60.5)
-    await asyncio.wait_for(timer.task, 3)
+    await asyncio.wait_for(timer.task, scaled(3))
     assert timer.stopped == ["h1"]
 
 
@@ -314,7 +315,7 @@ async def test_a_helper_is_stopped_once_it_has_worked_the_limit(
     await timer.first()
     assert timer.asked == [pytest.approx(15)]
     await timer.step(20)
-    await asyncio.wait_for(timer.task, 3)
+    await asyncio.wait_for(timer.task, scaled(3))
     assert timer.stopped == ["h1"]
 
 
@@ -363,5 +364,5 @@ async def test_a_timer_armed_after_a_restart_counts_the_time_worked_and_not_the_
     # 10 s of the first run and 3 s of the second are worked: 7 s are left.
     assert timer.asked == [pytest.approx(7)]
     await timer.step(210)
-    await asyncio.wait_for(timer.task, 3)
+    await asyncio.wait_for(timer.task, scaled(3))
     assert timer.stopped == ["h1"]

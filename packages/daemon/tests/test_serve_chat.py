@@ -15,6 +15,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 from test_modes import serve_home
 from test_server import RpcClient, error_code, rpc_result, start_daemon, stop_daemon
+from timeouts import scaled
 
 from golem.config import GolemSettings
 from golem.models.router import CALL_OPTION, ModelRouter
@@ -430,7 +431,7 @@ async def test_a_caller_that_hangs_up_cancels_the_turn(short_home: Path) -> None
         pending = asyncio.ensure_future(
             peer.call("serve.chat.run", _chat([("user", "hi")]), timeout=30)
         )
-        await asyncio.wait_for(model.started.wait(), timeout=5)
+        await asyncio.wait_for(model.started.wait(), timeout=scaled(5))
         await peer.close()
         pending.cancel()
         listed = rpc_result(await owner.call("session.list", {"limit": 10, "principal": "u1"}))
