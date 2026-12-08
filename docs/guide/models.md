@@ -35,6 +35,26 @@ A local model runs in [Ollama](https://ollama.com), on your Mac. It's free, it n
 - **golem starts Ollama** when a local model needs it, and stops it after 30 minutes unused. Its log is `~/.golem/logs/ollama.log`.
 - **Your own Ollama wins.** If you run Ollama yourself, for example with `brew services start ollama`, golem uses that one and never stops it.
 
+### oMLX, a second engine for Apple silicon
+
+[oMLX](https://omlx.ai) runs MLX models on the chip of a Mac with Apple silicon and macOS 15 or later. It can answer several chats at once, and it keeps long chats ready on disk. It is free and local, like Ollama, and a chat on it works the same way: the model shows as `omlx/<name>`. On any other computer golem does not offer it and uses Ollama.
+
+- **Install.** Settings › Models › **oMLX** has **Install oMLX**, which runs `brew install jundot/omlx/omlx`. Without Homebrew, get the app at omlx.ai, and golem goes on when it appears. In the terminal, `/setup` asks which engine you want and does the same.
+- **Start.** golem starts `omlx serve` when a chat needs an oMLX model and nothing answers on its port, and stops it after 30 idle minutes. A server you started yourself, or the oMLX menu bar app, is used as it is and never stopped. **Start oMLX** starts it by hand. With `[omlx] start = "manual"` golem never starts it.
+- **Pick and download models.** **Get models** has a switch, **For: Ollama | oMLX**. For oMLX the first tab is golem's MLX picks for this Mac, and the second searches Hugging Face for MLX repos, `mlx-community` first. A download is oMLX's own and keeps going when you leave the page, with its bar in the tray. In the terminal, `/model` lists oMLX models in a group of their own, and `/setup` offers oMLX as an engine.
+- **In memory and pinned.** The models table shows which models are **In memory** and how much memory they use. **Keep in memory** pins a model, so oMLX loads it at its start and does not drop it for another. Unpin it, or unload the model, to give the memory back.
+- **Downloads, pins and deletes need oMLX's admin access.** Chat and the model list work on a loopback server with no key. The admin calls (download, pin, delete) need either oMLX's **main API key**, set in `[omlx] api_key_env` as the name of an environment variable that holds it (a sub key is refused), or **skip API key verification** turned on in oMLX's own settings on this Mac. golem says which one is missing, and never stores the key in `config.toml`.
+- **Local only.** An oMLX model runs on this Mac, so it works in a folder marked `[routing] local_only = true` and under `local` routing, like an Ollama model. A server at another address does not count as local.
+
+```toml
+[omlx]
+base_url = "http://127.0.0.1:8000/v1"   # where oMLX answers
+port = 8000                              # the port golem starts it on
+api_key_env = "OMLX_API_KEY"             # optional: the variable that holds the main key
+start = "auto"                           # "manual": never start it
+idle_stop_minutes = 30                   # 0 keeps a server golem started running
+```
+
 ### The window golem picks
 
 Ollama reloads a model whenever a request asks for another context window, and its own default window can be small. So golem picks one window for each local model and sends it on every call. It is based on the model's size and maximum and your Mac's memory, and a model that does not fit on the GPU at that size is stepped down once, and golem remembers it. It can be below Ollama's default on a Mac with 48 GiB or more, because a very large window costs a lot of memory. To choose yourself, use Settings › Context in the web UI, or set `[context] window` to a number, or to `"ollama"` to send no window at all and get what Ollama does without golem. A `num_ctx` you set for the model or a chat always wins. golem does not read `OLLAMA_NUM_PARALLEL`, which multiplies the memory a window takes, so keep it at 1 or set the window yourself. See [Settings](./settings.md#context).
@@ -58,6 +78,7 @@ In the chat, `/login` opens the key panel: pick the provider, then paste the key
 | Provider | What you need |
 |---|---|
 | `ollama` | The app running on your Mac. No key |
+| `omlx` | The oMLX server on your Mac. No key on this Mac; the main key for downloads, pins and deletes when oMLX asks for one |
 | `anthropic`, `openai`, `google`, `deepseek`, `xai`, `moonshot` | An API key |
 
 An environment variable such as `ANTHROPIC_API_KEY` wins over the Keychain, which helps in scripts.
@@ -163,8 +184,9 @@ All settings live in `~/.golem/config.toml`. `golem config show` prints the ones
 |---|---|---|
 | `default_model` | picked on first start | A profile name, or a `provider/model-id` |
 | `[models.<name>]` | none | `model`, optional `ctx`, optional `price = { input = 3.0, output = 15.0 }` in USD per million tokens |
-| `[providers.<name>]` | built-in | `kind` (`anthropic`, `openai`, `google`, `xai`, `ollama`, `openai_compat`), `base_url`, `api_key_env` |
+| `[providers.<name>]` | built-in | `kind` (`anthropic`, `openai`, `google`, `xai`, `ollama`, `omlx`, `openai_compat`), `base_url`, `api_key_env` |
 | `[ollama]` | | `start = true` lets golem start a local Ollama, `idle_stop_minutes = 30` stops the one it started (0 never) |
+| `[omlx]` | | `base_url`, `port`, `api_key_env`, `start = "auto"` or `"manual"`, `idle_stop_minutes = 30` (0 never). See [oMLX](#omlx-a-second-engine-for-apple-silicon) |
 | `session_titles` | `true` | Name each chat after its first answer, with one extra model call |
 | `log_level` | `INFO` | `DEBUG`, `INFO`, `WARNING`, or `ERROR` |
 | `[shell]` | | `network = false`, `writable = []`, `timeout_seconds = 120` |
