@@ -95,6 +95,18 @@ import {
   modelPullFailed,
   modelSelected,
   OLLAMA_DOWNLOAD_URL,
+  OMLX_SITE,
+  omlxAtOpen,
+  omlxInstallEnded,
+  omlxLines,
+  pressOmlx,
+  pressWhich,
+  whichLines,
+  whichSelected,
+  asksWhichEngine,
+  omlxEngine,
+  type LocalEngine,
+  type OmlxState,
   ollamaAtOpen,
   ollamaInstallEnded,
   ollamaLines,
@@ -637,6 +649,10 @@ type SetupUi = {
   /** The Quit setup? question, with its selection, or null. */
   quit: number | null;
   ollama: OllamaState;
+  /** The which-engine question's selection, the engine it picked, and the oMLX panel. */
+  which: number;
+  localEngine: LocalEngine;
+  omlx: OmlxState;
   model: ModelPanelState;
   /** The Provider panel's selection, and the provider the Key panel is for. */
   provider: number;
@@ -2091,6 +2107,7 @@ export function App({
     (setup.service.phase === "starting" ||
       setup.service.phase === "running" ||
       (setup.window.view === "panel" && setup.window.panel === "ollama" && ["installing", "starting", "waiting"].includes(setup.ollama.phase)) ||
+      (setup.window.view === "panel" && setup.window.panel === "omlx" && ["installing", "starting", "waiting"].includes(setup.omlx.phase)) ||
       (setup.window.view === "panel" && setup.window.panel === "model" && setup.model.phase === "downloading") ||
       (setup.window.view === "panel" && setup.window.panel === "key" && (setup.key.phase === "checking" || setup.key.phase === "works")) ||
       (setup.window.view === "panel" && setup.window.panel === "tools" && setup.tools.state?.phase === "run") ||
@@ -2153,6 +2170,28 @@ export function App({
     }, 3_000);
     return () => clearInterval(timer);
   }, [waitingForOllama]);
+
+  // From omlx.ai, golem goes on by itself once oMLX is on this Mac.
+  const waitingForOmlx = setup?.window.view === "panel" && setup.window.panel === "omlx" && setup.omlx.phase === "waiting";
+  useEffect(() => {
+    if (!waitingForOmlx) {
+      return;
+    }
+    const timer = setInterval(() => {
+      void client.listModels(true).then(
+        (listed) => {
+          listingRef.current = listed;
+          setListing(listed);
+          const ui = setupRef.current;
+          if (omlxEngine(listed)?.installed === true && ui !== null && ui.omlx.phase === "waiting") {
+            startOmlxNow();
+          }
+        },
+        () => undefined,
+      );
+    }, 3_000);
+    return () => clearInterval(timer);
+  }, [waitingForOmlx]);
 
   useEffect(() => {
     if (uptimeRefresh === null) {
@@ -3322,6 +3361,9 @@ export function App({
       tools: newToolsUi(),
       toolsRan: [],
       ollama: { phase: "missing", selected: 0, note: null },
+      which: whichSelected(listingRef.current),
+      localEngine: "ollama",
+      omlx: { phase: "missing", selected: 0, note: null },
       model: START_MODEL_PANEL,
       scope: { kind: "local" },
       provider: 0,
@@ -3361,7 +3403,13 @@ export function App({
   }
 
   function setupFacts(): SetupFacts {
-    return { ollamaRunning: listingRef.current?.setup.ollama_running === true, mcpEmpty: mcpFactsRef.current.empty };
+    const omlx = omlxEngine(listingRef.current);
+    return {
+      ollamaRunning: listingRef.current?.setup.ollama_running === true,
+      omlxAvailable: asksWhichEngine(listingRef.current),
+      omlxRunning: omlx?.running === true,
+      mcpEmpty: mcpFactsRef.current.empty,
+    };
   }
 
   /**
@@ -3428,7 +3476,25 @@ export function App({
     if (window.panel === "engine") {
       moved.engine = engineSelected(listingRef.current);
     }
+    if (window.panel === "which") {
+      moved.which = whichSelected(listingRef.current);
+    }
+    if (window.panel === "omlx") {
+      const opened = omlxAtOpen(listingRef.current, Date.now());
+      if (opened === "running") {
+        goSetup(advance(window, { kind: "done" }, setupFacts()), { ...moved, localEngine: "omlx" });
+        return;
+      }
+      moved.omlx = opened;
+      moved.localEngine = "omlx";
+      showSetup(moved);
+      if (opened.phase === "starting") {
+        startOmlxNow();
+      }
+      return;
+    }
     if (window.panel === "ollama") {
+      moved.localEngine = "ollama";
       const opened = ollamaAtOpen(listingRef.current, Date.now());
       if (opened === "running") {
         goSetup(advance(window, { kind: "done" }, setupFacts()), moved);
@@ -3444,7 +3510,7 @@ export function App({
     if (window.panel === "model") {
       moved.scope = moved.path === "key" && moved.hosted !== null && window.mode === "guided"
         ? { kind: "provider", provider: moved.hosted }
-        : modelScope(window);
+        : modelScope(window, moved.localEngine);
       const listing = listingRef.current;
       const selected = listing === null ? 0 : modelSelected(modelChoices(listing, moved.scope, false));
       moved.model = { phase: "pick", selected, all: false };
@@ -3758,9 +3824,9 @@ export function App({
   }
 
   /** Guided mode offers this Mac's models. Alone it offers every engine's, or names a default that is gone. */
-  function modelScope(window: SetupWindow & { view: "panel" }): ModelScope {
+  function modelScope(window: SetupWindow & { view: "panel" }, engine: LocalEngine = "ollama"): ModelScope {
     if (window.mode === "guided") {
-      return { kind: "local" };
+      return { kind: "local", engine };
     }
     const listing = listingRef.current;
     if (window.origin === "start" && listing !== null && listing.default !== null && defaultGone(listing)) {
@@ -3803,6 +3869,9 @@ export function App({
   function installOllamaHere(): void {
     let tail: InstallTail = { last: "", partial: "" };
     const stop = client.onOllamaInstall((update) => {
+      if (update.kind === "done" && update.done.engine === "omlx") {
+        return;
+      }
       const event = installEventOf(update);
       if (event.kind === "output") {
         tail = appendInstallOutput(tail, event.text);
@@ -3849,6 +3918,100 @@ export function App({
         break;
       case "cancel":
         void client.cancelOllamaInstall().catch(() => undefined);
+        break;
+      case "back":
+        goSetup(advance(window, { kind: "cancelled" }, setupFacts()), ui);
+        break;
+      case "none":
+        break;
+    }
+  }
+
+  function onWhichKey(ui: SetupUi, window: SetupWindow & { view: "panel" }, key: SetupKey): void {
+    if (key !== "up" && key !== "down" && key !== "enter" && key !== "back") {
+      return;
+    }
+    const pressed = pressWhich(listingRef.current, ui.which, key);
+    if (pressed.back) {
+      goSetup(advance(window, { kind: "cancelled" }, setupFacts()), ui);
+    } else if (pressed.engine !== null) {
+      goSetup(advance(window, { kind: "engine", engine: pressed.engine }, setupFacts()), { ...ui, which: pressed.selected, localEngine: pressed.engine });
+    } else {
+      showSetup({ ...ui, which: pressed.selected });
+    }
+  }
+
+  /** Start oMLX, list the models again, and go on to the Model panel. */
+  function startOmlxNow(): void {
+    updateSetup((ui) => ({ ...ui, omlx: { phase: "starting", since: Date.now(), installed: ui.omlx.phase === "starting" && ui.omlx.installed } }));
+    void client
+      .startEngine("omlx")
+      .then(async (result) => {
+        if (!result.running) {
+          throw new Error("oMLX didn't start");
+        }
+        const listed = await client.listModels(true);
+        listingRef.current = listed;
+        setListing(listed);
+        setChat((current) => providersUp(current, listed.providers));
+        const ui = setupRef.current;
+        if (ui !== null && ui.window.view === "panel" && ui.window.panel === "omlx") {
+          goSetup(advance(ui.window, { kind: "done" }, setupFacts()), ui);
+        }
+      })
+      .catch((error: unknown) => {
+        updateSetup((ui) => ({ ...ui, omlx: { phase: "failed", reason: messageOf(error), selected: 0 } }));
+      });
+  }
+
+  /** The daemon installs oMLX with Homebrew; its output reaches every window. */
+  function installOmlxHere(): void {
+    let tail: InstallTail = { last: "", partial: "" };
+    const stop = client.onOllamaInstall((update) => {
+      if (update.kind === "done" && update.done.engine !== "omlx") {
+        return;
+      }
+      const event = installEventOf(update);
+      if (event.kind === "output") {
+        tail = appendInstallOutput(tail, event.text);
+        const last = tail.last;
+        updateSetup((ui) => (ui.omlx.phase === "installing" ? { ...ui, omlx: { ...ui.omlx, last } } : ui));
+        return;
+      }
+      stop();
+      const outcome = event.kind === "error" ? "failed" : event.stopped ? "stopped" : event.code === 0 ? "installed" : "failed";
+      const reason = event.kind === "error" ? event.message : tail.last.length > 0 ? tail.last : "brew install jundot/omlx/omlx failed";
+      updateSetup((ui) => ({ ...ui, omlx: omlxInstallEnded(ui.omlx, outcome, reason, Date.now()) }));
+      if (outcome === "installed") {
+        startOmlxNow();
+      }
+    });
+    client.installEngine("omlx").catch((error: unknown) => {
+      stop();
+      if (error instanceof RpcError && error.code === OLLAMA_FAILED && error.data?.["no_brew"] === true) {
+        updateSetup((ui) => ({ ...ui, omlx: omlxInstallEnded(ui.omlx, "no_brew", "", Date.now()) }));
+        launch(openProgram(OMLX_SITE));
+        return;
+      }
+      updateSetup((ui) => ({ ...ui, omlx: omlxInstallEnded(ui.omlx, "failed", messageOf(error), Date.now()) }));
+    });
+  }
+
+  function onOmlxKey(ui: SetupUi, window: SetupWindow & { view: "panel" }, key: SetupKey): void {
+    if (key !== "up" && key !== "down" && key !== "enter" && key !== "back") {
+      return;
+    }
+    const pressed = pressOmlx(ui.omlx, key, Date.now());
+    showSetup({ ...ui, omlx: pressed.state });
+    switch (pressed.effect.kind) {
+      case "install":
+        installOmlxHere();
+        break;
+      case "website":
+        launch(openProgram(OMLX_SITE));
+        break;
+      case "cancel":
+        void client.cancelEngineInstall("omlx").catch(() => undefined);
         break;
       case "back":
         goSetup(advance(window, { kind: "cancelled" }, setupFacts()), ui);
@@ -4012,7 +4175,7 @@ export function App({
     if (ui === null || ui.window.view !== "panel") {
       return;
     }
-    const engine = provider === "ollama" ? "Ollama on this Mac" : provider === null ? "" : `${providerName(provider)} with an API key`;
+    const engine = provider === "ollama" ? "Ollama on this Mac" : provider === "omlx" ? "oMLX on this Mac" : provider === null ? "" : `${providerName(provider)} with an API key`;
     const ready = { engine, model: `${label} · saved as default` };
     const asModel: SetupWindow = { ...ui.window, panel: "model" };
     // Back on the overview, it says what changed.
@@ -4111,6 +4274,10 @@ export function App({
       onServiceKey(ui, key);
     } else if (ui.window.panel === "engine") {
       onEngineKey(ui, ui.window, key);
+    } else if (ui.window.panel === "which") {
+      onWhichKey(ui, ui.window, key);
+    } else if (ui.window.panel === "omlx") {
+      onOmlxKey(ui, ui.window, key);
     } else if (ui.window.panel === "ollama") {
       onOllamaKey(ui, ui.window, key);
     } else if (ui.window.panel === "model") {
@@ -4279,6 +4446,20 @@ export function App({
       }
       case "engine":
         return { lines: engineLines(ui.window.origin, listingRef.current, ui.engine), screen: "engine" };
+      case "which":
+        return { lines: whichLines(listingRef.current, ui.which), screen: "provider" };
+      case "omlx":
+        return {
+          lines: omlxLines(ui.omlx, now),
+          screen:
+            ui.omlx.phase === "installing"
+              ? "ollama-installing"
+              : ui.omlx.phase === "waiting"
+                ? "ollama-waiting"
+                : ui.omlx.phase === "starting"
+                  ? "service-wait"
+                  : "ollama-ask",
+        };
       case "ollama":
         return {
           lines: ollamaLines(ui.ollama, now),
@@ -5758,6 +5939,23 @@ export function App({
       startPull(action.ref, action.use, action.setDefault);
     } else if (action.kind === "install") {
       startInstall(action.ref, action.setDefault);
+    } else if (action.kind === "setup-omlx") {
+      openSetup(single("omlx", "chat"));
+    } else if (action.kind === "start-omlx") {
+      setChat((current) => ({ ...current, notice: "starting oMLX…" }));
+      void client.startEngine("omlx").then(
+        (result) => {
+          if (!result.running) {
+            setChat((current) => ({ ...current, notice: "golem can't start oMLX now. Its start setting may be off." }));
+            return;
+          }
+          loadModels(true);
+          chooseModel(action.model, action.name, action.setDefault);
+        },
+        (error: unknown) => {
+          setChat((current) => ({ ...current, error: messageOf(error) }));
+        },
+      );
     } else if (action.kind === "cancel-pull") {
       void client.cancelPull(action.ref).catch((error: unknown) => {
         setChat((current) => ({ ...current, error: messageOf(error) }));

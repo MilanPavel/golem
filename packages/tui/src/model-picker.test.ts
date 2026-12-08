@@ -70,6 +70,44 @@ function keyed(state: PickerState, ...presses: Press[]): PickerState {
   return current;
 }
 
+function withOmlx(engine: { installed: boolean; running: boolean }, models: ListedModel[]): ModelListResult {
+  return {
+    ...LISTING,
+    models: [...LISTING.models, ...models],
+    setup: { ...LISTING.setup, engines: [{ id: "omlx", available: true, ...engine }] },
+  };
+}
+
+const OMLX_MODELS = [
+  model("omlx/Qwen3-8B-4bit", { label: "Qwen3-8B-4bit", source: "installed", in_memory: true, size_gb: 4.6 }),
+  model("omlx/gemma-3-12b", { label: "gemma-3-12b", source: "installed", pinned: true, in_memory: true }),
+];
+
+test("the oMLX group has its server line and the in-memory and pinned facts", () => {
+  const listing = withOmlx({ installed: true, running: true }, OMLX_MODELS);
+  const rows = layoutPicker({ state: openPicker(null), listing, current: null, columns: 120, rows: 40 });
+  const at = rows.findIndex((row) => row.kind === "header" && row.text.includes("oMLX"));
+  assert.ok(at > 0);
+  assert.deepEqual(rows[at + 1], { kind: "note", text: "  oMLX · running" });
+  const facts = rows.flatMap((row) => (row.kind === "model" && row.ref.startsWith("omlx/") ? [row.facts] : []));
+  assert.match(facts[0] ?? "", /● in memory/);
+  assert.match(facts[1] ?? "", /● pinned/);
+  const plain = layoutPicker({ state: openPicker(null), listing: LISTING, current: null, columns: 120, rows: 40 });
+  assert.ok(!plain.some((row) => row.kind === "header" && row.text.includes("oMLX")));
+});
+
+test("Enter on an oMLX model starts a stopped server, or opens its setup when it is not installed", () => {
+  const stopped = withOmlx({ installed: true, running: false }, OMLX_MODELS);
+  const picked = openPicker("omlx/Qwen3-8B-4bit");
+  const start = pressPicker(picked, stopped, "enter").action;
+  assert.ok(start.kind === "start-omlx");
+  assert.equal(start.name, "omlx/Qwen3-8B-4bit");
+  const missing = withOmlx({ installed: false, running: false }, OMLX_MODELS);
+  assert.deepEqual(pressPicker(picked, missing, "enter").action, { kind: "setup-omlx" });
+  const running = withOmlx({ installed: true, running: true }, OMLX_MODELS);
+  assert.equal(pressPicker(picked, running, "enter").action.kind, "choose");
+});
+
 test("Enter chooses the selection by profile name, else by ref", () => {
   const first = pressPicker(openPicker(null), LISTING, "enter");
   assert.deepEqual(first.action, { kind: "choose", model: LISTING.models[0], name: "qwen", setDefault: false });

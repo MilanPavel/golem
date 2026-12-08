@@ -11,8 +11,12 @@ import {
   noneStarred,
   NO_STARRED,
   previousCategory,
-  pickerGroups,
-  pickerModels,
+  pickerGroupsWithOmlx as pickerGroups,
+  pickerModelsWithOmlx as pickerModels,
+  omlxEngine,
+  omlxMemoryLabel,
+  OMLX_GROUP,
+  omlxStatusLine,
   pickerName,
   priceLabel,
   recommendedLabel,
@@ -99,6 +103,10 @@ export type PickerAction =
   | { kind: "install"; ref: string; setDefault: boolean }
   | { kind: "cancel-pull"; ref: string }
   | { kind: "delete"; ref: string }
+  /** An oMLX model while its server is stopped: start the server, then use the model. */
+  | { kind: "start-omlx"; model: ListedModel; name: string; setDefault: boolean }
+  /** An oMLX model while oMLX is not installed: open its setup panel. */
+  | { kind: "setup-omlx" }
   | { kind: "star"; ref: string; starred: boolean };
 
 export type PickerRow =
@@ -196,7 +204,7 @@ function confirmHint(confirm: Confirm, ramGb: number | null): string {
     return `Stop downloading ${name}? Enter stops · Esc keeps going`;
   }
   if (confirm.kind === "delete") {
-    return `Remove ${name} from Ollama? Enter removes · Esc keeps it`;
+    return `Remove ${name} from ${confirm.ref.startsWith("omlx/") ? "oMLX" : "Ollama"}? Enter removes · Esc keeps it`;
   }
   const size = confirm.sizeGb === null ? "size unknown" : `${confirm.sizeGb} GB`;
   if (confirm.fit === "too_big" && confirm.step === 1) {
@@ -356,10 +364,16 @@ export function pressPicker(
       if (chosen.status === "pulling") {
         return { state: { ...state, confirm: confirmFor("cancel", chosen) }, action: { kind: "none" } };
       }
-      if (chosen.source === "installed" && chosen.provider === "ollama") {
+      if (chosen.source === "installed" && (chosen.provider === "ollama" || chosen.provider === "omlx")) {
         return { state: { ...state, confirm: confirmFor("delete", chosen) }, action: { kind: "none" } };
       }
       return { state, action: { kind: "notice", text: "only a downloaded local model can be removed" } };
+    }
+    const engine = chosen.provider === "omlx" ? omlxEngine(listing) : null;
+    if (engine !== null && !engine.running && chosen.status !== "pulling") {
+      return engine.installed
+        ? { state, action: { kind: "start-omlx", model: chosen, name: pickerName(chosen), setDefault } }
+        : { state, action: { kind: "setup-omlx" } };
     }
     if (chosen.status !== "ready" && providerMissing(listing, chosen.provider)) {
       return { state: { ...state, confirm: confirmFor("install", chosen, setDefault) }, action: { kind: "none" } };
@@ -400,6 +414,10 @@ export function layoutPicker(input: {
   const lines: PickerRow[] = [];
   for (const group of pickerGroups(menu, query, category)) {
     lines.push({ kind: "header", text: group.title });
+    const omlx = group.title === OMLX_GROUP ? omlxEngine(listing) : null;
+    if (omlx !== null) {
+      lines.push({ kind: "note", text: `  ${omlxStatusLine(omlx)}` });
+    }
     for (const model of group.models) {
       const missing = providerMissing(listing, model.provider);
       lines.push(modelRow(model, model.ref === selectedRef, namesModel(model, input.current), input.columns, missing, category));
@@ -441,7 +459,7 @@ function categoryTabs(category: Category | null): PickerRow {
 }
 
 function modelRow(model: ListedModel, selected: boolean, current: boolean, columns: number, missing: boolean, category: Category | null): PickerRow {
-  const facts = [recommendedLabel(model, category), categoriesLabel(model), tierLabel(model), contextLabel(model.ctx), priceLabel(model), sizeLabel(model), statusLabel(model, missing)]
+  const facts = [recommendedLabel(model, category), categoriesLabel(model), tierLabel(model), contextLabel(model.ctx), priceLabel(model), sizeLabel(model), omlxMemoryLabel(model) === "" ? "" : `● ${omlxMemoryLabel(model)}`, statusLabel(model, missing)]
     .filter((part) => part.length > 0)
     .join("  ");
   const profiles = model.profiles ?? [];

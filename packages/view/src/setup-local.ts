@@ -3,7 +3,7 @@ import type { ListedModel, ModelListResult } from "@golem/client";
 import { namesModel } from "./first-run.ts";
 import { hostedProvider, recommendedHosted } from "./setup-key.ts";
 import { formatElapsed } from "./duration.ts";
-import { move, providerName, type Choice, type PanelKey, type SetupLine } from "./setup-window.ts";
+import { move, providerName, type Choice, type LocalEngine, type PanelKey, type SetupLine } from "./setup-window.ts";
 
 /**
  * On this Mac: the Ollama panel (A5–A6′) and the Model panel (A7, A8, D2,
@@ -152,7 +152,7 @@ export function ollamaInstallEnded(
 
 /** Which models the panel offers: local ones in guided mode, every ready engine's alone. */
 export type ModelScope =
-  | { kind: "local" }
+  | { kind: "local"; engine?: LocalEngine }
   | { kind: "provider"; provider: string }
   | { kind: "all"; current: string | null }
   | { kind: "gone"; name: string };
@@ -190,7 +190,7 @@ export function modelBlurb(model: ListedModel, ram: number | null, current: bool
   if (current) {
     return "current";
   }
-  if (model.provider !== "ollama") {
+  if (model.provider !== "ollama" && model.provider !== "omlx") {
     return providerName(model.provider);
   }
   const memory = ram === null ? "this Mac" : `${Math.round(ram)} GB`;
@@ -234,7 +234,8 @@ function localOrder(models: readonly ListedModel[]): ListedModel[] {
 /** The rows the panel offers, with "Show all" when the short list leaves some out. */
 export function modelChoices(listing: ModelListResult, scope: ModelScope, all: boolean): ModelChoice[] {
   const ram = listing.ram_gb ?? null;
-  const local = listing.models.filter((model) => model.provider === "ollama" && model.source !== "profile");
+  const engine = scope.kind === "local" ? (scope.engine ?? "ollama") : "ollama";
+  const local = listing.models.filter((model) => model.provider === engine && model.source !== "profile");
   if (scope.kind === "local") {
     return shorten(localOrder(local).map((model) => row(model, ram, false)), all);
   }
@@ -293,7 +294,7 @@ function title(listing: ModelListResult, scope: ModelScope): SetupLine[] {
   }
   if (scope.kind === "local") {
     const ram = listing.ram_gb === null || listing.ram_gb === undefined ? "" : ` · this Mac has ${Math.round(listing.ram_gb)} GB`;
-    return [{ kind: "title", text: `Pick a model · Ollama${ram}` }];
+    return [{ kind: "title", text: `Pick a model · ${scope.engine === "omlx" ? "oMLX" : "Ollama"}${ram}` }];
   }
   const engines = [
     ...new Set(listing.models.filter((model) => model.status === "ready").map((model) => providerName(model.provider))),
