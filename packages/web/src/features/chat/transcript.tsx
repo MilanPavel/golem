@@ -346,7 +346,7 @@ function TaskNoticeLine({ notice }: { notice: Extract<ClaudeNotice, { kind: "tas
     <p role="note" data-notice="task" title={notice.status} className="flex items-start gap-2 text-xs text-muted">
       <span
         aria-hidden="true"
-        className={cn("mt-[0.3rem] size-1.5 shrink-0 rounded-full", failed ? "bg-deny" : done ? "bg-allow" : "bg-faint")}
+        className={cn("mt-1.25 size-1.5 shrink-0 rounded-full", failed ? "bg-deny" : done ? "bg-allow" : "bg-faint")}
       />
       <span className="min-w-0 text-pretty">{notice.summary}</span>
     </p>
