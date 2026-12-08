@@ -24,6 +24,14 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _private_omlx(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """oMLX's folder is a temporary one, so no test reads or writes this Mac's oMLX settings."""
+    monkeypatch.setenv("OMLX_BASE_PATH", str(tmp_path_factory.mktemp("omlx")))
+
+
+@pytest.fixture(autouse=True)
 def _clear_golem_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GOLEM_HOME", raising=False)
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)

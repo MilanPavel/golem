@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -250,7 +251,7 @@ def test_omlx_is_a_preset_and_builds_through_the_openai_compatible_path() -> Non
     provider = router.provider("omlx")
     assert provider is not None
     assert (provider.kind, provider.base_url) == ("omlx", "http://127.0.0.1:8000/v1")
-    assert router.api_key("omlx") is None  # no key on loopback
+    assert router.api_key("omlx") is None  # no key, and oMLX's settings set none
     model = router.chat_model("omlx/Qwen3-8B-4bit")
     assert isinstance(model, ChatOpenAI)
     assert model.openai_api_base == "http://127.0.0.1:8000/v1"
@@ -483,3 +484,32 @@ def test_a_hosted_model_is_untouched_by_the_plan() -> None:
     router = _planned_router()
     router.keys = MemoryKeyStore({"anthropic": "sk-test"})
     assert isinstance(router.chat_model("anthropic/claude-test"), ChatAnthropic)
+
+
+def _omlx_settings(auth: dict[str, Any]) -> None:
+    # The conftest points OMLX_BASE_PATH at a temporary folder, never this Mac's ~/.omlx.
+    base = Path(os.environ["OMLX_BASE_PATH"])
+    (base / "settings.json").write_text(json.dumps({"auth": auth}), encoding="utf-8")
+
+
+def test_omlx_on_this_mac_sends_the_key_from_omlxs_own_settings() -> None:
+    _omlx_settings({"api_key": "1234", "skip_api_key_verification": False})
+    router = ModelRouter(GolemSettings())
+    assert router.api_key("omlx") == "1234"
+    model = router.chat_model("omlx/Qwen3-8B-4bit")
+    assert isinstance(model, ChatOpenAI)
+    assert isinstance(model.openai_api_key, SecretStr)
+    assert model.openai_api_key.get_secret_value() == "1234"
+
+
+def test_a_configured_omlx_key_wins_over_omlxs_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    _omlx_settings({"api_key": "1234"})
+    monkeypatch.setenv("OMLX_MAIN_KEY", "main")
+    settings = GolemSettings.model_validate({"omlx": {"api_key_env": "OMLX_MAIN_KEY"}})
+    assert ModelRouter(settings).api_key("omlx") == "main"
+
+
+def test_omlx_on_another_host_never_gets_this_macs_key() -> None:
+    _omlx_settings({"api_key": "1234"})
+    settings = GolemSettings.model_validate({"omlx": {"base_url": "http://10.0.0.5:8000/v1"}})
+    assert ModelRouter(settings).api_key("omlx") is None

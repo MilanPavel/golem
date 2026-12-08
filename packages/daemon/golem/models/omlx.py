@@ -122,6 +122,16 @@ def read_own_settings(path: Path) -> tuple[int | None, str | None]:
     )
 
 
+def own_api_key(home: Path | None = None) -> str | None:
+    """``auth.api_key`` from oMLX's settings file on this Mac, or None when it sets none.
+
+    The oMLX app turns a key on at first launch and then refuses calls without it, even on
+    loopback; golem sends it so a chat works with no setup.
+    """
+    key = _table(_read(own_settings_file(home)), "auth").get("api_key")
+    return key.strip() or None if isinstance(key, str) else None
+
+
 def model_dirs(home: Path | None = None) -> list[Path]:
     """The folders oMLX keeps models in, first the one it downloads to."""
     base = base_path(home)
