@@ -38,6 +38,7 @@ export const GALLERY_SECTIONS = [
   "measure-data",
   "agent-limits",
   "use-helpers",
+  "claude-code-settings",
   "memory",
   "chat-stage",
   "settings-chat",

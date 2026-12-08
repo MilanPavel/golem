@@ -60,8 +60,8 @@ export function folderOf(settingsPath: string | null | undefined): string | null
   return folder.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
 }
 
-/** The first card of the page: is Claude Code here, where, and how many sessions. A "Change…" link, or the not-found state, opens a field for another folder. */
-function Found({ settings, hooks, onChange }: Pick<ClaudeCodeViewProps, "settings" | "hooks" | "onChange">) {
+/** The first card of the page: is Claude Code here, where, and how many sessions. A Change… button, or the not-found state, opens a field for another folder. */
+export function Found({ settings, hooks, onChange }: Pick<ClaudeCodeViewProps, "settings" | "hooks" | "onChange">) {
   const read = folderOf(hooks?.settings_path) ?? settings.config_dir ?? "~/.claude";
   const [folder, setFolder] = useState(settings.config_dir ?? (hooks?.found === true ? read : ""));
   const [editing, setEditing] = useState(false);
@@ -74,31 +74,30 @@ function Found({ settings, hooks, onChange }: Pick<ClaudeCodeViewProps, "setting
   };
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm text-ink">
-        <span className={hooks.found ? "font-medium text-allow" : "font-medium text-wait"}>{hooks.found ? "Found" : "Not found"}</span>
-        {hooks.found ? (
-          <>
-            {" · "}
-            <Code>{read}</Code>
-            {fromEnv ? (
-              <>
-                {" from "}
-                <Code>CLAUDE_CONFIG_DIR</Code>
-              </>
-            ) : null}
-            {" · "}
-            {sessionsText(hooks.session_count ?? 0)}
-            {editing ? null : (
-              <>
-                {" · "}
-                <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={() => setEditing(true)}>
-                  Change…
-                </button>
-              </>
-            )}
-          </>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="text-sm text-ink">
+          <span className={hooks.found ? "font-medium text-allow" : "font-medium text-wait"}>{hooks.found ? "Found" : "Not found"}</span>
+          {hooks.found ? (
+            <>
+              {" · "}
+              <Code>{read}</Code>
+              {fromEnv ? (
+                <>
+                  {" from "}
+                  <Code>CLAUDE_CONFIG_DIR</Code>
+                </>
+              ) : null}
+              {" · "}
+              {sessionsText(hooks.session_count ?? 0)}
+            </>
+          ) : null}
+        </p>
+        {hooks.found && !editing ? (
+          <Button size="sm" onClick={() => setEditing(true)}>
+            Change…
+          </Button>
         ) : null}
-      </p>
+      </div>
       {hooks.found ? null : (
         <p className="text-xs text-muted">
           golem looks in <Code>CLAUDE_CONFIG_DIR</Code> or <Code>~/.claude</Code>. If yours is somewhere else, set the folder here.
