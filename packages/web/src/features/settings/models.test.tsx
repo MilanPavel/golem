@@ -199,6 +199,20 @@ test("oMLX not installed offers Install oMLX, which asks the daemon for omlx, an
   expect(fake.raw.installEngine).toHaveBeenCalledWith("omlx");
 });
 
+test("a failed oMLX install keeps brew's output open as a log, with the daemon's reason above it", async () => {
+  const { fake, user } = mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("not_installed", []));
+  await user.click(await screen.findByRole("button", { name: "oMLX, not installed" }));
+  await user.click(await screen.findByRole("button", { name: "Install oMLX" }));
+  act(() => fake.emitInstall({ kind: "output", text: "==> Installing omlx from jundot/omlx\nERROR: HTTP error 403 while getting setuptools\n" }));
+  expect(await screen.findByText("Installing oMLX with Homebrew…")).toBeTruthy();
+  act(() => fake.emitInstall({ kind: "done", done: { outcome: "failed", reason: "brew install jundot/omlx/omlx exited with code 1: ERROR: Failed to build omlx" } }));
+  expect((await screen.findByRole("alert")).textContent).toContain("ERROR: Failed to build omlx");
+  const log = screen.getByText("Output").closest("details");
+  expect(log?.open).toBe(true);
+  expect(log?.textContent).toContain("ERROR: HTTP error 403 while getting setuptools");
+  expect(log?.textContent).toContain("==> Installing omlx from jundot/omlx");
+});
+
 test("oMLX stopped starts with Start oMLX, and shows the daemon's refusal in the page", async () => {
   const { fake, user } = mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("stopped", []));
   fake.raw.startEngine.mockRejectedValue(new Error("oMLX is not set up from golem yet."));

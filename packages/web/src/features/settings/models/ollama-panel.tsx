@@ -3,7 +3,8 @@ import type { ListedModel, ModelListResult } from "../../../store/models.ts";
 import type { PullsSnapshot } from "../../../store/pulls.ts";
 import { Button } from "../../../ui/button.tsx";
 import { cn } from "../../../ui/cn.ts";
-import { installLog, type SetupActions } from "../../setup/use-setup-actions.ts";
+import { Output } from "../../setup/setup-form.tsx";
+import type { SetupActions } from "../../setup/use-setup-actions.ts";
 import { removeText } from "../../models/model-text.ts";
 import { fallbackText, isStarred, type OllamaState } from "./derive.ts";
 import { ModelTable } from "./models-table.tsx";
@@ -34,14 +35,15 @@ export type OllamaPanelProps = {
   initialRemoving?: string | null;
 };
 
-/** What the install or the start of Ollama is doing, as one line the person can read. */
+/** What the install or the start of Ollama is doing, with brew's output as a log. */
 function SetupLine({ setup }: { setup: SetupActions }) {
   const { running, error, noBrew, output } = setup.state;
-  const log = installLog(output).split("\n").at(-1) ?? "";
   return (
     <>
       {running === "install" ? (
-        <p role="status" className="text-sm text-muted">{`Installing Ollama${log === "" ? "…" : `: ${log}`}`}</p>
+        <p role="status" className="text-sm text-muted">
+          Installing Ollama with Homebrew…
+        </p>
       ) : running === "start" ? (
         <p role="status" className="text-sm text-muted">
           Starting Ollama…
@@ -61,6 +63,7 @@ function SetupLine({ setup }: { setup: SetupActions }) {
           {error.text}
         </p>
       )}
+      <Output output={output} running={running === "install" || error?.action === "install"} />
     </>
   );
 }
