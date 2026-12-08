@@ -16,6 +16,7 @@ from typing import Any, cast
 import pytest
 from pydantic import BaseModel, ConfigDict
 from support import ServeProcess
+from timeouts import scaled
 
 from golem import __version__
 from golem.config import OllamaSettings, load_settings
@@ -87,17 +88,17 @@ class RpcClient:
         self._writer.write(json.dumps(body).encode() + b"\n")
         await self._writer.drain()
         try:
-            return await asyncio.wait_for(waiter, timeout=timeout)
+            return await asyncio.wait_for(waiter, timeout=scaled(timeout))
         finally:
             self._waiters.pop(request_id, None)
 
     async def send_raw(self, data: bytes) -> dict[str, object]:
         self._writer.write(data)
-        return await asyncio.wait_for(self._orphan.get(), timeout=2)
+        return await asyncio.wait_for(self._orphan.get(), timeout=scaled(2))
 
     async def wait_for_event(self, event_type: str, *, timeout: float = 2) -> dict[str, object]:
         """Return a queued ``event`` whose ``params.type`` is ``event_type``."""
-        deadline = asyncio.get_running_loop().time() + timeout
+        deadline = asyncio.get_running_loop().time() + scaled(timeout)
         while True:
             found = _find_event(self.events, event_type)
             if found is not None:
@@ -266,7 +267,7 @@ async def start_daemon(
 async def stop_daemon(app: DaemonApp, task: asyncio.Task[None]) -> None:
     if not task.done():
         app.request_shutdown()
-        await asyncio.wait_for(task, timeout=2)
+        await asyncio.wait_for(task, timeout=scaled(2))
 
 
 async def test_hello_status_and_ping(running: DaemonApp) -> None:
