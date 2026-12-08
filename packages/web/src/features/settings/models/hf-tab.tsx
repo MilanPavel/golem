@@ -12,7 +12,7 @@ import { useDebounced, type Timer } from "./use-debounced.ts";
 /** What the tab needs of the page. Each call rejects with the daemon's message. */
 export type HfActions = {
   /** An empty query asks for the popular repos. A pasted link to a repo works too. */
-  search(query: string): Promise<HfSearchResult>;
+  search(query: string, library?: "gguf" | "mlx"): Promise<HfSearchResult>;
   files(repo: string): Promise<HfFilesResult>;
 };
 

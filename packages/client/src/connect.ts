@@ -777,7 +777,7 @@ export interface GolemClient {
   /** `model.pin`: keeps an oMLX model in memory (`pinned` true) or lets it go (false). */
   pinModel(name: string, pinned: boolean): Promise<ModelPinResult>;
   /** Looks for GGUF repos on Hugging Face. Only the query leaves this Mac. */
-  searchHf(query: string, limit?: number): Promise<HfSearchResult>;
+  searchHf(query: string, limit?: number, library?: "gguf" | "mlx"): Promise<HfSearchResult>;
   /** The sizes of one repo, each with a fit check for this Mac. */
   hfFiles(repo: string): Promise<HfFilesResult>;
   /** Names of the Ollama library that contain the query, with sizes and fit. An empty query lists them all. */
@@ -2702,9 +2702,9 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       }
       return result;
     },
-    async searchHf(query: string, limit?: number): Promise<HfSearchResult> {
+    async searchHf(query: string, limit?: number, library?: "gguf" | "mlx"): Promise<HfSearchResult> {
       await ready;
-      const result = await call("hf.search", limit === undefined ? { query } : { query, limit });
+      const result = await call("hf.search", { query, ...(limit === undefined ? {} : { limit }), ...(library === undefined ? {} : { library }) });
       if (!isHfSearchResult(result)) {
         throw new Error("invalid hf.search result");
       }

@@ -42,6 +42,12 @@ export type MemoryActions = {
   pin: (model: ListedModel, pinned: boolean) => void;
 };
 
+/** A context window as the table shows it: `40K` tokens. A dash when the daemon does not say. */
+function contextText(ctx: number | null | undefined): string {
+  if (ctx === null || ctx === undefined || ctx <= 0) return "—";
+  return ctx >= 1_000_000 ? `${Math.round(ctx / 100_000) / 10}M` : `${Math.round(ctx / 1024)}K`;
+}
+
 const TH = "px-3 py-2 text-left text-meta font-semibold tracking-wide text-faint uppercase";
 const TD = "px-3 py-2 align-middle";
 
@@ -238,6 +244,11 @@ export function ModelTable({ label, models, defaultName, showProvider = false, l
                 In memory
               </th>
             )}
+            {memory === undefined ? null : (
+              <th scope="col" className={cn(TH, "hidden md:table-cell")}>
+                Context
+              </th>
+            )}
             <th scope="col" className={cn(TH, "hidden sm:table-cell")}>
               Tools
             </th>
@@ -291,6 +302,11 @@ export function ModelTable({ label, models, defaultName, showProvider = false, l
                 {memory === undefined ? null : (
                   <td className={TD}>
                     <MemoryCell model={model} busy={busy} onPin={memory.pin} />
+                  </td>
+                )}
+                {memory === undefined ? null : (
+                  <td className={cn(TD, "hidden md:table-cell")}>
+                    <Code>{contextText(model.ctx)}</Code>
                   </td>
                 )}
                 <td className={cn(TD, "hidden sm:table-cell")}>

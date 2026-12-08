@@ -20,15 +20,6 @@ export function mlxRef(repo: string): string {
 /** The owner that publishes most MLX conversions. Its repos come first. */
 const MLX_OWNER = "mlx-community";
 
-type MlxPick = { repo: string; label: string; size: string; gb: number; blurb: string };
-
-/** Golem's short list of MLX models for a Mac with Apple silicon, as in the mock: small, balanced, larger. */
-export const MLX_PICKS: readonly MlxPick[] = [
-  { repo: `${MLX_OWNER}/Llama-3.2-3B-Instruct-4bit`, label: "Llama 3.2 · 3B", size: "Small", gb: 1.8, blurb: "Fast and light. Good for short questions and quick edits." },
-  { repo: `${MLX_OWNER}/Qwen3-14B-4bit`, label: "Qwen3 · 14B", size: "Balanced", gb: 8.3, blurb: "A step up from the 8B. Good answers and tools, with room left." },
-  { repo: `${MLX_OWNER}/Qwen3-Coder-30B-A3B-Instruct-4bit`, label: "Qwen3 Coder · 30B-A3B", size: "Larger", gb: 17, blurb: "Tuned for code. Fast for its size, but it fills half the memory." },
-];
-
 /** How a file sits against this Mac's memory: the same cut-offs the daemon uses for its own list are not known here, so this is a plain share. */
 export function fitFor(gb: number, ramGb: number | null): Fit {
   if (ramGb === null || ramGb <= 0) return null;
@@ -53,16 +44,27 @@ type TabProps = {
   search: string;
 };
 
-/** Words of the search all have to be in the text. */
-export function mlxPicks(search: string): MlxPick[] {
-  const words = search.toLowerCase().split(/[\s/]+/).filter((word) => word !== "");
-  return MLX_PICKS.filter((pick) => words.every((word) => `${pick.label} ${pick.repo}`.toLowerCase().includes(word)));
+/** golem's MLX picks: the oMLX catalog entries in `model.list`. The daemon lists them first on a Mac where oMLX runs. */
+export function mlxCatalog(listing: ModelListResult | null): ListedModel[] {
+  return (listing?.models ?? []).filter((model) => model.provider === "omlx" && model.source === "catalog");
 }
 
-/** Picked for this Mac, for oMLX: three MLX models, one line each. */
+/** Words of the search all have to be in the text. */
+export function mlxPicks(listing: ModelListResult | null, search: string): ListedModel[] {
+  const words = search.toLowerCase().split(/[\s/]+/).filter((word) => word !== "");
+  return mlxCatalog(listing).filter((pick) => words.every((word) => `${pick.label} ${pick.ref}`.toLowerCase().includes(word)));
+}
+
+/** The line under a pick's name: what it is for, in the catalog's own words. */
+function pickNote(pick: ListedModel): string {
+  const words = pick.categories ?? [];
+  return words.length === 0 ? "An MLX model for oMLX." : `Good for ${words.join(", ")}.`;
+}
+
+/** Picked for this Mac, for oMLX: the MLX models in the daemon's catalog, one line each. */
 export function MlxPicksTab({ listing, pulls, pull, onStop, failure, search, onPlace }: TabProps & { onPlace: (id: string) => void }) {
   const ramGb = listing?.ram_gb ?? null;
-  const rows = mlxPicks(search);
+  const rows = mlxPicks(listing, search);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <p className="shrink-0 pb-2 pt-3 text-sm text-muted">{ramGb === null ? "Each bar is the model against this Mac's memory." : `Each bar is the model against this Mac's ${ramGb} GB of memory.`}</p>
@@ -86,7 +88,7 @@ export function MlxPicksTab({ listing, pulls, pull, onStop, failure, search, onP
             </Button>
           }
         >
-          These are three models that work well on this Mac. Anything else is on Hugging Face.
+          These are the models golem picked for this Mac. Anything else is on Hugging Face.
         </EmptyState>
       ) : (
         <>
@@ -97,21 +99,23 @@ export function MlxPicksTab({ listing, pulls, pull, onStop, failure, search, onP
             <span className="w-28 shrink-0" />
           </div>
           <ul aria-label="MLX models for this Mac" className="min-h-0 flex-1 overflow-y-auto">
-            {rows.map((pick, index) => {
-              const failed = pulls.failed.get(mlxRef(pick.repo));
+            {rows.map((pick) => {
+              const failed = pulls.failed.get(pick.ref);
+              const gb = pick.size_gb ?? null;
+              const fit = pick.fit ?? (gb === null ? null : fitFor(gb, ramGb));
               return (
-                <li key={pick.repo} className="border-t border-line px-2.5 py-2 hover:bg-surface/80">
+                <li key={pick.ref} className="border-t border-line px-2.5 py-2 hover:bg-surface/80">
                   <div className={`${COLUMNS} min-h-11`}>
                     <span className="min-w-56 flex-1">
-                      <b className="block text-sm font-semibold">{`${pick.label} · 4-bit`}</b>
-                      <small className="block text-sm text-faint">{pick.blurb}</small>
+                      <b className="block text-sm font-semibold">{pick.label}</b>
+                      <small className="block text-sm text-faint">{pickNote(pick)}</small>
                     </span>
-                    <span className="w-32 shrink-0 text-xs tabular-nums text-ink-soft">{`${pick.size} · ${pick.gb} GB`}</span>
+                    <span className="w-32 shrink-0 text-xs tabular-nums text-ink-soft">{gb === null ? "" : `${gb} GB`}</span>
                     <span className="w-32 shrink-0">
-                      <MemoryBar fit={fitFor(pick.gb, ramGb)} sizeGb={pick.gb} ramGb={ramGb} />
+                      <MemoryBar fit={fit} sizeGb={gb} ramGb={ramGb} />
                     </span>
                     <span className="w-28 shrink-0">
-                      <PullAction target={{ ref: mlxRef(pick.repo), name: pick.label, installed: mlxInstalled(listing, pick.repo), tooBig: fitFor(pick.gb, ramGb) === "too_big" }} pulls={pulls} pull={pull} onStop={onStop} primary={index === 1} />
+                      <PullAction target={{ ref: pick.ref, name: pick.label, installed: mlxInstalled(listing, pick.ref), tooBig: fit === "too_big" }} pulls={pulls} pull={pull} onStop={onStop} primary={pick.recommended === true} />
                     </span>
                   </div>
                   {failed === undefined || failed === "cancelled" ? null : <p className="pb-1 text-meta text-deny">{`Download failed: ${failed}`}</p>}
@@ -130,10 +134,9 @@ const TRY = ["qwen", "gemma", "coder", "llama", "gpt-oss"];
 
 const REST_MS = 400;
 
-/** The repos that are MLX, with mlx-community first. A search for words can bring GGUF repos too. */
+/** The repos with mlx-community first. The daemon already searched MLX only. */
 export function mlxRepos(found: HfSearchResult): HfSearchResult["repos"] {
-  const mlx = found.repos.filter((repo) => /mlx/i.test(repo.id));
-  return [...mlx.filter((repo) => repo.id.startsWith(`${MLX_OWNER}/`)), ...mlx.filter((repo) => !repo.id.startsWith(`${MLX_OWNER}/`))];
+  return [...found.repos.filter((repo) => repo.id.startsWith(`${MLX_OWNER}/`)), ...found.repos.filter((repo) => !repo.id.startsWith(`${MLX_OWNER}/`))];
 }
 
 /** The bits of a repo's name: `4bit` in `Qwen3-8B-4bit`. Null when it does not say. */
@@ -185,8 +188,7 @@ export function MlxHuggingFaceTab({ hf, listing, pulls, pull, onStop, failure, s
     let live = true;
     setAsking(true);
     setError(null);
-    // The words of the search, and "mlx" to lean the results towards MLX conversions. The daemon has no filter for it yet.
-    hf.search(`mlx ${query}`.trim()).then(
+    hf.search(query, "mlx").then(
       (found) => {
         if (!live) return;
         setResults(found);
@@ -287,14 +289,17 @@ export function MlxHuggingFaceTab({ hf, listing, pulls, pull, onStop, failure, s
     const { owner, name } = splitRepo(selected);
     const params = paramsOf(name);
     const date = shortDate(selected.updated, now);
-    const gb = estimateGb(name);
+    // A repo that is one of golem's picks has its real size and ref from the catalog. Any other repo has only its name: `hf.files` reads GGUF files only.
+    const pick = owner === MLX_OWNER ? mlxCatalog(listing).find((model) => model.ref === mlxRef(name)) : undefined;
+    const real = pick?.size_gb ?? null;
+    const gb = real ?? estimateGb(name);
     const bits = bitsOf(name);
-    const ref = mlxRef(selected.id);
+    const ref = pick?.ref ?? mlxRef(selected.id);
     const installed = mlxInstalled(listing, selected.id);
     const item: SizeItem | null =
       gb === null
         ? null
-        : { key: selected.id, title: `${bits ?? ""}-bit`, code: `${bits ?? ""}bit`, note: "About this size, worked out from the name.", sizeGb: gb, fit: fitFor(gb, ramGb), ref, name, recommended: bits === 4, installed };
+        : { key: selected.id, title: bits === null ? "Download" : `${bits}-bit`, code: bits === null ? "mlx" : `${bits}bit`, note: real === null ? "About this size, worked out from the name." : "The size of the download.", sizeGb: gb, fit: fitFor(gb, ramGb), ref, name, recommended: bits === 4 || bits === null, installed };
     detail = (
       <>
         <DetailHead
