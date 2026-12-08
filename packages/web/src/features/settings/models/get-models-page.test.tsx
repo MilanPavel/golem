@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import type { ModelListResult } from "../../../store/models.ts";
 import type { PullsSnapshot } from "../../../store/pulls.ts";
+import { GetModelsFoot } from "./get-models-foot.tsx";
 import { GetModelsPage } from "./get-models-page.tsx";
 import { GET_CASES, NO_ACTIONS, NO_PULLS } from "./models-sample.ts";
 
@@ -125,4 +126,20 @@ test("after the parts are removed the row stops offering to remove them", () => 
   render(<GetModelsPage listing={LISTING} pulls={pulls} onPull={() => Promise.resolve()} onStop={() => Promise.resolve()} onCleanup={() => Promise.resolve()} hf={NO_ACTIONS.hf} library={NO_ACTIONS.library} onBack={() => undefined} />);
   expect(within(tray()).queryByText(/still on disk/)).toBeNull();
   expect(within(tray()).queryByRole("button", { name: /Remove what is left/ })).toBeNull();
+});
+
+test("a finished oMLX download offers Show in oMLX", async () => {
+  const user = userEvent.setup();
+  const onBack = vi.fn();
+  const QWEN = "omlx/mlx-community/Qwen3.5-4B-MLX-4bit";
+  const pulling: PullsSnapshot = {
+    active: new Map([[QWEN, { track: { completed: 1.99e9, total: 2e9, samples: [] }, status: "downloading", progress: null }]]),
+    failed: new Map(),
+  };
+  const view = (pulls: PullsSnapshot) => <GetModelsFoot listing={null} pulls={pulls} pull={() => Promise.resolve(true)} stop={() => undefined} onBack={onBack} />;
+  const { rerender } = render(view(pulling));
+  rerender(view(NO_PULLS));
+  expect(within(tray()).queryByRole("button", { name: "Show in Ollama" })).toBeNull();
+  await user.click(within(tray()).getByRole("button", { name: "Show in oMLX" }));
+  expect(onBack).toHaveBeenCalled();
 });

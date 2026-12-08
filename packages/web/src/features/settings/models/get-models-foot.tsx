@@ -17,7 +17,7 @@ export type GetModelsFootProps = {
   stop: (ref: string) => void;
   /** Removes the parts a failed download left on disk. */
   cleanup?: (ref: string) => void;
-  /** Back to Ollama's models. */
+  /** Back to the engine's models (Ollama or oMLX). */
   onBack: () => void;
 };
 
@@ -34,9 +34,10 @@ export function GetModelsFoot({ listing, pulls, pull, stop, cleanup, onBack }: G
 
   function row(item: TrayRow) {
     const { ref, name } = item;
+    const engine = ref.startsWith("omlx/") ? { provider: "omlx", name: "oMLX" } : { provider: "ollama", name: "Ollama" };
     const lead = (
       <>
-        <span className="shrink-0">{item.hf ? <HuggingFaceIcon /> : <ProviderIcon provider="ollama" name="Ollama" />}</span>
+        <span className="shrink-0">{item.hf ? <HuggingFaceIcon /> : <ProviderIcon provider={engine.provider} name={engine.name} />}</span>
         <Code className="max-w-64 shrink-0 truncate" title={ref}>
           {name}
         </Code>
@@ -78,7 +79,7 @@ export function GetModelsFoot({ listing, pulls, pull, stop, cleanup, onBack }: G
           {lead}
           <span className="flex-1 font-semibold text-allow">✓ Ready</span>
           <Button size="sm" onClick={onBack}>
-            Show in Ollama
+            {`Show in ${engine.name}`}
           </Button>
           <Button
             size="sm"
