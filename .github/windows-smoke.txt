@@ -1,0 +1,45 @@
+# The short Python set that runs on every pull request on Windows (the required `windows` CI job).
+# It picks, from windows-tests.txt, the tests that exercise what differs on Windows. The full list runs
+# on push to main and nightly (the `windows-full` workflow). Mac-only code (oMLX, sandbox-exec, launchd)
+# and provider or model logic that is the same on every OS stay out.
+# One path or node id per line; blank lines and # lines are ignored. Every file must be in windows-tests.txt.
+
+# The platform layer: path helpers, named pipe vs unix socket, spawning, signals, pid files, locks.
+packages/daemon/tests/test_platform.py
+packages/daemon/tests/test_platform_process.py
+packages/daemon/tests/test_platform_windows.py
+packages/daemon/tests/test_lock.py
+
+# Home, run and socket directories, and the short home that keeps the socket path under the limit.
+packages/daemon/tests/test_paths.py
+packages/daemon/tests/test_paths_two_roots.py
+packages/daemon/tests/test_short_home.py
+
+# Daemon start, error on start, install and upgrade, with file modes and pid files.
+packages/daemon/tests/test_install.py
+packages/daemon/tests/test_install_info.py
+packages/daemon/tests/test_start_error.py
+packages/daemon/tests/test_upgrades.py
+
+# The database opens and migrates (sqlite file handling and locking on Windows).
+packages/daemon/tests/test_store.py
+
+# Config loading from the home directory.
+packages/daemon/tests/test_config.py
+
+# The socket round trip: auth and pairing keys over the transport.
+packages/daemon/tests/test_auth.py
+packages/daemon/tests/test_app_keys.py
+
+# Time zones (zoneinfo needs tzdata on Windows) in routines.
+packages/daemon/tests/test_routines.py
+packages/daemon/tests/test_routines_server.py
+
+# Process spawning and stopping of MCP servers (child processes, signals, pid handling).
+packages/daemon/tests/test_mcp_supervisor.py
+
+# A basic chat round over the socket with a scripted model, and a restart that resumes it.
+packages/daemon/tests/test_chat_server.py::test_send_streams_deltas_then_completes
+packages/daemon/tests/test_chat_server.py::test_missing_and_busy_sessions
+packages/daemon/tests/test_chat_server.py::test_restart_continues_the_same_thread
+packages/daemon/tests/test_chat_server.py::test_a_second_client_attaches_mid_run_and_sees_every_event

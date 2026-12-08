@@ -1,0 +1,90 @@
+name: windows-full
+
+# The whole Python daemon suite on Windows (the list in .github/windows-tests.txt), in 4 shards. Pull
+# requests run only the short .github/windows-smoke.txt set (the `windows` job of ci.yml); this runs on
+# every push to main and nightly. It is not part of the required check: a failure opens one issue, or
+# comments on the open one, instead of blocking a pull request.
+on:
+  push:
+    branches: ["main"]
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-full-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-full:
+    name: windows-full (${{ matrix.shard }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      GOLEM_TEST_TIMEOUT_SCALE: "5"
+    steps:
+      - uses: actions/checkout@v7
+
+      # The same setup as the `windows` job of ci.yml: the Python sync skips `cryptography` (uv.lock has
+      # only Linux wheels for 50.0.2), and an older release with a Windows wheel goes in outside uv.lock.
+      - uses: extractions/setup-just@v4
+        with:
+          just-version: "1.58.0"
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.11.31"
+          enable-cache: true
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+      - name: Sync Python
+        shell: bash
+        run: |
+          uv sync --all-packages --frozen --no-install-package cryptography
+          uv pip install --only-binary :all: "cryptography>=44,<50"
+          # Windows has no system time zone database, and the routines use zoneinfo (#2330).
+          uv pip install --only-binary :all: tzdata
+      - name: Install Node dependencies
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: Python daemon tests
+        timeout-minutes: 30
+        shell: bash
+        run: uv run --no-sync pytest -p no:cacheprovider --maxfail=5 --shard=${{ matrix.shard }}/4 $(grep -vE '^(#|$)' .github/windows-tests.txt | tr '\n' ' ')
+
+  # Opens the issue "Windows full suite failing", or comments on it when one is open.
+  report:
+    needs: windows-full
+    if: failure()
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          title="Windows full suite failing"
+          body="The full Windows suite failed ($EVENT, commit $SHA): $RUN_URL"
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --label bug --body "$body"
+          fi
