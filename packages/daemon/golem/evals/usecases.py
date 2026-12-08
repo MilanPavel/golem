@@ -331,6 +331,10 @@ class PlanModel(BaseChatModel):
     plan: Any
     request: str
     delay: float = 0.0
+    meet: int = 0
+    """Helpers that must all be inside their first call before any of them goes on. A sleep only
+    makes them overlap by luck (a Windows timer ticks every 15 ms); this makes it certain."""
+    arrived: Any = None
 
     @property
     def _llm_type(self) -> str:
@@ -378,6 +382,22 @@ class PlanModel(BaseChatModel):
         }
         return ChatResult(generations=[ChatGeneration(message=message)])
 
+    def _is_first_helper_call(self, messages: list[BaseMessage]) -> bool:
+        humans = [m.text for m in messages if isinstance(m, HumanMessage)]
+        started = bool(humans) and humans[0] != self.request
+        return started and not any(isinstance(m, ToolMessage) for m in messages)
+
+    async def _meet(self) -> None:
+        if self.arrived is None:
+            self.arrived = {"count": 0, "event": asyncio.Event()}
+        self.arrived["count"] += 1
+        if self.arrived["count"] >= self.meet:
+            self.arrived["event"].set()
+        try:
+            await asyncio.wait_for(self.arrived["event"].wait(), 10)
+        except TimeoutError:  # fewer helpers than asked for: do not hang the run
+            self.arrived["event"].set()
+
     async def _agenerate(
         self,
         messages: list[BaseMessage],
@@ -385,6 +405,8 @@ class PlanModel(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ) -> ChatResult:
+        if self.meet and self._is_first_helper_call(messages):
+            await self._meet()
         if self.delay:
             await asyncio.sleep(self.delay)
         return self._generate(messages, stop, run_manager, **kwargs)
@@ -414,6 +436,8 @@ class Scenario:
     check: Callable[[Trace, SetupName], list[Condition]]
     agents: AgentSettings
     delay: float = 0.0
+    overlap: bool = False
+    """Whether the helpers must really run at the same time, as many as ``agents.at_once``."""
     git: bool = False
     """Whether the project is a git checkout (a worker needs one for its copy)."""
     hint: str = ""
@@ -653,6 +677,7 @@ SCENARIOS: dict[str, Scenario] = {
             _sweep_check,
             AgentSettings(at_once=AT_ONCE, max_per_batch=SWEEP_JOBS),
             delay=0.03,
+            overlap=True,
             hint="Use helpers: delegate one explorer per module, in one batch.",
         ),
         Scenario(
@@ -881,7 +906,12 @@ class InProcess:
     async def open(self, database: Database) -> AsyncGenerator[InProcess]:
         scenario = self.scenario
         (self.home / "config.toml").write_text(CHECKS_TOML, encoding="utf-8")
-        model = PlanModel(plan=scenario.plan, request=scenario.request, delay=scenario.delay)
+        model = PlanModel(
+            plan=scenario.plan,
+            request=scenario.request,
+            delay=scenario.delay,
+            meet=min(scenario.agents.at_once, SWEEP_JOBS) if scenario.overlap else 0,
+        )
         settings = settings_of(self.setup, self.folder, scenario.agents)
         agents = AgentRegistry(
             AgentSettings(),

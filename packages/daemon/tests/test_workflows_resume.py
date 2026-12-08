@@ -92,12 +92,21 @@ async def new_run(store: WorkflowRuns, path: Path, status: str = "pending") -> s
 
 
 async def until(store: WorkflowRuns, run_id: str, status: str) -> None:
-    for _ in range(200):
+    for _ in range(1500):
         run = await store.get_run(run_id)
         if run is not None and run.status == status:
             return
         await asyncio.sleep(0.02)
     raise AssertionError(f"run never became {status}")
+
+
+async def heard(sent: Sent, name: str) -> None:
+    """The status is stored before the notification goes out, so wait for the message too."""
+    for _ in range(1500):
+        if name in sent.names:
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError(f"{name} never arrived: {sent.names}")
 
 
 async def test_a_run_stopped_after_step_two_continues_with_step_three(
@@ -120,10 +129,10 @@ async def test_a_run_stopped_after_step_two_continues_with_step_three(
     second.start()
     try:
         await until(store, run_id, "done")
+        await heard(sent, "WorkflowRunDoneNotification")
     finally:
         await second.aclose()
     assert calls.log == ["a", "b", "c"]
-    assert "WorkflowRunDoneNotification" in sent.names
 
 
 async def test_fail_policy_fails_the_run_without_running_it(
@@ -154,7 +163,7 @@ async def test_ask_policy_waits_and_resume_continues_it(
     svc.start()
     try:
         await until(store, run_id, "waiting")
-        assert "WorkflowRunWaitingNotification" in sent.names
+        await heard(sent, "WorkflowRunWaitingNotification")
         assert calls.log == []
         await svc.resume(run_id)
         await until(store, run_id, "done")

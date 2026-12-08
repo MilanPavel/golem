@@ -17,6 +17,7 @@ import contextlib
 import json
 import sys
 import threading
+import time
 from functools import partial
 from pathlib import Path
 from typing import IO, Any, cast
@@ -217,8 +218,19 @@ class Worker:
                 if len(self._cancelled) > 1000:
                     self._cancelled.clear()
                 return
-        with contextlib.suppress(duckdb.Error):
-            cursor.interrupt()
+        # DuckDB forgets an interrupt that lands before the statement begins to run, and the
+        # cursor is registered a moment before that (a loaded Windows runner shows the gap). So
+        # keep interrupting until the request is over.
+        threading.Thread(target=self._interrupt, args=(ident, cursor), daemon=True).start()
+
+    def _interrupt(self, ident: int, cursor: Any) -> None:
+        for _ in range(600):
+            with contextlib.suppress(duckdb.Error):
+                cursor.interrupt()
+            time.sleep(0.05)
+            with self._lock:
+                if self._running.get(ident) is not cursor:
+                    return
 
     def _answer(self, ident: int | None, *, result: Any = None, error: str | None = None) -> None:
         message: dict[str, Any] = {"id": ident}
