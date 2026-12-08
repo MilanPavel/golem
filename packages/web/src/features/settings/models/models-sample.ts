@@ -34,9 +34,9 @@ const mlx = (name: string, label: string, size: number, fields: Partial<ListedMo
 
 /** oMLX's models on a Mac where it runs. */
 export const OMLX_MODELS: ListedModel[] = [
-  mlx("Qwen3-8B-4bit", "Qwen3 · 8B · 4-bit", 4.6, { starred: true }),
-  mlx("Qwen3-30B-A3B-4bit", "Qwen3 · 30B-A3B · 4-bit", 17, { starred: true }),
-  mlx("Llama-3.2-3B-Instruct-4bit", "Llama 3.2 · 3B · 4-bit", 1.8),
+  mlx("Qwen3-8B-4bit", "Qwen3 · 8B · 4-bit", 4.6, { starred: true, in_memory: true, pinned: false }),
+  mlx("Qwen3-30B-A3B-4bit", "Qwen3 · 30B-A3B · 4-bit", 17, { starred: true, in_memory: false, pinned: false }),
+  mlx("Llama-3.2-3B-Instruct-4bit", "Llama 3.2 · 3B · 4-bit", 1.8, { in_memory: true, pinned: true }),
   mlx("bge-small-en-v1.5-4bit", "Embeddings, not for chat", 0.1, { tools: false }),
 ];
 
@@ -123,6 +123,23 @@ const CATALOG: ListedModel[] = [
   local("gpt-oss:120b", "gpt-oss · 120B", 65, { source: "catalog", status: "not_installed", fit: "too_big", categories: ["reasoning"] }),
 ];
 
+/** The catalog on a Mac where oMLX runs: Get models draws the For switch. */
+const MLX_LISTING = listing([...CATALOG, mlx("Qwen3-14B-4bit", "Qwen3 · 14B · 4-bit", 8.3, { in_memory: false, pinned: false })], { engines: omlxEngines("running") });
+
+const MLX_REPOS: HfSearchResult = {
+  repos: [
+    { id: "mlx-community/Qwen3-8B-4bit", downloads: 612_000, likes: 340, updated: "2026-11-02T10:00:00Z", gated: false },
+    { id: "mlx-community/Qwen3-30B-A3B-4bit", downloads: 388_000, likes: 220, updated: "2026-11-05T10:00:00Z", gated: false },
+    { id: "mlx-community/gemma-3-12b-it-4bit", downloads: 233_000, likes: 110, updated: "2026-10-14T10:00:00Z", gated: false },
+    { id: "Qwen/Qwen3-8B-MLX-8bit", downloads: 120_000, likes: 41, updated: "2026-11-03T10:00:00Z", gated: false },
+  ],
+};
+
+const MLX_DOWNLOADING: PullsSnapshot = {
+  active: new Map([["omlx/mlx-community/Qwen3-14B-4bit", { track: { completed: 3.1e9, total: 8.3e9, samples: [] }, status: "pulling", progress: null }]]),
+  failed: new Map(),
+};
+
 const GET_BASE = { label: "", keys: TWO_KEYS, ollama: OLLAMA_VALUES } as const;
 
 const pulling = (name: string): ListedModel => local(name, name, 20, { source: "catalog", status: "pulling", progress: 0.34 });
@@ -149,6 +166,7 @@ export const NO_ACTIONS: ModelsActions = {
   stop: () => Promise.resolve(),
   pull: () => Promise.resolve(),
   cleanup: () => Promise.resolve(),
+  memory: { load: () => Promise.resolve(), unload: () => Promise.resolve(), pin: () => Promise.resolve() },
   hf: { search: () => Promise.resolve({ repos: [] }), files: (repo) => Promise.resolve({ repo, sizes: [] }) },
   library: { search: () => Promise.resolve({ models: [] }) },
   saveOllama: () => Promise.resolve({ ok: true, errors: [], values: OLLAMA_VALUES }),
@@ -295,6 +313,14 @@ export type GetWidth = "narrow" | "constrained";
 
 export const GET_CASES: { label: string; props: ModelsCase; pulls?: PullsSnapshot; width?: GetWidth }[] = [
   { label: "Picked for this Mac", props: { ...GET_BASE, listing: listing(CATALOG), initial: { selected: "ollama", sheet: "get" } } },
+  { label: "Picked for this Mac, with the oMLX switch", props: { ...GET_BASE, listing: MLX_LISTING, initial: { selected: "ollama", sheet: "get" } } },
+  { label: "oMLX, picked for this Mac", props: { ...GET_BASE, listing: MLX_LISTING, initial: { selected: "omlx", sheet: "get", getFor: "omlx" } } },
+  { label: "oMLX, picked for this Mac, downloading", props: { ...GET_BASE, listing: MLX_LISTING, initial: { selected: "omlx", sheet: "get", getFor: "omlx" } }, pulls: MLX_DOWNLOADING },
+  { label: "oMLX, picked for this Mac, no match", props: { ...GET_BASE, listing: MLX_LISTING, initial: { selected: "omlx", sheet: "get", getFor: "omlx", search: "zzz" } } },
+  { label: "oMLX, Hugging Face", props: { ...GET_BASE, listing: MLX_LISTING, initial: { selected: "omlx", sheet: "get", getFor: "omlx", tab: "hf", mlx: { results: MLX_REPOS } } } },
+  { label: "oMLX, Hugging Face, downloading", props: { ...GET_BASE, listing: MLX_LISTING, initial: { selected: "omlx", sheet: "get", getFor: "omlx", tab: "hf", mlx: { results: MLX_REPOS } } }, pulls: { active: new Map([["omlx/mlx-community/Qwen3-8B-4bit", { track: { completed: 1.2e9, total: 4.6e9, samples: [] }, status: "pulling", progress: null }]]), failed: new Map() } },
+  { label: "oMLX, Hugging Face, no result", props: { ...GET_BASE, listing: MLX_LISTING, initial: { selected: "omlx", sheet: "get", getFor: "omlx", tab: "hf", search: "zzzz", mlx: { results: { repos: [] } } } } },
+  { label: "oMLX, Hugging Face, narrow detail", width: "narrow", props: { ...GET_BASE, listing: MLX_LISTING, initial: { selected: "omlx", sheet: "get", getFor: "omlx", tab: "hf", mlx: { results: MLX_REPOS, open: true } } } },
   { label: "Picked for this Mac, downloading", props: { ...GET_BASE, listing: listing(CATALOG), initial: { selected: "ollama", sheet: "get" } }, pulls: DOWNLOADING },
   { label: "Picked for this Mac, many downloads", props: { ...GET_BASE, listing: listing(CATALOG), initial: { selected: "ollama", sheet: "get" } }, pulls: MANY_DOWNLOADS },
   { label: "Picked for this Mac, no match", props: { ...GET_BASE, listing: listing(CATALOG), initial: { selected: "ollama", sheet: "get", search: "zzz" } } },

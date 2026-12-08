@@ -41,6 +41,8 @@ export type ModelsActions = {
   pull(ref: string): Promise<void>;
   /** Removes the parts a failed download left on disk. */
   cleanup(ref: string): Promise<void>;
+  /** oMLX: loads a model into memory, takes it out, or pins it there. */
+  memory: { load(ref: string): Promise<void>; unload(ref: string): Promise<void>; pin(ref: string, pinned: boolean): Promise<void> };
   /** Hugging Face: the search and a repo's sizes. */
   hf: HfActions;
   /** The Ollama library: its names and their sizes. */
@@ -62,7 +64,7 @@ export type ModelsViewProps = {
   omlx?: EngineActions;
   actions: ModelsActions;
   /** Where the page starts, for the gallery. */
-  initial?: { selected?: string; sheet?: "get" | "settings" | "key" | "omlx"; tab?: string; removing?: string; hf?: HfTabProps["initial"]; library?: OllamaLibraryInitial; search?: string; filter?: GetModelsProps["initialFilter"] };
+  initial?: { selected?: string; sheet?: "get" | "settings" | "key" | "omlx"; getFor?: "ollama" | "omlx"; mlx?: GetModelsProps["initialMlx"]; tab?: string; removing?: string; hf?: HfTabProps["initial"]; library?: OllamaLibraryInitial; search?: string; filter?: GetModelsProps["initialFilter"] };
 };
 
 type Sheet = "get" | "settings" | "key" | "omlx" | null;
@@ -110,6 +112,7 @@ function KeyLine({ source, envVar }: { source: "keychain" | "env"; envVar: strin
 export function ModelsView({ listing, keys, ollama, pulls, setup, omlx = NO_ENGINE, actions, initial, golemOnPath }: ModelsViewProps) {
   const [selected, setSelected] = useState(initial?.selected ?? ALL);
   const [sheet, setSheet] = useState<Sheet>(initial?.sheet ?? null);
+  const [getFor, setGetFor] = useState<"ollama" | "omlx">(initial?.getFor ?? "ollama");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const shown = useMemo(() => withActivePulls(listing, pulls), [listing, pulls]);
@@ -184,6 +187,21 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, omlx = NO_ENGI
           onSettings={() => {
             setSheet("omlx");
           }}
+          onGetModels={() => {
+            setGetFor("omlx");
+            setSheet("get");
+          }}
+          memory={{
+            load: (model) => {
+              void run(() => actions.memory.load(model.ref), "Could not load the model.");
+            },
+            unload: (model) => {
+              void run(() => actions.memory.unload(model.ref), "Could not take the model out of memory.");
+            },
+            pin: (model, pinned) => {
+              void run(() => actions.memory.pin(model.ref, pinned), pinned ? "Could not pin the model." : "Could not unpin the model.");
+            },
+          }}
         />
       </div>
     );
@@ -208,6 +226,7 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, omlx = NO_ENGI
             void run(() => actions.stop(model.ref), "Could not stop the download.");
           }}
           onGetModels={() => {
+            setGetFor("ollama");
             setSheet("get");
           }}
           onSettings={() => {
@@ -269,7 +288,11 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, omlx = NO_ENGI
         library={actions.library}
         onBack={() => {
           setSheet(null);
+          setSelected(getFor);
         }}
+        engine={getFor}
+        onEngine={setGetFor}
+        {...(initial?.mlx === undefined ? {} : { initialMlx: initial.mlx })}
         {...(initial?.hf === undefined ? {} : { initialHf: initial.hf })}
         {...(initial?.library === undefined ? {} : { initialLibrary: initial.library })}
         {...(initial?.tab === undefined ? {} : { initialTab: initial.tab })}

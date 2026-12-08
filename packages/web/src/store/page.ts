@@ -238,6 +238,9 @@ export type PageClient = Pick<
   | "cancelPull"
   | "cleanupPull"
   | "deleteModel"
+  | "loadModel"
+  | "unloadModel"
+  | "pinModel"
   | "searchHf"
   | "hfFiles"
   | "ollamaLibrary"
@@ -429,6 +432,12 @@ export type PageActions = {
   /** Dismiss the failure of a download. */
   forgetPull(ref: string): void;
   remove(ref: string): Promise<void>;
+  /** Loads an oMLX model into memory (`model.load`). */
+  loadModel(ref: string): Promise<void>;
+  /** Takes an oMLX model out of memory (`model.unload`). */
+  unloadModel(ref: string): Promise<void>;
+  /** Keeps an oMLX model in memory, or lets it go (`model.pin`). */
+  pinModel(ref: string, pinned: boolean): Promise<void>;
   /** Looks for GGUF repos on Hugging Face. Only the query leaves this Mac. */
   searchHf(query: string): Promise<HfSearchResult>;
   /** The sizes of one Hugging Face repo, each with a fit check for this Mac. */
@@ -1562,6 +1571,18 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       },
       async remove(ref) {
         await client.deleteModel(ref);
+        await queryClient.invalidateQueries({ queryKey: MODEL_LIST_KEY });
+      },
+      async loadModel(ref) {
+        await client.loadModel(ref);
+        await queryClient.invalidateQueries({ queryKey: MODEL_LIST_KEY });
+      },
+      async unloadModel(ref) {
+        await client.unloadModel(ref);
+        await queryClient.invalidateQueries({ queryKey: MODEL_LIST_KEY });
+      },
+      async pinModel(ref, pinned) {
+        await client.pinModel(ref, pinned);
         await queryClient.invalidateQueries({ queryKey: MODEL_LIST_KEY });
       },
       async refreshModels(showAll = false) {

@@ -10,7 +10,7 @@ export { ModelBarChip, ModelBarChipView, ModelName } from "./model-bar-chip.tsx"
 export { FolderBarBadge, FolderChipName, FOLDER_CHIP, SessionFolder, SessionFolderMenuBody, SESSION_KEEPS_FOLDER } from "./folder-bar-chip.tsx";
 export { BranchChipView, BranchSwitchLine, BranchSwitchLineView, HomeBranchChip, SessionBranchChip } from "./branch-chip.tsx";
 export { BAR_CHIP, ICON_UNDER_400, ICON_UNDER_500 } from "./composer-bar.ts";
-export { WaitHint, WaitHintView } from "./wait-hint.tsx";
+export { EngineStartHint, WaitHint, WaitHintView } from "./wait-hint.tsx";
 export { DockView } from "./dock.tsx";
 export { Meter } from "./meter.tsx";
 export { NewSessionComposer } from "./new-session-composer.tsx";
