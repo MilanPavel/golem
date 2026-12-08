@@ -27,6 +27,7 @@ from golem.models.huggingface import HuggingFace
 from golem.models.install import BrewInstaller, OllamaInstaller
 from golem.models.ollama import LocalServers
 from golem.models.ollama_library import OllamaLibrary
+from golem.models.omlx_models import OmlxModels
 from golem.models.pulls import PullManager
 from golem.models.scores import Scores
 from golem.modes import PERSONAL, Capabilities
@@ -99,6 +100,7 @@ class DaemonState:
     models: ModelDiscovery | None = None
     facts: FactsSource | None = None
     pulls: PullManager | None = None
+    omlx_models: OmlxModels | None = None
     hf: HuggingFace | None = None
     ollama_library: OllamaLibrary | None = None
     checks: CheckManager | None = None

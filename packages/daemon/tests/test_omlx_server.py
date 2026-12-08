@@ -28,7 +28,7 @@ def _version(_path: str) -> str | None:
 
 
 class FakeOmlx:
-    """Answers ``/v1/models`` while ``up``. ``omlx serve`` turns it on."""
+    """Answers ``/health`` while ``up``. ``omlx serve`` turns it on."""
 
     def __init__(self) -> None:
         self.up = False
@@ -40,8 +40,8 @@ class FakeOmlx:
         def answer(request: httpx.Request) -> httpx.Response:
             if not self.up:
                 raise httpx.ConnectError("refused", request=request)
-            if request.url.path == "/v1/models":
-                return httpx.Response(200, json={"data": []})
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"status": "healthy"})
             return httpx.Response(404)
 
         return httpx.MockTransport(answer)

@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "``model.delete``. Remove an installed local model from Ollama.",
+  "description": "``model.delete``. Remove an installed local model from Ollama, or an oMLX model's folder.\n\nAn ``omlx/<id>`` name is unloaded and its folder under oMLX's models folder is removed.",
   "properties": {
     "name": {
       "minLength": 1,

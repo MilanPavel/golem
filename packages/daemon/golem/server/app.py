@@ -61,6 +61,7 @@ from golem.models.install import RUNTIMES, OllamaInstaller, runtime_installer
 from golem.models.keys import ProviderKeys
 from golem.models.ollama import LocalServer, LocalServers, ServerState
 from golem.models.ollama_library import OllamaLibrary
+from golem.models.omlx_models import OmlxModels
 from golem.models.omlx_server import OmlxInstaller, OmlxServers
 from golem.models.pulls import PullManager
 from golem.models.router import ModelConfigError, ModelRouter
@@ -358,7 +359,7 @@ class DaemonApp:
 
             def note_speed(profile: str, timings: Mapping[str, int]) -> None:
                 resolved = router.resolve(profile)
-                if resolved.provider.kind != "ollama":
+                if resolved.provider.kind not in ("ollama", "omlx"):
                     return
                 speeds.note(
                     resolved.ref,
@@ -714,6 +715,10 @@ class DaemonApp:
                 sessions.listed_refs = lambda: [listed.ref for listed in models.cached()]
                 sessions.listed_models = models.cached
                 self.state.pulls = pulls
+                models.omlx_home = self._user_home
+                self.state.omlx_models = OmlxModels(
+                    router, transport=pulls.transport, home=self._user_home
+                )
                 self.state.hf = HuggingFace(transport=pulls.transport, ram_gb=models.ram_gb)
                 self.state.ollama_library = OllamaLibrary(
                     transport=pulls.transport, ram_gb=models.ram_gb
@@ -831,6 +836,9 @@ class DaemonApp:
             if self.state.pulls is not None:
                 await self.state.pulls.aclose()
             self.state.pulls = None
+            if self.state.omlx_models is not None:
+                await self.state.omlx_models.aclose()
+            self.state.omlx_models = None
             if self.state.hf is not None:
                 await self.state.hf.aclose()
             self.state.hf = None

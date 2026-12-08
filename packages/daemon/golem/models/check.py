@@ -33,7 +33,8 @@ from golem.models.check_cases import (
 from golem.models.cost import cost_usd
 from golem.models.dispatcher import Dispatcher, job_slot
 from golem.models.errors import ModelUnreachable, failure_of, provider_error
-from golem.models.ollama import LocalServers
+from golem.models.ollama import LocalServer, LocalServers
+from golem.models.omlx_server import OmlxServer
 from golem.models.router import ModelConfigError, ModelRouter
 from golem.models.scores import Scores
 from golem.tools import default_registry
@@ -284,10 +285,13 @@ class CheckManager:
         if self._learn_window is not None:
             with contextlib.suppress(Exception):
                 await self._learn_window(profile)
-        server = None
+        server: LocalServer | OmlxServer | None = None
         target = self._router.ollama_server(profile)
+        omlx_target = self._router.omlx_server(profile)
         if self.local is not None and target is not None:
             server = self.local.get(*target)
+        elif self.local is not None and self.local.omlx is not None and omlx_target is not None:
+            server = self.local.omlx.get(*omlx_target)
 
         async def invoke(
             case: CheckCase, messages: list[BaseMessage], schemas: list[dict[str, object]]

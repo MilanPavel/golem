@@ -436,6 +436,20 @@ async def test_a_hosted_model_reports_its_cost_from_the_usage(database: Database
     assert asked[0]["profile"] == "anthropic/claude-sonnet-4-5"
 
 
+async def test_an_omlx_model_is_checked_and_scored_under_its_own_ref(database: Database) -> None:
+    router, asked = _router(_model(_flat()))
+    sent: list[BaseModel] = []
+    manager = CheckManager(router, Scores(database), broadcast=sent.append)
+    ref, started = manager.start("omlx/Qwen3-8B-4bit")
+    assert (ref, started) == ("omlx/Qwen3-8B-4bit", True)
+    done = await _ended(sent, manager, ref)
+    assert done["ok"] is True and done["verdict"] == "reliable"
+    found = await Scores(database).of("omlx/Qwen3-8B-4bit")
+    assert found is not None and found.seeded
+    assert await Scores(database).of(REF) is None
+    assert asked[0]["profile"] == "omlx/Qwen3-8B-4bit"
+
+
 async def test_a_second_start_for_the_same_model_does_not_run_twice(database: Database) -> None:
     router, _ = _router(_model(_flat()))
     manager = CheckManager(router, Scores(database))

@@ -160,6 +160,9 @@ LOCAL_MODEL_METHODS = frozenset(
         "model.pull_cancel",
         "model.pull_cleanup",
         "model.delete",
+        "model.load",
+        "model.unload",
+        "model.pin",
     }
 )
 """The RPC methods that install or start a local model server, or pull a model into it."""

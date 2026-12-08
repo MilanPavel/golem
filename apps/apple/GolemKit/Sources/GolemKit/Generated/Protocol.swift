@@ -14163,12 +14163,16 @@ public struct KeychainWait: Codable {
 /// menu:
 /// in ``[model_menu] starred``, or, while that key is unset, a curated hosted model or an
 /// installed local one.
+/// ``in_memory`` and ``pinned`` are set for an oMLX model: loaded now, and kept in memory by
+/// a pin. They are null when oMLX does not say, and for every other model.
 // MARK: - ListedModel
 public struct ListedModel: Codable {
     public let categories: [Category]?
     public let ctx: Int?
     public let fit: Fit?
+    public let inMemory: Bool?
     public let label: String
+    public let pinned: Bool?
     public let price: ListedModelModelPriceInfo?
     public let profiles: [String]?
     public let progress: Double?
@@ -14192,7 +14196,9 @@ public struct ListedModel: Codable {
         case categories = "categories"
         case ctx = "ctx"
         case fit = "fit"
+        case inMemory = "in_memory"
         case label = "label"
+        case pinned = "pinned"
         case price = "price"
         case profiles = "profiles"
         case progress = "progress"
@@ -14213,11 +14219,13 @@ public struct ListedModel: Codable {
         case tools = "tools"
     }
 
-    public init(categories: [Category]?, ctx: Int?, fit: Fit?, label: String, price: ListedModelModelPriceInfo?, profiles: [String]?, progress: Double?, provider: String, recommended: Bool?, recommendedFor: [Category]?, ref: String, score: ListedModelModelScoreInfo?, sizeGB: Double?, source: ListedModelSource, speed: ListedModelModelSpeedInfo?, stale: Bool?, starred: Bool?, status: ListedModelStatus, tags: [String]?, thinkValues: [String]?, tier: Tier, tools: Bool?) {
+    public init(categories: [Category]?, ctx: Int?, fit: Fit?, inMemory: Bool?, label: String, pinned: Bool?, price: ListedModelModelPriceInfo?, profiles: [String]?, progress: Double?, provider: String, recommended: Bool?, recommendedFor: [Category]?, ref: String, score: ListedModelModelScoreInfo?, sizeGB: Double?, source: ListedModelSource, speed: ListedModelModelSpeedInfo?, stale: Bool?, starred: Bool?, status: ListedModelStatus, tags: [String]?, thinkValues: [String]?, tier: Tier, tools: Bool?) {
         self.categories = categories
         self.ctx = ctx
         self.fit = fit
+        self.inMemory = inMemory
         self.label = label
+        self.pinned = pinned
         self.price = price
         self.profiles = profiles
         self.progress = progress
@@ -20060,7 +20068,10 @@ public struct ModelCheckResult: Codable {
     }
 }
 
-/// ``model.delete``. Remove an installed local model from Ollama.
+/// ``model.delete``. Remove an installed local model from Ollama, or an oMLX model's
+/// folder.
+///
+/// An ``omlx/<id>`` name is unloaded and its folder under oMLX's models folder is removed.
 // MARK: - ModelDeleteParams
 public struct ModelDeleteParams: Codable {
     public let name: String
@@ -20170,12 +20181,16 @@ public struct ModelListResult: Codable {
 /// menu:
 /// in ``[model_menu] starred``, or, while that key is unset, a curated hosted model or an
 /// installed local one.
+/// ``in_memory`` and ``pinned`` are set for an oMLX model: loaded now, and kept in memory by
+/// a pin. They are null when oMLX does not say, and for every other model.
 // MARK: - ModelElement
 public struct ModelElement: Codable {
     public let categories: [Category]?
     public let ctx: Int?
     public let fit: Fit?
+    public let inMemory: Bool?
     public let label: String
+    public let pinned: Bool?
     public let price: ModelModelPriceInfo?
     public let profiles: [String]?
     public let progress: Double?
@@ -20199,7 +20214,9 @@ public struct ModelElement: Codable {
         case categories = "categories"
         case ctx = "ctx"
         case fit = "fit"
+        case inMemory = "in_memory"
         case label = "label"
+        case pinned = "pinned"
         case price = "price"
         case profiles = "profiles"
         case progress = "progress"
@@ -20220,11 +20237,13 @@ public struct ModelElement: Codable {
         case tools = "tools"
     }
 
-    public init(categories: [Category]?, ctx: Int?, fit: Fit?, label: String, price: ModelModelPriceInfo?, profiles: [String]?, progress: Double?, provider: String, recommended: Bool?, recommendedFor: [Category]?, ref: String, score: ModelModelScoreInfo?, sizeGB: Double?, source: ListedModelSource, speed: ModelModelSpeedInfo?, stale: Bool?, starred: Bool?, status: ListedModelStatus, tags: [String]?, thinkValues: [String]?, tier: Tier, tools: Bool?) {
+    public init(categories: [Category]?, ctx: Int?, fit: Fit?, inMemory: Bool?, label: String, pinned: Bool?, price: ModelModelPriceInfo?, profiles: [String]?, progress: Double?, provider: String, recommended: Bool?, recommendedFor: [Category]?, ref: String, score: ModelModelScoreInfo?, sizeGB: Double?, source: ListedModelSource, speed: ModelModelSpeedInfo?, stale: Bool?, starred: Bool?, status: ListedModelStatus, tags: [String]?, thinkValues: [String]?, tier: Tier, tools: Bool?) {
         self.categories = categories
         self.ctx = ctx
         self.fit = fit
+        self.inMemory = inMemory
         self.label = label
+        self.pinned = pinned
         self.price = price
         self.profiles = profiles
         self.progress = progress
@@ -20425,6 +20444,36 @@ public struct SetupEngine: Codable {
         self.managedBy = managedBy
         self.running = running
         self.version = version
+    }
+}
+
+/// ``model.load``. Load an oMLX model (``omlx/<id>``) into memory.
+// MARK: - ModelLoadParams
+public struct ModelLoadParams: Codable {
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case name = "name"
+    }
+
+    public init(name: String) {
+        self.name = name
+    }
+}
+
+// MARK: - ModelLoadResult
+public struct ModelLoadResult: Codable {
+    public let inMemory: Bool
+    public let ref: String
+
+    public enum CodingKeys: String, CodingKey {
+        case inMemory = "in_memory"
+        case ref = "ref"
+    }
+
+    public init(inMemory: Bool, ref: String) {
+        self.inMemory = inMemory
+        self.ref = ref
     }
 }
 
@@ -20884,6 +20933,39 @@ public struct ModelOptionsSetResult: Codable {
     public init(model: String, saved: [String: Option]) {
         self.model = model
         self.saved = saved
+    }
+}
+
+/// ``model.pin``. Keep an oMLX model in memory (``pinned`` true) or let it go (false).
+// MARK: - ModelPinParams
+public struct ModelPinParams: Codable {
+    public let name: String
+    public let pinned: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case name = "name"
+        case pinned = "pinned"
+    }
+
+    public init(name: String, pinned: Bool) {
+        self.name = name
+        self.pinned = pinned
+    }
+}
+
+// MARK: - ModelPinResult
+public struct ModelPinResult: Codable {
+    public let pinned: Bool
+    public let ref: String
+
+    public enum CodingKeys: String, CodingKey {
+        case pinned = "pinned"
+        case ref = "ref"
+    }
+
+    public init(pinned: Bool, ref: String) {
+        self.pinned = pinned
+        self.ref = ref
     }
 }
 
@@ -21807,6 +21889,36 @@ public struct ModelStarResult: Codable {
 
     public init(starred: [String]) {
         self.starred = starred
+    }
+}
+
+/// ``model.unload``. Take an oMLX model out of memory.
+// MARK: - ModelUnloadParams
+public struct ModelUnloadParams: Codable {
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case name = "name"
+    }
+
+    public init(name: String) {
+        self.name = name
+    }
+}
+
+// MARK: - ModelUnloadResult
+public struct ModelUnloadResult: Codable {
+    public let inMemory: Bool
+    public let ref: String
+
+    public enum CodingKeys: String, CodingKey {
+        case inMemory = "in_memory"
+        case ref = "ref"
+    }
+
+    public init(inMemory: Bool, ref: String) {
+        self.inMemory = inMemory
+        self.ref = ref
     }
 }
 

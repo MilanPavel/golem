@@ -1,0 +1,21 @@
+{
+  "additionalProperties": false,
+  "description": "``model.pin``. Keep an oMLX model in memory (``pinned`` true) or let it go (false).",
+  "properties": {
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "pinned": {
+      "title": "Pinned",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "name",
+    "pinned"
+  ],
+  "title": "ModelPinParams",
+  "type": "object"
+}
