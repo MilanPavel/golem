@@ -3,7 +3,9 @@
 export type Categories = ('general' | 'coding' | 'reasoning' | 'vision' | 'fast' | 'long-context')[];
 export type Ctx = number | null;
 export type Fit = ('fits' | 'tight' | 'too_big') | null;
+export type InMemory = boolean | null;
 export type Label = string;
+export type Pinned = boolean | null;
 export type CachedInput = number | null;
 export type Input = number;
 export type Output = number;
@@ -56,12 +58,16 @@ export type Tools = boolean | null;
  * for a model golem has used on this Mac. ``starred`` is true for a model in the model menu:
  * in ``[model_menu] starred``, or, while that key is unset, a curated hosted model or an
  * installed local one.
+ * ``in_memory`` and ``pinned`` are set for an oMLX model: loaded now, and kept in memory by
+ * a pin. They are null when oMLX does not say, and for every other model.
  */
 export interface ListedModel {
   categories?: Categories;
   ctx?: Ctx;
   fit?: Fit;
+  in_memory?: InMemory;
   label: Label;
+  pinned?: Pinned;
   price?: ModelPriceInfo | null;
   profiles?: Profiles;
   progress?: Progress;

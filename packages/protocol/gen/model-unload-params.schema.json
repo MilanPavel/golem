@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "``model.unload``. Take an oMLX model out of memory.",
+  "properties": {
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "ModelUnloadParams",
+  "type": "object"
+}

@@ -1293,6 +1293,8 @@ class ListedModel(BaseModel):
     for a model golem has used on this Mac. ``starred`` is true for a model in the model menu:
     in ``[model_menu] starred``, or, while that key is unset, a curated hosted model or an
     installed local one.
+    ``in_memory`` and ``pinned`` are set for an oMLX model: loaded now, and kept in memory by
+    a pin. They are null when oMLX does not say, and for every other model.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -1319,6 +1321,8 @@ class ListedModel(BaseModel):
     speed: ModelSpeedInfo | None = None
     score: ModelScoreInfo | None = None
     starred: bool = False
+    in_memory: bool | None = None
+    pinned: bool | None = None
 
 
 class ListedProvider(BaseModel):
@@ -1959,7 +1963,10 @@ class OllamaLibraryResult(BaseModel):
 
 
 class ModelDeleteParams(BaseModel):
-    """``model.delete``. Remove an installed local model from Ollama."""
+    """``model.delete``. Remove an installed local model from Ollama, or an oMLX model's folder.
+
+    An ``omlx/<id>`` name is unloaded and its folder under oMLX's models folder is removed.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1973,6 +1980,52 @@ class ModelDeleteResult(BaseModel):
 
     ref: str = Field(min_length=3)
     deleted: bool
+
+
+class ModelLoadParams(BaseModel):
+    """``model.load``. Load an oMLX model (``omlx/<id>``) into memory."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1)
+
+
+class ModelLoadResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ref: str = Field(min_length=3)
+    in_memory: bool
+
+
+class ModelUnloadParams(BaseModel):
+    """``model.unload``. Take an oMLX model out of memory."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1)
+
+
+class ModelUnloadResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ref: str = Field(min_length=3)
+    in_memory: bool
+
+
+class ModelPinParams(BaseModel):
+    """``model.pin``. Keep an oMLX model in memory (``pinned`` true) or let it go (false)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1)
+    pinned: bool
+
+
+class ModelPinResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ref: str = Field(min_length=3)
+    pinned: bool
 
 
 class ModelPullProgress(BaseModel):
@@ -9448,12 +9501,16 @@ __all__ = [
     "ModelDeleteResult",
     "ModelListParams",
     "ModelListResult",
+    "ModelLoadParams",
+    "ModelLoadResult",
     "ModelOption",
     "ModelOptionsGetParams",
     "ModelOptionsGetResult",
     "ModelOptionsSaved",
     "ModelOptionsSetParams",
     "ModelOptionsSetResult",
+    "ModelPinParams",
+    "ModelPinResult",
     "ModelPriceInfo",
     "ModelProbeParams",
     "ModelProbeResult",
@@ -9473,6 +9530,8 @@ __all__ = [
     "ModelSpeedInfo",
     "ModelStarParams",
     "ModelStarResult",
+    "ModelUnloadParams",
+    "ModelUnloadResult",
     "NotificationsGetParams",
     "NotificationsSetParams",
     "NotificationsSetResult",

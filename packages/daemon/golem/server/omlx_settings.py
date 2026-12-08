@@ -10,15 +10,13 @@ port until it stops. The concurrency and models folder come from oMLX's own
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-from pathlib import Path
-from typing import Any
 
 from pydantic import ValidationError
 
 from golem.config import OmlxSettings, load_settings
 from golem.config_edit import RawConflictError, set_keys
+from golem.models.omlx import own_settings_file, read_own_settings
 from golem.models.router import OMLX_BASE_URL
 from golem.server.dispatcher import INTERNAL_ERROR, RequestContext, RpcCallError
 from golem_protocol.commands import (
@@ -32,41 +30,6 @@ from golem_protocol.commands import (
 log = logging.getLogger(__name__)
 
 _KEYS = {"base_url", "port", "api_key_env", "start", "idle_stop_minutes"}
-_AT_ONCE = ("max_concurrent_requests", "max_num_seqs", "max_concurrency")
-_MODEL_DIRS = ("model_dir", "models_dir", "model_directory")
-
-
-def _find(data: object, names: tuple[str, ...]) -> object | None:
-    """The first value under one of ``names``, at the top or one table down."""
-    if not isinstance(data, dict):
-        return None
-    table: dict[str, Any] = data  # pyright: ignore[reportUnknownVariableType]
-    for name in names:
-        if name in table:
-            return table[name]
-    for value in table.values():
-        if isinstance(value, dict):
-            nested: dict[str, Any] = value  # pyright: ignore[reportUnknownVariableType]
-            for name in names:
-                if name in nested:
-                    return nested[name]
-    return None
-
-
-def read_own_settings(path: Path) -> tuple[int | None, str | None]:
-    """``(at_once, models_dir)`` from oMLX's settings file, null for what it does not say."""
-    try:
-        data: object = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None, None
-    at_once = _find(data, _AT_ONCE)
-    models = _find(data, _MODEL_DIRS)
-    if isinstance(models, list) and models:
-        models = models[0]  # pyright: ignore[reportUnknownVariableType]
-    return (
-        at_once if isinstance(at_once, int) and not isinstance(at_once, bool) else None,
-        models if isinstance(models, str) and models else None,
-    )
 
 
 async def _values(ctx: RequestContext) -> OmlxSettingsValues:
@@ -82,9 +45,7 @@ async def _values(ctx: RequestContext) -> OmlxSettingsValues:
         if server is not None:
             running = await server.probe()
             started = running and server.owner == "golem"
-    at_once, models_dir = await asyncio.to_thread(
-        read_own_settings, Path.home() / ".omlx" / "settings.json"
-    )
+    at_once, models_dir = await asyncio.to_thread(read_own_settings, own_settings_file())
     return OmlxSettingsValues(
         base_url=omlx.base_url,
         port=omlx.port,

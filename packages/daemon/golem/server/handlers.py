@@ -61,6 +61,7 @@ from golem.models.install import BrewInstaller, InstallError, OllamaInstaller
 from golem.models.keys import KeyStore, KeyStoreError, MemoryKeyStore
 from golem.models.locality import is_engine
 from golem.models.ollama_library import OllamaLibraryError
+from golem.models.omlx_models import OmlxModelError, OmlxModels
 from golem.models.pulls import PullError, PullManager
 from golem.models.router import OLLAMA_BASE_URL, OMLX_BASE_URL, ModelConfigError, ModelRouter
 from golem.models.tiers import blended
@@ -492,6 +493,8 @@ from golem_protocol.commands import (
     ModelDeleteResult,
     ModelListParams,
     ModelListResult,
+    ModelLoadParams,
+    ModelLoadResult,
     ModelMemory,
     ModelOption,
     ModelOptionsGetParams,
@@ -499,6 +502,8 @@ from golem_protocol.commands import (
     ModelOptionsSaved,
     ModelOptionsSetParams,
     ModelOptionsSetResult,
+    ModelPinParams,
+    ModelPinResult,
     ModelPriceInfo,
     ModelProbeParams,
     ModelProbeResult,
@@ -517,6 +522,8 @@ from golem_protocol.commands import (
     ModelSpeedInfo,
     ModelStarParams,
     ModelStarResult,
+    ModelUnloadParams,
+    ModelUnloadResult,
     NotificationsGetParams,
     NotificationsSetParams,
     NotifyTestParams,
@@ -1741,6 +1748,8 @@ async def _model_list(ctx: RequestContext, params: ModelListParams) -> ModelList
                     tool_calls=model.score.tool_calls,
                 ),
                 starred=model.starred,
+                in_memory=model.in_memory,
+                pinned=model.pinned,
             )
             for model in listing.models
         ],
@@ -2428,7 +2437,45 @@ async def _model_pull_cleanup(
     return ModelPullCleanupResult(ref=ref, freed_gb=freed_gb)
 
 
+def _omlx_models(ctx: RequestContext) -> OmlxModels:
+    models = ctx.state.omlx_models
+    if models is None:
+        raise RpcCallError(INTERNAL_ERROR, "oMLX models are not ready")
+    return models
+
+
+async def _model_load(ctx: RequestContext, params: ModelLoadParams) -> ModelLoadResult:
+    try:
+        target = await _omlx_models(ctx).load(params.name)
+    except OmlxModelError as exc:
+        raise RpcCallError(MODEL_PULL_FAILED, str(exc)) from exc
+    return ModelLoadResult(ref=target.ref, in_memory=True)
+
+
+async def _model_unload(ctx: RequestContext, params: ModelUnloadParams) -> ModelUnloadResult:
+    try:
+        target = await _omlx_models(ctx).unload(params.name)
+    except OmlxModelError as exc:
+        raise RpcCallError(MODEL_PULL_FAILED, str(exc)) from exc
+    return ModelUnloadResult(ref=target.ref, in_memory=False)
+
+
+async def _model_pin(ctx: RequestContext, params: ModelPinParams) -> ModelPinResult:
+    try:
+        target = await _omlx_models(ctx).pin(params.name, params.pinned)
+    except OmlxModelError as exc:
+        raise RpcCallError(MODEL_PULL_FAILED, str(exc)) from exc
+    return ModelPinResult(ref=target.ref, pinned=params.pinned)
+
+
 async def _model_delete(ctx: RequestContext, params: ModelDeleteParams) -> ModelDeleteResult:
+    omlx_models = ctx.state.omlx_models
+    if omlx_models is not None and omlx_models.target(params.name) is not None:
+        try:
+            target, removed = await omlx_models.delete(params.name)
+        except OmlxModelError as exc:
+            raise RpcCallError(MODEL_PULL_FAILED, str(exc)) from exc
+        return ModelDeleteResult(ref=target.ref, deleted=removed)
     try:
         ref, deleted = await _pulls(ctx).delete(params.name)
     except PullError as exc:
@@ -2854,6 +2901,9 @@ def standard_methods() -> dict[str, Method]:
             "model.pull_cleanup", ModelPullCleanupParams, True, _model_pull_cleanup
         ),
         "model.delete": Method("model.delete", ModelDeleteParams, True, _model_delete),
+        "model.load": Method("model.load", ModelLoadParams, True, _model_load),
+        "model.unload": Method("model.unload", ModelUnloadParams, True, _model_unload),
+        "model.pin": Method("model.pin", ModelPinParams, True, _model_pin),
         "model.score_reset": Method(
             "model.score_reset", ModelScoreResetParams, True, _model_score_reset
         ),

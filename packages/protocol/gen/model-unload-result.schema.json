@@ -1,0 +1,20 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "in_memory": {
+      "title": "In Memory",
+      "type": "boolean"
+    },
+    "ref": {
+      "minLength": 3,
+      "title": "Ref",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ref",
+    "in_memory"
+  ],
+  "title": "ModelUnloadResult",
+  "type": "object"
+}

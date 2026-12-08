@@ -3,7 +3,9 @@
 export type Name = string;
 
 /**
- * ``model.delete``. Remove an installed local model from Ollama.
+ * ``model.delete``. Remove an installed local model from Ollama, or an oMLX model's folder.
+ *
+ * An ``omlx/<id>`` name is unloaded and its folder under oMLX's models folder is removed.
  */
 export interface ModelDeleteParams {
   name: Name;

@@ -1709,7 +1709,39 @@ def _timings(message: AIMessage) -> dict[str, int]:
         value = meta.get(key)
         if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
             found[name] = value
+    if not found:
+        found = _usage_timings(meta)
     return found
+
+
+_PROMPT_TPS = ("prompt_tokens_per_second", "prompt_tps")
+_REPLY_TPS = ("generation_tokens_per_second", "completion_tokens_per_second", "generation_tps")
+
+
+def _usage_timings(meta: Mapping[str, object]) -> dict[str, int]:
+    """The numbers of an OpenAI-style ``usage`` block, for oMLX, whose own speeds are a guess.
+
+    The token counts are standard. oMLX may add tokens per second to ``usage``; each becomes the
+    milliseconds it implies, so the speed book reads it like Ollama's. Without them only the
+    counts are kept, and the book takes no sample (it needs both a count and a time).
+    """
+    raw = meta.get("token_usage") or meta.get("usage")
+    usage = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+    found: dict[str, int] = {}
+    for key, name, rates, ms_name in (
+        ("prompt_tokens", "prompt_tokens", _PROMPT_TPS, "prompt_ms"),
+        ("completion_tokens", "reply_tokens", _REPLY_TPS, "reply_ms"),
+    ):
+        count = usage.get(key)
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            continue
+        found[name] = count
+        for rate_key in rates:
+            rate = usage.get(rate_key)
+            if isinstance(rate, int | float) and not isinstance(rate, bool) and rate > 0:
+                found[ms_name] = round(count / rate * 1000)
+                break
+    return found if any(key.endswith("_ms") for key in found) else {}
 
 
 def _budget_by_window(window_of: WindowOf | None) -> BudgetOf | None:

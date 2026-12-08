@@ -1,0 +1,20 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "pinned": {
+      "title": "Pinned",
+      "type": "boolean"
+    },
+    "ref": {
+      "minLength": 3,
+      "title": "Ref",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ref",
+    "pinned"
+  ],
+  "title": "ModelPinResult",
+  "type": "object"
+}

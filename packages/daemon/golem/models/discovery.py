@@ -35,7 +35,7 @@ from typing import Any, Literal, cast
 import httpx
 
 from golem.config import ModelPrice, ModelSettings
-from golem.models import hardware, ollama, omlx, options, prices
+from golem.models import hardware, ollama, omlx, omlx_models, options, prices
 from golem.models.catalog import (
     CATEGORIES,
     CatalogEntry,
@@ -140,6 +140,9 @@ class ListedModel:
     score: Score | None = None
     # In the model menu: in ``[model_menu] starred``, or by default while that key is unset.
     starred: bool = False
+    # oMLX only: loaded now, and pinned in memory. None when the server does not say.
+    in_memory: bool | None = None
+    pinned: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,6 +233,9 @@ class _Found:
     capabilities: tuple[str, ...] | None = None
     # The num_ctx line of the model's Modelfile, from /api/show parameters.
     modelfile_num_ctx: int | None = None
+    # oMLX only: whether the model is loaded, and whether it is pinned in memory.
+    in_memory: bool | None = None
+    pinned: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,6 +287,7 @@ class ModelDiscovery:
         fetch_prices: bool = True,
         pulling: Callable[[], dict[str, float | None]] | None = None,
         ollama_installed: Callable[[], bool] | None = None,
+        omlx_installed: Callable[[], bool] | None = None,
         speeds: SpeedBook | None = None,
         keys_wait: float = KEYS_WAIT_SECONDS,
     ) -> None:
@@ -295,6 +302,9 @@ class ModelDiscovery:
         self.scores: Scores | None = None
         self._fetch_prices_enabled = fetch_prices
         self._ollama_installed = ollama_installed or ollama.installed
+        self._omlx_installed = omlx_installed or omlx.installed
+        # Where oMLX keeps its models, for the size of a model its list gives none for.
+        self.omlx_home: Path | None = None
         self.pulling: Callable[[], dict[str, float | None]] = pulling or dict
         # Starts a local Ollama that does not answer before listing its models.
         self.local: LocalServers | None = None
@@ -499,6 +509,11 @@ class ModelDiscovery:
                     probes[name] = asyncio.create_task(self._ollama(name, provider))
                 else:
                     states[name] = ListedProvider(name, "unlisted")
+            elif provider.kind == "omlx":
+                if name in referenced or await asyncio.to_thread(self._omlx_installed):
+                    probes[name] = asyncio.create_task(self._omlx(name, provider, keys.get(name)))
+                else:
+                    states[name] = ListedProvider(name, "unlisted")
             elif keys.get(name) == _STORED:
                 probes[name] = asyncio.create_task(self._stored_models(name))
             elif keys.get(name) is not None or (
@@ -608,7 +623,7 @@ class ModelDiscovery:
             kind = providers[name].kind
             offered = (
                 result.found
-                if kind == "ollama"
+                if kind in ("ollama", "omlx")
                 else self._offered(name, result.found, show_all=show_all)
             )
             for found in offered:
@@ -617,9 +632,10 @@ class ModelDiscovery:
                     ref,
                     name,
                     found,
-                    source="installed" if kind == "ollama" else "remote",
+                    source="installed" if kind in ("ollama", "omlx") else "remote",
                     label=labels.get(ref) or found.label or found.model_id,
                     stale=result.stale,
+                    status="ready" if result.up else "server_down",
                 )
         recommended = self._recommended()
         picks = self._picks()
@@ -716,12 +732,14 @@ class ModelDiscovery:
         overrides: dict[str, Tier | None] = {entry.ref: entry.tier for entry in self._hosted}
         budget_max_price = self._router.budget_max_price()
         for ref, listed in by_ref.items():
+            configured = providers.get(listed.provider)
+            local_kind = configured is not None and configured.kind == "omlx"
             by_ref[ref] = replace(
                 listed,
                 tier=tier_of(
                     listed.provider,
                     listed.price,
-                    override=overrides.get(ref),
+                    override="local" if local_kind else overrides.get(ref),
                     budget_max_price=budget_max_price,
                 ),
                 starred=ref in starred,
@@ -804,6 +822,8 @@ class ModelDiscovery:
             tools=tools,
             price=price,
             size_gb=found.size_gb,
+            in_memory=found.in_memory,
+            pinned=found.pinned,
             # A model's maximum context is not what Ollama allocates. A profile's ctx is.
             fit=self._fit(found.size_gb, None),
             stale=stale,
@@ -939,6 +959,27 @@ class ModelDiscovery:
         if self.local is None or self.local.omlx is None:
             return None
         return self.local.omlx.get("omlx", base)
+
+    async def _omlx(self, name: str, provider: Provider, key: str | None) -> _ProviderResult:
+        """The models oMLX lists, filled in from its models folder.
+
+        With oMLX not answering, the folders last seen are listed, as ``server_down``. This
+        never starts the server: that is a chat's request, not a listing's.
+        """
+        base = provider.base_url or OMLX_BASE_URL
+        home = self.omlx_home
+        live = await omlx_models.fetch_live(self._http(), base, key)
+        disk = await asyncio.to_thread(
+            omlx_models.scan_folder, omlx.models_dir(home), sizes=live is not None
+        )
+        up = live is not None
+        listed = omlx_models.merge(live, disk) if live is not None else disk
+        if not up:
+            installed = await asyncio.to_thread(self._omlx_installed)
+            return _ProviderResult(
+                found=[_omlx_found(m) for m in listed], up=False, missing=not installed
+            )
+        return _ProviderResult(found=[_omlx_found(m) for m in listed])
 
     async def _ollama(self, name: str, provider: Provider) -> _ProviderResult:
         base = (provider.base_url or OLLAMA_BASE_URL).rstrip("/").removesuffix("/v1")
@@ -1418,7 +1459,7 @@ def _with_pulls(models: list[ListedModel], pulling: dict[str, float | None]) -> 
 
 
 def _unlisted_status(provider: Provider, key: str | None, state: ListedProvider | None) -> Status:
-    if provider.kind == "ollama":
+    if provider.kind in ("ollama", "omlx"):
         found = state is not None and state.status in ("ready", "not_installed")
         return "not_installed" if found else "server_down"
     if provider.api_key_env is not None and key is None:
@@ -1435,6 +1476,17 @@ def _order(model: ListedModel) -> tuple[int, str, int, float, str]:
         _SOURCE_ORDER[model.source],
         model.size_gb if model.size_gb is not None else 0.0,
         model.ref,
+    )
+
+
+def _omlx_found(model: omlx_models.OmlxModel) -> _Found:
+    size = model.size_bytes
+    return _Found(
+        model_id=model.model_id,
+        ctx=model.ctx,
+        size_gb=round(size / 1e9, 1) if size is not None else None,
+        in_memory=model.in_memory,
+        pinned=model.pinned,
     )
 
 

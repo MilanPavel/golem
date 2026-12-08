@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "``model.load``. Load an oMLX model (``omlx/<id>``) into memory.",
+  "properties": {
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "ModelLoadParams",
+  "type": "object"
+}
