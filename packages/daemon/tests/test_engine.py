@@ -161,7 +161,7 @@ def test_omlxs_profile_has_the_values_of_the_plan() -> None:
     assert (OMLX.tools, OMLX.owns_server) == ("parsed", True)
 
 
-async def test_omlx_state_reads_v1_models_and_skips_unloaded_entries() -> None:
+async def test_omlx_state_reads_models_status_and_skips_unloaded_entries() -> None:
     seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -169,16 +169,16 @@ async def test_omlx_state_reads_v1_models_and_skips_unloaded_entries() -> None:
         return httpx.Response(
             200,
             json={
-                "data": [
-                    {"id": "Qwen3-8B-4bit", "loaded": True},
+                "models": [
+                    {"id": "Qwen3-8B-4bit", "loaded": True, "actual_size": 4_600_000_000},
                     {"id": "Llama-3.2-3B", "loaded": False},
                 ]
             },
         )
 
     state = await OMLX.read_state(OMLX_URL, transport=_transport(handler))
-    assert seen == ["http://127.0.0.1:8000/v1/models"]
-    assert state == EngineState((LoadedModel("Qwen3-8B-4bit"),))
+    assert seen == ["http://127.0.0.1:8000/v1/models/status"]
+    assert state == EngineState((LoadedModel("Qwen3-8B-4bit", 4_600_000_000),))
 
 
 async def test_omlx_state_is_none_when_the_server_does_not_answer() -> None:

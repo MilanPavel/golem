@@ -1,16 +1,19 @@
 """The models of an oMLX server: list them, load, unload, pin and delete.
 
-The list comes from ``GET {base}/v1/models`` and the models folder on disk. What oMLX's list says
-beyond the OpenAI shape (size, context length, loaded, pinned) is not verified, so the parser
-accepts several spellings and gives ``None`` for what it cannot read. Nothing here loads a model
-by itself: ``load`` is a person's request.
+The routes are oMLX's own (read from its source, version 0.8.6):
 
-Guesses that need a real oMLX to check (see the ticket for step 18.14.5):
+* ``GET /v1/models/status`` lists every model with ``loaded``, ``is_loading``, ``pinned``,
+  ``actual_size`` or ``estimated_size`` (bytes), ``model_context_length`` or
+  ``max_context_window``. When that fails, ``GET /v1/models`` gives the ids and ``max_model_len``.
+* ``POST /v1/models/{id}/load`` and ``/unload``. Load blocks until the model is in memory;
+  507 means it does not fit, 409 that the server is busy loading; unload answers 202 while
+  requests are still running.
+* Pin: ``PUT /admin/api/models/{id}/settings`` with ``{"is_pinned": bool}``.
+* Delete: ``DELETE /admin/api/hf/models/{name}``.
 
-* ``POST {base}/v1/models/{id}/load`` and ``/unload`` load and unload one model.
-* ``POST {base}/v1/models/{id}/pin`` and ``/unpin`` pin it. When the server has no such route
-  (404 or 405), ``pin`` says so and writes nothing: golem never writes oMLX's own settings.
-* oMLX has no delete route, so a delete removes the model's folder under the models folder.
+The admin routes need oMLX's main API key as a Bearer key (or "skip verification" on this Mac).
+golem never writes oMLX's own files. Only when the server is stopped does a delete remove the
+model's folder, inside a models folder and never through a link.
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ import json
 import logging
 import os
 import shutil
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
@@ -35,12 +38,12 @@ log = logging.getLogger(__name__)
 
 _TIMEOUT = 5.0
 _LOAD_TIMEOUT = 300.0
-_SIZE_KEYS = ("size", "size_bytes", "model_size", "disk_size")
-_CTX_KEYS = ("context_length", "max_context_length", "max_model_len", "context_window")
-_LOADED_KEYS = ("loaded", "is_loaded", "in_memory")
-_PINNED_FLAGS = ("pinned", "is_pinned")
-_NOT_LOADED = frozenset({"unloaded", "available", "idle", "not_loaded"})
-_LOADED = frozenset({"loaded", "ready", "active"})
+PIN_NEEDS_KEY = (
+    "Pin it in the oMLX app (golem needs oMLX's main API key, or skip-verification on this Mac)"
+)
+DELETE_NEEDS_KEY = (
+    "Delete it in the oMLX app (golem needs oMLX's main API key, or skip-verification on this Mac)"
+)
 
 
 class OmlxModelError(Exception):
@@ -69,51 +72,50 @@ def _int(value: object) -> int | None:
     return int(cast(float, value)) if ok else None
 
 
-def _first(entry: dict[str, Any], names: tuple[str, ...]) -> object:
-    return next((entry[name] for name in names if entry.get(name) is not None), None)
-
-
-def _flag(entry: dict[str, Any], names: tuple[str, ...]) -> bool | None:
-    value = _first(entry, names)
+def _bool(value: object) -> bool | None:
     return value if isinstance(value, bool) else None
 
 
-def _in_memory(entry: dict[str, Any]) -> bool | None:
-    flag = _flag(entry, _LOADED_KEYS)
-    if flag is not None:
-        return flag
-    status = entry.get("status") or entry.get("state")
-    if isinstance(status, str):
-        if status.lower() in _NOT_LOADED:
-            return False
-        if status.lower() in _LOADED:
-            return True
-    return None
+def _entries(body: object, key: str) -> list[dict[str, Any]] | None:
+    items = _dict(body).get(key)
+    if not isinstance(items, list):
+        return None
+    return [_dict(item) for item in cast("list[object]", items)]
+
+
+def parse_status(body: object) -> list[OmlxModel] | None:
+    """The models of ``GET /v1/models/status``, or None when the body is not that."""
+    entries = _entries(body, "models")
+    if entries is None:
+        return None
+    found: list[OmlxModel] = []
+    for entry in entries:
+        name = entry.get("id")
+        if not isinstance(name, str) or name == "":
+            continue
+        found.append(
+            OmlxModel(
+                name,
+                size_bytes=_int(entry.get("actual_size")) or _int(entry.get("estimated_size")),
+                ctx=_int(entry.get("model_context_length"))
+                or _int(entry.get("max_context_window")),
+                in_memory=_bool(entry.get("loaded")),
+                pinned=_bool(entry.get("pinned")),
+            )
+        )
+    return found
 
 
 def parse_models(body: object) -> list[OmlxModel] | None:
-    """The models in an oMLX ``/v1/models`` body, or None when the body is not a list of them.
-
-    Reads the OpenAI shape (``{"data": [{"id": ...}]}``) and, per entry, the optional extras.
-    """
-    root = _dict(body)
-    items: object = root.get("data") if "data" in root else root.get("models", body)
-    if not isinstance(items, list):
+    """The models of ``GET /v1/models`` (ids and ``max_model_len``), or None."""
+    entries = _entries(body, "data")
+    if entries is None:
         return None
-    found: dict[str, OmlxModel] = {}
-    for item in cast("list[object]", items):
-        entry = _dict(item)
-        name = entry.get("id") or entry.get("model") or entry.get("name")
-        if not isinstance(name, str) or name == "":
-            continue
-        found[name] = OmlxModel(
-            name,
-            size_bytes=_int(_first(entry, _SIZE_KEYS)),
-            ctx=_int(_first(entry, _CTX_KEYS)),
-            in_memory=_in_memory(entry),
-            pinned=_flag(entry, _PINNED_FLAGS),
-        )
-    return list(found.values())
+    return [
+        OmlxModel(entry["id"], ctx=_int(entry.get("max_model_len")))
+        for entry in entries
+        if isinstance(entry.get("id"), str) and entry["id"] != ""
+    ]
 
 
 def _folder_size(path: Path) -> int:
@@ -135,74 +137,78 @@ def _read_config(path: Path) -> dict[str, Any]:
         return {}
 
 
-def scan_folder(models_dir: Path, *, sizes: bool = True) -> list[OmlxModel]:
-    """The model folders in ``models_dir``: size, context, family and quantization from the files.
+def scan_folders(dirs: list[Path]) -> list[OmlxModel]:
+    """The model folders in ``dirs``: size, context, family and quantization from the files.
 
-    A folder counts when it has a ``config.json``. A symlinked folder is skipped.
+    For a stopped server, which cannot say. A folder counts when it has a ``config.json``; a
+    symlinked folder is skipped.
     """
-    try:
-        names = sorted(entry.name for entry in os.scandir(models_dir) if entry.is_dir())
-    except OSError:
-        return []
-    found: list[OmlxModel] = []
-    for name in names:
-        path = models_dir / name
-        if path.is_symlink() or not (path / "config.json").is_file():
+    found: dict[str, OmlxModel] = {}
+    for root in dirs:
+        try:
+            names = sorted(entry.name for entry in os.scandir(root) if entry.is_dir())
+        except OSError:
             continue
-        config = _read_config(path)
-        quant = _dict(config.get("quantization") or config.get("quantization_config"))
-        bits = _int(quant.get("bits"))
-        text = config.get("text_config")
-        ctx = _int(config.get("max_position_embeddings")) or _int(
-            _dict(text).get("max_position_embeddings")
-        )
-        family = config.get("model_type")
-        found.append(
-            OmlxModel(
+        for name in names:
+            path = root / name
+            if name in found or path.is_symlink() or not (path / "config.json").is_file():
+                continue
+            config = _read_config(path)
+            quant = _dict(config.get("quantization") or config.get("quantization_config"))
+            bits = _int(quant.get("bits"))
+            ctx = _int(config.get("max_position_embeddings")) or _int(
+                _dict(config.get("text_config")).get("max_position_embeddings")
+            )
+            family = config.get("model_type")
+            found[name] = OmlxModel(
                 name,
-                size_bytes=_folder_size(path) if sizes else None,
+                size_bytes=_folder_size(path),
                 ctx=ctx,
                 family=family if isinstance(family, str) and family else None,
                 quant=f"{bits}-bit" if bits is not None else None,
             )
-        )
-    return found
+    return list(found.values())
 
 
-def merge(live: list[OmlxModel], disk: list[OmlxModel]) -> list[OmlxModel]:
-    """What the server lists, filled in from the folder where it left a field out."""
-    by_name = {model.model_id: model for model in disk}
-    merged: list[OmlxModel] = []
-    for model in live:
-        local = by_name.get(model.model_id)
-        if local is not None:
-            model = replace(
-                model,
-                size_bytes=model.size_bytes or local.size_bytes,
-                ctx=model.ctx or local.ctx,
-                family=local.family,
-                quant=local.quant,
-            )
-        merged.append(model)
-    return merged
+def _root(base_url: str) -> str:
+    return base_url.rstrip("/").removesuffix("/v1")
+
+
+def _auth(key: str | None) -> dict[str, str]:
+    return {"Authorization": f"Bearer {key}"} if key else {}
 
 
 async def fetch_live(
     client: httpx.AsyncClient, base_url: str, key: str | None = None
 ) -> list[OmlxModel] | None:
-    """The models ``{base}/v1/models`` lists, or None when oMLX does not answer or is unreadable."""
-    base = base_url.rstrip("/").removesuffix("/v1")
+    """The models the running server lists, or None when it does not answer or is unreadable.
+
+    ``/v1/models/status`` first, ``/v1/models`` when that fails.
+    """
+    base = _root(base_url)
+    for path, parse in (("/v1/models/status", parse_status), ("/v1/models", parse_models)):
+        try:
+            response = await client.get(base + path, headers=_auth(key), timeout=_TIMEOUT)
+            response.raise_for_status()
+            found = parse(response.json())
+        except (httpx.HTTPError, ValueError) as exc:
+            log.debug("omlx %s at %s failed: %s", path, base, exc)
+            continue
+        if found is not None:
+            return found
+    return None
+
+
+async def health(client: httpx.AsyncClient, base_url: str) -> str | None:
+    """``healthy`` or ``loading`` from ``GET /health`` (no key), or None when nothing answers."""
     try:
-        response = await client.get(f"{base}/v1/models", headers=_auth(key), timeout=_TIMEOUT)
-        response.raise_for_status()
-        return parse_models(response.json())
-    except (httpx.HTTPError, ValueError) as exc:
-        log.debug("omlx /v1/models at %s failed: %s", base, exc)
+        response = await client.get(f"{_root(base_url)}/health", timeout=_TIMEOUT)
+        status = _dict(response.json()).get("status")
+    except (httpx.HTTPError, ValueError):
         return None
-
-
-def _auth(key: str | None) -> dict[str, str]:
-    return {"Authorization": f"Bearer {key}"} if key else {}
+    if response.status_code == 200 and status == "healthy":
+        return "healthy"
+    return "loading" if response.status_code == 503 and status == "loading" else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,50 +249,64 @@ class OmlxModels:
         """The oMLX model ``name`` names (``omlx/<id>``), or None for any other name."""
         text = name.strip()
         prefix, _, rest = text.partition("/")
-        providers = self._router.providers()
-        provider = providers.get(prefix)
+        provider = self._router.providers().get(prefix)
         if rest and provider is not None and provider.kind == "omlx":
             return OmlxTarget(prefix, provider.base_url or OMLX_BASE_URL, rest)
         return None
 
-    def models_dir(self) -> Path:
-        return omlx.models_dir(self._home)
+    def model_dirs(self) -> list[Path]:
+        return omlx.model_dirs(self._home)
 
     async def load(self, name: str) -> OmlxTarget:
         target = self._need(name)
-        await self._post(target, "load", timeout=_LOAD_TIMEOUT)
+        response = await self._send("POST", target, f"/v1/models/{_id(target)}/load", _LOAD_TIMEOUT)
+        if response.status_code == 507:
+            raise OmlxModelError(f"{target.model_id} doesn't fit in memory")
+        if response.status_code == 409:
+            raise OmlxModelError("oMLX is busy loading another model. Try again in a moment.")
+        self._check(response, target, "load")
         log.info("omlx load ref=%s", target.ref)
         return target
 
     async def unload(self, name: str) -> OmlxTarget:
+        """Unload. A 202 means requests are still running; it unloads when they end."""
         target = self._need(name)
-        await self._post(target, "unload")
-        log.info("omlx unload ref=%s", target.ref)
+        response = await self._send("POST", target, f"/v1/models/{_id(target)}/unload")
+        if response.status_code == 400:
+            return target  # not loaded: nothing to do
+        if response.status_code == 409:
+            raise OmlxModelError(f"oMLX is still loading {target.model_id}. Try again in a moment.")
+        self._check(response, target, "unload")
+        log.info("omlx unload ref=%s status=%d", target.ref, response.status_code)
         return target
 
     async def pin(self, name: str, pinned: bool) -> OmlxTarget:
-        """Pin or unpin. Uses oMLX's route when it has one, else its settings file."""
+        """Pin or unpin through oMLX's admin settings route. Writes no file of oMLX's."""
         target = self._need(name)
-        try:
-            await self._post(target, "pin" if pinned else "unpin")
-        except _NoRoute as exc:
-            raise OmlxModelError(
-                "This oMLX can't pin models from golem; pin it in the oMLX app."
-            ) from exc
+        response = await self._send(
+            "PUT", target, f"/admin/api/models/{_id(target)}/settings", body={"is_pinned": pinned}
+        )
+        if response.status_code in (401, 403) or response.is_redirect:
+            raise OmlxModelError(PIN_NEEDS_KEY)
+        self._check(response, target, "pin")
         log.info("omlx pin ref=%s pinned=%s", target.ref, pinned)
         return target
 
     async def delete(self, name: str) -> tuple[OmlxTarget, bool]:
-        """Unload the model if it is loaded, then remove its folder. False when it has none."""
+        """Delete through oMLX when it runs, else remove the folder. False when there is none."""
         target = self._need(name)
+        if await health(self._http(), target.base_url) is not None:
+            response = await self._send("DELETE", target, f"/admin/api/hf/models/{_id(target)}")
+            if response.status_code in (401, 403) or response.is_redirect:
+                raise OmlxModelError(DELETE_NEEDS_KEY)
+            if response.status_code == 404:
+                return target, False
+            self._check(response, target, "delete")
+            log.info("omlx delete ref=%s via oMLX", target.ref)
+            return target, True
         folder = self._folder(target.model_id)
         if folder is None:
             return target, False
-        try:
-            await self._post(target, "unload")
-        except (_NoRoute, OmlxModelError) as exc:
-            # A server that is down or has not loaded it has nothing to unload.
-            log.debug("omlx unload before delete of %s: %s", target.ref, exc)
         await asyncio.to_thread(shutil.rmtree, folder)
         log.info("omlx delete ref=%s folder=%s", target.ref, folder)
         return target, True
@@ -300,38 +320,24 @@ class OmlxModels:
         return target
 
     def _folder(self, model_id: str) -> Path | None:
-        """The model's folder, only when it is a real folder inside the models folder."""
-        root = self.models_dir()
+        """The model's folder in one of the models folders, only when it is a real folder."""
         parts = Path(model_id).parts
         if not parts or Path(model_id).is_absolute() or ".." in parts or "." in parts:
             raise OmlxModelError(f"{model_id} is not a model folder name")
-        path = root / model_id
-        if not path.exists() and not path.is_symlink():
-            return None
-        if path.is_symlink():
-            raise OmlxModelError(f"{model_id} is a link; golem does not delete through links")
-        if not path.is_dir():
-            return None
-        resolved = path.resolve()
-        base = root.resolve()
-        if resolved == base or base not in resolved.parents:
-            raise OmlxModelError(f"{model_id} is outside the models folder")
-        return path
+        for root in self.model_dirs():
+            path = root / model_id
+            if path.is_symlink():
+                raise OmlxModelError(f"{model_id} is a link; golem does not delete through links")
+            if not path.is_dir():
+                continue
+            resolved = path.resolve()
+            base = root.resolve()
+            if resolved == base or base not in resolved.parents:
+                raise OmlxModelError(f"{model_id} is outside the models folder")
+            return path
+        return None
 
-    async def _key(self, target: OmlxTarget) -> str | None:
-        return await asyncio.to_thread(self._router.api_key, target.provider)
-
-    async def _post(self, target: OmlxTarget, action: str, *, timeout: float = _TIMEOUT) -> None:
-        base = target.base_url.rstrip("/").removesuffix("/v1")
-        url = f"{base}/v1/models/{quote(target.model_id, safe='')}/{action}"
-        try:
-            response = await self._http().post(
-                url, headers=_auth(await self._key(target)), timeout=timeout
-            )
-        except httpx.HTTPError as exc:
-            raise OmlxModelError("oMLX does not answer. Start it, then try again.") from exc
-        if response.status_code in (404, 405) and action in ("pin", "unpin"):
-            raise _NoRoute(action)
+    def _check(self, response: httpx.Response, target: OmlxTarget, action: str) -> None:
         if response.status_code == 404:
             raise OmlxModelError(f"oMLX does not know {target.model_id}")
         if response.status_code >= 400:
@@ -339,11 +345,32 @@ class OmlxModels:
                 f"oMLX refused to {action} {target.model_id} (HTTP {response.status_code})"
             )
 
+    async def _send(
+        self,
+        method: str,
+        target: OmlxTarget,
+        path: str,
+        timeout: float = _TIMEOUT,
+        *,
+        body: dict[str, object] | None = None,
+    ) -> httpx.Response:
+        key = await asyncio.to_thread(self._router.api_key, target.provider)
+        try:
+            return await self._http().request(
+                method,
+                _root(target.base_url) + path,
+                headers=_auth(key),
+                json=body,
+                timeout=timeout,
+            )
+        except httpx.HTTPError as exc:
+            raise OmlxModelError("oMLX does not answer. Start it, then try again.") from exc
+
     def _http(self) -> httpx.AsyncClient:
         if self._client is None:
             self._client = httpx.AsyncClient(transport=self._transport, verify=tls_context())
         return self._client
 
 
-class _NoRoute(Exception):
-    """oMLX has no such route."""
+def _id(target: OmlxTarget) -> str:
+    return quote(target.model_id, safe="")

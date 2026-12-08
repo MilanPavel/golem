@@ -309,7 +309,7 @@ async def test_an_ollama_answering_from_a_removed_install_is_not_ready(tmp_path:
 
 
 async def test_the_setup_lists_both_engines_and_omlx_answers_on_v1_models(tmp_path: Path) -> None:
-    routes = {"127.0.0.1/v1/models": _json({"data": [{"id": "Qwen3-8B-4bit", "loaded": True}]})}
+    routes = {"127.0.0.1/health": _json({"status": "healthy"})}
     discovery = _discovery(ModelRouter(GolemSettings()), Network(routes), tmp_path)
     listing = await discovery.list()
     engines = {e.id: e for e in listing.setup.engines}

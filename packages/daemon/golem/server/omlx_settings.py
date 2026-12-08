@@ -4,7 +4,8 @@ Works like ``ollama.settings.*``: a write checks the values with the settings mo
 wrong value comes back as a field error and nothing is written, and the file keeps its comments.
 After a write the running daemon gets the new table at once; a server golem started keeps its
 port until it stops. The concurrency and models folder come from oMLX's own
-``~/.omlx/settings.json``, which golem only reads.
+``settings.json`` (``scheduler.max_concurrent_requests``, ``model.model_dirs``), which golem
+only reads.
 """
 
 from __future__ import annotations

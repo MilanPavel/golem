@@ -46,7 +46,6 @@ from golem.models.catalog import (
     load_local_catalog,
     think_values,
 )
-from golem.models.engine import OMLX
 from golem.models.errors import ModelUnreachable
 from golem.models.keys import KeyStoreError
 from golem.models.locality import is_engine, is_local
@@ -938,8 +937,7 @@ class ModelDiscovery:
         if provider is None or provider.kind != "omlx":
             return EngineStatus("omlx", omlx.available(), False, False)
         base = provider.base_url or OMLX_BASE_URL
-        state = await OMLX.read_state(base, transport=self._transport)
-        running = state is not None
+        running = await omlx_models.health(self._http(), base) is not None
         installed = running or await asyncio.to_thread(omlx.installed)
         server = self._omlx_server(base)
         owner = None if server is None else server.owner
@@ -967,19 +965,17 @@ class ModelDiscovery:
         never starts the server: that is a chat's request, not a listing's.
         """
         base = provider.base_url or OMLX_BASE_URL
-        home = self.omlx_home
-        live = await omlx_models.fetch_live(self._http(), base, key)
-        disk = await asyncio.to_thread(
-            omlx_models.scan_folder, omlx.models_dir(home), sizes=live is not None
-        )
-        up = live is not None
-        listed = omlx_models.merge(live, disk) if live is not None else disk
-        if not up:
-            installed = await asyncio.to_thread(self._omlx_installed)
-            return _ProviderResult(
-                found=[_omlx_found(m) for m in listed], up=False, missing=not installed
-            )
-        return _ProviderResult(found=[_omlx_found(m) for m in listed])
+        up = await omlx_models.health(self._http(), base) is not None
+        live = await omlx_models.fetch_live(self._http(), base, key) if up else None
+        if live is None:
+            # Stopped, or running but refusing our key: the folders say what it has.
+            dirs = omlx.model_dirs(self.omlx_home)
+            live = await asyncio.to_thread(omlx_models.scan_folders, dirs)
+        found = [_omlx_found(m) for m in live]
+        if up:
+            return _ProviderResult(found=found)
+        installed = await asyncio.to_thread(self._omlx_installed)
+        return _ProviderResult(found=found, up=False, missing=not installed)
 
     async def _ollama(self, name: str, provider: Provider) -> _ProviderResult:
         base = (provider.base_url or OLLAMA_BASE_URL).rstrip("/").removesuffix("/v1")

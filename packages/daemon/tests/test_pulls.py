@@ -387,8 +387,8 @@ async def test_a_pull_shows_in_model_list_and_over_the_socket(short_home: Path) 
 
 async def test_omlx_over_the_socket_lists_engines_and_pulls_say_not_yet(short_home: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/v1/models":
-            return httpx.Response(200, json={"data": [{"id": "Qwen3-8B-4bit"}]})
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "healthy"})
         raise httpx.ConnectError("refused", request=request)
 
     transport = httpx.MockTransport(handler)

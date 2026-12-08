@@ -1,7 +1,7 @@
 """The oMLX server golem starts and stops, and the Homebrew install of oMLX.
 
 oMLX is an OpenAI-compatible server for MLX models. golem starts ``omlx serve --headless
---port N`` only when nothing answers ``/v1/models`` on the port and the oMLX menu bar app is
+--port N`` only when nothing answers ``/health`` on the port and the oMLX menu bar app is
 not running, remembers the pid in a file so a restarted daemon takes the server back, and stops
 only a server it started: when it has been idle for ``idle_stop_minutes`` and when the daemon
 shuts down. It never loads a model: the server does that on the first call.
@@ -23,7 +23,7 @@ from urllib.parse import urlparse
 import httpx
 
 from golem.config import OmlxSettings
-from golem.models import omlx
+from golem.models import omlx, omlx_models
 from golem.models.errors import ModelUnreachable
 from golem.models.install import (
     BrewInstaller,
@@ -90,7 +90,12 @@ async def _spawn(command: list[str], log_file: Path) -> Process:
 
 
 def app_running() -> bool:
-    """True when the oMLX menu bar app is running. It runs its own server, so golem starts none."""
+    """True when the oMLX menu bar app is running. It runs its own server, so golem starts none.
+
+    Its control socket exists, or a process runs from ``oMLX.app``.
+    """
+    if omlx.app_socket().exists():
+        return True
     try:
         result = subprocess.run(
             ["pgrep", "-f", "oMLX.app/Contents/MacOS"],
@@ -326,7 +331,7 @@ class OmlxServer:
             self._fail(str(exc))
             return
         deadline = self._clock() + self._start_timeout
-        while not await self._answers():
+        while not await self._healthy():
             if process.returncode is not None and not await self._answers():
                 self._fail(f"omlx serve exited with code {process.returncode}")
             if self._clock() >= deadline:
@@ -399,13 +404,11 @@ class OmlxServer:
             self._kill(pid, FORCE_SIGNAL)
 
     async def _answers(self) -> bool:
-        base = self.base_url.removesuffix("/v1")
-        try:
-            response = await self._http().get(f"{base}/v1/models", timeout=_PROBE_TIMEOUT)
-            response.raise_for_status()
-        except httpx.HTTPError:
-            return False
-        return True
+        """True when ``GET /health`` answers, also while it says ``loading`` (a server is there)."""
+        return await omlx_models.health(self._http(), self.base_url) is not None
+
+    async def _healthy(self) -> bool:
+        return await omlx_models.health(self._http(), self.base_url) == "healthy"
 
     def _http(self) -> httpx.AsyncClient:
         if self._client is None:

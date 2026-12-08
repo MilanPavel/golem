@@ -1714,34 +1714,54 @@ def _timings(message: AIMessage) -> dict[str, int]:
     return found
 
 
-_PROMPT_TPS = ("prompt_tokens_per_second", "prompt_tps")
-_REPLY_TPS = ("generation_tokens_per_second", "completion_tokens_per_second", "generation_tps")
+def _seconds(usage: Mapping[str, object], key: str) -> float | None:
+    value = usage.get(key)
+    ok = isinstance(value, int | float) and not isinstance(value, bool) and value >= 0
+    return float(cast(float, value)) if ok else None
 
 
 def _usage_timings(meta: Mapping[str, object]) -> dict[str, int]:
-    """The numbers of an OpenAI-style ``usage`` block, for oMLX, whose own speeds are a guess.
+    """oMLX's numbers from the ``usage`` block of its reply (the final chunk when streaming).
 
-    The token counts are standard. oMLX may add tokens per second to ``usage``; each becomes the
-    milliseconds it implies, so the speed book reads it like Ollama's. Without them only the
-    counts are kept, and the book takes no sample (it needs both a count and a time).
+    Besides the token counts it adds, in seconds and tokens per second (None when unmeasured):
+    ``model_load_duration``, ``time_to_first_token``, ``total_time``, ``prompt_eval_duration``,
+    ``generation_duration``, ``prompt_tokens_per_second`` and ``generation_tokens_per_second``.
+    The prompt time is its own duration, else the count over its rate, else the time to the
+    first token; the reply time is its duration, else the count over its rate, else the total
+    time less the first token. Without any time, no timings are returned.
     """
     raw = meta.get("token_usage") or meta.get("usage")
     usage = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+    prompt_tokens, reply_tokens = usage.get("prompt_tokens"), usage.get("completion_tokens")
+    first = _seconds(usage, "time_to_first_token")
+    total = _seconds(usage, "total_time")
+    prompt_time = _seconds(usage, "prompt_eval_duration")
+    reply_time = _seconds(usage, "generation_duration")
+    prompt_rate = _seconds(usage, "prompt_tokens_per_second")
+    reply_rate = _seconds(usage, "generation_tokens_per_second")
+    if prompt_time is None and prompt_rate and isinstance(prompt_tokens, int):
+        prompt_time = prompt_tokens / prompt_rate
+    if prompt_time is None:
+        prompt_time = first
+    if reply_time is None and reply_rate and isinstance(reply_tokens, int):
+        reply_time = reply_tokens / reply_rate
+    if reply_time is None and total is not None and first is not None:
+        reply_time = max(total - first, 0.0)
     found: dict[str, int] = {}
-    for key, name, rates, ms_name in (
-        ("prompt_tokens", "prompt_tokens", _PROMPT_TPS, "prompt_ms"),
-        ("completion_tokens", "reply_tokens", _REPLY_TPS, "reply_ms"),
-    ):
+    if prompt_time is not None:
+        found["prompt_ms"] = round(prompt_time * 1000)
+    if reply_time is not None:
+        found["reply_ms"] = round(reply_time * 1000)
+    load = _seconds(usage, "model_load_duration")
+    if load is not None:
+        found["load_ms"] = round(load * 1000)
+    if not any(key in found for key in ("prompt_ms", "reply_ms")):
+        return {}
+    for key, name in (("prompt_tokens", "prompt_tokens"), ("completion_tokens", "reply_tokens")):
         count = usage.get(key)
-        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
-            continue
-        found[name] = count
-        for rate_key in rates:
-            rate = usage.get(rate_key)
-            if isinstance(rate, int | float) and not isinstance(rate, bool) and rate > 0:
-                found[ms_name] = round(count / rate * 1000)
-                break
-    return found if any(key.endswith("_ms") for key in found) else {}
+        if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
+            found[name] = count
+    return found
 
 
 def _budget_by_window(window_of: WindowOf | None) -> BudgetOf | None:

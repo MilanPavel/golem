@@ -150,34 +150,32 @@ async def _read_ollama(
 async def _read_omlx(
     base_url: str, transport: httpx.AsyncBaseTransport | None
 ) -> EngineState | None:
-    """oMLX has no health or state endpoint: ``/v1/models`` answering is the health check."""
+    """What oMLX has loaded, from ``/v1/models/status``. (Running is ``/health``.)"""
     base = base_url.rstrip("/").removesuffix("/v1")
     try:
         async with httpx.AsyncClient(transport=transport, verify=tls_context()) as client:
-            response = await client.get(f"{base}/v1/models", timeout=_STATE_TIMEOUT)
+            response = await client.get(f"{base}/v1/models/status", timeout=_STATE_TIMEOUT)
             response.raise_for_status()
             return _parse_omlx(response.json())
     except Exception as exc:
-        log.debug("omlx /v1/models at %s failed: %s", base, exc)
+        log.debug("omlx /v1/models/status at %s failed: %s", base, exc)
         return None
 
 
 def _parse_omlx(body: object) -> EngineState | None:
-    """The models oMLX lists. A model counts as loaded when the entry says so."""
-    data = _dict(body).get("data")
-    if not isinstance(data, list):
+    """The models oMLX has loaded: the entries of ``models`` whose ``loaded`` is true."""
+    models = _dict(body).get("models")
+    if not isinstance(models, list):
         return None
     loaded: list[LoadedModel] = []
-    for item in cast("list[object]", data):
+    for item in cast("list[object]", models):
         entry = _dict(item)
         name = entry.get("id")
-        if not (isinstance(name, str) and name):
+        if not (isinstance(name, str) and name) or entry.get("loaded") is not True:
             continue
-        if entry.get("loaded") is False or entry.get("status") in ("unloaded", "available"):
-            continue
-        loaded.append(
-            LoadedModel(name, _count(entry.get("size")), None, _count(entry.get("context_length")))
-        )
+        size = _count(entry.get("actual_size")) or _count(entry.get("estimated_size"))
+        ctx = _count(entry.get("model_context_length")) or _count(entry.get("max_context_window"))
+        loaded.append(LoadedModel(name, size, None, ctx))
     return EngineState(tuple(loaded))
 
 

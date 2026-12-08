@@ -1,17 +1,18 @@
 """oMLX on this machine: whether it can run here, whether it is installed, and what to say.
 
-oMLX is an OpenAI-compatible server for MLX models on Apple Silicon. It has no health
-endpoint, so "running" means ``/v1/models`` answers (see :data:`golem.models.engine.OMLX`).
+oMLX is an OpenAI-compatible server for MLX models on Apple Silicon. "Running" means its
+``GET /health`` answers (no key needed; ``loading`` while pinned models preload).
 Nothing here starts a process. Starting the server is step 18.14.3, downloads 18.14.6.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import platform
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 NOT_YET = "oMLX is not set up from golem yet"
 _APP = Path("/Applications/oMLX.app")
@@ -45,50 +46,84 @@ def installed() -> bool:
     return binary() is not None or app_installed()
 
 
-_AT_ONCE = ("max_concurrent_requests", "max_num_seqs", "max_concurrency")
-_MODEL_DIRS = ("model_dir", "models_dir", "model_directory")
+_APP_SUPPORT = Path("Library") / "Application Support" / "oMLX"
+
+
+def base_path(home: Path | None = None) -> Path:
+    """oMLX's base folder (settings, models, logs).
+
+    With ``home`` given (tests), ``<home>/.omlx``. Otherwise ``OMLX_BASE_PATH``, else the
+    folder the menu bar app wrote to its ``base-path`` file, else ``~/.omlx``.
+    """
+    if home is not None:
+        return home / ".omlx"
+    env = os.environ.get("OMLX_BASE_PATH", "").strip()
+    if env:
+        return Path(env).expanduser()
+    try:
+        moved = (Path.home() / _APP_SUPPORT / "base-path").read_text(encoding="utf-8").strip()
+    except OSError:
+        moved = ""
+    return Path(moved).expanduser() if moved else Path.home() / ".omlx"
+
+
+def app_socket() -> Path:
+    """The menu bar app's control socket. It exists while the app runs."""
+    return Path.home() / _APP_SUPPORT / "control.sock"
 
 
 def own_settings_file(home: Path | None = None) -> Path:
-    """oMLX's own settings file, ``~/.omlx/settings.json``."""
-    return (home or Path.home()) / ".omlx" / "settings.json"
+    """oMLX's own settings file, ``<base>/settings.json``."""
+    return base_path(home) / "settings.json"
 
 
-def _find(data: object, names: tuple[str, ...]) -> object | None:
-    """The first value under one of ``names``, at the top or one table down."""
+def _table(data: object, name: str) -> dict[str, Any]:
     if not isinstance(data, dict):
+        return {}
+    value = cast("dict[str, Any]", data).get(name)
+    return cast("dict[str, Any]", value) if isinstance(value, dict) else {}
+
+
+def _read(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
-    table: dict[str, Any] = data  # pyright: ignore[reportUnknownVariableType]
-    for name in names:
-        if name in table:
-            return table[name]
-    for value in table.values():
-        if isinstance(value, dict):
-            nested: dict[str, Any] = value  # pyright: ignore[reportUnknownVariableType]
-            for name in names:
-                if name in nested:
-                    return nested[name]
-    return None
+
+
+def _model_dirs(data: object, base: Path) -> list[Path]:
+    """``model.model_dirs``, else the deprecated ``model.model_dir``, else ``<base>/models``."""
+    model = _table(data, "model")
+    dirs = model.get("model_dirs")
+    names = (
+        [d for d in cast("list[object]", dirs) if isinstance(d, str) and d]
+        if isinstance(dirs, list)
+        else []
+    )
+    if not names:
+        old = model.get("model_dir")
+        names = [old] if isinstance(old, str) and old else []
+    return [Path(n).expanduser() for n in names] or [base / "models"]
 
 
 def read_own_settings(path: Path) -> tuple[int | None, str | None]:
-    """``(at_once, models_dir)`` from oMLX's settings file, null for what it does not say."""
-    try:
-        data: object = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None, None
-    at_once = _find(data, _AT_ONCE)
-    models = _find(data, _MODEL_DIRS)
-    if isinstance(models, list) and models:
-        models = models[0]  # pyright: ignore[reportUnknownVariableType]
+    """``(at_once, models_dir)`` from oMLX's settings file, null for what it does not say.
+
+    ``at_once`` is ``scheduler.max_concurrent_requests``; ``models_dir`` is the first model
+    folder it names (None when it names none: oMLX then uses ``<base>/models``).
+    """
+    data = _read(path)
+    at_once = _table(data, "scheduler").get("max_concurrent_requests")
+    model = _table(data, "model")
+    named = bool(model.get("model_dirs")) or isinstance(model.get("model_dir"), str)
+    first = _model_dirs(data, path.parent)[0] if named else None
     return (
         at_once if isinstance(at_once, int) and not isinstance(at_once, bool) else None,
-        models if isinstance(models, str) and models else None,
+        str(first) if first is not None else None,
     )
 
 
-def models_dir(home: Path | None = None) -> Path:
-    """The folder oMLX keeps its models in: its own setting, else ``~/.omlx/models``."""
-    base = home or Path.home()
-    _, own = read_own_settings(own_settings_file(base))
-    return Path(own).expanduser() if own is not None else base / ".omlx" / "models"
+def model_dirs(home: Path | None = None) -> list[Path]:
+    """The folders oMLX keeps models in, first the one it downloads to."""
+    base = base_path(home)
+    return _model_dirs(_read(base / "settings.json"), base)
