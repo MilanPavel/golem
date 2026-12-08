@@ -189,7 +189,7 @@ async def test_load_and_unload_call_the_routes(tmp_path: Path) -> None:
         await models.load("omlx/x")
 
 
-async def test_pin_uses_the_route_and_falls_back_to_the_settings_file(tmp_path: Path) -> None:
+async def test_pin_uses_the_route_and_writes_nothing_without_one(tmp_path: Path) -> None:
     fake = Fake()
     await _models(tmp_path, fake).pin("omlx/a", True)
     assert fake.calls == ["POST /v1/models/a/pin"]
@@ -198,12 +198,11 @@ async def test_pin_uses_the_route_and_falls_back_to_the_settings_file(tmp_path: 
 
     settings = tmp_path / ".omlx" / "settings.json"
     settings.parent.mkdir(parents=True)
-    settings.write_text(json.dumps({"port": 8000, "pinned_models": ["b"]}), "utf-8")
+    settings.write_text(json.dumps({"port": 8000}), "utf-8")
     models = _models(tmp_path, Fake(pin_route=False))
-    await models.pin("omlx/a", True)
-    assert json.loads(settings.read_text("utf-8")) == {"port": 8000, "pinned_models": ["b", "a"]}
-    await models.pin("omlx/b", False)
-    assert json.loads(settings.read_text("utf-8"))["pinned_models"] == ["a"]
+    with pytest.raises(OmlxModelError, match="pin it in the oMLX app"):
+        await models.pin("omlx/a", True)
+    assert json.loads(settings.read_text("utf-8")) == {"port": 8000}
 
 
 async def test_delete_unloads_then_removes_only_the_folder(tmp_path: Path) -> None:

@@ -9,8 +9,7 @@ Guesses that need a real oMLX to check (see the ticket for step 18.14.5):
 
 * ``POST {base}/v1/models/{id}/load`` and ``/unload`` load and unload one model.
 * ``POST {base}/v1/models/{id}/pin`` and ``/unpin`` pin it. When the server has no such route
-  (404 or 405), the id goes into (or out of) the ``pinned_models`` list of oMLX's own
-  ``settings.json``, which a running server may only read at its next start.
+  (404 or 405), ``pin`` says so and writes nothing: golem never writes oMLX's own settings.
 * oMLX has no delete route, so a delete removes the model's folder under the models folder.
 """
 
@@ -36,7 +35,6 @@ log = logging.getLogger(__name__)
 
 _TIMEOUT = 5.0
 _LOAD_TIMEOUT = 300.0
-_PINNED_KEYS = ("pinned_models", "pinned")
 _SIZE_KEYS = ("size", "size_bytes", "model_size", "disk_size")
 _CTX_KEYS = ("context_length", "max_context_length", "max_model_len", "context_window")
 _LOADED_KEYS = ("loaded", "is_loaded", "in_memory")
@@ -271,8 +269,10 @@ class OmlxModels:
         target = self._need(name)
         try:
             await self._post(target, "pin" if pinned else "unpin")
-        except _NoRoute:
-            await asyncio.to_thread(self._pin_in_settings, target.model_id, pinned)
+        except _NoRoute as exc:
+            raise OmlxModelError(
+                "This oMLX can't pin models from golem; pin it in the oMLX app."
+            ) from exc
         log.info("omlx pin ref=%s pinned=%s", target.ref, pinned)
         return target
 
@@ -338,29 +338,6 @@ class OmlxModels:
             raise OmlxModelError(
                 f"oMLX refused to {action} {target.model_id} (HTTP {response.status_code})"
             )
-
-    def _pin_in_settings(self, model_id: str, pinned: bool) -> None:
-        path = omlx.own_settings_file(self._home)
-        try:
-            data = _dict(json.loads(path.read_text(encoding="utf-8")))
-        except FileNotFoundError:
-            data = {}
-        except (OSError, ValueError) as exc:
-            raise OmlxModelError(f"could not read {path}: {exc}") from exc
-        key = next((name for name in _PINNED_KEYS if isinstance(data.get(name), list)), None)
-        key = key or _PINNED_KEYS[0]
-        names = [n for n in cast("list[object]", data.get(key) or []) if isinstance(n, str)]
-        names = [n for n in names if n != model_id]
-        if pinned:
-            names.append(model_id)
-        data[key] = names
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(path.name + ".tmp")
-            tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-            tmp.replace(path)
-        except OSError as exc:
-            raise OmlxModelError(f"could not write {path}: {exc}") from exc
 
     def _http(self) -> httpx.AsyncClient:
         if self._client is None:
