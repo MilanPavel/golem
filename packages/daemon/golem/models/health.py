@@ -12,6 +12,7 @@ HEALTH_SECONDS = 60.0
 _WHY: dict[Failure, str] = {
     "rate_limited": "rate-limited",
     "server_error": "rate-limited",
+    "too_big": "model too big",
     "unreachable": "server is down",
     "auth": "key rejected",
     "no_credit": "out of credit",
