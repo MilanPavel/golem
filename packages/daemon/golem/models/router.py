@@ -43,7 +43,7 @@ from golem.config import (
     load_settings,
     unknown_provider_message,
 )
-from golem.models import ollama
+from golem.models import ollama, omlx
 from golem.models import options as model_options
 from golem.models.dispatcher import LineKey
 from golem.models.engine import OLLAMA
@@ -673,8 +673,15 @@ class ModelRouter:
         Raises :class:`~golem.models.keys.KeyStoreError` when the store cannot be read.
         """
         provider = self.provider(name)
-        if provider is None or _keyless(provider):
+        if provider is None:
             return None
+        key = None if _keyless(provider) else self._configured_key(name, provider)
+        if key is None and provider.kind == "omlx" and is_local(provider):
+            # oMLX on this Mac: the key from its own settings, which the app turns on.
+            key = omlx.own_api_key()
+        return key
+
+    def _configured_key(self, name: str, provider: Provider) -> str | None:
         if provider.api_key_env is not None:
             key = os.environ.get(provider.api_key_env, "").strip()
             if key != "":
