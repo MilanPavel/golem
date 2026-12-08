@@ -380,7 +380,7 @@ async def test_a_pull_shows_in_model_list_and_over_the_socket(short_home: Path) 
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="oMLX runs only on Apple Silicon Macs")
-async def test_omlx_over_the_socket_lists_engines_and_a_pull_without_admin_fails(
+async def test_omlx_over_the_socket_lists_engines_and_a_pull_starts(
     short_home: Path,
 ) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
@@ -408,8 +408,8 @@ async def test_omlx_over_the_socket_lists_engines_and_a_pull_without_admin_fails
         assert list(engines) == ["ollama", "omlx"]
         assert engines["omlx"]["running"] is True
         pull = await client.call("model.pull", {"name": "omlx/Qwen3-8B-4bit"})
-        # This fake oMLX answers no admin call, so the pull says why and starts nothing.
-        assert error_code(pull) == MODEL_PULL_FAILED
+        # golem downloads itself; this fake has no Hugging Face, so the pull ends in an error.
+        assert rpc_result(pull)["ref"] == "omlx/Qwen3-8B-4bit"
         # Starting or installing would run real programs here, so only cancel is called.
         cancelled = rpc_result(await client.call("engine.install_cancel", {"engine": "omlx"}))
         assert cancelled == {"cancelled": False}
