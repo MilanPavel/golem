@@ -10,13 +10,11 @@ The routes are oMLX's own (read from its source, version 0.8.6):
   requests are still running.
 * Pin: ``PUT /admin/api/models/{id}/settings`` with ``{"is_pinned": bool}``.
 * Delete: ``DELETE /admin/api/hf/models/{name}``.
-* Downloads: ``POST /admin/api/hf/download`` ``{repo_id, hf_token?}`` answers ``{success, task}``;
-  ``GET /admin/api/hf/tasks`` lists tasks (``task_id``, ``repo_id``, ``status``, ``progress`` 0-100,
-  ``total_size``, ``downloaded_size``, ``speed_bps``, ``eta_seconds``, ``error``);
-  ``POST /admin/api/hf/cancel/{id}`` and ``/retry/{id}``.
+* Rescan: ``POST /admin/api/reload``, after golem has written a downloaded model into the folder
+  itself (``omlx_download``; oMLX's own downloader uses Xet, which proxies block).
 
 The admin routes need oMLX's main API key as a Bearer key (or "skip verification" on this Mac).
-golem never writes oMLX's own files. Only when the server is stopped does a delete remove the
+golem writes no settings of oMLX's. Only when the server is stopped does a delete remove the
 model's folder, inside a models folder and never through a link.
 """
 
@@ -45,9 +43,9 @@ _LOAD_TIMEOUT = 300.0
 PIN_NEEDS_KEY = (
     "Pin it in the oMLX app (golem needs oMLX's main API key, or skip-verification on this Mac)"
 )
-DOWNLOAD_NEEDS_KEY = (
-    "oMLX refused golem's key. Give golem oMLX's main API key (a sub key is not enough), "
-    "or turn on skip-verification in oMLX on this Mac"
+RELOAD_NEEDS_KEY = (
+    "oMLX refused golem's key, so it does not list the new model yet. Restart oMLX, or give golem "
+    "oMLX's main API key (a sub key is not enough)"
 )
 DELETE_NEEDS_KEY = (
     "Delete it in the oMLX app (golem needs oMLX's main API key, or skip-verification on this Mac)"
@@ -319,69 +317,22 @@ class OmlxModels:
         log.info("omlx delete ref=%s folder=%s", target.ref, folder)
         return target, True
 
-    # -- downloads ---------------------------------------------------------------------------
+    async def reload(self, name: str) -> bool:
+        """Have a running oMLX rescan its models folders (``POST /admin/api/reload``).
 
-    async def download_tasks(self, name: str) -> list[dict[str, Any]]:
-        """Every download task oMLX knows (``GET /admin/api/hf/tasks``)."""
+        golem writes downloaded models into the folder itself, so oMLX lists them only after
+        this. False when oMLX is not running: it rescans on start.
+        """
         target = self._need(name)
-        response = await self._admin(target, "GET", "/admin/api/hf/tasks")
-        tasks = _dict(_json(response)).get("tasks")
-        if not isinstance(tasks, list):
-            raise OmlxModelError("oMLX answered the download list in a shape golem does not know")
-        return [_dict(item) for item in cast("list[object]", tasks)]
-
-    async def start_download(
-        self, name: str, repo_id: str, hf_token: str | None = None
-    ) -> dict[str, Any]:
-        """Start a download of the Hugging Face repo ``repo_id``; returns oMLX's task."""
-        target = self._need(name)
-        body: dict[str, object] = {"repo_id": repo_id}
-        if hf_token:
-            body["hf_token"] = hf_token
-        response = await self._admin(target, "POST", "/admin/api/hf/download", body=body)
-        return self._task(response)
-
-    async def retry_download(
-        self, name: str, task_id: str, hf_token: str | None = None
-    ) -> dict[str, Any]:
-        """Run a failed or stopped task again; returns oMLX's task."""
-        target = self._need(name)
-        body: dict[str, object] = {"hf_token": hf_token} if hf_token else {}
-        response = await self._admin(
-            target, "POST", f"/admin/api/hf/retry/{quote(task_id, safe='')}", body=body
-        )
-        return self._task(response)
-
-    async def cancel_download(self, name: str, task_id: str) -> None:
-        target = self._need(name)
-        await self._admin(target, "POST", f"/admin/api/hf/cancel/{quote(task_id, safe='')}")
-
-    def _task(self, response: httpx.Response) -> dict[str, Any]:
-        task = _dict(_json(response)).get("task")
-        if isinstance(task, str):
-            return {"task_id": task}
-        found = _dict(task)
-        if not isinstance(found.get("task_id"), str):
-            raise OmlxModelError("oMLX answered the download in a shape golem does not know")
-        return found
-
-    async def _admin(
-        self,
-        target: OmlxTarget,
-        method: str,
-        path: str,
-        *,
-        body: dict[str, object] | None = None,
-    ) -> httpx.Response:
-        """One admin call. Auth failures and other errors become :class:`OmlxModelError`."""
-        response = await self._send(method, target, path, body=body)
+        if await health(self._http(), target.base_url) is None:
+            return False
+        response = await self._send("POST", target, "/admin/api/reload")
         if response.status_code in (401, 403) or response.is_redirect:
-            raise OmlxModelError(DOWNLOAD_NEEDS_KEY)
-        if response.status_code == 503:
-            raise OmlxModelError("oMLX's downloader is not ready yet. Try again in a moment.")
+            raise OmlxModelError(RELOAD_NEEDS_KEY)
         if response.status_code >= 400:
-            raise OmlxModelError(f"oMLX refused the download: {_detail(response)}")
-        return response
+            raise OmlxModelError(f"oMLX refused to rescan its models: {_detail(response)}")
+        log.info("omlx reload ref=%s", target.ref)
+        return True
 
     # -- internals ---------------------------------------------------------------------------
 
@@ -442,13 +393,6 @@ class OmlxModels:
         if self._client is None:
             self._client = httpx.AsyncClient(transport=self._transport, verify=tls_context())
         return self._client
-
-
-def _json(response: httpx.Response) -> object:
-    try:
-        return response.json()
-    except ValueError as exc:
-        raise OmlxModelError("oMLX answered in a shape golem does not know") from exc
 
 
 def _detail(response: httpx.Response) -> str:

@@ -5,9 +5,9 @@ export interface FakeOmlx {
   /** `http://127.0.0.1:<port>/v1`, as the `[omlx]` `base_url`. */
   baseUrl: string;
   port: number;
-  /** The model ids `/v1/models` lists. A finished download adds its name. */
+  /** The model ids `/v1/models` lists. A finished download adds its name once `POST /admin/api/reload` is called. */
   readonly installed: string[];
-  /** The repo ids `POST /admin/api/hf/download` was asked for, in order. */
+  /** The repo ids golem listed on the Hugging Face routes this stub also serves (`HF_ENDPOINT` points here), in order. */
   readonly downloads: string[];
   /** Every `METHOD path` that reached the stub, in order. */
   readonly requests: string[];
@@ -31,14 +31,8 @@ export interface FakeOmlxOptions {
   answer?: string;
 }
 
-interface Task {
-  task_id: string;
-  repo_id: string;
-  status: "downloading" | "completed";
-  total_size: number;
-}
-
-const TOTAL = 3_000_000_000;
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const FILE_BYTES = 200_000;
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve) => {
@@ -68,7 +62,7 @@ function chunk(delta: Record<string, unknown>, finish: "stop" | "tool_calls" | n
   return `data: ${JSON.stringify(body)}\n\n`;
 }
 
-/** A stub of oMLX: `/health`, the OpenAI-compatible routes, and the admin download routes, on a free 127.0.0.1 port. It takes no key. */
+/** A stub of oMLX and of Hugging Face (the model file routes golem downloads from): `/health`, the OpenAI-compatible routes, `/admin/api/reload`, `/api/models/<repo>` and `/<repo>/resolve/<sha>/<file>`, on a free 127.0.0.1 port. It takes no key. */
 export async function startFakeOmlx(options: FakeOmlxOptions = {}): Promise<FakeOmlx> {
   const installed = [...(options.installed ?? [])];
   const downloads: string[] = [];
@@ -76,10 +70,9 @@ export async function startFakeOmlx(options: FakeOmlxOptions = {}): Promise<Fake
   const chats: Array<Record<string, unknown>> = [];
   const pinned = new Set<string>();
   const loaded = new Set<string>();
-  const tasks: Task[] = [];
+  const fetched = new Set<string>();
   const toolCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
   const sockets = new Set<Socket>();
-  let held = false;
   let calls = 0;
 
   const status = (id: string): Record<string, unknown> => ({
@@ -97,27 +90,9 @@ export async function startFakeOmlx(options: FakeOmlxOptions = {}): Promise<Fake
     max_tokens: 4096,
   });
 
-  function settle(): void {
-    if (held) return;
-    for (const task of tasks) {
-      if (task.status === "completed") continue;
-      task.status = "completed";
-      const name = task.repo_id.slice(task.repo_id.lastIndexOf("/") + 1);
-      if (!installed.includes(name)) installed.push(name);
-    }
-  }
-
-  const taskView = (task: Task): Record<string, unknown> => ({
-    task_id: task.task_id,
-    repo_id: task.repo_id,
-    status: task.status,
-    progress: task.status === "completed" ? 100 : 40,
-    total_size: task.total_size,
-    downloaded_size: task.status === "completed" ? task.total_size : Math.round(task.total_size * 0.4),
-    speed_bps: 0,
-    eta_seconds: null,
-    error: "",
-  });
+  /** Resolves when held downloads may go on. */
+  let gate: Promise<void> = Promise.resolve();
+  let open: () => void = () => {};
 
   function chat(res: ServerResponse, body: Record<string, unknown>): void {
     chats.push(body);
@@ -145,7 +120,6 @@ export async function startFakeOmlx(options: FakeOmlxOptions = {}): Promise<Fake
     requests.push(`${method} ${url.pathname}`);
     const raw = await readBody(req);
     const path = url.pathname;
-    settle();
     if (path === "/health") {
       json(res, 200, { status: "healthy", default_model: null, engine_pool: null, pid: process.pid });
     } else if (path === "/v1/models/status") {
@@ -165,14 +139,24 @@ export async function startFakeOmlx(options: FakeOmlxOptions = {}): Promise<Fake
       if (parse(raw)["is_pinned"] === true) pinned.add(id);
       else pinned.delete(id);
       json(res, 200, { success: true });
-    } else if (path === "/admin/api/hf/download" && method === "POST") {
-      const repo = String(parse(raw)["repo_id"] ?? "");
+    } else if (path === "/admin/api/reload" && method === "POST") {
+      for (const repo of fetched) {
+        const name = repo.slice(repo.lastIndexOf("/") + 1);
+        if (!installed.includes(name)) installed.push(name);
+      }
+      json(res, 200, { success: true });
+    } else if (/^\/api\/models\/.+/.test(path)) {
+      const repo = decodeURIComponent(path.slice("/api/models/".length));
       downloads.push(repo);
-      const task: Task = { task_id: `task-${tasks.length + 1}`, repo_id: repo, status: "downloading", total_size: TOTAL };
-      tasks.push(task);
-      json(res, 200, { success: true, task: taskView(task) });
-    } else if (path === "/admin/api/hf/tasks") {
-      json(res, 200, { tasks: tasks.map(taskView) });
+      json(res, 200, { sha: SHA, siblings: [{ rfilename: "config.json", size: 2 }, { rfilename: "model.safetensors", size: FILE_BYTES }] });
+    } else if (path.includes(`/resolve/${SHA}/`)) {
+      const [repo = "", file = ""] = path.slice(1).split(`/resolve/${SHA}/`);
+      const body = file === "config.json" ? Buffer.from("{}") : Buffer.alloc(FILE_BYTES, 1);
+      res.writeHead(200, { "content-length": body.length });
+      res.write(body.subarray(0, Math.floor(body.length / 2)));
+      await gate;
+      res.end(body.subarray(Math.floor(body.length / 2)));
+      if (file === "config.json") fetched.add(repo);
     } else if (path.startsWith("/admin/api/hf/models/") && method === "DELETE") {
       const at = installed.indexOf(decodeURIComponent(path.slice("/admin/api/hf/models/".length)));
       if (at >= 0) installed.splice(at, 1);
@@ -207,11 +191,13 @@ export async function startFakeOmlx(options: FakeOmlxOptions = {}): Promise<Fake
       toolCalls.push({ name, args });
     },
     holdDownloads() {
-      held = true;
+      gate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
     },
     releaseDownloads() {
-      held = false;
-      settle();
+      open();
+      gate = Promise.resolve();
     },
     stop: () =>
       new Promise<void>((done) => {

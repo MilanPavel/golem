@@ -41,9 +41,9 @@ A local model runs in [Ollama](https://ollama.com), on your Mac. It's free, it n
 
 - **Install.** Settings › Models › **oMLX** has **Install oMLX**, which runs `brew install jundot/omlx/omlx`. Without Homebrew, get the app at omlx.ai, and golem goes on when it appears. In the terminal, `/setup` asks which engine you want and does the same.
 - **Start.** golem starts `omlx serve` when a chat needs an oMLX model and nothing answers on its port, and stops it after 30 idle minutes. A server you started yourself, or the oMLX menu bar app, is used as it is and never stopped. **Start oMLX** starts it by hand. With `[omlx] start = "manual"` golem never starts it.
-- **Pick and download models.** **Get models** has a switch, **For: Ollama | oMLX**. For oMLX the first tab is golem's MLX picks for this Mac, and the second searches Hugging Face for MLX repos, `mlx-community` first. A download is oMLX's own and keeps going when you leave the page, with its bar in the tray. In the terminal, `/model` lists oMLX models in a group of their own, and `/setup` offers oMLX as an engine.
+- **Pick and download models.** **Get models** has a switch, **For: Ollama | oMLX**. For oMLX the first tab is golem's MLX picks for this Mac, and the second searches Hugging Face for MLX repos, `mlx-community` first. golem downloads the model itself over plain HTTPS, so it works behind a corporate proxy such as Zscaler. It keeps going when you leave the page, with its bar in the tray, and a stopped or failed download resumes where it was. If no data arrives for 2 minutes the tray says your network may be slow or blocking Hugging Face. In the terminal, `/model` lists oMLX models in a group of their own, and `/setup` offers oMLX as an engine.
 - **In memory and pinned.** The models table shows which models are **In memory** and how much memory they use. **Keep in memory** pins a model, so oMLX loads it at its start and does not drop it for another. Unpin it, or unload the model, to give the memory back.
-- **Downloads, pins and deletes need oMLX's admin access.** Chat and the model list work on a loopback server with no key. The admin calls (download, pin, delete) need either oMLX's **main API key**, set in `[omlx] api_key_env` as the name of an environment variable that holds it (a sub key is refused), or **skip API key verification** turned on in oMLX's own settings on this Mac. golem says which one is missing, and never stores the key in `config.toml`.
+- **Pins and deletes need oMLX's admin access.** Chat and the model list work on a loopback server with no key. The admin calls (pin, delete) need either oMLX's **main API key**, set in `[omlx] api_key_env` as the name of an environment variable that holds it (a sub key is refused), or **skip API key verification** turned on in oMLX's own settings on this Mac. golem says which one is missing, and never stores the key in `config.toml`.
 - **Local only.** An oMLX model runs on this Mac, so it works in a folder marked `[routing] local_only = true` and under `local` routing, like an Ollama model. A server at another address does not count as local.
 
 ```toml
@@ -78,7 +78,7 @@ In the chat, `/login` opens the key panel: pick the provider, then paste the key
 | Provider | What you need |
 |---|---|
 | `ollama` | The app running on your Mac. No key |
-| `omlx` | The oMLX server on your Mac. No key on this Mac; the main key for downloads, pins and deletes when oMLX asks for one |
+| `omlx` | The oMLX server on your Mac. No key on this Mac; the main key for pins and deletes when oMLX asks for one |
 | `anthropic`, `openai`, `google`, `deepseek`, `xai`, `moonshot` | An API key |
 
 An environment variable such as `ANTHROPIC_API_KEY` wins over the Keychain, which helps in scripts.

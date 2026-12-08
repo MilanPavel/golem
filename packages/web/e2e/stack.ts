@@ -64,7 +64,7 @@ export async function startStack(rig: Rig, options: StackOptions = {}): Promise<
   writeConfig(home, lines);
   const quiet = ollama !== undefined || omlx !== undefined;
   // oMLX's own settings and models folder are looked for under OMLX_BASE_PATH: keep them off the real ~/.omlx.
-  const env = { ...(quiet ? NO_NETWORK : {}), ...(omlx === undefined ? {} : { OMLX_BASE_PATH: `${home}/omlx` }) };
+  const env = { ...(quiet ? NO_NETWORK : {}), ...(omlx === undefined ? {} : { OMLX_BASE_PATH: `${home}/omlx`, HF_ENDPOINT: `http://127.0.0.1:${omlx.port}` }) };
   const daemon = rig.own(await startDaemon(home, { env }));
   const gateway = rig.own(await startGateway(home));
   const second = rig.own(await startSecondClient(home));
