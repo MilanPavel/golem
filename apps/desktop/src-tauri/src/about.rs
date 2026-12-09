@@ -89,9 +89,9 @@ pub fn init_script(version: &str, computer: Option<&str>) -> String {
     format!("window.__GOLEM_APP__ = Object.freeze({json});")
 }
 
-/// "About Golem": the window, at Settings › Info.
+/// "About Golem": its own small window (no golem page needed).
 pub fn show(app: &AppHandle) {
-    crate::tray::open_path(app, ABOUT_PATH);
+    crate::about_window::show(app);
 }
 
 #[cfg(test)]

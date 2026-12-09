@@ -3,6 +3,7 @@
 
 #[allow(dead_code)]
 mod about;
+mod about_window;
 mod add_key;
 mod cli_link;
 mod first_run;
@@ -364,6 +365,9 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            about_window::about_info,
+            about_window::about_check,
+            about_window::about_open,
             status,
             start_golem,
             first_run::first_run_info,

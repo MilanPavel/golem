@@ -17,7 +17,7 @@ use crate::tray::{parse_line, WatchLine};
 /// docs/ops/release.md). A build without it has the updater switched off.
 pub const PUBKEY: Option<&str> = option_env!("GOLEM_UPDATER_PUBKEY");
 /// `owner/name` of the repository that publishes the releases.
-const REPO: &str = match option_env!("GOLEM_UPDATE_REPO") {
+pub const REPO: &str = match option_env!("GOLEM_UPDATE_REPO") {
     Some(repo) => repo,
     None => "MilanPavel/golem",
 };
@@ -172,7 +172,6 @@ pub fn menu_item(phase: &Phase) -> (&'static str, String, bool) {
 }
 
 /// The state in words, for other places (About, in 26.3).
-#[allow(dead_code)]
 pub fn state_text() -> String {
     menu_item(&current()).1
 }
