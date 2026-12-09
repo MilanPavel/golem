@@ -11,6 +11,7 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod remove;
 mod remove_linux;
+mod system;
 mod tray;
 mod updater;
 
