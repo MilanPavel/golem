@@ -204,6 +204,7 @@ import type { HfFilesResult } from "../../protocol/gen/hf-files-result.ts";
 import type { HfSearchResult } from "../../protocol/gen/hf-search-result.ts";
 import type { OllamaLibraryResult } from "../../protocol/gen/ollama-library-result.ts";
 import type { ModelDeleteResult } from "../../protocol/gen/model-delete-result.ts";
+import type { ModelLoadedResult } from "../../protocol/gen/model-loaded-result.ts";
 import type { ModelLoadResult } from "../../protocol/gen/model-load-result.ts";
 import type { ModelPinResult } from "../../protocol/gen/model-pin-result.ts";
 import type { ModelUnloadResult } from "../../protocol/gen/model-unload-result.ts";
@@ -321,6 +322,7 @@ import {
   isMcpToolsResult,
   isMessageSendResult,
   isModelListResult,
+  isModelLoadedResult,
   isHfFilesResult,
   isHfSearchResult,
   isOllamaLibraryResult,
@@ -774,6 +776,8 @@ export interface GolemClient {
   loadModel(name: string): Promise<ModelLoadResult>;
   /** `model.unload`: takes an oMLX model out of memory. */
   unloadModel(name: string): Promise<ModelUnloadResult>;
+  /** `model.loaded`: the models in memory now. Read-only: it never starts an engine. */
+  loadedModels(): Promise<ModelLoadedResult>;
   /** `model.pin`: keeps an oMLX model in memory (`pinned` true) or lets it go (false). */
   pinModel(name: string, pinned: boolean): Promise<ModelPinResult>;
   /** Looks for GGUF repos on Hugging Face. Only the query leaves this Mac. */
@@ -2744,6 +2748,14 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         throw new Error("invalid model.load result");
       }
       return result as ModelLoadResult;
+    },
+    async loadedModels(): Promise<ModelLoadedResult> {
+      await ready;
+      const result = await call("model.loaded", {});
+      if (!isModelLoadedResult(result)) {
+        throw new Error("invalid model.loaded result");
+      }
+      return result;
     },
     async unloadModel(name: string): Promise<ModelUnloadResult> {
       await ready;

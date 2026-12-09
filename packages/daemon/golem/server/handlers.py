@@ -59,6 +59,7 @@ from golem.models.errors import ModelUnreachable
 from golem.models.huggingface import HuggingFace, HuggingFaceError
 from golem.models.install import BrewInstaller, InstallError, OllamaInstaller
 from golem.models.keys import KeyStore, KeyStoreError, MemoryKeyStore
+from golem.models.loaded import loaded_models
 from golem.models.locality import is_engine
 from golem.models.ollama_library import OllamaLibraryError
 from golem.models.omlx_app import OmlxAppInstaller
@@ -457,6 +458,7 @@ from golem_protocol.commands import (
     InspectMessage,
     ListedModel,
     ListedProvider,
+    LoadedModelInfo,
     LocalServer,
     McpAddParams,
     McpCallParams,
@@ -494,6 +496,8 @@ from golem_protocol.commands import (
     ModelDeleteResult,
     ModelListParams,
     ModelListResult,
+    ModelLoadedParams,
+    ModelLoadedResult,
     ModelLoadParams,
     ModelLoadResult,
     ModelMemory,
@@ -2462,6 +2466,22 @@ async def _model_unload(ctx: RequestContext, params: ModelUnloadParams) -> Model
     return ModelUnloadResult(ref=target.ref, in_memory=False)
 
 
+async def _model_loaded(ctx: RequestContext, params: ModelLoadedParams) -> ModelLoadedResult:
+    rows = await loaded_models(_sessions(ctx).router)
+    return ModelLoadedResult(
+        models=[
+            LoadedModelInfo(
+                ref=r.ref,
+                engine=r.engine,
+                bytes=r.bytes,
+                used_at=r.used_at,
+                expires_at=r.expires_at,
+            )
+            for r in rows
+        ]
+    )
+
+
 async def _model_pin(ctx: RequestContext, params: ModelPinParams) -> ModelPinResult:
     try:
         target = await _omlx_models(ctx).pin(params.name, params.pinned)
@@ -2738,6 +2758,7 @@ def standard_methods() -> dict[str, Method]:
         "auth.remove": Method("auth.remove", AuthRemoveParams, True, _auth_remove),
         "auth.list": Method("auth.list", AuthListParams, True, _auth_list),
         "model.list": Method("model.list", ModelListParams, True, _model_list),
+        "model.loaded": Method("model.loaded", ModelLoadedParams, True, _model_loaded),
         "mcp.list": Method("mcp.list", McpListParams, True, _mcp_list),
         "mcp.enable": Method("mcp.enable", McpToggleParams, True, _mcp_enable),
         "mcp.disable": Method("mcp.disable", McpToggleParams, True, _mcp_disable),

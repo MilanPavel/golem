@@ -9,6 +9,7 @@ export const DEVICE_METHODS: ReadonlySet<string> = new Set([
   "helpers.respond",
   "message.send",
   "model.list",
+  "model.loaded",
   "ping",
   "run.cancel",
   "run.list",

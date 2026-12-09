@@ -76,6 +76,7 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "auth.remove": "local",
     "auth.list": "browser",
     "model.list": "device",
+    "model.loaded": "device",
     "mcp.list": "browser",
     "mcp.enable": "browser",
     "mcp.disable": "browser",

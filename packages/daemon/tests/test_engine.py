@@ -119,6 +119,19 @@ async def test_the_state_is_nothing_on_any_failure(
     assert await OLLAMA.read_state(URL, transport=_transport(handler)) is None
 
 
+async def test_the_ollama_state_keeps_expires_at_and_takes_the_callers_timeout() -> None:
+    body = {"models": [{"name": "a", "size": 5, "expires_at": "2026-12-09T10:00:00Z"}]}
+    seen: list[object] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.extensions["timeout"]["read"])
+        return httpx.Response(200, json=body)
+
+    state = await OLLAMA.read_state(URL, transport=_transport(handler), timeout=1.0)
+    assert state == EngineState((LoadedModel("a", 5, None, None, "2026-12-09T10:00:00Z"),))
+    assert seen == [1.0]
+
+
 async def test_the_state_skips_an_entry_it_cannot_read() -> None:
     body = {"models": ["x", {"size": 1}, {"name": "a", "size": -1, "size_vram": True}]}
     state = await OLLAMA.read_state(

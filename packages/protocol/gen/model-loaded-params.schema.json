@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``model.loaded``. Which models are in memory now. Read-only: it never starts an engine.",
+  "properties": {},
+  "title": "ModelLoadedParams",
+  "type": "object"
+}

@@ -14471,6 +14471,35 @@ public struct ListedSkill: Codable {
     }
 }
 
+/// One model an engine holds in memory.
+///
+/// ``ref`` is written as ``model.list`` writes it. ``used_at`` is set only when the engine
+/// reports when the model was last used (neither Ollama nor oMLX does today).
+// MARK: - LoadedModelInfo
+public struct LoadedModelInfo: Codable {
+    public let bytes: Int
+    public let engine: IDEnum
+    public let expiresAt: String?
+    public let ref: String
+    public let usedAt: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case engine = "engine"
+        case expiresAt = "expires_at"
+        case ref = "ref"
+        case usedAt = "used_at"
+    }
+
+    public init(bytes: Int, engine: IDEnum, expiresAt: String?, ref: String, usedAt: String?) {
+        self.bytes = bytes
+        self.engine = engine
+        self.expiresAt = expiresAt
+        self.ref = ref
+        self.usedAt = usedAt
+    }
+}
+
 /// A model server on this machine that answers, such as Ollama.
 ///
 /// ``owner`` ``golem`` started it and stops it when it is unused, and
@@ -20510,6 +20539,57 @@ public struct ModelLoadResult: Codable {
     }
 }
 
+/// ``model.loaded``. Which models are in memory now. Read-only: it never starts an engine.
+// MARK: - ModelLoadedParams
+public struct ModelLoadedParams: Codable {
+
+    public init() {
+    }
+}
+
+/// The models in memory. An engine that is down or slow gives no rows, and no error.
+// MARK: - ModelLoadedResult
+public struct ModelLoadedResult: Codable {
+    public let models: [ModelClass]
+
+    public enum CodingKeys: String, CodingKey {
+        case models = "models"
+    }
+
+    public init(models: [ModelClass]) {
+        self.models = models
+    }
+}
+
+/// One model an engine holds in memory.
+///
+/// ``ref`` is written as ``model.list`` writes it. ``used_at`` is set only when the engine
+/// reports when the model was last used (neither Ollama nor oMLX does today).
+// MARK: - ModelClass
+public struct ModelClass: Codable {
+    public let bytes: Int
+    public let engine: IDEnum
+    public let expiresAt: String?
+    public let ref: String
+    public let usedAt: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case engine = "engine"
+        case expiresAt = "expires_at"
+        case ref = "ref"
+        case usedAt = "used_at"
+    }
+
+    public init(bytes: Int, engine: IDEnum, expiresAt: String?, ref: String, usedAt: String?) {
+        self.bytes = bytes
+        self.engine = engine
+        self.expiresAt = expiresAt
+        self.ref = ref
+        self.usedAt = usedAt
+    }
+}
+
 /// What a client needs to say whether a ``num_ctx`` fits in this machine's memory.
 ///
 /// A model needs ``size_gb``, plus ``kv_gb_per_1k_tokens`` for each 1024 tokens of
@@ -22556,20 +22636,20 @@ public struct OllamaLibraryParams: Codable {
 
 // MARK: - OllamaLibraryResult
 public struct OllamaLibraryResult: Codable {
-    public let models: [ModelClass]
+    public let models: [OllamaLibraryResultModel]
 
     public enum CodingKeys: String, CodingKey {
         case models = "models"
     }
 
-    public init(models: [ModelClass]) {
+    public init(models: [OllamaLibraryResultModel]) {
         self.models = models
     }
 }
 
 /// One library name with a one-line ``blurb`` (empty for a name found in the registry).
-// MARK: - ModelClass
-public struct ModelClass: Codable {
+// MARK: - OllamaLibraryResultModel
+public struct OllamaLibraryResultModel: Codable {
     public let blurb: String
     public let name: String
     public let sizes: [ModelSize]
