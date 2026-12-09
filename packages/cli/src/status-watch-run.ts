@@ -1,9 +1,9 @@
 import { mergeSummary, type GolemClient, type SessionSummary } from "@golem/client";
 
-import { DOWN_LINE, formatWatchLine, routinesFact, watchLine, type Polled, type WatchLine } from "./status-watch.ts";
+import { DOWN_LINE, formatWatchLine, loadedFact, routinesFact, watchLine, type Polled, type WatchLine } from "./status-watch.ts";
 
 /** What the stream needs from the daemon connection: a fake stands in for it in the tests. */
-export type WatchClient = Pick<GolemClient, "state" | "onState" | "onSessionSummary" | "watchSessions" | "status" | "listRoutines">;
+export type WatchClient = Pick<GolemClient, "state" | "onState" | "onSessionSummary" | "watchSessions" | "status" | "listRoutines" | "loadedModels">;
 
 /** Facts the daemon does not push are asked again this often while the watch runs. */
 export const POLL_MS = 10_000;
@@ -20,7 +20,7 @@ const everyTimer: Every = (run, ms) => {
  * Prints a line whenever the daemon, the running sessions, the items that need the user, the default
  * model or the next routines change, and nothing in between. One connection that stays: the client
  * reconnects by itself and lists again. The default model and the routines are asked again every
- * `POLL_MS`; both are plain reads (`daemon.status`, `routine.list`) that load no model and wake no engine.
+ * `POLL_MS`; both are plain reads (`daemon.status`, `routine.list`, `model.loaded`) that load no model and wake no engine.
  * A fact the daemon does not answer is left out of the line.
  */
 export function watchStatus(client: WatchClient, write: (text: string) => void, now: () => number, every: Every = everyTimer): { stop(): void } {
@@ -57,6 +57,17 @@ export function watchStatus(client: WatchClient, write: (text: string) => void, 
       })
       .catch(() => {
         polled = { ...polled, routines: undefined };
+        if (connected) show();
+      });
+    // `model.loaded` only reads; serve mode and old daemons refuse it, and then the line has no list.
+    void client
+      .loadedModels()
+      .then((result) => {
+        polled = { ...polled, models: loadedFact(result.models) };
+        if (connected) show();
+      })
+      .catch(() => {
+        polled = { ...polled, models: undefined };
         if (connected) show();
       });
   };

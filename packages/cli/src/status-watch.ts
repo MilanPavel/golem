@@ -27,6 +27,15 @@ export interface WatchLine {
   default_model?: string;
   /** What the routines list says. Left out while the daemon does not answer it. */
   routines?: RoutinesFact;
+  /** The models held in memory now (`ref` is what `golem models unload` takes). Left out when the daemon does not say. */
+  models?: LoadedFact[];
+}
+
+/** One model an engine holds in memory. */
+export interface LoadedFact {
+  ref: string;
+  engine: string;
+  bytes: number;
 }
 
 /** One session with a run open. */
@@ -49,6 +58,7 @@ export interface RoutinesFact {
 export interface Polled {
   defaultModel?: string;
   routines?: RoutinesFact;
+  models?: LoadedFact[];
 }
 
 export const MAX_WORKING = 5;
@@ -63,6 +73,7 @@ export function watchLine(state: string, sessions: readonly WatchSession[], now:
   const line: WatchLine = { daemon: "up", state, running: open.length, needs, working: working(open) };
   if (polled.defaultModel !== undefined) line.default_model = polled.defaultModel;
   if (polled.routines !== undefined) line.routines = polled.routines;
+  if (polled.models !== undefined) line.models = polled.models;
   return line;
 }
 
@@ -90,6 +101,11 @@ export function routinesFact(routines: readonly { config: { name: string }; next
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
     .slice(0, NEXT_ROUTINES);
   return { paused: usable.length > 0 && usable.every((routine) => routine.paused === true), next };
+}
+
+/** The rows of `model.loaded` as the line says them. Pure. */
+export function loadedFact(models: readonly { ref: string; engine: string; bytes: number }[]): LoadedFact[] {
+  return models.map((model) => ({ ref: model.ref, engine: model.engine, bytes: model.bytes }));
 }
 
 function needOf(item: InboxItem): NeedItem {

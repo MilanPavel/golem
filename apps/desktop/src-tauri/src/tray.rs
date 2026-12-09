@@ -45,6 +45,22 @@ pub struct WatchLine {
     /// What the routines list says. Missing from an older golem, or while the daemon does not answer.
     #[serde(default)]
     pub routines: Option<RoutinesFact>,
+    /// The models held in memory. Missing from an older golem, or while the daemon does not say.
+    #[serde(default)]
+    pub models: Option<Vec<Loaded>>,
+    /// The model a new session gets, `provider/name`.
+    #[serde(default)]
+    pub default_model: Option<String>,
+}
+
+/// One model an engine holds in memory.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Loaded {
+    /// What `golem models unload` takes.
+    #[serde(rename = "ref")]
+    pub model: String,
+    #[serde(default)]
+    pub bytes: u64,
 }
 
 /// One session with a run open.
@@ -235,6 +251,64 @@ fn working_entries(line: &WatchLine) -> Vec<Entry> {
         ));
     }
     rows
+}
+
+/// How many loaded models get rows of their own.
+const MODEL_ROWS: usize = 5;
+
+/// Memory use above this share, with a model loaded, gets the "almost full" line.
+const MEMORY_FULL: f64 = 0.9;
+
+/// The Models submenu: what is in memory, an Unload under each, the default, a way to the page.
+fn models_entry(line: &WatchLine) -> Entry {
+    let loaded = line.models.as_deref();
+    let summary = match loaded {
+        None => String::new(),
+        Some([]) => "    none loaded".to_string(),
+        Some(models) => format!("    {} loaded", models.len()),
+    };
+    let mut items = Vec::new();
+    match loaded {
+        Some([]) => items.push(Entry::item("models_none", "No model is loaded", false)),
+        Some(models) => {
+            for (i, m) in models.iter().take(MODEL_ROWS).enumerate() {
+                let name: String = m.model.chars().take(50).collect();
+                items.push(Entry::item(
+                    &format!("model_{i}"),
+                    format!("{name} · {}", crate::system::gb(m.bytes)),
+                    false,
+                ));
+                items.push(Entry::item(&format!("unload_{i}"), "    Unload", true));
+            }
+            if models.len() > MODEL_ROWS {
+                items.push(Entry::item(
+                    "models_more",
+                    format!("and {} more", models.len() - MODEL_ROWS),
+                    false,
+                ));
+            }
+        }
+        None => {}
+    }
+    if let Some(default) = line.default_model.as_deref().filter(|d| !d.is_empty()) {
+        if !items.is_empty() {
+            items.push(Entry::Separator);
+        }
+        items.push(Entry::item(
+            "models_default",
+            format!("Default: {default}"),
+            false,
+        ));
+    }
+    if !items.is_empty() {
+        items.push(Entry::Separator);
+    }
+    items.push(Entry::item("open_models", "Open models", true));
+    Entry::Submenu {
+        id: "models".into(),
+        text: format!("Models{summary}"),
+        items,
+    }
 }
 
 /// The Routines submenu. `paused_guess` is the app's own guess, used until the line says.
@@ -608,6 +682,8 @@ pub struct MenuInput<'a> {
     pub paused: bool,
     /// The computer's clock for the times of the routines; None where it cannot be read.
     pub clock: Option<Clock>,
+    /// The share of memory in use (0 to 1); None where it cannot be read.
+    pub memory_used: Option<f64>,
     /// The update row: id, text, enabled (from `updater::menu_items`). The id `update_restart` means ready.
     pub update: Vec<(String, String, bool)>,
     /// The rare actions under Maintenance: id, text (from `first_run::menu_items`).
@@ -639,6 +715,11 @@ pub fn menu_tree(input: &MenuInput) -> Vec<Entry> {
     }
     tree.push(Entry::item("status", status_text(line), false));
     tree.extend(working_entries(line));
+    let loaded = line.models.as_ref().is_some_and(|m| !m.is_empty());
+    if line.up() && loaded && input.memory_used.is_some_and(|used| used > MEMORY_FULL) {
+        // Only told, never acted on: golem does not unload by itself.
+        tree.push(Entry::item("memory_full", "Memory is almost full", false));
+    }
     if !line.needs.is_empty() {
         tree.push(Entry::item("needs", needs_text(line.needs.len()), false));
         if let Some(first) = line.needs.first() {
@@ -665,7 +746,10 @@ pub fn menu_tree(input: &MenuInput) -> Vec<Entry> {
     };
     tree.push(Entry::item("ask", ask, true));
     tree.push(Entry::item("open", "Open Golem", true));
-    // Later tickets add their submenus here, one after another: Models (26.7), System; Routines comes last.
+    // Later tickets add their submenus here, one after another: Models, System; Routines comes last.
+    if line.up() {
+        tree.push(models_entry(line));
+    }
     if input.system {
         tree.push(Entry::System);
     }
@@ -759,6 +843,9 @@ fn build_menu(app: &AppHandle, line: &WatchLine, paused: bool) -> tauri::Result<
     let input = MenuInput {
         line,
         paused,
+        memory_used: crate::system::last()
+            .filter(|s| s.mem_total > 0)
+            .map(|s| s.mem_used() as f64 / s.mem_total as f64),
         // Reading the clock starts a process, so only when there is a time to show.
         clock: line
             .routines
@@ -807,6 +894,21 @@ fn on_menu(app: &AppHandle, id: &str) {
             }
         }
         "ask" => show_ask(app),
+        "open_models" => open_path(app, "/settings/models"),
+        unload if unload.starts_with("unload_") => {
+            let row: Option<usize> = unload["unload_".len()..].parse().ok();
+            let model = row.and_then(|i| {
+                let state = app_state(app);
+                state.line.models.as_ref()?.get(i).map(|m| m.model.clone())
+            });
+            if let Some(model) = model {
+                // The next watch line (within 10 seconds) shows the model gone.
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    run_cli(&app, &["models", "unload", &model]);
+                });
+            }
+        }
         "open_routines" => open_path(app, "/routines"),
         work if work.starts_with("work_") => {
             let row: Option<usize> = work["work_".len()..].parse().ok();
@@ -959,6 +1061,7 @@ mod tests {
             line,
             paused: false,
             clock: None,
+            memory_used: None,
             update: vec![("check_updates".into(), "Check for updates…".into(), true)],
             maintenance: vec![
                 ("install_cli".into(), "Install the golem command".into()),
@@ -1024,13 +1127,13 @@ mod tests {
         let tree = menu_tree(&input(&line));
         assert_eq!(
             ids(&tree).join(","),
-            format!("status,needs,first,allow,deny,-,ask,open,routines[next_none,-,pause,open_routines],{TAIL},check_updates,quit")
+            format!("status,needs,first,allow,deny,-,ask,open,models[open_models],routines[next_none,-,pause,open_routines],{TAIL},check_updates,quit")
         );
         let mut linux = input(&line);
         linux.linux = true;
         assert_eq!(
             ids(&menu_tree(&linux)).join(","),
-            format!("status,needs,open_approval,-,ask,open,routines[next_none,-,pause,open_routines],{TAIL},check_updates,quit")
+            format!("status,needs,open_approval,-,ask,open,models[open_models],routines[next_none,-,pause,open_routines],{TAIL},check_updates,quit")
         );
     }
 
@@ -1380,5 +1483,139 @@ mod tests {
         assert_eq!(line.working[0].session_id, "s1");
         assert!(line.working[0].routine);
         assert_eq!(line.routines.unwrap().next[0].name, "n");
+    }
+
+    fn loaded(n: usize) -> WatchLine {
+        WatchLine {
+            models: Some(
+                (0..n)
+                    .map(|i| Loaded {
+                        model: format!("omlx/m{i}"),
+                        bytes: 5_583_457_485,
+                    })
+                    .collect(),
+            ),
+            default_model: Some("omlx/qwen".into()),
+            ..up_with(0)
+        }
+    }
+
+    fn models_items(tree: &[Entry]) -> Vec<Entry> {
+        tree.iter()
+            .find_map(|e| match e {
+                Entry::Submenu { id, items, .. } if id == "models" => Some(items.clone()),
+                _ => None,
+            })
+            .expect("models submenu")
+    }
+
+    #[test]
+    fn the_models_submenu_sits_before_system() {
+        let line = loaded(1);
+        let on = MenuInput {
+            system: true,
+            ..input(&line)
+        };
+        let all = ids(&menu_tree(&on)).join(",");
+        assert!(all.contains("ask,open,models["), "{all}");
+        assert!(all.contains("],system,routines["), "{all}");
+        assert!(!ids(&menu_tree(&input(&WatchLine::default())))
+            .join(",")
+            .contains("models"));
+    }
+
+    #[test]
+    fn models_none_one_and_many() {
+        let none = loaded(0);
+        let tree = menu_tree(&input(&none));
+        assert_eq!(
+            ids(&models_items(&tree)).join(","),
+            "models_none,-,models_default,-,open_models"
+        );
+        assert!(matches!(
+            tree.iter().find(|e| matches!(e, Entry::Submenu { id, .. } if id == "models")),
+            Some(Entry::Submenu { text, .. }) if text == "Models    none loaded"
+        ));
+
+        let one = loaded(1);
+        let tree = menu_tree(&input(&one));
+        let items = models_items(&tree);
+        assert_eq!(
+            ids(&items).join(","),
+            "model_0,unload_0,-,models_default,-,open_models"
+        );
+        assert_eq!(text_of(&items, "model_0").unwrap(), "omlx/m0 · 5.2 GB");
+        assert_eq!(text_of(&items, "unload_0").unwrap(), "    Unload");
+        assert_eq!(
+            text_of(&items, "models_default").unwrap(),
+            "Default: omlx/qwen"
+        );
+        assert!(matches!(
+            tree.iter().find(|e| matches!(e, Entry::Submenu { id, .. } if id == "models")),
+            Some(Entry::Submenu { text, .. }) if text == "Models    1 loaded"
+        ));
+
+        let seven = loaded(7);
+        let items = models_items(&menu_tree(&input(&seven)));
+        let all = ids(&items).join(",");
+        assert!(all.contains("unload_4,models_more"), "{all}");
+        assert!(!all.contains("unload_5"), "{all}");
+        assert_eq!(text_of(&items, "models_more").unwrap(), "and 2 more");
+    }
+
+    #[test]
+    fn an_old_line_has_no_list_but_still_the_page() {
+        let line = parse_line(r#"{"daemon":"up","running":0,"needs":[]}"#).unwrap();
+        assert_eq!(line.models, None);
+        let items = models_items(&menu_tree(&input(&line)));
+        assert_eq!(ids(&items).join(","), "open_models");
+    }
+
+    #[test]
+    fn parses_models_and_default_from_the_line() {
+        let line = parse_line(
+            r#"{"daemon":"up","running":0,"needs":[],"default_model":"omlx/q","models":[{"ref":"omlx/q","engine":"omlx","bytes":42}]}"#,
+        )
+        .unwrap();
+        assert_eq!(line.default_model.as_deref(), Some("omlx/q"));
+        assert_eq!(
+            line.models,
+            Some(vec![Loaded {
+                model: "omlx/q".into(),
+                bytes: 42
+            }])
+        );
+    }
+
+    #[test]
+    fn memory_almost_full_needs_a_model_and_over_ninety_percent() {
+        let with = |line: &WatchLine, used: Option<f64>| {
+            ids(&menu_tree(&MenuInput {
+                memory_used: used,
+                ..input(line)
+            }))
+        };
+        let line = loaded(1);
+        assert_eq!(
+            head(&menu_tree(&MenuInput {
+                memory_used: Some(0.95),
+                ..input(&line)
+            })),
+            "status,memory_full"
+        );
+        assert!(!with(&line, Some(0.9)).contains(&"memory_full".to_string()));
+        assert!(!with(&line, Some(0.5)).contains(&"memory_full".to_string()));
+        assert!(!with(&line, None).contains(&"memory_full".to_string()));
+        assert!(!with(&loaded(0), Some(0.99)).contains(&"memory_full".to_string()));
+        assert!(!with(&up_with(0), Some(0.99)).contains(&"memory_full".to_string()));
+        let tree = menu_tree(&MenuInput {
+            memory_used: Some(0.95),
+            ..input(&line)
+        });
+        assert_eq!(
+            text_of(&tree, "memory_full").unwrap(),
+            "Memory is almost full"
+        );
+        assert!(matches!(&tree[1], Entry::Item { enabled: false, .. }));
     }
 }
