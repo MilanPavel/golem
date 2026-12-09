@@ -239,19 +239,27 @@ jobs:
 
   # The archive on Linux (ubuntu x64): build it and run the smoke test. Part of the required check, so
   # it always runs; the `changes` job skips the build on a pull request that leaves the dist path alone.
+  # Built as the release builds it: on Ubuntu 22.04 with uv's own Python, so the tree runs on 22.04 and newer.
   dist-linux:
     needs: changes
     if: needs.changes.outputs.dist-linux == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
+      - name: Python from uv only
+        run: echo "UV_PYTHON_PREFERENCE=only-managed" >> "$GITHUB_ENV"
+
       - uses: ./.github/actions/setup
 
-      # No signing on Linux, so there is no check-signature.
+      # No signing on Linux, so there is no check-signature. Nothing in the tree may need a glibc newer than 22.04's.
       - name: Build and smoke
-        run: just dist && just smoke-dist
+        run: |
+          set -euo pipefail
+          tree=$(just dist | tail -n 1)
+          python3 scripts/check_glibc.py "$tree"
+          just smoke-dist
 
       # `golem serve` under load with the fake model, once small (the smoke test, fails on any error) and
       # once at the defaults (20 at once, 200 in all). The second one's numbers go on docs/ops/watching.md.
@@ -336,7 +344,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential curl file patchelf libssl-dev libxdo-dev librsvg2-dev \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev desktop-file-utils \
             xvfb dbus-x11 zenity
 
       - name: Cache cargo
@@ -377,9 +385,10 @@ jobs:
           chmod +x "$tree/bin/golem"
           appimage=$(sh scripts/package_app_linux.sh build "$tree" 0.0.0)
           echo "APPIMAGE_FILE=$appimage" >> "$GITHUB_ENV"
+          echo "APP_TREE=$tree" >> "$GITHUB_ENV"
 
       - name: Check what is inside
-        run: sh scripts/package_app_linux.sh check "$APPIMAGE_FILE" 0.0.0
+        run: sh scripts/package_app_linux.sh check "$APPIMAGE_FILE" 0.0.0 "$APP_TREE"
 
       - name: The tar.gz
         run: |
