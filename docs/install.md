@@ -48,7 +48,7 @@ Closing the window does not stop golem. Click the small golem at the top of your
 
 <Step title="Add the golem command" optional>
 
-For the terminal: choose **Install the golem command** in the menu. It adds `~/.local/bin/golem`. Then:
+For the terminal: open **Maintenance** in the menu and choose **Install the golem command**. It adds `~/.local/bin/golem`. Then:
 
 <CopyCommand :lines="['golem tui  # chat in the terminal']" />
 

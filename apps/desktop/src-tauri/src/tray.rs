@@ -8,7 +8,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use serde::Deserialize;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -320,70 +320,223 @@ fn notify(app: &AppHandle, need: &Need) {
     let _ = builder.show();
 }
 
-fn build_menu(app: &AppHandle, line: &WatchLine, paused: bool) -> tauri::Result<Menu<tauri::Wry>> {
-    let menu = Menu::new(app)?;
-    let label = |id: &str, text: String, enabled: bool| {
-        MenuItem::with_id(app, id, text, enabled, None::<&str>)
-    };
-    if crate::updater::ready() {
-        for (id, text, enabled) in crate::updater::menu_items() {
-            menu.append(&label(id, text, enabled)?)?;
+/// One entry of the tray menu, before it is turned into Tauri items.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Entry {
+    Item {
+        id: String,
+        text: String,
+        enabled: bool,
+    },
+    Check {
+        id: String,
+        text: String,
+        checked: bool,
+    },
+    Separator,
+    Submenu {
+        id: String,
+        text: String,
+        items: Vec<Entry>,
+    },
+    /// The System submenu: `system` builds it, with the readings it keeps.
+    System,
+}
+
+impl Entry {
+    fn item(id: &str, text: impl Into<String>, enabled: bool) -> Entry {
+        Entry::Item {
+            id: id.into(),
+            text: text.into(),
+            enabled,
         }
-        menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
-    let version = app.package_info().version.to_string();
-    menu.append(&label(
-        "version",
-        crate::about::version_label(&version),
-        false,
-    )?)?;
-    menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&label("status", status_text(line), false)?)?;
+}
+
+/// What the shape of the menu depends on.
+pub struct MenuInput<'a> {
+    pub line: &'a WatchLine,
+    pub paused: bool,
+    /// The update row: id, text, enabled (from `updater::menu_items`). The id `update_restart` means ready.
+    pub update: Vec<(String, String, bool)>,
+    /// The rare actions under Maintenance: id, text (from `first_run::menu_items`).
+    pub maintenance: Vec<(String, String)>,
+    /// Whether the app starts at login now.
+    pub open_at_login: bool,
+    /// Whether this system can be read, so the System submenu is there.
+    pub system: bool,
+    pub windows: bool,
+    pub linux: bool,
+    pub macos: bool,
+}
+
+/// The shape of the menu, in order. Pure: `build_menu` turns it into Tauri items.
+pub fn menu_tree(input: &MenuInput) -> Vec<Entry> {
+    let line = input.line;
+    let mut tree = Vec::new();
+    // A ready update is the first row, so it is seen.
+    let ready = input.update.iter().any(|(id, _, _)| id == "update_restart");
+    let update_rows = || {
+        input
+            .update
+            .iter()
+            .map(|(id, text, enabled)| Entry::item(id, text.as_str(), *enabled))
+    };
+    if ready {
+        tree.extend(update_rows());
+        tree.push(Entry::Separator);
+    }
+    tree.push(Entry::item("status", status_text(line), false));
     if !line.needs.is_empty() {
-        menu.append(&label("needs", needs_text(line.needs.len()), false)?)?;
+        tree.push(Entry::item("needs", needs_text(line.needs.len()), false));
         if let Some(first) = line.needs.first() {
             let summary: String = first.summary.chars().take(60).collect();
-            if first.answerable && !cfg!(target_os = "linux") {
+            if first.answerable && !input.linux {
                 // Some Linux indicators show only plain items, so Linux opens the approval instead.
-                menu.append(&label("first", summary, false)?)?;
-                menu.append(&label("allow", "    Allow".into(), true)?)?;
-                menu.append(&label("deny", "    Deny".into(), true)?)?;
+                tree.push(Entry::item("first", summary, false));
+                tree.push(Entry::item("allow", "    Allow", true));
+                tree.push(Entry::item("deny", "    Deny", true));
             } else {
-                menu.append(&label("open_approval", format!("Open: {summary}"), true)?)?;
+                tree.push(Entry::item(
+                    "open_approval",
+                    format!("Open: {summary}"),
+                    true,
+                ));
             }
         }
     }
-    menu.append(&PredefinedMenuItem::separator(app)?)?;
-    let (ask, open) = if cfg!(target_os = "macos") {
-        ("Ask golem…    ⌥Space", "Open Golem")
+    tree.push(Entry::Separator);
+    let ask = if input.macos {
+        "Ask golem…    ⌥Space"
     } else {
-        ("Ask golem…    Ctrl+Alt+G", "Open Golem")
+        "Ask golem…    Ctrl+Alt+G"
     };
-    menu.append(&label("ask", ask.into(), true)?)?;
-    menu.append(&label("open", open.into(), true)?)?;
-    menu.append(&label("pair", "Pair an iPhone…".into(), true)?)?;
-    menu.append(&PredefinedMenuItem::separator(app)?)?;
-    crate::system::append_menu(app, &menu)?;
-    let pause = if paused {
+    tree.push(Entry::item("ask", ask, true));
+    tree.push(Entry::item("open", "Open Golem", true));
+    // Later tickets add their submenus here, one after another: Models (26.7), System, Routines (26.8).
+    if input.system {
+        tree.push(Entry::System);
+    }
+    let pause = if input.paused {
         "Resume routines"
     } else {
         "Pause routines"
     };
-    menu.append(&label("pause", pause.into(), line.up())?)?;
-    for (id, text) in crate::first_run::menu_items() {
-        menu.append(&label(id, text.into(), true)?)?;
+    tree.push(Entry::Separator);
+    tree.push(Entry::item("pause", pause, line.up()));
+    tree.push(Entry::Separator);
+    tree.push(Entry::item("pair", "Pair an iPhone…", true));
+    tree.push(Entry::item("settings", "Settings…", true));
+    let mut items = vec![
+        Entry::Check {
+            id: "open_at_login".into(),
+            text: "Open at login".into(),
+            checked: input.open_at_login,
+        },
+        Entry::Separator,
+    ];
+    items.extend(
+        input
+            .maintenance
+            .iter()
+            .map(|(id, text)| Entry::item(id, text.as_str(), true)),
+    );
+    tree.push(Entry::Submenu {
+        id: "maintenance".into(),
+        text: "Maintenance".into(),
+        items,
+    });
+    tree.push(Entry::Separator);
+    tree.push(Entry::item(crate::about::ABOUT_ID, "About Golem", true));
+    if !ready {
+        tree.extend(update_rows());
     }
-    if !crate::updater::ready() {
-        for (id, text, enabled) in crate::updater::menu_items() {
-            menu.append(&label(id, text, enabled)?)?;
+    tree.push(Entry::item(
+        "quit",
+        if input.windows { "Exit" } else { "Quit Golem" },
+        true,
+    ));
+    tree
+}
+
+/// Whether the app starts at login for this user. A failed answer counts as off.
+fn open_at_login(app: &AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+/// Switches "Open at login" on or off, then rebuilds the menu so the check mark shows the real state.
+fn toggle_open_at_login(app: &AppHandle) {
+    use tauri_plugin_autostart::ManagerExt;
+    let manager = app.autolaunch();
+    let _ = if manager.is_enabled().unwrap_or(false) {
+        manager.disable()
+    } else {
+        manager.enable()
+    };
+    refresh_menu(app);
+}
+
+/// Turns entries into Tauri items; `add` puts one into the parent menu.
+fn append_entries(
+    app: &AppHandle,
+    entries: &[Entry],
+    add: &mut dyn FnMut(&dyn tauri::menu::IsMenuItem<tauri::Wry>) -> tauri::Result<()>,
+) -> tauri::Result<()> {
+    for entry in entries {
+        match entry {
+            Entry::Item { id, text, enabled } => {
+                add(&MenuItem::with_id(app, id, text, *enabled, None::<&str>)?)?
+            }
+            Entry::Check { id, text, checked } => add(&CheckMenuItem::with_id(
+                app,
+                id,
+                text,
+                true,
+                *checked,
+                None::<&str>,
+            )?)?,
+            Entry::Separator => add(&PredefinedMenuItem::separator(app)?)?,
+            Entry::Submenu { id, text, items } => {
+                let sub = Submenu::with_id(app, id, text, true)?;
+                append_entries(app, items, &mut |item| sub.append(item))?;
+                add(&sub)?
+            }
+            // `build_menu` puts it in: it is not a plain item.
+            Entry::System => {}
         }
     }
-    let quit = if cfg!(target_os = "windows") {
-        "Exit"
-    } else {
-        "Quit"
+    Ok(())
+}
+
+fn build_menu(app: &AppHandle, line: &WatchLine, paused: bool) -> tauri::Result<Menu<tauri::Wry>> {
+    let input = MenuInput {
+        line,
+        paused,
+        update: crate::updater::menu_items()
+            .into_iter()
+            .map(|(id, text, enabled)| (id.to_string(), text, enabled))
+            .collect(),
+        maintenance: crate::first_run::menu_items()
+            .into_iter()
+            .map(|(id, text)| (id.to_string(), text.to_string()))
+            .collect(),
+        open_at_login: open_at_login(app),
+        system: cfg!(target_os = "macos"),
+        windows: cfg!(target_os = "windows"),
+        linux: cfg!(target_os = "linux"),
+        macos: cfg!(target_os = "macos"),
     };
-    menu.append(&label("quit", quit.into(), true)?)?;
+    let menu = Menu::new(app)?;
+    let tree = menu_tree(&input);
+    // The System submenu sits where its mark is; the entries around it are plain.
+    let at = tree.iter().position(|e| *e == Entry::System);
+    let (before, after) = tree.split_at(at.unwrap_or(tree.len()));
+    append_entries(app, before, &mut |item| menu.append(item))?;
+    if at.is_some() {
+        crate::system::append_menu(app, &menu)?;
+    }
+    append_entries(app, after, &mut |item| menu.append(item))?;
     Ok(menu)
 }
 
@@ -403,6 +556,9 @@ fn on_menu(app: &AppHandle, id: &str) {
         "ask" => show_ask(app),
         "open" => crate::show_window(app),
         "pair" => open_path(app, "/settings/devices"),
+        "settings" => open_path(app, "/settings"),
+        crate::about::ABOUT_ID => crate::about::show(app),
+        "open_at_login" => toggle_open_at_login(app),
         "pause" => {
             let paused = {
                 let mut state = app_state(app);
@@ -537,6 +693,129 @@ mod tests {
         assert!(rgba.chunks(4).any(|p| p[3] == 0));
     }
 
+    fn input(line: &WatchLine) -> MenuInput<'_> {
+        MenuInput {
+            line,
+            paused: false,
+            update: vec![("check_updates".into(), "Check for updates…".into(), true)],
+            maintenance: vec![
+                ("install_cli".into(), "Install the golem command".into()),
+                ("stop_golem".into(), "Stop Golem".into()),
+                ("remove_golem".into(), "Remove Golem…".into()),
+            ],
+            open_at_login: false,
+            system: false,
+            windows: false,
+            linux: false,
+            macos: true,
+        }
+    }
+
+    /// The ids in order; a separator is "-", a submenu is `id[...]` with its own ids.
+    fn ids(tree: &[Entry]) -> Vec<String> {
+        tree.iter()
+            .map(|e| match e {
+                Entry::Item { id, .. } | Entry::Check { id, .. } => id.clone(),
+                Entry::Separator => "-".into(),
+                Entry::System => "system".into(),
+                Entry::Submenu { id, items, .. } => format!("{id}[{}]", ids(items).join(",")),
+            })
+            .collect()
+    }
+
+    fn text_of(tree: &[Entry], want: &str) -> Option<String> {
+        tree.iter().find_map(|e| match e {
+            Entry::Item { id, text, .. } if id == want => Some(text.clone()),
+            _ => None,
+        })
+    }
+
+    const TAIL: &str =
+        "-,pair,settings,maintenance[open_at_login,-,install_cli,stop_golem,remove_golem],-,about";
+
+    #[test]
+    fn menu_when_golem_is_down() {
+        let line = WatchLine::default();
+        let tree = menu_tree(&input(&line));
+        assert_eq!(
+            ids(&tree).join(","),
+            format!("status,-,ask,open,-,pause,{TAIL},check_updates,quit")
+        );
+        assert_eq!(
+            text_of(&tree, "status").as_deref(),
+            Some("○ Golem is not running")
+        );
+        assert!(matches!(&tree[5], Entry::Item { id, enabled: false, .. } if id == "pause"));
+        assert_eq!(text_of(&tree, "quit").as_deref(), Some("Quit Golem"));
+        assert_eq!(text_of(&tree, "settings").as_deref(), Some("Settings…"));
+    }
+
+    #[test]
+    fn menu_when_golem_is_up_with_a_need() {
+        let line = WatchLine {
+            daemon: "up".into(),
+            running: 1,
+            needs: vec![need("a:1")],
+        };
+        let tree = menu_tree(&input(&line));
+        assert_eq!(
+            ids(&tree).join(","),
+            format!("status,needs,first,allow,deny,-,ask,open,-,pause,{TAIL},check_updates,quit")
+        );
+        let mut linux = input(&line);
+        linux.linux = true;
+        assert_eq!(
+            ids(&menu_tree(&linux)).join(","),
+            format!("status,needs,open_approval,-,ask,open,-,pause,{TAIL},check_updates,quit")
+        );
+    }
+
+    #[test]
+    fn menu_when_paused() {
+        let line = WatchLine {
+            daemon: "up".into(),
+            ..Default::default()
+        };
+        let mut paused = input(&line);
+        paused.paused = true;
+        let tree = menu_tree(&paused);
+        assert_eq!(text_of(&tree, "pause").as_deref(), Some("Resume routines"));
+        assert!(matches!(&tree[5], Entry::Item { enabled: true, .. }));
+    }
+
+    #[test]
+    fn a_ready_update_is_the_first_row() {
+        let line = WatchLine::default();
+        let mut ready = input(&line);
+        ready.update = vec![(
+            "update_restart".into(),
+            "Update ready: restart Golem".into(),
+            true,
+        )];
+        let tree = menu_tree(&ready);
+        assert_eq!(
+            ids(&tree).join(","),
+            format!("update_restart,-,status,-,ask,open,-,pause,{TAIL},quit")
+        );
+    }
+
+    #[test]
+    fn open_at_login_shows_the_real_state_and_windows_says_exit() {
+        let line = WatchLine::default();
+        let mut on = input(&line);
+        on.open_at_login = true;
+        on.windows = true;
+        let tree = menu_tree(&on);
+        let Some(Entry::Submenu { items, .. }) = tree
+            .iter()
+            .find(|e| matches!(e, Entry::Submenu { id, .. } if id == "maintenance"))
+        else {
+            panic!("no Maintenance submenu");
+        };
+        assert!(matches!(&items[0], Entry::Check { checked: true, .. }));
+        assert_eq!(text_of(&tree, "quit").as_deref(), Some("Exit"));
+    }
+
     fn need(id: &str) -> Need {
         Need {
             id: id.into(),
@@ -616,5 +895,15 @@ mod tests {
         assert_eq!(link_path("golem://settings/x"), None);
         assert_eq!(link_path("https://session/abc"), None);
         assert_eq!(link_path("golem://session/..%2Fx"), None);
+    }
+    #[test]
+    fn the_system_submenu_sits_under_open_golem() {
+        let line = WatchLine::default();
+        let on = MenuInput {
+            system: true,
+            ..input(&line)
+        };
+        let all = ids(&menu_tree(&on)).join(",");
+        assert!(all.contains("ask,open,system,-,pause"), "{all}");
     }
 }

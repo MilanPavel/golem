@@ -22,14 +22,23 @@ const MENU: (Item | "-")[] = [
   "-",
   { id: "ask", text: "Ask golem…", kbd: "⌥Space" },
   { id: "open", text: "Open Golem" },
-  { id: "pair", text: "Pair an iPhone…" },
   "-",
   { id: "pause", text: "Pause routines" },
+  "-",
+  { id: "pair", text: "Pair an iPhone…" },
+  { id: "settings", text: "Settings…" },
+  { id: "maint", text: "Maintenance", kbd: "›" },
+  "-",
+  { id: "about", text: "About Golem" },
+  { id: "upd", text: "Check for updates…" },
+  { id: "quit", text: "Quit Golem" },
+];
+// What Maintenance › holds. When one of these is highlighted, the submenu is shown open.
+const SUB: Item[] = [
+  { id: "login", text: "Open at login" },
   { id: "cmd", text: "Install the golem command" },
   { id: "stop", text: "Stop Golem" },
   { id: "remove", text: "Remove Golem…" },
-  { id: "upd", text: "Check for updates…" },
-  { id: "quit", text: "Quit" },
 ];
 </script>
 
@@ -50,7 +59,11 @@ const MENU: (Item | "-")[] = [
     <div class="mmenu">
       <template v-for="(m, i) in MENU" :key="i">
         <hr v-if="m === '-'" />
-        <div v-else class="it" :class="[m.cls, { hl: m.id === hl }]">
+        <div
+          v-else
+          class="it"
+          :class="[m.cls, { hl: m.id === hl || (m.id === 'maint' && SUB.some((s) => s.id === hl)) }]"
+        >
           <span>
             <span v-if="m.dot" class="dot">●</span>
             <span v-if="m.need" class="need">{{ m.text }}</span>
@@ -59,6 +72,11 @@ const MENU: (Item | "-")[] = [
           <kbd v-if="m.kbd">{{ m.kbd }}</kbd>
         </div>
       </template>
+    </div>
+    <div v-if="SUB.some((s) => s.id === hl)" class="mmenu" style="margin-top: 6px">
+      <div v-for="s in SUB" :key="s.id" class="it" :class="{ hl: s.id === hl }">
+        <span>{{ s.text }}</span>
+      </div>
     </div>
   </div>
 </template>

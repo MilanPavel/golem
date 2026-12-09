@@ -8,7 +8,8 @@ pub const ABOUT_ID: &str = "about";
 /// The page About opens: Settings › Info.
 pub const ABOUT_PATH: &str = "/settings/info";
 
-/// The disabled first line of the tray menu.
+/// "Golem 0.27.1". The tray no longer shows it; the About window (26.3) will.
+#[cfg(test)]
 pub fn version_label(version: &str) -> String {
     format!("Golem {}", version.trim_start_matches('v'))
 }
