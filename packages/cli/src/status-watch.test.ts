@@ -81,6 +81,7 @@ test("watchStatus prints only when the line changes", async () => {
     watchSessions: () => Promise.resolve(),
     status: () => Promise.resolve({ state: "running" }),
     listRoutines: () => Promise.reject(new Error("not offered")),
+    loadedModels: () => Promise.reject(new Error("not offered")),
   } as unknown as WatchClient;
   const out: string[] = [];
   watchStatus(client, (text) => out.push(text), () => NOW);
@@ -119,12 +120,12 @@ test("routinesFact picks the next two runs and says when all are paused", () => 
   assert.deepEqual(routinesFact([]), { paused: false, next: [] });
 });
 
-function fakeClient(opts: { routines?: () => Promise<unknown>; model?: { provider: string; name: string } }) {
+function fakeClient(opts: { routines?: () => Promise<unknown>; loaded?: () => Promise<unknown>; model?: { provider: string; name: string } }) {
   const stateListeners: ((s: ConnectionState) => void)[] = [];
   let polls = 0;
   let tick: () => void = () => undefined;
   let stopped = 0;
-  const calls = { status: 0, routines: 0 };
+  const calls = { status: 0, routines: 0, loaded: 0 };
   const client = {
     state: { status: "connecting" },
     onState: (l: (s: ConnectionState) => void) => {
@@ -140,6 +141,10 @@ function fakeClient(opts: { routines?: () => Promise<unknown>; model?: { provide
     listRoutines: () => {
       calls.routines += 1;
       return (opts.routines ?? (() => Promise.reject(new Error("not offered"))))();
+    },
+    loadedModels: () => {
+      calls.loaded += 1;
+      return (opts.loaded ?? (() => Promise.reject(new Error("not offered"))))();
     },
   } as unknown as WatchClient;
   const every: Every = (run, ms) => {
@@ -195,4 +200,30 @@ test("a daemon that does not offer routines or a default model leaves those fiel
   assert.equal("routines" in line, false);
   assert.equal("default_model" in line, false);
   assert.equal("models" in line, false);
+});
+
+test("the loaded models join the line, a change prints a new line, and a refusal leaves them out", async () => {
+  let rows = [{ ref: "omlx/qwen", engine: "omlx", bytes: 5_000, used_at: null }];
+  let refuse = false;
+  const fake = fakeClient({ loaded: () => (refuse ? Promise.reject(new Error("serve mode")) : Promise.resolve({ models: rows })) });
+  const out: string[] = [];
+  watchStatus(fake.client, (text) => out.push(text), () => NOW, fake.every);
+  fake.stateListeners[0]?.({ status: "connected" });
+  await settle();
+  const last = (): Record<string, unknown> => JSON.parse(out[out.length - 1] as string) as Record<string, unknown>;
+  assert.deepEqual(last()["models"], [{ ref: "omlx/qwen", engine: "omlx", bytes: 5_000 }]);
+  const printed = out.length;
+  fake.tick();
+  await settle();
+  assert.equal(out.length, printed, "same list prints nothing");
+  rows = [];
+  fake.tick();
+  await settle();
+  assert.equal(out.length, printed + 1);
+  assert.deepEqual(last()["models"], []);
+  refuse = true;
+  fake.tick();
+  await settle();
+  assert.equal("models" in last(), false);
+  assert.equal(last()["daemon"], "up");
 });
