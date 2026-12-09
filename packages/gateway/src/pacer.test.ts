@@ -16,7 +16,9 @@ test("frames over the budget wait, and come out in order, at the allowed rate", 
   });
   const started = Date.now();
   for (let n = 0; n < 50; n++) pacer.push(frame(n));
-  assert.equal(out.length, 10, "only the burst goes out at once");
+  // A slow runner may take a few ms to push 50 frames, and at 200 a second the bucket refills a frame
+  // every 5 ms, so allow a few more than the burst, but far from all 50.
+  assert.ok(out.length >= 10 && out.length < 20, `only about the burst goes out at once, got ${out.length}`);
   while (out.length < 50) await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(out, Array.from({ length: 50 }, (_, n) => n));
   assert.ok(Date.now() - started >= 150, "40 frames at 200 a second take about 200 ms");
