@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>About Golem</title>
+    <meta name="color-scheme" content="light dark" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --color-bg: light-dark(#F3F2EF, #15120F);
+        --color-surface: light-dark(#FBFAF8, #1D1915);
+        --color-ink: light-dark(#1D1A17, #EEE7DF);
+        --color-muted: light-dark(#57524C, #B5ACA2);
+        --color-faint: light-dark(#6C665F, #8F877E);
+        --color-line-strong: light-dark(#C9C3BA, #3B332C);
+        --color-clay: light-dark(#C4783A, #D08549);
+        --font-ui: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+      }
+      body { font: 0.8125rem/1.5 var(--font-ui); color: var(--color-ink); background: var(--color-bg); margin: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; user-select: none; }
+      img { width: 72px; height: 72px; margin-bottom: 0.5rem; }
+      .name { font-size: 1.25rem; font-weight: 600; }
+      .ver, .meta { color: var(--color-muted); }
+      .upd { margin: 0.75rem 0 0.5rem; }
+      .btns { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+      button { font: inherit; padding: 0.25rem 0.75rem; border-radius: 0.5rem; border: 1px solid var(--color-line-strong); background: var(--color-surface); color: var(--color-ink); }
+      .meta { font-size: 0.75rem; padding: 0 1rem; }
+      .links { display: flex; gap: 0.75rem; margin: 0.75rem 0 0.5rem; flex-wrap: wrap; justify-content: center; padding: 0 0.5rem; }
+      .links a { color: var(--color-clay); cursor: pointer; }
+      .copy { font-size: 0.75rem; color: var(--color-faint); }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <img src="about-icon.png" alt="" />
+    <div class="name">Golem</div>
+    <div class="ver" id="version"></div>
+    <div class="upd" id="update"></div>
+    <div class="btns">
+      <button id="check">Check for updates</button>
+      <button data-open="whats_new">What's new</button>
+    </div>
+    <div class="meta" id="computer" hidden></div>
+    <div class="links">
+      <a data-open="site">heygolem.dev</a>
+      <a data-open="license">Licence</a>
+      <a data-open="settings">More in Settings › Info</a>
+    </div>
+    <div class="copy" id="copy"></div>
+    <script>
+      const { invoke } = window.__TAURI__.core;
+      const $ = (id) => document.getElementById(id);
+      async function refresh() {
+        const info = await invoke("about_info");
+        $("version").textContent = info.version;
+        $("update").textContent = info.update;
+        $("computer").textContent = info.computer ?? "";
+        $("computer").hidden = !info.computer;
+        $("copy").textContent = info.copyright;
+      }
+      $("check").addEventListener("click", () => invoke("about_check").then(refresh));
+      document.querySelectorAll("[data-open]").forEach((el) =>
+        el.addEventListener("click", () => invoke("about_open", { name: el.dataset.open })),
+      );
+      refresh();
+      setInterval(refresh, 1000);
+    </script>
+  </body>
+</html>
