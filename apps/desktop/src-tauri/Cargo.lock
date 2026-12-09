@@ -1427,6 +1427,8 @@ dependencies = [
  "core-foundation 0.10.1",
  "libc",
  "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "semver",
  "serde",
  "serde_json",

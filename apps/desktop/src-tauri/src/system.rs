@@ -1,8 +1,8 @@
 // The System readings for the tray menu: CPU, GPU, memory, heat and uptime, read by the app itself.
 // On macOS only public calls are used (Mach, sysctl, IOKit, libproc, NSProcessInfo): no root, no
-// entitlements. Other systems compile the same types and read nothing ("not known").
-// Some fields and helpers (heat, uptime, free memory, the core split) wait for the tickets that show them.
-#![allow(dead_code)]
+// entitlements. Other systems compile the same types and read nothing ("not known"), so the readers
+// are unused there until 26.9.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use std::sync::{LazyLock, Mutex};
 
@@ -65,11 +65,6 @@ impl Sample {
     /// Memory in use: wired + active + compressed.
     pub fn mem_used(&self) -> u64 {
         (self.mem_wired + self.mem_active + self.mem_compressed).min(self.mem_total)
-    }
-
-    /// Total − used.
-    pub fn mem_free(&self) -> u64 {
-        self.mem_total - self.mem_used()
     }
 
     /// CPU use over all cores, weighted by how many cores each kind has.
@@ -480,8 +475,12 @@ struct Handles {
 #[derive(Default)]
 struct Shared {
     last: Option<Sample>,
+    /// The last 60 readings, for the graphs of the Mac panel.
+    history: crate::system_panel::History,
     handles: Option<Handles>,
     reading: bool,
+    /// Kept so the panel's timer can ask for a reading.
+    app: Option<AppHandle>,
 }
 
 static SHARED: LazyLock<Mutex<Shared>> = LazyLock::new(Mutex::default);
@@ -493,6 +492,21 @@ fn shared() -> std::sync::MutexGuard<'static, Shared> {
 /// The last reading, if any.
 pub fn last() -> Option<Sample> {
     shared().last.clone()
+}
+
+/// The last reading with the history behind it, for the panel.
+pub fn panel_state() -> (Option<Sample>, crate::system_panel::History) {
+    let state = shared();
+    (state.last.clone(), state.history.clone())
+}
+
+/// Reads and redraws the panel. The timer of the panel calls this once a second while it is on screen.
+#[cfg(target_os = "macos")]
+pub fn refresh_panel() {
+    let app = shared().app.clone();
+    if let Some(app) = app {
+        refresh(&app);
+    }
 }
 
 fn set_texts(h: &Handles, s: Option<&Sample>) {
@@ -535,14 +549,33 @@ pub fn append_menu(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()
     };
     set_texts(&handles, last.as_ref());
     menu.append(&handles.row)?;
-    shared().handles = Some(handles);
+    {
+        let mut state = shared();
+        state.handles = Some(handles);
+        state.app = Some(app.clone());
+    }
+    // On a Mac the panel replaces the text lines, once this menu is on the tray.
+    #[cfg(target_os = "macos")]
+    crate::system_view::install(app);
     Ok(())
 }
 
 /// Reads now and sets the texts of the open menu. Call when the tray is clicked: nothing is read while
 /// the menu is closed. A reading still running makes this a no-op.
 pub fn refresh(app: &AppHandle) {
-    if !cfg!(target_os = "macos") || std::mem::replace(&mut shared().reading, true) {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    // A click may come after a rebuild that the panel is not in yet, and wakes a panel that is on screen.
+    #[cfg(target_os = "macos")]
+    {
+        let app = app.clone();
+        let _ = app.clone().run_on_main_thread(move || {
+            crate::system_view::install_now(&app);
+            crate::system_view::wake();
+        });
+    }
+    if std::mem::replace(&mut shared().reading, true) {
         return;
     }
     let app = app.clone();
@@ -554,6 +587,7 @@ pub fn refresh(app: &AppHandle) {
             state.reading = false;
             let before = state.handles.as_ref().is_some_and(|h| h.models.is_some());
             if let Some(s) = sample {
+                state.history.push(&s);
                 state.last = Some(s);
             }
             if let Some(h) = &state.handles {
@@ -561,6 +595,8 @@ pub fn refresh(app: &AppHandle) {
             }
             let now = has_models_row(state.last.as_ref());
             drop(state);
+            #[cfg(target_os = "macos")]
+            crate::system_view::redraw();
             // The row appears or goes away: build the menu again once.
             if before != now {
                 crate::tray::refresh_menu(&app);
@@ -657,7 +693,6 @@ mod tests {
     fn memory_free_is_total_minus_used() {
         let s = sample();
         assert_eq!(s.mem_used(), 26 * G + G / 5);
-        assert_eq!(s.mem_free(), 36 * G - s.mem_used());
     }
 
     #[test]

@@ -12,6 +12,9 @@ mod linux;
 mod remove;
 mod remove_linux;
 mod system;
+mod system_panel;
+#[cfg(target_os = "macos")]
+mod system_view;
 mod tray;
 mod updater;
 
