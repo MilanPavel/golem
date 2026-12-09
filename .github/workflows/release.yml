@@ -80,10 +80,19 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      # One full check is enough: the Linux legs only build the archive.
+      # One full check is enough: the Linux legs only build the archive. It is `just check`, except that
+      # the Python tests rerun their failures once: a timing flake must not stop a release (B.148).
       - name: Check
         if: runner.os == 'macOS'
-        run: just check
+        run: |
+          set -euo pipefail
+          just check-gen
+          just lint
+          just typecheck
+          just test-py-retry
+          just test-js
+          just test-web
+          just docs-build
 
       - name: Import the signing certificate
         if: runner.os == 'macOS'

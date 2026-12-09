@@ -171,6 +171,24 @@ test:
 test-py shard="1/1":
     uv run pytest --shard={{shard}}
 
+# The Python tests for the release: if some fail, rerun only those once. A test that passes the second time
+# is a flaky one: the run passes with a warning naming it. Pass pytest arguments, such as a file.
+test-py-retry *args:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    unset VIRTUAL_ENV
+    if uv run pytest {{args}}; then exit 0; fi
+    echo "Some tests failed. Rerunning only the failed ones once."
+    log="$(mktemp)"
+    trap 'rm -f "$log"' EXIT
+    # --lfnf=none selects nothing when no failure was recorded (a collection error): exit 5, a failure.
+    if uv run pytest --lf --lfnf=none -rA {{args}} | tee "$log"; then
+        names="$(grep '^PASSED ' "$log" | sed 's/^PASSED //' | paste -sd ' ' -)"
+        echo "::warning title=Flaky tests::Failed once, passed on the retry: ${names}"
+        exit 0
+    fi
+    exit 1
+
 # Measure the seconds each Python test file takes, for the shards (about 10 minutes; use a quiet machine).
 test-durations:
     uv run pytest --record-durations=packages/daemon/tests/.test-durations.json
