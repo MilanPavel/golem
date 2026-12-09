@@ -39,6 +39,255 @@ pub struct WatchLine {
     pub running: u32,
     #[serde(default)]
     pub needs: Vec<Need>,
+    /// Up to 5 sessions with a run open, newest first. Missing from an older golem.
+    #[serde(default)]
+    pub working: Vec<Working>,
+    /// What the routines list says. Missing from an older golem, or while the daemon does not answer.
+    #[serde(default)]
+    pub routines: Option<RoutinesFact>,
+}
+
+/// One session with a run open.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Working {
+    pub session_id: String,
+    #[serde(default)]
+    pub title: String,
+    /// True when a routine started the session. (`since` is not read: it is the creation time.)
+    #[serde(default)]
+    pub routine: bool,
+}
+
+/// The routines as the watch line says them.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct RoutinesFact {
+    /// All routines that can run are paused.
+    #[serde(default)]
+    pub paused: bool,
+    /// The next runs, soonest first: name and an ISO time.
+    #[serde(default)]
+    pub next: Vec<NextRun>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct NextRun {
+    pub name: String,
+    pub at: String,
+}
+
+/// How to turn a UTC time into this computer's clock: its offset from UTC and what time it is now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clock {
+    pub offset_minutes: i64,
+    pub now_unix: i64,
+}
+
+impl Clock {
+    /// The offset comes from `date +%z` (no time crate in this app). None where there is no such command.
+    fn system() -> Option<Clock> {
+        let out = std::process::Command::new("date")
+            .arg("+%z")
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        let text = String::from_utf8(out.stdout).ok()?;
+        let offset_minutes = parse_offset(text.trim())?;
+        let now_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs() as i64;
+        out.status.success().then_some(Clock {
+            offset_minutes,
+            now_unix,
+        })
+    }
+}
+
+/// `+0100` / `-0530` / `+01:00` / `Z` as minutes east of UTC.
+fn parse_offset(text: &str) -> Option<i64> {
+    if text == "Z" {
+        return Some(0);
+    }
+    let sign = match text.chars().next()? {
+        '+' => 1,
+        '-' => -1,
+        _ => return None,
+    };
+    let digits: String = text[1..].chars().filter(|c| *c != ':').collect();
+    if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let hours: i64 = digits[..2].parse().ok()?;
+    let minutes: i64 = digits[2..].parse().ok()?;
+    Some(sign * (hours * 60 + minutes))
+}
+
+/// Days since 1970-01-01 of a civil date.
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+/// Civil date of a day count since 1970-01-01.
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
+/// Unix seconds of `2026-11-18T07:00:00.000Z` (or with a `+01:00` offset). None for anything else.
+fn parse_iso(at: &str) -> Option<i64> {
+    let (date, rest) = at.split_once('T')?;
+    let mut d = date.split('-');
+    let (y, m, day): (i64, i64, i64) = (
+        d.next()?.parse().ok()?,
+        d.next()?.parse().ok()?,
+        d.next()?.parse().ok()?,
+    );
+    let at_zone = rest.find(['Z', '+', '-']).unwrap_or(rest.len());
+    let (time, zone) = rest.split_at(at_zone);
+    let mut t = time.split(':');
+    let (h, mi): (i64, i64) = (t.next()?.parse().ok()?, t.next()?.parse().ok()?);
+    let secs: i64 = t
+        .next()
+        .and_then(|s| s.split('.').next()?.parse().ok())
+        .unwrap_or(0);
+    let offset = if zone.is_empty() {
+        0
+    } else {
+        parse_offset(zone)?
+    };
+    if !(1..=12).contains(&m) || !(1..=31).contains(&day) || h > 23 || mi > 59 {
+        return None;
+    }
+    Some(days_from_civil(y, m, day) * 86400 + h * 3600 + mi * 60 + secs - offset * 60)
+}
+
+/// "07:00" for a time today, "tomorrow 07:00", "Fri 07:00" within the week, else "12 Dec 07:00".
+/// None when the time cannot be read.
+pub fn when_text(at: &str, clock: &Clock) -> Option<String> {
+    let local = parse_iso(at)? + clock.offset_minutes * 60;
+    let now = clock.now_unix + clock.offset_minutes * 60;
+    let (day, now_day) = (local.div_euclid(86400), now.div_euclid(86400));
+    let secs = local.rem_euclid(86400);
+    let hhmm = format!("{:02}:{:02}", secs / 3600, secs % 3600 / 60);
+    Some(match day - now_day {
+        i64::MIN..=0 => hhmm,
+        1 => format!("tomorrow {hhmm}"),
+        2..=6 => {
+            // 1970-01-01 was a Thursday.
+            let names = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+            format!("{} {hhmm}", names[day.rem_euclid(7) as usize])
+        }
+        _ => {
+            let (_, m, d) = civil_from_days(day);
+            let months = [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ];
+            format!("{d} {} {hhmm}", months[(m - 1) as usize])
+        }
+    })
+}
+
+/// How many working sessions get a row of their own.
+const WORKING_ROWS: usize = 3;
+
+/// The rows under the status line: a row per working session, then "and N more".
+fn working_entries(line: &WatchLine) -> Vec<Entry> {
+    if !line.up() || line.working.is_empty() {
+        return Vec::new();
+    }
+    let mut rows: Vec<Entry> = line
+        .working
+        .iter()
+        .take(WORKING_ROWS)
+        .enumerate()
+        .map(|(i, w)| {
+            let title = if w.title.trim().is_empty() {
+                "Untitled"
+            } else {
+                w.title.trim()
+            };
+            let mut text: String = title.chars().take(60).collect();
+            if w.routine {
+                text.push_str("  ·  routine");
+            }
+            Entry::item(&format!("work_{i}"), format!("    {text}"), true)
+        })
+        .collect();
+    let total = (line.running as usize).max(line.working.len());
+    if total > WORKING_ROWS {
+        rows.push(Entry::item(
+            "work_more",
+            format!("    and {} more", total - WORKING_ROWS),
+            false,
+        ));
+    }
+    rows
+}
+
+/// The Routines submenu. `paused_guess` is the app's own guess, used until the line says.
+fn routines_entry(line: &WatchLine, paused_guess: bool, clock: Option<&Clock>) -> Entry {
+    let paused = line.routines.as_ref().map_or(paused_guess, |r| r.paused);
+    let next: Vec<(&str, Option<String>)> = line
+        .routines
+        .iter()
+        .flat_map(|r| r.next.iter())
+        .map(|n| (n.name.as_str(), clock.and_then(|c| when_text(&n.at, c))))
+        .collect();
+    let describe = |(name, when): &(&str, Option<String>)| match when {
+        Some(when) => format!("{name}, {when}"),
+        None => (*name).to_string(),
+    };
+    let summary = match next.first() {
+        _ if paused => "paused".to_string(),
+        None => "none".to_string(),
+        Some((_, Some(when))) => format!("next {when}"),
+        Some((name, None)) => format!("next {name}"),
+    };
+    let mut items = Vec::new();
+    if !paused {
+        for (i, run) in next.iter().take(2).enumerate() {
+            let label = if i == 0 { "Next" } else { "Then" };
+            items.push(Entry::item(
+                &format!("next_{i}"),
+                format!("{label}: {}", describe(run)),
+                false,
+            ));
+        }
+    }
+    if items.is_empty() {
+        let text = if paused {
+            "Routines are paused"
+        } else {
+            "No routines scheduled"
+        };
+        items.push(Entry::item("next_none", text, false));
+    }
+    items.push(Entry::Separator);
+    let pause = if paused {
+        "Resume routines"
+    } else {
+        "Pause routines"
+    };
+    items.push(Entry::item("pause", pause, line.up()));
+    items.push(Entry::item("open_routines", "Open routines", true));
+    Entry::Submenu {
+        id: "routines".into(),
+        text: format!("Routines    {summary}"),
+        items,
+    }
 }
 
 impl WatchLine {
@@ -357,6 +606,8 @@ impl Entry {
 pub struct MenuInput<'a> {
     pub line: &'a WatchLine,
     pub paused: bool,
+    /// The computer's clock for the times of the routines; None where it cannot be read.
+    pub clock: Option<Clock>,
     /// The update row: id, text, enabled (from `updater::menu_items`). The id `update_restart` means ready.
     pub update: Vec<(String, String, bool)>,
     /// The rare actions under Maintenance: id, text (from `first_run::menu_items`).
@@ -387,6 +638,7 @@ pub fn menu_tree(input: &MenuInput) -> Vec<Entry> {
         tree.push(Entry::Separator);
     }
     tree.push(Entry::item("status", status_text(line), false));
+    tree.extend(working_entries(line));
     if !line.needs.is_empty() {
         tree.push(Entry::item("needs", needs_text(line.needs.len()), false));
         if let Some(first) = line.needs.first() {
@@ -413,17 +665,11 @@ pub fn menu_tree(input: &MenuInput) -> Vec<Entry> {
     };
     tree.push(Entry::item("ask", ask, true));
     tree.push(Entry::item("open", "Open Golem", true));
-    // Later tickets add their submenus here, one after another: Models (26.7), System, Routines (26.8).
+    // Later tickets add their submenus here, one after another: Models (26.7), System; Routines comes last.
     if input.system {
         tree.push(Entry::System);
     }
-    let pause = if input.paused {
-        "Resume routines"
-    } else {
-        "Pause routines"
-    };
-    tree.push(Entry::Separator);
-    tree.push(Entry::item("pause", pause, line.up()));
+    tree.push(routines_entry(line, input.paused, input.clock.as_ref()));
     tree.push(Entry::Separator);
     tree.push(Entry::item("pair", "Pair an iPhone…", true));
     tree.push(Entry::item("settings", "Settings…", true));
@@ -513,6 +759,13 @@ fn build_menu(app: &AppHandle, line: &WatchLine, paused: bool) -> tauri::Result<
     let input = MenuInput {
         line,
         paused,
+        // Reading the clock starts a process, so only when there is a time to show.
+        clock: line
+            .routines
+            .as_ref()
+            .is_some_and(|r| !r.next.is_empty())
+            .then(Clock::system)
+            .flatten(),
         update: crate::updater::menu_items()
             .into_iter()
             .map(|(id, text, enabled)| (id.to_string(), text, enabled))
@@ -554,6 +807,14 @@ fn on_menu(app: &AppHandle, id: &str) {
             }
         }
         "ask" => show_ask(app),
+        "open_routines" => open_path(app, "/routines"),
+        work if work.starts_with("work_") => {
+            let row: Option<usize> = work["work_".len()..].parse().ok();
+            let session = row.and_then(|i| app_state(app).line.working.get(i).cloned());
+            if let Some(w) = session {
+                open_session(app, &w.session_id);
+            }
+        }
         "open" => crate::show_window(app),
         "pair" => open_path(app, "/settings/devices"),
         "settings" => open_path(app, "/settings"),
@@ -697,6 +958,7 @@ mod tests {
         MenuInput {
             line,
             paused: false,
+            clock: None,
             update: vec![("check_updates".into(), "Check for updates…".into(), true)],
             maintenance: vec![
                 ("install_cli".into(), "Install the golem command".into()),
@@ -739,13 +1001,14 @@ mod tests {
         let tree = menu_tree(&input(&line));
         assert_eq!(
             ids(&tree).join(","),
-            format!("status,-,ask,open,-,pause,{TAIL},check_updates,quit")
+            format!("status,-,ask,open,routines[next_none,-,pause,open_routines],{TAIL},check_updates,quit")
         );
         assert_eq!(
             text_of(&tree, "status").as_deref(),
             Some("○ Golem is not running")
         );
-        assert!(matches!(&tree[5], Entry::Item { id, enabled: false, .. } if id == "pause"));
+        let (_, items) = submenu(&tree, "routines");
+        assert!(matches!(&items[2], Entry::Item { id, enabled: false, .. } if id == "pause"));
         assert_eq!(text_of(&tree, "quit").as_deref(), Some("Quit Golem"));
         assert_eq!(text_of(&tree, "settings").as_deref(), Some("Settings…"));
     }
@@ -756,17 +1019,18 @@ mod tests {
             daemon: "up".into(),
             running: 1,
             needs: vec![need("a:1")],
+            ..Default::default()
         };
         let tree = menu_tree(&input(&line));
         assert_eq!(
             ids(&tree).join(","),
-            format!("status,needs,first,allow,deny,-,ask,open,-,pause,{TAIL},check_updates,quit")
+            format!("status,needs,first,allow,deny,-,ask,open,routines[next_none,-,pause,open_routines],{TAIL},check_updates,quit")
         );
         let mut linux = input(&line);
         linux.linux = true;
         assert_eq!(
             ids(&menu_tree(&linux)).join(","),
-            format!("status,needs,open_approval,-,ask,open,-,pause,{TAIL},check_updates,quit")
+            format!("status,needs,open_approval,-,ask,open,routines[next_none,-,pause,open_routines],{TAIL},check_updates,quit")
         );
     }
 
@@ -779,8 +1043,9 @@ mod tests {
         let mut paused = input(&line);
         paused.paused = true;
         let tree = menu_tree(&paused);
-        assert_eq!(text_of(&tree, "pause").as_deref(), Some("Resume routines"));
-        assert!(matches!(&tree[5], Entry::Item { enabled: true, .. }));
+        let (_, items) = submenu(&tree, "routines");
+        assert_eq!(text_of(items, "pause").as_deref(), Some("Resume routines"));
+        assert!(matches!(&items[2], Entry::Item { enabled: true, .. }));
     }
 
     #[test]
@@ -795,7 +1060,7 @@ mod tests {
         let tree = menu_tree(&ready);
         assert_eq!(
             ids(&tree).join(","),
-            format!("update_restart,-,status,-,ask,open,-,pause,{TAIL},quit")
+            format!("update_restart,-,status,-,ask,open,routines[next_none,-,pause,open_routines],{TAIL},quit")
         );
     }
 
@@ -840,7 +1105,8 @@ mod tests {
             WatchLine {
                 daemon: "down".into(),
                 running: 0,
-                needs: vec![]
+                needs: vec![],
+                ..Default::default()
             }
         );
     }
@@ -904,6 +1170,215 @@ mod tests {
             ..input(&line)
         };
         let all = ids(&menu_tree(&on)).join(",");
-        assert!(all.contains("ask,open,system,-,pause"), "{all}");
+        assert!(all.contains("ask,open,system,routines["), "{all}");
+    }
+
+    fn working(n: usize) -> Vec<Working> {
+        (0..n)
+            .map(|i| Working {
+                session_id: format!("s{i}"),
+                title: format!("Task {i}"),
+                routine: i == 1,
+            })
+            .collect()
+    }
+
+    fn up_with(n: usize) -> WatchLine {
+        WatchLine {
+            daemon: "up".into(),
+            running: n as u32,
+            working: working(n.min(5)),
+            ..Default::default()
+        }
+    }
+
+    fn head(tree: &[Entry]) -> String {
+        ids(tree)
+            .into_iter()
+            .take_while(|id| id != "-")
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    #[test]
+    fn working_rows_none_one_three_five() {
+        assert_eq!(head(&menu_tree(&input(&up_with(0)))), "status");
+        assert_eq!(head(&menu_tree(&input(&up_with(1)))), "status,work_0");
+        assert_eq!(
+            head(&menu_tree(&input(&up_with(3)))),
+            "status,work_0,work_1,work_2"
+        );
+        let five = menu_tree(&input(&up_with(5)));
+        assert_eq!(head(&five), "status,work_0,work_1,work_2,work_more");
+        assert_eq!(
+            text_of(&five, "work_more").as_deref(),
+            Some("    and 2 more")
+        );
+        assert!(matches!(&five[4], Entry::Item { enabled: false, .. }));
+        assert_eq!(
+            text_of(&five, "work_1").as_deref(),
+            Some("    Task 1  ·  routine")
+        );
+    }
+
+    #[test]
+    fn more_than_five_running_counts_the_rest() {
+        let mut line = up_with(5);
+        line.running = 8;
+        let tree = menu_tree(&input(&line));
+        assert_eq!(
+            text_of(&tree, "work_more").as_deref(),
+            Some("    and 5 more")
+        );
+    }
+
+    #[test]
+    fn a_long_title_is_cut_and_an_empty_one_named() {
+        let mut line = up_with(2);
+        line.working[0].title = "x".repeat(100);
+        line.working[1].title = "  ".into();
+        line.working[1].routine = false;
+        let tree = menu_tree(&input(&line));
+        assert_eq!(text_of(&tree, "work_0").unwrap().chars().count(), 64);
+        assert_eq!(text_of(&tree, "work_1").as_deref(), Some("    Untitled"));
+    }
+
+    #[test]
+    fn a_down_golem_shows_no_working_rows() {
+        let mut line = up_with(2);
+        line.daemon = "down".into();
+        assert_eq!(head(&menu_tree(&input(&line))), "status");
+    }
+
+    fn clock() -> Clock {
+        // 2026-12-09 12:00 UTC, one hour east.
+        Clock {
+            offset_minutes: 60,
+            now_unix: parse_iso("2026-12-09T12:00:00Z").unwrap(),
+        }
+    }
+
+    #[test]
+    fn times_are_local_and_worded() {
+        let c = clock();
+        assert_eq!(when_text("2026-12-09T14:30:00.000Z", &c).unwrap(), "15:30");
+        assert_eq!(
+            when_text("2026-12-10T06:00:00.000Z", &c).unwrap(),
+            "tomorrow 07:00"
+        );
+        // 23:30 UTC is 00:30 the next day here.
+        assert_eq!(
+            when_text("2026-12-09T23:30:00Z", &c).unwrap(),
+            "tomorrow 00:30"
+        );
+        assert_eq!(
+            when_text("2026-12-11T08:00:00+01:00", &c).unwrap(),
+            "Fri 08:00"
+        );
+        assert_eq!(
+            when_text("2026-12-25T08:00:00Z", &c).unwrap(),
+            "25 Dec 09:00"
+        );
+        assert_eq!(when_text("not a time", &c), None);
+        assert_eq!(parse_offset("-0530"), Some(-330));
+        assert_eq!(parse_offset("+01:00"), Some(60));
+        assert_eq!(parse_offset("x"), None);
+    }
+
+    fn routines_line(paused: bool, next: &[(&str, &str)]) -> WatchLine {
+        WatchLine {
+            daemon: "up".into(),
+            routines: Some(RoutinesFact {
+                paused,
+                next: next
+                    .iter()
+                    .map(|(name, at)| NextRun {
+                        name: (*name).into(),
+                        at: (*at).into(),
+                    })
+                    .collect(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn submenu<'a>(tree: &'a [Entry], want: &str) -> (&'a str, &'a [Entry]) {
+        tree.iter()
+            .find_map(|e| match e {
+                Entry::Submenu { id, text, items } if id == want => {
+                    Some((text.as_str(), items.as_slice()))
+                }
+                _ => None,
+            })
+            .expect("submenu")
+    }
+
+    #[test]
+    fn the_routines_submenu_lists_the_next_runs() {
+        let line = routines_line(
+            false,
+            &[
+                ("brief", "2026-12-10T06:00:00Z"),
+                ("tidy", "2026-12-09T13:30:00Z"),
+            ],
+        );
+        let mut inp = input(&line);
+        inp.clock = Some(clock());
+        let tree = menu_tree(&inp);
+        let (text, items) = submenu(&tree, "routines");
+        assert_eq!(text, "Routines    next tomorrow 07:00");
+        assert_eq!(ids(items).join(","), "next_0,next_1,-,pause,open_routines");
+        assert_eq!(
+            text_of(items, "next_0").as_deref(),
+            Some("Next: brief, tomorrow 07:00")
+        );
+        assert_eq!(
+            text_of(items, "next_1").as_deref(),
+            Some("Then: tidy, 14:30")
+        );
+        assert_eq!(text_of(items, "pause").as_deref(), Some("Pause routines"));
+    }
+
+    #[test]
+    fn the_line_decides_paused_over_the_guess() {
+        let line = routines_line(true, &[]);
+        let tree = menu_tree(&input(&line));
+        let (text, items) = submenu(&tree, "routines");
+        assert_eq!(text, "Routines    paused");
+        assert_eq!(text_of(items, "pause").as_deref(), Some("Resume routines"));
+        // The line says "not paused", the guess says paused: the line wins.
+        let line = routines_line(false, &[]);
+        let mut guess = input(&line);
+        guess.paused = true;
+        let tree = menu_tree(&guess);
+        let (text, items) = submenu(&tree, "routines");
+        assert_eq!(text, "Routines    none");
+        assert_eq!(text_of(items, "pause").as_deref(), Some("Pause routines"));
+        assert_eq!(
+            text_of(items, "next_none").as_deref(),
+            Some("No routines scheduled")
+        );
+    }
+
+    #[test]
+    fn without_a_clock_the_name_stands_alone() {
+        let line = routines_line(false, &[("brief", "2026-12-10T06:00:00Z")]);
+        let tree = menu_tree(&input(&line));
+        let (text, items) = submenu(&tree, "routines");
+        assert_eq!(text, "Routines    next brief");
+        assert_eq!(text_of(items, "next_0").as_deref(), Some("Next: brief"));
+    }
+
+    #[test]
+    fn an_older_line_still_parses() {
+        let line = parse_line(r#"{"daemon":"up","running":1,"needs":[]}"#).unwrap();
+        assert!(line.working.is_empty() && line.routines.is_none());
+        let line = parse_line(
+            r#"{"daemon":"up","state":"running","running":1,"needs":[],"working":[{"session_id":"s1","title":"T","since":"2026-12-09T10:00:00Z","routine":true}],"default_model":"a/b","routines":{"paused":false,"next":[{"name":"n","at":"2026-12-10T06:00:00.000Z"}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(line.working[0].session_id, "s1");
+        assert!(line.working[0].routine);
+        assert_eq!(line.routines.unwrap().next[0].name, "n");
     }
 }
