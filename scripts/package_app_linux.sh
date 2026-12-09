@@ -13,7 +13,7 @@
 # The tree is not in the AppImage while Tauri builds it. Tauri's linuxdeploy scans every ELF file in the AppDir,
 # deploys libraries for it and sets the rpath of each with patchelf; that breaks golem's bun and PyInstaller
 # executables (they carry payloads), and on arm64 it makes linuxdeploy fail. So `build` bundles a stand-in tree,
-# extracts the AppImage, puts the real tree in (cp -a) and packs it again with the appimagetool and the runtime
+# extracts the AppImage, puts the real tree in (cp -a) and packs it again with a pinned appimagetool and the runtime
 # Tauri used. The tree needs only glibc.
 #
 # Nothing here needs FUSE: linuxdeploy and the AppImage run with APPIMAGE_EXTRACT_AND_RUN=1, and the files
@@ -81,22 +81,17 @@ case "${1:-}" in
     # The tree says it is the app's, as the Mac's is by its path (ADR-066).
     printf 'app\n' > "$inside/libexec/install-kind"
 
-    # appimagetool: the one Tauri downloaded (inside linuxdeploy-plugin-appimage), else a pinned release.
+    # appimagetool, a pinned release with a pinned checksum.
     tools="$stage/tools"
     mkdir -p "$tools"
-    packer=""
-    for plugin in $(find "$HOME/.cache/tauri" "$desktop/src-tauri/target/release/bundle/appimage" -type f -name 'linuxdeploy-plugin-appimage*' 2> /dev/null); do
-      chmod +x "$plugin"
-      (cd "$tools" && "$plugin" --appimage-extract > /dev/null 2>&1) || continue
-      packer=$(find "$tools/squashfs-root" -type f -name 'appimagetool*' ! -name '*.desktop' | head -n 1)
-      [ -z "$packer" ] || break
-    done
-    if [ -z "$packer" ] || ! "$packer" --version > /dev/null 2>&1; then
-      echo "no usable appimagetool from Tauri's cache; downloading the pinned release" >&2
-      packer="$tools/appimagetool"
-      curl -fsSL -o "$packer" "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-$ARCH.AppImage"
-      chmod +x "$packer"
-    fi
+    case "$ARCH" in
+      x86_64) packer_sha=46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1 ;;
+      aarch64) packer_sha=04f45ea45b5aa07bb2b071aed9dbf7a5185d3953b11b47358c1311f11ea94a96 ;;
+    esac
+    packer="$tools/appimagetool"
+    curl -fsSL -o "$packer" "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-$ARCH.AppImage"
+    echo "$packer_sha  $packer" | sha256sum -c - >&2 || { echo "appimagetool does not match its pinned checksum" >&2; exit 1; }
+    chmod +x "$packer"
     echo "packing with $packer" >&2
     # The runtime of the AppImage Tauri made: everything before its squashfs.
     "$appimage" --appimage-offset | head -n 1 > "$tools/offset"

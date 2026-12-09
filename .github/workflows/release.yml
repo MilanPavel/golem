@@ -20,7 +20,7 @@ name: release
 # The tap needs the secret HOMEBREW_TAP_TOKEN (docs/ops/release.md, Setting up the tap).
 #
 # The Linux app (ADR-066, ticket 25.9): the job app-linux builds Golem.AppImage and a tar.gz on Ubuntu 22.04 for
-# x64 and arm64, from the Linux archive `build` made. The AppImage is signed for the updater. No deb, no rpm. The
+# x64 and arm64, from the Linux archive `build` made (also built on 22.04, so the tree runs there). The AppImage is signed for the updater. No deb, no rpm. The
 # parts of the updater feed of the three builds are joined into latest.json in `draft`. The job verify-app-linux
 # opens the published files on fresh runners. Stable names: Golem-linux-x64.AppImage and Golem-linux-arm64.AppImage.
 #
@@ -52,8 +52,8 @@ jobs:
       matrix:
         include:
           - { target: darwin-arm64, runner: macos-15 }
-          - { target: linux-x64, runner: ubuntu-24.04 }
-          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: linux-x64, runner: ubuntu-22.04 }
+          - { target: linux-arm64, runner: ubuntu-22.04-arm }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -71,6 +71,12 @@ jobs:
       # by hand without one stops here, before anything is built.
       - name: The changelog has this version
         run: sh scripts/changelog.sh notes "$TAG" > "$RUNNER_TEMP/notes.md"
+
+      # Ubuntu 22.04 has no system Python 3.12, so uv would fetch its own (glibc 2.17); say so, so a newer
+      # base can never slip a system Python (built for a newer glibc) into the tree.
+      - name: Python from uv only
+        if: runner.os == 'Linux'
+        run: echo "UV_PYTHON_PREFERENCE=only-managed" >> "$GITHUB_ENV"
 
       - uses: ./.github/actions/setup
 
@@ -157,6 +163,10 @@ jobs:
         run: |
           set -euo pipefail
           tree=$(just dist | tail -n 1)
+          # The Linux tree is built on Ubuntu 22.04 and must run there: nothing in it may need a newer glibc.
+          if [ "$RUNNER_OS" = Linux ]; then
+            python3 scripts/check_glibc.py "$tree"
+          fi
           if [ "$RUNNER_OS" = macOS ]; then
             if [ "${MACOS_SIGN_MODE:-selfsigned}" = devid ]; then
               just check-signature "$tree" --team-id "$MACOS_TEAM_ID"
@@ -562,8 +572,8 @@ jobs:
       matrix:
         include:
           - { target: darwin-arm64, runner: macos-15 }
-          - { target: linux-x64, runner: ubuntu-24.04 }
-          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: linux-x64, runner: ubuntu-22.04 }
+          - { target: linux-arm64, runner: ubuntu-22.04-arm }
     permissions:
       # A draft release is visible only with write access.
       contents: write
