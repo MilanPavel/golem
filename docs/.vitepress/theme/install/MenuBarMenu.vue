@@ -23,7 +23,7 @@ const MENU: (Item | "-")[] = [
   { id: "ask", text: "Ask golem…", kbd: "⌥Space" },
   { id: "open", text: "Open Golem" },
   "-",
-  { id: "pause", text: "Pause routines" },
+  { id: "routines", text: "Routines", kbd: "next 07:00 ›" },
   "-",
   { id: "pair", text: "Pair an iPhone…" },
   { id: "settings", text: "Settings…" },
