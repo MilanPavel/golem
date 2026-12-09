@@ -157,7 +157,15 @@ pub fn memory_line(s: &Sample) -> String {
 
 /// `Models hold 17.2 GB`, or None when they hold nothing.
 pub fn models_line(s: &Sample) -> Option<String> {
-    (s.models > 0).then(|| format!("Models hold {}", gb(s.models)))
+    (s.models >= MODELS_MIN).then(|| format!("Models hold {}", gb(s.models)))
+}
+
+/// Below 0.1 GB (idle helper processes) the Models row is left out.
+pub const MODELS_MIN: u64 = 107_374_182;
+
+/// Whether the Models row exists for this reading.
+pub fn has_models_row(s: Option<&Sample>) -> bool {
+    s.and_then(models_line).is_some()
 }
 
 /// The System row itself: `System    GPU 41% · 27.2 of 36 GB`. Without a reading it is just `System`.
@@ -465,7 +473,8 @@ struct Handles {
     cpu: MenuItem<tauri::Wry>,
     gpu: MenuItem<tauri::Wry>,
     memory: MenuItem<tauri::Wry>,
-    models: MenuItem<tauri::Wry>,
+    /// None when the menu was built without the Models row.
+    models: Option<MenuItem<tauri::Wry>>,
 }
 
 #[derive(Default)]
@@ -493,9 +502,9 @@ fn set_texts(h: &Handles, s: Option<&Sample>) {
         .gpu
         .set_text(s.and_then(gpu_line).unwrap_or_else(|| "GPU …".into()));
     let _ = h.memory.set_text(s.map_or("Memory …".into(), memory_line));
-    let _ = h
-        .models
-        .set_text(s.and_then(models_line).unwrap_or_default());
+    if let (Some(item), Some(text)) = (&h.models, s.and_then(models_line)) {
+        let _ = item.set_text(text);
+    }
 }
 
 /// Adds the System submenu to a menu being built, with the texts of the last reading. On systems that
@@ -509,14 +518,14 @@ pub fn append_menu(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()
     let cpu = item("sys_cpu", "CPU …".into())?;
     let gpu = item("sys_gpu", "GPU …".into())?;
     let memory = item("sys_memory", "Memory …".into())?;
-    let models = item("sys_models", String::new())?;
-    let row = Submenu::with_id_and_items(
-        app,
-        "system",
-        "System",
-        true,
-        &[&cpu, &gpu, &memory, &models],
-    )?;
+    let models = match last.as_ref().and_then(models_line) {
+        Some(text) => Some(item("sys_models", text)?),
+        None => None,
+    };
+    let row = Submenu::with_id_and_items(app, "system", "System", true, &[&cpu, &gpu, &memory])?;
+    if let Some(models) = &models {
+        row.append(models)?;
+    }
     let handles = Handles {
         row,
         cpu,
@@ -543,11 +552,18 @@ pub fn refresh(app: &AppHandle) {
         let _ = handle.run_on_main_thread(move || {
             let mut state = shared();
             state.reading = false;
+            let before = state.handles.as_ref().is_some_and(|h| h.models.is_some());
             if let Some(s) = sample {
                 state.last = Some(s);
             }
             if let Some(h) = &state.handles {
                 set_texts(h, state.last.as_ref());
+            }
+            let now = has_models_row(state.last.as_ref());
+            drop(state);
+            // The row appears or goes away: build the menu again once.
+            if before != now {
+                crate::tray::refresh_menu(&app);
             }
         });
     });
@@ -661,6 +677,29 @@ mod tests {
         assert_eq!(row_text(Some(&none)), "System    26.2 of 36 GB");
         assert_eq!(gpu_line(&none), None);
         assert_eq!(models_line(&none), None);
+    }
+
+    #[test]
+    fn models_row_exists_only_with_something_to_say() {
+        let s = sample();
+        assert!(has_models_row(Some(&s)));
+        assert!(!has_models_row(None));
+        let idle = Sample {
+            models: 16_221_024,
+            ..sample()
+        };
+        assert!(!has_models_row(Some(&idle)));
+        assert_eq!(models_line(&idle), None);
+        let edge = Sample {
+            models: MODELS_MIN,
+            ..sample()
+        };
+        assert_eq!(models_line(&edge).as_deref(), Some("Models hold 0.1 GB"));
+        let none = Sample {
+            models: 0,
+            ..sample()
+        };
+        assert!(!has_models_row(Some(&none)));
     }
 
     #[cfg(not(target_os = "macos"))]
