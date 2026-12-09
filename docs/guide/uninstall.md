@@ -37,13 +37,13 @@ description: Remove golem, its background jobs, your keys, and optionally your c
 
 <Steps>
 
-<Step title="Choose Remove Golem… in the menu bar">
+<Step title="Choose Maintenance › Remove Golem… in the menu bar">
 
 It stops the background service the app installed, removes the `golem` command link if it points into the app, deletes the app's own files, and moves Golem to the Trash. Your chats in `~/.golem` and your Keychain items stay.
 
 The dialog has a third button, **Remove Golem and my data**. It does the same, asks once more, then moves `~/.golem` (or the folder `GOLEM_HOME` names) to the Trash and deletes the keys golem saved in the Keychain. You can take the folder back from the Trash. The keys are gone for good. It does not touch Ollama and its models, or Claude Code's `~/.claude`. If Homebrew or another install on your computer uses the same `~/.golem`, it loses its chats too.
 
-<Plate :n="1" caption="Menu bar › Remove Golem…"><MenuBarMenu hl="remove" /></Plate>
+<Plate :n="1" caption="Menu bar › Maintenance › Remove Golem…"><MenuBarMenu hl="remove" /></Plate>
 
 </Step>
 
@@ -57,9 +57,9 @@ If the menu is not there (an older version, or the app does not start), do the s
 
 <Step title="Stop Golem">
 
-In the menu bar, choose **Stop Golem**, then confirm. golem stops running in the background and no longer starts when you log in.
+In the menu bar, open **Maintenance** and choose **Stop Golem**, then confirm. golem stops running in the background and no longer starts when you log in.
 
-<Plate :n="2" caption="Menu bar › Stop Golem"><MenuBarMenu hl="stop" /></Plate>
+<Plate :n="2" caption="Menu bar › Maintenance › Stop Golem"><MenuBarMenu hl="stop" /></Plate>
 
 <Plate :n="3" caption="Confirm"><StopDialog /></Plate>
 
@@ -107,9 +107,9 @@ A few small files: window size, cache, web storage. Not your chats.
 
 <Step title="Stop Golem">
 
-In the menu bar, choose **Stop Golem**, then confirm. golem stops running in the background and no longer starts when you log in.
+In the menu bar, open **Maintenance** and choose **Stop Golem**, then confirm. golem stops running in the background and no longer starts when you log in.
 
-<Plate :n="1" caption="Menu bar › Stop Golem"><MenuBarMenu hl="stop" /></Plate>
+<Plate :n="1" caption="Menu bar › Maintenance › Stop Golem"><MenuBarMenu hl="stop" /></Plate>
 
 <Plate :n="2" caption="Confirm"><StopDialog /></Plate>
 

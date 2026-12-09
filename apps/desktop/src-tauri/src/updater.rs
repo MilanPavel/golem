@@ -177,11 +177,6 @@ pub fn state_text() -> String {
     menu_item(&current()).1
 }
 
-/// True when an update is ready: the tray puts its row first.
-pub fn ready() -> bool {
-    enabled() && matches!(phase(), Phase::Ready(_))
-}
-
 fn current() -> Phase {
     if enabled() {
         phase()
