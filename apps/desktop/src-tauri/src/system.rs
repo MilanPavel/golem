@@ -1,8 +1,8 @@
 // The System readings for the tray menu: CPU, GPU, memory, heat and uptime, read by the app itself.
 // On macOS only public calls are used (Mach, sysctl, IOKit, libproc, NSProcessInfo): no root, no
-// entitlements. Other systems compile the same types and read nothing ("not known"), so the readers
-// are unused there until 26.9.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+// entitlements. On Linux the readings come from /proc and /sys, also without root. Windows compiles the
+// same types and reads nothing ("not known"), so the readers are unused there.
+#![cfg_attr(target_os = "windows", allow(dead_code))]
 
 use std::sync::{LazyLock, Mutex};
 
@@ -30,6 +30,7 @@ impl Heat {
     }
 
     /// From the `NSProcessInfoThermalState` number: 0 nominal, 1 fair, 2 serious, 3 critical.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn from_state(state: i64) -> Heat {
         match state {
             i64::MIN..=0 => Heat::Normal,
@@ -182,9 +183,168 @@ pub fn read_now() -> Option<Sample> {
     {
         mac::read()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::read()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         None
+    }
+}
+
+/// Whether this system gives System readings, so the menu has the System submenu.
+pub const READABLE: bool = cfg!(any(target_os = "macos", target_os = "linux"));
+
+/// Parsers for the Linux `/proc` and `/sys` texts. They take the text of the file, so the tests run on
+/// every system; only `linux` below reads files.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod proc {
+    use super::Ticks;
+
+    /// Per-core ticks from `/proc/stat` (the `cpu0`, `cpu1`... lines, not the `cpu` total). Idle counts
+    /// iowait too; system counts irq, softirq and steal. The counters are 64 bit there: they are cut to
+    /// 32 bits like the Mac ones, and a wrap is skipped by `tick_delta`.
+    pub fn parse_stat(text: &str) -> Vec<Ticks> {
+        text.lines()
+            .filter_map(|line| {
+                let mut f = line.split_whitespace();
+                let name = f.next()?.strip_prefix("cpu")?;
+                if name.is_empty() || !name.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                let n: Vec<u64> = f.map(|v| v.parse().unwrap_or(0)).collect();
+                if n.len() < 4 {
+                    return None;
+                }
+                let at = |i: usize| n.get(i).copied().unwrap_or(0);
+                Some(Ticks {
+                    user: at(0) as u32,
+                    nice: at(1) as u32,
+                    system: (at(2) + at(5) + at(6) + at(7)) as u32,
+                    idle: (at(3) + at(4)) as u32,
+                })
+            })
+            .collect()
+    }
+
+    /// (total, available) bytes from `/proc/meminfo`. MemAvailable is what the kernel says can be given
+    /// to programs without swapping; where it is missing (kernels before 3.14) free + buffers + cache.
+    pub fn parse_meminfo(text: &str) -> Option<(u64, u64)> {
+        let kb = |key: &str| -> Option<u64> {
+            let line = text.lines().find_map(|l| l.strip_prefix(key))?;
+            let line = line.strip_prefix(':')?;
+            let n: u64 = line.split_whitespace().next()?.parse().ok()?;
+            Some(n * 1024)
+        };
+        let total = kb("MemTotal")?;
+        let available = kb("MemAvailable").or_else(|| {
+            Some(kb("MemFree")? + kb("Buffers").unwrap_or(0) + kb("Cached").unwrap_or(0))
+        })?;
+        (total > 0).then_some((total, available.min(total)))
+    }
+
+    /// Seconds since boot from `/proc/uptime` (`12345.67 98765.43`).
+    pub fn parse_uptime(text: &str) -> Option<u64> {
+        let secs: f64 = text.split_whitespace().next()?.parse().ok()?;
+        (secs.is_finite() && secs >= 0.0).then_some(secs as u64)
+    }
+
+    /// `gpu_busy_percent` of a DRM card: a whole number 0 to 100.
+    pub fn parse_gpu_busy(text: &str) -> Option<f32> {
+        let v: f32 = text.trim().parse().ok()?;
+        (0.0..=100.0).contains(&v).then_some(v)
+    }
+
+    /// Resident bytes from `/proc/<pid>/statm` (size resident shared... in pages).
+    pub fn parse_statm_rss(text: &str, page: u64) -> Option<u64> {
+        let pages: u64 = text.split_whitespace().nth(1)?.parse().ok()?;
+        Some(pages * page)
+    }
+
+    /// True when a process name (`/proc/<pid>/comm`) is an Ollama or oMLX one.
+    pub fn is_model_process(comm: &str) -> bool {
+        let c = comm.trim().to_lowercase();
+        c.contains("ollama") || c.contains("omlx")
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::fs;
+    use std::time::Duration;
+
+    use super::proc::{
+        is_model_process, parse_gpu_busy, parse_meminfo, parse_stat, parse_statm_rss, parse_uptime,
+    };
+    use super::{split_use, Heat, Sample};
+
+    fn all_digits(s: &str) -> bool {
+        !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+    }
+
+    /// The busiest GPU that gives `gpu_busy_percent` (AMD and some others) without root.
+    fn gpu_use() -> Option<f32> {
+        fs::read_dir("/sys/class/drm")
+            .ok()?
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name();
+                if !all_digits(name.to_str()?.strip_prefix("card")?) {
+                    return None;
+                }
+                let text = fs::read_to_string(e.path().join("device/gpu_busy_percent")).ok()?;
+                parse_gpu_busy(&text)
+            })
+            .reduce(f32::max)
+    }
+
+    /// RSS of the Ollama and oMLX processes that can be read. Shared pages count in every process
+    /// that maps them, so this can be a little high.
+    fn models_bytes() -> u64 {
+        // SAFETY: sysconf only reads a system constant.
+        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(4096) as u64;
+        let Ok(dir) = fs::read_dir("/proc") else {
+            return 0;
+        };
+        dir.flatten()
+            .filter(|e| e.file_name().to_str().is_some_and(all_digits))
+            .filter(|e| {
+                fs::read_to_string(e.path().join("comm")).is_ok_and(|c| is_model_process(&c))
+            })
+            .filter_map(|e| {
+                parse_statm_rss(&fs::read_to_string(e.path().join("statm")).ok()?, page)
+            })
+            .sum()
+    }
+
+    pub(super) fn read() -> Option<Sample> {
+        let first = parse_stat(&fs::read_to_string("/proc/stat").ok()?);
+        let (total, available) = parse_meminfo(&fs::read_to_string("/proc/meminfo").ok()?)?;
+        std::thread::sleep(Duration::from_millis(250));
+        let second = parse_stat(&fs::read_to_string("/proc/stat").ok()?);
+        if second.is_empty() {
+            return None;
+        }
+        // Linux does not say which cores are which: one kind.
+        let (cpu_efficiency, cpu_performance) = split_use(&first, &second, 0);
+        Some(Sample {
+            cpu_efficiency,
+            cpu_performance,
+            cores: (0, second.len()),
+            gpu: gpu_use(),
+            mem_total: total,
+            // Linux has no wired or compressed split: what programs cannot get is "active".
+            mem_wired: 0,
+            mem_active: total - available,
+            mem_compressed: 0,
+            models: models_bytes(),
+            heat: Heat::Normal,
+            uptime_secs: fs::read_to_string("/proc/uptime")
+                .ok()
+                .and_then(|t| parse_uptime(&t))
+                .unwrap_or(0),
+        })
     }
 }
 
@@ -495,6 +655,7 @@ pub fn last() -> Option<Sample> {
 }
 
 /// The last reading with the history behind it, for the panel.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn panel_state() -> (Option<Sample>, crate::system_panel::History) {
     let state = shared();
     (state.last.clone(), state.history.clone())
@@ -524,7 +685,7 @@ fn set_texts(h: &Handles, s: Option<&Sample>) {
 /// Adds the System submenu to a menu being built, with the texts of the last reading. On systems that
 /// cannot be read it adds nothing. The new items replace the ones kept from the menu before.
 pub fn append_menu(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
-    if !cfg!(target_os = "macos") {
+    if !READABLE {
         return Ok(());
     }
     let last = last();
@@ -557,13 +718,17 @@ pub fn append_menu(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()
     // On a Mac the panel replaces the text lines, once this menu is on the tray.
     #[cfg(target_os = "macos")]
     crate::system_view::install(app);
+    // Some Linux tray indicators give no click before they show the menu, so a reading is taken when
+    // the menu is built too (off the main thread); the numbers are set in the items when it is done.
+    #[cfg(target_os = "linux")]
+    refresh(app);
     Ok(())
 }
 
 /// Reads now and sets the texts of the open menu. Call when the tray is clicked: nothing is read while
 /// the menu is closed. A reading still running makes this a no-op.
 pub fn refresh(app: &AppHandle) {
-    if !cfg!(target_os = "macos") {
+    if !READABLE {
         return;
     }
     // A click may come after a rebuild that the panel is not in yet, and wakes a panel that is on screen.
@@ -737,10 +902,89 @@ mod tests {
         assert!(!has_models_row(Some(&none)));
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     #[test]
     fn other_systems_read_nothing() {
         assert_eq!(read_now(), None);
+    }
+
+    const STAT: &str = "cpu  300 20 100 1000 50 5 5 10 0 0\n\
+cpu0 100 10 50 500 20 2 3 5 0 0\n\
+cpu1 200 10 50 500 30 3 2 5 0 0\n\
+intr 12345\nctxt 99\n";
+
+    #[test]
+    fn proc_stat_gives_one_reading_per_core() {
+        let t = proc::parse_stat(STAT);
+        assert_eq!(t.len(), 2);
+        assert_eq!(
+            t[0],
+            Ticks {
+                user: 100,
+                nice: 10,
+                system: 60,
+                idle: 520
+            }
+        );
+        assert!(proc::parse_stat("cpu 1 2 3 4\ncpufreq 1 2 3 4\n").is_empty());
+        // Old kernels give only four numbers.
+        assert_eq!(proc::parse_stat("cpu0 1 2 3 4\n").len(), 1);
+        assert_eq!(proc::parse_stat("cpu0 1 2\n").len(), 0);
+    }
+
+    #[test]
+    fn proc_stat_use_between_two_readings() {
+        let first = proc::parse_stat("cpu0 0 0 0 0 0 0 0 0\ncpu1 0 0 0 0 0 0 0 0\n");
+        let second = proc::parse_stat("cpu0 50 0 0 50 0 0 0 0\ncpu1 0 0 0 100 0 0 0 0\n");
+        assert_eq!(split_use(&first, &second, 0), (None, 25.0));
+    }
+
+    #[test]
+    fn proc_meminfo_total_and_available() {
+        let text = "MemTotal:       16384000 kB\nMemFree:         1000000 kB\n\
+MemAvailable:    8192000 kB\nBuffers: 1 kB\n";
+        assert_eq!(
+            proc::parse_meminfo(text),
+            Some((16_384_000 * 1024, 8_192_000 * 1024))
+        );
+        // Without MemAvailable: free + buffers + cached.
+        let old = "MemTotal: 1000 kB\nMemFree: 100 kB\nBuffers: 50 kB\nCached: 150 kB\n";
+        assert_eq!(proc::parse_meminfo(old), Some((1000 * 1024, 300 * 1024)));
+        assert_eq!(proc::parse_meminfo("MemFree: 1 kB\n"), None);
+        assert_eq!(proc::parse_meminfo(""), None);
+        // MemTotalX is not MemTotal.
+        assert_eq!(
+            proc::parse_meminfo("MemTotalX: 5 kB\nMemFree: 1 kB\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn proc_uptime_gpu_and_process_texts() {
+        assert_eq!(proc::parse_uptime("12345.67 98765.43\n"), Some(12345));
+        assert_eq!(proc::parse_uptime("x"), None);
+        assert_eq!(proc::parse_gpu_busy("37\n"), Some(37.0));
+        assert_eq!(proc::parse_gpu_busy("250"), None);
+        assert_eq!(proc::parse_gpu_busy("n/a"), None);
+        assert_eq!(
+            proc::parse_statm_rss("5000 250 100 1 0 20 0\n", 4096),
+            Some(1_024_000)
+        );
+        assert_eq!(proc::parse_statm_rss("5000", 4096), None);
+        assert!(proc::is_model_process("ollama\n"));
+        assert!(proc::is_model_process("ollama_llama_server"));
+        assert!(proc::is_model_process("omlx"));
+        assert!(!proc::is_model_process("golem\n"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn real_sample_on_linux_is_in_range() {
+        let s = read_now().expect("a sample on Linux");
+        assert!((0.0..=100.0).contains(&s.cpu()));
+        assert!(s.mem_total > 0 && s.mem_used() <= s.mem_total);
+        assert!(s.cores.1 > 0);
+        assert!(s.gpu.is_none_or(|g| (0.0..=100.0).contains(&g)));
     }
 
     #[cfg(target_os = "macos")]
