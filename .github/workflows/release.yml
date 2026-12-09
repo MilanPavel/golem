@@ -396,7 +396,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(sh scripts/version.sh)
-          sh scripts/package_app_linux.sh tarball "$APPIMAGE_FILE" "$APP_OUT/Golem-$version-${{ matrix.target }}.tar.gz"
+          sh scripts/package_app_linux.sh tarball "$APPIMAGE_FILE" "$APP_OUT/Golem-$version-${{ matrix.target }}-app.tar.gz"
 
       # The updater downloads the AppImage itself and swaps it in. Without the key pair the release still goes
       # out, without a feed entry, and says so (docs/ops/release.md, Updates inside the app).
@@ -547,12 +547,18 @@ jobs:
           files=$(ls "$RUNNER_TEMP"/archives/golem-*.tar.gz "$RUNNER_TEMP"/archives/golem-*.tar.gz.sha256 \
             "$RUNNER_TEMP"/archives/Golem-*.dmg "$RUNNER_TEMP"/archives/Golem-*.dmg.sha256 \
             "$RUNNER_TEMP"/archives/Golem-*.AppImage "$RUNNER_TEMP"/archives/Golem-*.AppImage.sha256 \
-            "$RUNNER_TEMP"/archives/Golem-*-linux-*.tar.gz "$RUNNER_TEMP"/archives/Golem-*-linux-*.tar.gz.sha256)
+            "$RUNNER_TEMP"/archives/Golem-*-linux-*-app.tar.gz "$RUNNER_TEMP"/archives/Golem-*-linux-*-app.tar.gz.sha256)
           # The update archive, its signature and the feed, when the updater key pair is set.
           for f in "$RUNNER_TEMP"/archives/Golem-*.app.tar.gz "$RUNNER_TEMP"/archives/Golem-*.app.tar.gz.sig \
             "$RUNNER_TEMP"/archives/Golem-*.AppImage.sig "$RUNNER_TEMP"/archives/latest.json; do
             [ -f "$f" ] && files="$files $f"
           done
+          # GitHub compares asset names without case: Golem-…tar.gz and golem-…tar.gz cannot both be uploaded.
+          dupes=$(for f in $files; do basename "$f"; done | tr '[:upper:]' '[:lower:]' | sort | uniq -d)
+          if [ -n "$dupes" ]; then
+            echo "::error title=Asset names clash::these names differ only in case, GitHub takes one of each: $dupes"
+            exit 1
+          fi
           state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo missing)
           case "$state" in
             missing)
@@ -777,7 +783,7 @@ jobs:
         run: |
           set -eu
           mkdir "$RUNNER_TEMP/tgz"
-          tar -xzf "$RUNNER_TEMP"/release/Golem-*-${{ matrix.target }}.tar.gz -C "$RUNNER_TEMP/tgz"
+          tar -xzf "$RUNNER_TEMP"/release/Golem-*-${{ matrix.target }}-app.tar.gz -C "$RUNNER_TEMP/tgz"
           sh scripts/package_app_linux.sh boot "$RUNNER_TEMP/tgz/Golem/AppRun"
 
   publish:

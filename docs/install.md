@@ -145,7 +145,7 @@ Older AppImages need the library FUSE 2, which Ubuntu 24.04 and Fedora no longer
 
 - Install the library: `sudo apt install libfuse2t64` (Ubuntu 24.04), or `sudo dnf install fuse-libs` (Fedora).
 - Run it unpacked: `./Golem-linux-x64.AppImage --appimage-extract-and-run`. It unpacks on every start, so it is slower.
-- Use the `.tar.gz` of the release instead (`Golem-<version>-linux-x64.tar.gz`): unpack it anywhere in your home folder and run `Golem/AppRun`. It needs no FUSE.
+- Use the `.tar.gz` of the release instead (`Golem-<version>-linux-x64-app.tar.gz`): unpack it anywhere in your home folder and run `Golem/AppRun`. It needs no FUSE.
 
 </Callout>
 
