@@ -305,7 +305,9 @@ jobs:
 
   app-linux:
     # The Linux app, on Ubuntu 22.04: an AppImage carries what it was built against, so the oldest base runs on the
-    # most systems. The tree inside is the Linux archive of `build`, byte for byte.
+    # most systems. The tree inside is the Linux archive of `build`, byte for byte: `package_app_linux.sh` builds the
+    # AppImage with a stand-in tree (linuxdeploy rewrites every ELF file it sees), puts the real tree in and packs
+    # it again, and `check` compares the two.
     needs: build
     name: app-linux (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
@@ -333,7 +335,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential curl file patchelf libssl-dev libxdo-dev librsvg2-dev \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev desktop-file-utils
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -366,9 +368,10 @@ jobs:
           cp "$built" "$appimage"
           echo "APPIMAGE_FILE=$appimage" >> "$GITHUB_ENV"
           echo "APP_OUT=$out" >> "$GITHUB_ENV"
+          echo "APP_TREE=$tree" >> "$GITHUB_ENV"
 
       - name: Check what is inside
-        run: sh scripts/package_app_linux.sh check "$APPIMAGE_FILE" "$(sh scripts/version.sh)"
+        run: sh scripts/package_app_linux.sh check "$APPIMAGE_FILE" "$(sh scripts/version.sh)" "$APP_TREE"
 
       - name: Make the tar.gz
         run: |

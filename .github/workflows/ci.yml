@@ -336,7 +336,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential curl file patchelf libssl-dev libxdo-dev librsvg2-dev \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev desktop-file-utils \
             xvfb dbus-x11 zenity
 
       - name: Cache cargo
@@ -377,9 +377,10 @@ jobs:
           chmod +x "$tree/bin/golem"
           appimage=$(sh scripts/package_app_linux.sh build "$tree" 0.0.0)
           echo "APPIMAGE_FILE=$appimage" >> "$GITHUB_ENV"
+          echo "APP_TREE=$tree" >> "$GITHUB_ENV"
 
       - name: Check what is inside
-        run: sh scripts/package_app_linux.sh check "$APPIMAGE_FILE" 0.0.0
+        run: sh scripts/package_app_linux.sh check "$APPIMAGE_FILE" 0.0.0 "$APP_TREE"
 
       - name: The tar.gz
         run: |

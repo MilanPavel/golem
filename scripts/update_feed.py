@@ -13,10 +13,11 @@ feed is only reached by its own address.
 The second form joins the parts of every build into the one `latest.json`. They must name the same version.
 """
 
+# Python 3.10 or newer: the Linux app is made on Ubuntu 22.04 (release.yml, app-linux).
 import argparse
 import json
 import sys
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 MAC = ("darwin-aarch64", "darwin-aarch64-app")
@@ -37,7 +38,7 @@ def feed(
     return {
         "version": version,
         "notes": notes,
-        "pub_date": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "pub_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),  # noqa: UP017 (3.10)
         # The plugin looks for `<os>-<arch>-<bundle>` first, then `<os>-<arch>`.
         "platforms": {key: dict(entry) for key in platforms},
     }

@@ -5,8 +5,16 @@
 #
 #   sh scripts/package_app_linux.sh build <golem-tree> [version]      -> prints the AppImage's path
 #   sh scripts/package_app_linux.sh tarball <Golem.AppImage> <out.tar.gz>
-#   sh scripts/package_app_linux.sh check <Golem.AppImage> [version]  structure of the AppImage
+#   sh scripts/package_app_linux.sh check <Golem.AppImage> [version] [golem-tree]
+#                                                                     structure of the AppImage; with the
+#                                                                     tree, its files must be the tree's, byte for byte
 #   sh scripts/package_app_linux.sh boot <Golem.AppImage>             starts it under xvfb for a while
+#
+# The tree is not in the AppImage while Tauri builds it. Tauri's linuxdeploy scans every ELF file in the AppDir,
+# deploys libraries for it and sets the rpath of each with patchelf; that breaks golem's bun and PyInstaller
+# executables (they carry payloads), and on arm64 it makes linuxdeploy fail. So `build` bundles a stand-in tree,
+# extracts the AppImage, puts the real tree in (cp -a) and packs it again with the appimagetool and the runtime
+# Tauri used. The tree needs only glibc.
 #
 # Nothing here needs FUSE: linuxdeploy and the AppImage run with APPIMAGE_EXTRACT_AND_RUN=1, and the files
 # are read with --appimage-extract. The tar.gz is the extracted AppDir (run it with ./Golem/AppRun), for
@@ -39,15 +47,64 @@ case "${1:-}" in
     version=${3:-}
     [ -x "$tree/bin/golem" ] || { echo "$tree is not a golem tree (no bin/golem)" >&2; exit 1; }
     dest="$desktop/src-tauri/golem"
-    rm -rf "$dest/bin" "$dest/libexec"
-    cp -R "$tree/bin" "$tree/libexec" "$dest/"
-    # The tree says it is the app's, as the Mac's is by its path (ADR-066).
-    mkdir -p "$dest/libexec"
+    # A stand-in: Tauri bundles golem/ as resources, and linuxdeploy must not see the real executables.
+    cleanup_dest() { rm -rf "$dest/bin" "$dest/libexec"; }
+    trap cleanup_dest EXIT
+    cleanup_dest
+    mkdir -p "$dest/bin" "$dest/libexec"
+    printf '#!/bin/sh\necho "golem stand-in"\n' > "$dest/bin/golem"
+    chmod +x "$dest/bin/golem"
     printf 'app\n' > "$dest/libexec/install-kind"
     config='{}'
     [ -z "$version" ] || config="{\"version\":\"$version\"}"
     (cd "$desktop" && pnpm tauri build --bundles appimage --config "$config" >&2)
     appimage=$(ls "$desktop"/src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)
+    cleanup_dest
+
+    # Put the real tree in, byte for byte.
+    case "$(uname -m)" in
+      x86_64) ARCH=x86_64 ;;
+      aarch64 | arm64) ARCH=aarch64 ;;
+      *) echo "unsupported architecture $(uname -m)" >&2; exit 1 ;;
+    esac
+    export ARCH
+    chmod +x "$appimage"
+    root=$(extract "$appimage")
+    stage=$(dirname "$root")
+    inside=$(tree_in "$root")
+    [ -n "$inside" ] || { echo "no golem folder in the AppImage Tauri built" >&2; exit 1; }
+    # appimagetool wants every folder readable by all users (linuxdeploy leaves some at 0700). Before the tree
+    # goes in, so its own modes stay as they were.
+    chmod -R a+rX "$root"
+    rm -rf "$inside/bin" "$inside/libexec"
+    cp -a "$tree/bin" "$tree/libexec" "$inside/"
+    # The tree says it is the app's, as the Mac's is by its path (ADR-066).
+    printf 'app\n' > "$inside/libexec/install-kind"
+
+    # appimagetool: the one Tauri downloaded (inside linuxdeploy-plugin-appimage), else a pinned release.
+    tools="$stage/tools"
+    mkdir -p "$tools"
+    packer=""
+    for plugin in $(find "$HOME/.cache/tauri" "$desktop/src-tauri/target/release/bundle/appimage" -type f -name 'linuxdeploy-plugin-appimage*' 2> /dev/null); do
+      chmod +x "$plugin"
+      (cd "$tools" && "$plugin" --appimage-extract > /dev/null 2>&1) || continue
+      packer=$(find "$tools/squashfs-root" -type f -name 'appimagetool*' ! -name '*.desktop' | head -n 1)
+      [ -z "$packer" ] || break
+    done
+    if [ -z "$packer" ] || ! "$packer" --version > /dev/null 2>&1; then
+      echo "no usable appimagetool from Tauri's cache; downloading the pinned release" >&2
+      packer="$tools/appimagetool"
+      curl -fsSL -o "$packer" "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-$ARCH.AppImage"
+      chmod +x "$packer"
+    fi
+    echo "packing with $packer" >&2
+    # The runtime of the AppImage Tauri made: everything before its squashfs.
+    "$appimage" --appimage-offset | head -n 1 > "$tools/offset"
+    head -c "$(cat "$tools/offset")" "$appimage" > "$tools/runtime"
+    "$packer" --no-appstream --runtime-file "$tools/runtime" "$root" "$stage/Golem.AppImage" >&2
+    chmod +x "$stage/Golem.AppImage"
+    mv "$stage/Golem.AppImage" "$appimage"
+    rm -rf "$stage"
     echo "$appimage"
     ;;
 
@@ -64,8 +121,9 @@ case "${1:-}" in
     ;;
 
   check)
-    appimage=${2:?usage: package_app_linux.sh check <Golem.AppImage> [version]}
+    appimage=${2:?usage: package_app_linux.sh check <Golem.AppImage> [version] [golem-tree]}
     version=${3:-}
+    want=${4:-}
     root=$(extract "$appimage")
     tree=$(tree_in "$root")
     [ -n "$tree" ] && [ -x "$tree/bin/golem" ] || { echo "no golem tree in $appimage" >&2; exit 1; }
@@ -79,6 +137,19 @@ case "${1:-}" in
     [ -x "$root/AppRun" ] || { echo "no AppRun" >&2; exit 1; }
     if [ -n "$version" ]; then
       "$tree/bin/golem" --version | grep -qx "golem $version" || { echo "golem --version is not $version" >&2; exit 1; }
+    fi
+    # The tree inside is the build's tree, byte for byte: no file missing, none extra, none changed, same modes.
+    # (install-kind is the one file `build` writes.)
+    if [ -n "$want" ]; then
+      for part in bin libexec; do
+        [ -d "$want/$part" ] || { echo "$want has no $part" >&2; exit 1; }
+        diff -rq --no-dereference -x install-kind "$want/$part" "$tree/$part" >&2 \
+          || { echo "the tree inside the AppImage is not the build's ($part)" >&2; exit 1; }
+        (cd "$want/$part" && find . ! -type d ! -name install-kind -printf '%p %m %y\n' | LC_ALL=C sort) > "$root/modes.want"
+        (cd "$tree/$part" && find . ! -type d ! -name install-kind -printf '%p %m %y\n' | LC_ALL=C sort) > "$root/modes.have"
+        cmp -s "$root/modes.want" "$root/modes.have" || { diff "$root/modes.want" "$root/modes.have" >&2 || true; echo "file modes or types differ in $part" >&2; exit 1; }
+      done
+      echo "the tree inside is the build's, byte for byte"
     fi
     # The bundled webview library: the app cannot show a window without it.
     find "$root" -name 'libwebkit2gtk-4.1.so*' | grep -q . || { echo "no WebKitGTK inside the AppImage" >&2; exit 1; }

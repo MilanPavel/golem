@@ -109,8 +109,8 @@ The job `app-linux` runs on `ubuntu-22.04` (x64) and `ubuntu-22.04-arm` (arm64),
 
 | Step | What it does |
 |---|---|
-| `build` | Copies the tree into the app, writes `libexec/install-kind` (`app`), and runs `pnpm tauri build --bundles appimage`. No deb, no rpm. Tauri downloads linuxdeploy; `APPIMAGE_EXTRACT_AND_RUN=1` means no FUSE is needed to build |
-| `check` | Extracts the AppImage and looks for the tree, `libwebkit2gtk-4.1` and `libayatana-appindicator3` (the tray), and runs `golem --version` of the tree inside |
+| `build` | Runs `pnpm tauri build --bundles appimage` with a stand-in tree (linuxdeploy rewrites every ELF file it sees, which breaks golem's executables), then extracts the AppImage, copies the real tree in with `cp -a`, writes `libexec/install-kind` (`app`) and packs it again with the appimagetool and runtime Tauri used. No deb, no rpm. `APPIMAGE_EXTRACT_AND_RUN=1` means no FUSE is needed to build |
+| `check` | Extracts the AppImage and looks for the tree, `libwebkit2gtk-4.1` and `libayatana-appindicator3` (the tray), and runs `golem --version` of the tree inside. Given the build's tree it compares every file of `bin/` and `libexec/` with it, byte for byte (only `install-kind` may differ) |
 | `tarball` | The same files as `Golem-<version>-linux-<arch>.tar.gz`: the extracted AppDir, started with `Golem/AppRun`. For a computer without FUSE 2 |
 | Sign | `pnpm tauri signer sign` on the AppImage (`.sig`), and the feed entries `linux-x86_64`, `linux-x86_64-appimage` or the `aarch64` pair, with the same key as the Mac. The Tauri updater downloads the AppImage itself and replaces the file in place |
 
