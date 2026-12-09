@@ -776,7 +776,11 @@ jobs:
       - name: Start the app headless
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb dbus-x11
+          # An AppImage leaves the graphics, X11 and font libraries to the computer (the AppImage excludelist); every
+          # Ubuntu desktop has them, a bare runner does not.
+          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 \
+            libegl1 libgl1 libgl1-mesa-dri libgbm1 libdrm2 libwayland-client0 libx11-6 libx11-xcb1 libxcb1 \
+            libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 libexpat1 libgmp10 libgpg-error0 libcom-err2 zlib1g
           sh scripts/package_app_linux.sh boot "$APPIMAGE_FILE"
 
       - name: Start the tar.gz headless
