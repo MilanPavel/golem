@@ -107,7 +107,7 @@ const USAGE =
   "       golem --version | golem --help | golem status [--json] | golem status --watch --json | golem approve <id> allow|deny | golem doctor [--mcp]\n" +
   "       golem claude-code hooks install|remove|status\n" +
   "       golem daemon install|start|stop|restart|uninstall|logs\n" +
-  "       golem auth set <provider> [--no-check] | golem auth remove <provider> | golem auth list | golem models [--refresh] | golem models score --reset <ref> | golem models check <model> | golem models check --parallel [--engine <id>] <model> | golem cost\n" +
+  "       golem auth set <provider> [--no-check] | golem auth remove <provider> | golem auth list | golem models [--refresh] | golem models score --reset <ref> | golem models unload <name> | golem models default <ref> | golem models check <model> | golem models check --parallel [--engine <id>] <model> | golem cost\n" +
   "       golem eval routing [--days N] [--session ID]\n" +
   "       golem eval helpers [--arm <name>]… [--model <arm>=<model>]… [--allow-tight] [--own-risk] | golem eval helpers list|asks|show <id> [--ask <name>] [--verbose]|stop [<id>]|resume <id> [--allow-tight] [--own-risk]|apply <id>|delete <id>\n" +
   "       golem eval data [--arm <name>]… [--who chat|analyst|both] [--model <arm>=<model>]… [--allow-tight] [--own-risk] | golem eval data asks|list|show <id> [--ask <name>] [--verbose]|pin <id>|unpin <id>|stop [<id>]|resume <id> [--allow-tight] [--own-risk]|delete <id>\n" +
@@ -211,6 +211,23 @@ async function run(args: string[]): Promise<number> {
     return runWithClient(async (client) => {
       const done = await client.resetModelScore(ref);
       process.stdout.write(`The score of ${done.ref} starts from nothing.\n`);
+      return 0;
+    });
+  }
+  if (command === "models" && (rest[0] === "unload" || rest[0] === "default")) {
+    const name = rest.length === 2 ? rest[1] : undefined;
+    if (name === undefined || name.startsWith("-")) {
+      process.stderr.write(`${USAGE}\n`);
+      return 1;
+    }
+    return runWithClient(async (client) => {
+      if (rest[0] === "unload") {
+        const done = await client.unloadModel(name);
+        process.stdout.write(`${done.ref} is out of memory.\n`);
+      } else {
+        const done = await client.setDefaultModel(name);
+        process.stdout.write(`The default model is ${done.default}.\n`);
+      }
       return 0;
     });
   }

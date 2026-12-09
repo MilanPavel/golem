@@ -21,15 +21,75 @@ export interface WatchLine {
   /** Sessions with a run open. */
   running: number;
   needs: NeedItem[];
+  /** Up to 5 sessions with a run open, newest first. Left out while the daemon is down. */
+  working?: WorkingItem[];
+  /** The model a new session gets, `provider/name`. Left out when the daemon does not say. */
+  default_model?: string;
+  /** What the routines list says. Left out while the daemon does not answer it. */
+  routines?: RoutinesFact;
 }
+
+/** One session with a run open. */
+export interface WorkingItem {
+  session_id: string;
+  title: string;
+  /** When the session was created (stable, so the line does not change every second). */
+  since: string;
+  /** True when a routine started the session (`origin` is `routine:<name>`). */
+  routine: boolean;
+}
+
+/** `paused` is true when there are routines and all of them are paused; `next` the next two runs. */
+export interface RoutinesFact {
+  paused: boolean;
+  next: { name: string; at: string }[];
+}
+
+/** What the polled replies of the daemon add to the line. */
+export interface Polled {
+  defaultModel?: string;
+  routines?: RoutinesFact;
+}
+
+export const MAX_WORKING = 5;
+export const NEXT_ROUTINES = 2;
 
 export const DOWN_LINE: WatchLine = { daemon: "down", state: "", running: 0, needs: [] };
 
 /** The sessions of the list, as the line says them. Pure. */
-export function watchLine(state: string, sessions: readonly InboxSession[], now: number): WatchLine {
-  const running = sessions.filter((session) => session.status === "running").length;
+export function watchLine(state: string, sessions: readonly WatchSession[], now: number, polled: Polled = {}): WatchLine {
+  const open = sessions.filter((session) => session.status === "running");
   const needs = inboxItems(sessions, now).map(needOf);
-  return { daemon: "up", state, running, needs };
+  const line: WatchLine = { daemon: "up", state, running: open.length, needs, working: working(open) };
+  if (polled.defaultModel !== undefined) line.default_model = polled.defaultModel;
+  if (polled.routines !== undefined) line.routines = polled.routines;
+  return line;
+}
+
+/** A session of the list with the two fields the working rows need; an older daemon may leave them out. */
+export type WatchSession = InboxSession & { created_at?: string; origin?: string };
+
+function working(open: readonly WatchSession[]): WorkingItem[] {
+  return open
+    .map((session) => ({
+      session_id: session.session_id,
+      title: session.title?.trim() ? session.title : "Untitled",
+      since: session.created_at ?? "",
+      routine: session.origin?.startsWith("routine:") === true,
+    }))
+    .sort((a, b) => (a.since < b.since ? 1 : a.since > b.since ? -1 : a.session_id < b.session_id ? -1 : 1))
+    .slice(0, MAX_WORKING);
+}
+
+/** The routines of `routine.list` as the line says them: the next two runs of those that can run. Pure. */
+export function routinesFact(routines: readonly { config: { name: string }; next_at?: string | null; paused?: boolean; blocked?: boolean }[]): RoutinesFact {
+  const usable = routines.filter((routine) => routine.blocked !== true);
+  const next = usable
+    .filter((routine) => routine.paused !== true && typeof routine.next_at === "string" && routine.next_at !== "")
+    .map((routine) => ({ name: routine.config.name, at: routine.next_at as string }))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .slice(0, NEXT_ROUTINES);
+  return { paused: usable.length > 0 && usable.every((routine) => routine.paused === true), next };
 }
 
 function needOf(item: InboxItem): NeedItem {
