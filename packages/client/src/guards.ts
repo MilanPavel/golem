@@ -153,6 +153,7 @@ import type { MessageSendResult } from "../../protocol/gen/message-send-result.t
 import type { HfFilesResult } from "../../protocol/gen/hf-files-result.ts";
 import type { HfSearchResult } from "../../protocol/gen/hf-search-result.ts";
 import type { OllamaLibraryResult } from "../../protocol/gen/ollama-library-result.ts";
+import type { ModelLoadedResult } from "../../protocol/gen/model-loaded-result.ts";
 import type { ModelListResult } from "../../protocol/gen/model-list-result.ts";
 import type { ModelProbeResult } from "../../protocol/gen/model-probe-result.ts";
 import type { ModelBenchDone } from "../../protocol/gen/model-bench-done.ts";
@@ -284,6 +285,20 @@ export function asChatEvent(value: unknown): ChatEvent | undefined {
     return undefined;
   }
   return value as unknown as ChatEvent;
+}
+
+export function isModelLoadedResult(value: unknown): value is ModelLoadedResult {
+  return (
+    isRecord(value) &&
+    Array.isArray(value["models"]) &&
+    value["models"].every(
+      (row) =>
+        isRecord(row) &&
+        typeof row["ref"] === "string" &&
+        (row["engine"] === "ollama" || row["engine"] === "omlx") &&
+        typeof row["bytes"] === "number",
+    )
+  );
 }
 
 export function isModelListResult(value: unknown): value is ModelListResult {

@@ -128,6 +128,7 @@ export const BROWSER_METHODS: ReadonlySet<string> = new Set([
   "model.delete",
   "model.list",
   "model.load",
+  "model.loaded",
   "model.options.get",
   "model.options.set",
   "model.pin",

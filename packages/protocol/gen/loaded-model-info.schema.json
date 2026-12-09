@@ -1,0 +1,55 @@
+{
+  "additionalProperties": false,
+  "description": "One model an engine holds in memory.\n\n``ref`` is written as ``model.list`` writes it. ``used_at`` is set only when the engine\nreports when the model was last used (neither Ollama nor oMLX does today).",
+  "properties": {
+    "bytes": {
+      "minimum": 0,
+      "title": "Bytes",
+      "type": "integer"
+    },
+    "engine": {
+      "enum": [
+        "ollama",
+        "omlx"
+      ],
+      "title": "Engine",
+      "type": "string"
+    },
+    "expires_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expires At"
+    },
+    "ref": {
+      "minLength": 3,
+      "title": "Ref",
+      "type": "string"
+    },
+    "used_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Used At"
+    }
+  },
+  "required": [
+    "ref",
+    "engine",
+    "bytes"
+  ],
+  "title": "LoadedModelInfo",
+  "type": "object"
+}

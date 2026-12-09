@@ -161,6 +161,7 @@ LOCAL_MODEL_METHODS = frozenset(
         "model.pull_cleanup",
         "model.delete",
         "model.load",
+        "model.loaded",
         "model.unload",
         "model.pin",
     }

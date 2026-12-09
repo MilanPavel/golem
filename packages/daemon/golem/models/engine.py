@@ -40,6 +40,8 @@ class LoadedModel:
     size: int | None = None
     size_vram: int | None = None
     context_length: int | None = None
+    # Ollama only: when it lets the model go (``expires_at`` of ``/api/ps``), as it wrote it.
+    expires_at: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +78,11 @@ class EngineProfile:
     owns_server: bool
 
     async def read_state(
-        self, base_url: str, *, transport: httpx.AsyncBaseTransport | None = None
+        self,
+        base_url: str,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        timeout: float = _STATE_TIMEOUT,
     ) -> EngineState | None:
         """What the engine at ``base_url`` has loaded, or None. Never raises.
 
@@ -85,9 +91,9 @@ class EngineProfile:
         than a second and a half, so a call can use it without risk.
         """
         if self.id == OLLAMA.id:
-            return await _read_ollama(base_url, transport)
+            return await _read_ollama(base_url, transport, timeout)
         if self.id == OMLX.id:
-            return await _read_omlx(base_url, transport)
+            return await _read_omlx(base_url, transport, timeout)
         return None
 
 
@@ -134,12 +140,12 @@ def engine_for(kind: str) -> EngineProfile | None:
 
 
 async def _read_ollama(
-    base_url: str, transport: httpx.AsyncBaseTransport | None
+    base_url: str, transport: httpx.AsyncBaseTransport | None, timeout: float
 ) -> EngineState | None:
     base = base_url.rstrip("/").removesuffix("/v1")
     try:
         async with httpx.AsyncClient(transport=transport, verify=tls_context()) as client:
-            response = await client.get(f"{base}/api/ps", timeout=_STATE_TIMEOUT)
+            response = await client.get(f"{base}/api/ps", timeout=timeout)
             response.raise_for_status()
             return _parse_ollama(response.json())
     except Exception as exc:
@@ -148,13 +154,13 @@ async def _read_ollama(
 
 
 async def _read_omlx(
-    base_url: str, transport: httpx.AsyncBaseTransport | None
+    base_url: str, transport: httpx.AsyncBaseTransport | None, timeout: float
 ) -> EngineState | None:
     """What oMLX has loaded, from ``/v1/models/status``. (Running is ``/health``.)"""
     base = base_url.rstrip("/").removesuffix("/v1")
     try:
         async with httpx.AsyncClient(transport=transport, verify=tls_context()) as client:
-            response = await client.get(f"{base}/v1/models/status", timeout=_STATE_TIMEOUT)
+            response = await client.get(f"{base}/v1/models/status", timeout=timeout)
             response.raise_for_status()
             return _parse_omlx(response.json())
     except Exception as exc:
@@ -194,6 +200,7 @@ def _parse_ollama(body: object) -> EngineState | None:
                     _count(entry.get("size")),
                     _count(entry.get("size_vram")),
                     _count(entry.get("context_length")),
+                    _text(entry.get("expires_at")),
                 )
             )
     return EngineState(tuple(loaded))
@@ -201,6 +208,10 @@ def _parse_ollama(body: object) -> EngineState | None:
 
 def _dict(value: object) -> dict[str, Any]:
     return cast("dict[str, Any]", value) if isinstance(value, dict) else {}
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
 
 
 def _count(value: object) -> int | None:

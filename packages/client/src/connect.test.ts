@@ -824,6 +824,33 @@ test("listModels asks for a refresh or show all only when told to, and takes a l
   }
 });
 
+test("loadedModels asks model.loaded with no params and checks the rows", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const rows = [{ ref: "omlx/Qwen3-8B-4bit", engine: "omlx", bytes: 4_600_000_000, used_at: null, expires_at: null }];
+  const results: Record<string, unknown> = { "model.loaded": { models: rows } };
+  const server = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results,
+      onRequest: (_socket, method, params) => {
+        if (method === "model.loaded") {
+          sent.push(params);
+        }
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: server.socketPath, clientName: "cli", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    assert.deepEqual((await client.loadedModels()).models, rows);
+    assert.deepEqual(sent, [{}]);
+    results["model.loaded"] = { models: [{ ref: "ollama/x", engine: "other", bytes: 1 }] };
+    await assert.rejects(client.loadedModels(), /invalid model.loaded result/);
+  } finally {
+    client.close();
+    await server.close();
+  }
+});
+
 test("benchModel sends ref and engine, checks the reply, and the rows reach onBench", async () => {
   const sent: Record<string, unknown>[] = [];
   const row = { shape: "tools", at_once: 2, each: [30.5, 29], total: 59.5, window: 8192 };

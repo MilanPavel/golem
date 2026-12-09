@@ -2016,6 +2016,36 @@ class ModelUnloadResult(BaseModel):
     in_memory: bool
 
 
+class ModelLoadedParams(BaseModel):
+    """``model.loaded``. Which models are in memory now. Read-only: it never starts an engine."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class LoadedModelInfo(BaseModel):
+    """One model an engine holds in memory.
+
+    ``ref`` is written as ``model.list`` writes it. ``used_at`` is set only when the engine
+    reports when the model was last used (neither Ollama nor oMLX does today).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ref: str = Field(min_length=3)
+    engine: Literal["ollama", "omlx"]
+    bytes: int = Field(ge=0)
+    used_at: str | None = None
+    expires_at: str | None = None
+
+
+class ModelLoadedResult(BaseModel):
+    """The models in memory. An engine that is down or slow gives no rows, and no error."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    models: list[LoadedModelInfo]
+
+
 class ModelPinParams(BaseModel):
     """``model.pin``. Keep an oMLX model in memory (``pinned`` true) or let it go (false)."""
 
@@ -9420,6 +9450,7 @@ __all__ = [
     "ListedModel",
     "ListedProvider",
     "ListedSkill",
+    "LoadedModelInfo",
     "McpAddParams",
     "McpCallParams",
     "McpCallResult",
@@ -9509,6 +9540,8 @@ __all__ = [
     "ModelListResult",
     "ModelLoadParams",
     "ModelLoadResult",
+    "ModelLoadedParams",
+    "ModelLoadedResult",
     "ModelOption",
     "ModelOptionsGetParams",
     "ModelOptionsGetResult",
