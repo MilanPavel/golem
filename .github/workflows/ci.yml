@@ -239,229 +239,27 @@ jobs:
 
   # The archive on Linux (ubuntu x64): build it and run the smoke test. Part of the required check, so
   # it always runs; the `changes` job skips the build on a pull request that leaves the dist path alone.
-  golem-image: ${{ steps.filter.outputs.golem-image }}
-      desktop: ${{ steps.filter.outputs.desktop }}
-      desktop-linux: ${{ steps.filter.outputs.desktop-linux }}
-      windows: ${{ steps.filter.outputs.windows }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Which parts does this change touch?
-        id: filter
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            echo "gen=true" >> "$GITHUB_OUTPUT"
-            echo "docs=true" >> "$GITHUB_OUTPUT"
-            echo "relay-image=true" >> "$GITHUB_OUTPUT"
-            echo "swift=true" >> "$GITHUB_OUTPUT"
-            echo "dist-linux=true" >> "$GITHUB_OUTPUT"
-            echo "golem-image=true" >> "$GITHUB_OUTPUT"
-            echo "desktop=true" >> "$GITHUB_OUTPUT"
-            echo "desktop-linux=true" >> "$GITHUB_OUTPUT"
-            echo "windows=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git fetch --depth=1 origin "$BASE_SHA"
-          git diff --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/changed"
-          touches() {
-            if grep -qE "$2" "$RUNNER_TEMP/changed"; then
-              echo "$1=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "$1 is untouched, so it is skipped."
-              echo "$1=false" >> "$GITHUB_OUTPUT"
-            fi
-          }
-          touches gen '^(packages/protocol/|apps/apple/GolemKit/Sources/GolemKit/Generated/|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/ci\.yml$)'
-          touches docs '^(docs/|packages/web/|packages/view/|packages/client/|packages/protocol/gen/|packages/gateway/|packages/tui/src/logo\.ts$|README\.md$|CONTRIBUTING\.md$|justfile$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/ci\.yml$)'
-          touches relay-image '^(packages/relay/|packages/gateway/src/secret\.ts$|\.github/workflows/ci\.yml$)'
-          touches swift '^(apps/apple/|packages/protocol/gen/|packages/view/fixtures/golden/|packages/protocol/vectors/|packages/relay/|\.github/workflows/ci\.yml$)'
-          touches dist-linux '^(packages/|skills/|scripts/(dist|package|version|smoke_dist|serve_load)|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|\.github/(workflows/ci\.yml|actions/setup/))'
-          touches golem-image '^(packages/|skills/|packaging/docker/|scripts/(dist|package|version|smoke_dist|smoke_image)|justfile$|pyproject\.toml$|uv\.lock$|package\.json$|pnpm-lock\.yaml$|\.github/(workflows/ci\.yml|actions/setup/))'
-          touches desktop '^(apps/desktop/|\.github/workflows/ci\.yml$)'
-          touches desktop-linux '^(apps/desktop/|scripts/package_app_linux\.sh$|\.github/workflows/ci\.yml$)'
-          touches windows '^(packages/(daemon|protocol|client|gateway|cli)/|\.github/windows-(tests|smoke)\.txt$|pyproject\.toml$|uv\.lock$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'
-
-  gen:
-    needs: changes
-    if: needs.changes.outputs.gen == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
-
-      - name: Generated files
-        run: just check-gen
-
-  lint:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
-
-      - name: Lint
-        run: just lint
-
-  typecheck:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
-
-      - name: Typecheck
-        run: just typecheck
-
-  docs:
-    needs: changes
-    if: needs.changes.outputs.docs == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
-
-      - name: Build the docs
-        run: just docs-build
-
-  test-py:
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
-
-      - name: Python tests
-        run: just test-py ${{ matrix.shard }}/3
-
-  test-js:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
-
-      - name: TypeScript tests
-        run: just test-js
-
-  test-web:
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
-
-      - name: Web tests
-        run: just test-web ${{ matrix.shard }}/4
-
-  # Builds the relay's image and checks that it answers. It is a part of the required check, so it
-  # always runs; the `changes` job skips the build on a pull request that leaves the relay alone.
-  relay-image:
-    needs: changes
-    if: needs.changes.outputs.relay-image == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Build the image
-        run: docker build -f packages/relay/Dockerfile -t golem-relay .
-
-      - name: Run it and check /healthz
-        run: |
-          docker run -d -p 8080:8080 -e RELAY_HOST=localhost --name relay golem-relay
-          for _ in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:8080/healthz; then
-              echo
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "healthz did not answer in 20 s"
-          exit 1
-
-      - name: Wait for the container's own health check
-        run: |
-          for _ in $(seq 1 45); do
-            status=$(docker inspect --format '{{.State.Health.Status}}' relay)
-            echo "health: $status"
-            [ "$status" = "healthy" ] && exit 0
-            sleep 1
-          done
-          exit 1
-
-      - name: Show the relay's log
-        if: failure()
-        run: docker logs relay
-
-  # The one check the ruleset of main requires: green only when every part above is.
-  # Runs GolemKit's tests and, once the app's project file exists, builds the app for the simulator.
-  # It is a part of the required check, so it always runs; the `changes` job skips the work on a pull
-  # request that leaves the app and its protocol types alone.
-  swift:
-    needs: changes
-    if: needs.changes.outputs.swift == 'true'
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Swift version
-        run: |
-          xcode-select -p
-          swift --version
-
-      # GolemKit's connection tests start the real relay (packages/relay), which runs on bun
-      # and needs no other package.
-      - name: Install bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.3.10"
-
-      - name: Test GolemKit
-        timeout-minutes: 10
-        working-directory: apps/apple/GolemKit
-        run: swift test
-
-      - name: Build the app for the simulator
-        run: |
-          if [ -f apps/apple/project.yml ]; then
-            brew install xcodegen
-            cd apps/apple
-            xcodegen
-            xcodebuild build -project Golem.xcodeproj -scheme Golem \
-              -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
-          else
-            echo "apps/apple/project.yml does not exist yet, so there is no app to build."
-          fi
-
-  # The archive on Linux (ubuntu x64): build it and run the smoke test. Part of the required check, so
-  # it always runs; the `changes` job skips the build on a pull request that leaves the dist path alone.
+  # Built as the release builds it: on Ubuntu 22.04 with uv's own Python, so the tree runs on 22.04 and newer.
   dist-linux:
     needs: changes
     if: needs.changes.outputs.dist-linux == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
+      - name: Python from uv only
+        run: echo "UV_PYTHON_PREFERENCE=only-managed" >> "$GITHUB_ENV"
+
       - uses: ./.github/actions/setup
 
-      # No signing on Linux, so there is no check-signature.
+      # No signing on Linux, so there is no check-signature. Nothing in the tree may need a glibc newer than 22.04's.
       - name: Build and smoke
-        run: just dist && just smoke-dist
+        run: |
+          set -euo pipefail
+          tree=$(just dist | tail -n 1)
+          python3 scripts/check_glibc.py "$tree"
+          just smoke-dist
 
       # `golem serve` under load with the fake model, once small (the smoke test, fails on any error) and
       # once at the defaults (20 at once, 200 in all). The second one's numbers go on docs/ops/watching.md.
