@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_notification::{Action, ActionType, NotificationExt};
@@ -143,7 +143,17 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&build_menu(app, &WatchLine::default(), false)?)
         .tooltip("Golem")
-        .on_menu_event(|app, event| on_menu(app, event.id.as_ref()));
+        .on_menu_event(|app, event| on_menu(app, event.id.as_ref()))
+        .on_tray_icon_event(|tray, event| {
+            // The click comes just before the menu opens: the System numbers are read then, never while it is closed.
+            if let TrayIconEvent::Click {
+                button_state: MouseButtonState::Down,
+                ..
+            } = event
+            {
+                crate::system::refresh(tray.app_handle());
+            }
+        });
     if let Some(icon) = tray_icon(app) {
         tray = if cfg!(target_os = "macos") {
             tray.icon_templated(icon)
@@ -353,6 +363,7 @@ fn build_menu(app: &AppHandle, line: &WatchLine, paused: bool) -> tauri::Result<
     menu.append(&label("open", open.into(), true)?)?;
     menu.append(&label("pair", "Pair an iPhone…".into(), true)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    crate::system::append_menu(app, &menu)?;
     let pause = if paused {
         "Resume routines"
     } else {
