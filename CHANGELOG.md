@@ -2,6 +2,55 @@
 
 What changed in each release of golem, newest first. `just release` writes each section from the commit messages on `main` ([CONTRIBUTING.md](CONTRIBUTING.md)), and the release pull request is the place to edit it. The GitHub release shows the same section. How a release is made is in [docs/sre.md](docs/sre.md), section 5.
 
+## [0.28.0] - 2026-12-09
+
+### Features
+
+- **desktop:** add an API key from the app's setup window without a terminal ([#2390](https://github.com/MilanPavel/golem/pull/2390))
+- **daemon:** Windows part 2, gateway dial, web job Run value, required CI ([#2369](https://github.com/MilanPavel/golem/pull/2369))
+- **desktop:** Linux app as an AppImage and a tar.gz ([#2392](https://github.com/MilanPavel/golem/pull/2392))
+- **daemon:** local means a model runs on this Mac, not kind ollama ([#2402](https://github.com/MilanPavel/golem/pull/2402))
+- **daemon:** oMLX provider kind, engine profile and engine.* methods ([#2403](https://github.com/MilanPavel/golem/pull/2403))
+- **web:** oMLX provider page and settings sheet ([#2406](https://github.com/MilanPavel/golem/pull/2406))
+- **daemon:** the rest of the daemon suite on Windows ([#2391](https://github.com/MilanPavel/golem/pull/2391))
+- **daemon:** find, install, start and stop oMLX ([#2407](https://github.com/MilanPavel/golem/pull/2407))
+- **web:** first setup offers oMLX on Apple Silicon ([#2408](https://github.com/MilanPavel/golem/pull/2408))
+- **daemon:** list, pin, unload and delete oMLX models ([#2409](https://github.com/MilanPavel/golem/pull/2409))
+- **daemon:** download MLX models through oMLX ([#2416](https://github.com/MilanPavel/golem/pull/2416))
+- **web:** Get models, models table and chat menu know oMLX ([#2417](https://github.com/MilanPavel/golem/pull/2417))
+- **web:** oMLX picks and search come from the daemon ([#2424](https://github.com/MilanPavel/golem/pull/2424))
+- **tui:** the terminal app knows oMLX ([#2425](https://github.com/MilanPavel/golem/pull/2425))
+- **desktop:** the update check writes its answer in the menu row ([#2455](https://github.com/MilanPavel/golem/pull/2455))
+- **cli:** golem status --watch tells working sessions, default model and next routines ([#2456](https://github.com/MilanPavel/golem/pull/2456))
+- **desktop:** the menu shows CPU, GPU and memory ([#2458](https://github.com/MilanPavel/golem/pull/2458))
+- **desktop:** the tray menu groups the rare actions under Maintenance ([#2459](https://github.com/MilanPavel/golem/pull/2459))
+- **desktop:** About Golem is its own small window ([#2461](https://github.com/MilanPavel/golem/pull/2461))
+- **desktop:** the System submenu is a native panel on Mac ([#2462](https://github.com/MilanPavel/golem/pull/2462))
+- **daemon:** model.loaded lists the models in memory without waking an engine ([#2460](https://github.com/MilanPavel/golem/pull/2460))
+- **desktop:** the System lines on Linux ([#2463](https://github.com/MilanPavel/golem/pull/2463))
+- **desktop:** the menu lists working sessions and has a Routines submenu ([#2464](https://github.com/MilanPavel/golem/pull/2464))
+- **desktop:** the menu has a Models submenu and says when memory is almost full ([#2465](https://github.com/MilanPavel/golem/pull/2465))
+
+### Fixes
+
+- **ci:** compute path filters once so skipped jobs take no runner ([#2405](https://github.com/MilanPavel/golem/pull/2405))
+- **daemon:** four tests stop flaking on the Windows runner ([#2411](https://github.com/MilanPavel/golem/pull/2411))
+- **ci:** shard the Windows tests, fail early, scale timeouts ([#2413](https://github.com/MilanPavel/golem/pull/2413))
+- **ci:** scale the shared RPC client waits too ([#2414](https://github.com/MilanPavel/golem/pull/2414))
+- **web:** table columns in replies keep whole words ([#2421](https://github.com/MilanPavel/golem/pull/2421))
+- **web:** Claude Code task notifications and slash commands as notices ([#2423](https://github.com/MilanPavel/golem/pull/2423))
+- **daemon:** tap oMLX's repository before brew installs it ([#2428](https://github.com/MilanPavel/golem/pull/2428))
+- **web:** Claude Code sessions have no trace inspector ([#2422](https://github.com/MilanPavel/golem/pull/2422))
+- **web:** a finished oMLX download says Show in oMLX ([#2429](https://github.com/MilanPavel/golem/pull/2429))
+- **install:** a failed brew install names the build error and shows brew's log ([#2431](https://github.com/MilanPavel/golem/pull/2431))
+- **models:** send oMLX's own key to the oMLX app on this Mac ([#2433](https://github.com/MilanPavel/golem/pull/2433))
+- **models:** golem downloads MLX models itself over plain HTTPS ([#2436](https://github.com/MilanPavel/golem/pull/2436))
+- **install:** offer the oMLX app when brew cannot install oMLX ([#2437](https://github.com/MilanPavel/golem/pull/2437))
+- **models:** a model too big for oMLX says so instead of "server error" ([#2440](https://github.com/MilanPavel/golem/pull/2440))
+- **web:** Claude Code folder's Change… is a standard button ([#2443](https://github.com/MilanPavel/golem/pull/2443))
+- **web:** only the working golem pulses, with white eyes ([#2444](https://github.com/MilanPavel/golem/pull/2444))
+- **desktop:** the menu offers Unload only for oMLX models ([#2466](https://github.com/MilanPavel/golem/pull/2466))
+
 ## [0.27.1] - 2026-12-07
 
 ### Fixes
