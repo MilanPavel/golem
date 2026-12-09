@@ -59,8 +59,24 @@ pub struct Loaded {
     /// What `golem models unload` takes.
     #[serde(rename = "ref")]
     pub model: String,
+    /// "omlx" or "ollama". Only oMLX models can be unloaded by golem.
+    #[serde(default)]
+    pub engine: String,
     #[serde(default)]
     pub bytes: u64,
+}
+
+impl Loaded {
+    fn can_unload(&self) -> bool {
+        self.engine == "omlx"
+    }
+}
+
+/// What `golem models unload` takes for row `i`: the full ref (`<provider>/<id>`, as `model.unload`
+/// reads it), only for an oMLX model. Pure.
+fn unload_name(line: &WatchLine, i: usize) -> Option<String> {
+    let m = line.models.as_ref()?.get(i)?;
+    m.can_unload().then(|| m.model.clone())
 }
 
 /// One session with a run open.
@@ -278,7 +294,9 @@ fn models_entry(line: &WatchLine) -> Entry {
                     format!("{name} · {}", crate::system::gb(m.bytes)),
                     false,
                 ));
-                items.push(Entry::item(&format!("unload_{i}"), "    Unload", true));
+                if m.can_unload() {
+                    items.push(Entry::item(&format!("unload_{i}"), "    Unload", true));
+                }
             }
             if models.len() > MODEL_ROWS {
                 items.push(Entry::item(
@@ -897,10 +915,7 @@ fn on_menu(app: &AppHandle, id: &str) {
         "open_models" => open_path(app, "/settings/models"),
         unload if unload.starts_with("unload_") => {
             let row: Option<usize> = unload["unload_".len()..].parse().ok();
-            let model = row.and_then(|i| {
-                let state = app_state(app);
-                state.line.models.as_ref()?.get(i).map(|m| m.model.clone())
-            });
+            let model = row.and_then(|i| unload_name(&app_state(app).line, i));
             if let Some(model) = model {
                 // The next watch line (within 10 seconds) shows the model gone.
                 let app = app.clone();
@@ -1491,6 +1506,7 @@ mod tests {
                 (0..n)
                     .map(|i| Loaded {
                         model: format!("omlx/m{i}"),
+                        engine: "omlx".into(),
                         bytes: 5_583_457_485,
                     })
                     .collect(),
@@ -1582,6 +1598,7 @@ mod tests {
             line.models,
             Some(vec![Loaded {
                 model: "omlx/q".into(),
+                engine: "omlx".into(),
                 bytes: 42
             }])
         );
@@ -1617,5 +1634,21 @@ mod tests {
             "Memory is almost full"
         );
         assert!(matches!(&tree[1], Entry::Item { enabled: false, .. }));
+    }
+
+    #[test]
+    fn only_an_omlx_model_gets_unload_and_the_index_stays_the_model_row() {
+        let mut line = loaded(3);
+        line.models.as_mut().unwrap()[0].engine = "ollama".into();
+        let tree = menu_tree(&input(&line));
+        let items = models_items(&tree);
+        assert_eq!(
+            ids(&items).join(","),
+            "model_0,model_1,unload_1,model_2,unload_2,-,models_default,-,open_models"
+        );
+        assert_eq!(unload_name(&line, 0), None);
+        assert_eq!(unload_name(&line, 1).as_deref(), Some("omlx/m1"));
+        assert_eq!(unload_name(&line, 2).as_deref(), Some("omlx/m2"));
+        assert_eq!(unload_name(&line, 3), None);
     }
 }
