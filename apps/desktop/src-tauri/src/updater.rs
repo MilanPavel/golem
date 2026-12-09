@@ -31,7 +31,13 @@ pub enum Phase {
     Off,
     Idle,
     Checking,
-    Downloading(String),
+    /// The last check found nothing new: when it ended (unix seconds), and the local clock time then,
+    /// if the system could tell.
+    UpToDate(u64, Option<String>),
+    /// A check the user asked for did not work: a short reason.
+    Failed(String),
+    /// The version, and the per cent when the size is known.
+    Downloading(String, Option<u8>),
     /// Installed on disk; a turn is still running, so the daemon waits.
     Waiting(String),
     Ready(String),
@@ -87,8 +93,50 @@ pub fn quiet(line: &WatchLine) -> bool {
     line.daemon != "up" || (line.running == 0 && line.needs.is_empty())
 }
 
-/// The tray's update entry: id, text, enabled.
-pub fn menu_item(phase: &Phase) -> (&'static str, String, bool) {
+/// Plain words for why a check failed: the common cases by name, else the first 60 characters.
+pub fn short_reason(error: &str) -> String {
+    let low = error.to_lowercase();
+    if low.contains("signature") || low.contains("minisign") {
+        "the update's signature is wrong".into()
+    } else if [
+        "error sending request",
+        "dns",
+        "connect",
+        "offline",
+        "network",
+    ]
+    .iter()
+    .any(|word| low.contains(word))
+    {
+        "no connection".into()
+    } else if ["status", "404", "500", "502", "503", "valid release json"]
+        .iter()
+        .any(|word| low.contains(word))
+    {
+        "the server did not answer".into()
+    } else {
+        error.trim().chars().take(60).collect()
+    }
+}
+
+/// When the last check ended: "just now" for a minute, then the clock time, else minutes or hours ago.
+fn checked_text(at: u64, clock: Option<&str>, now: u64) -> String {
+    let age = now.saturating_sub(at);
+    match clock {
+        _ if age < 60 => "checked just now".into(),
+        Some(clock) => format!("checked {clock}"),
+        None if age < 3600 => format!("checked {} min ago", age / 60),
+        None => format!("checked {} h ago", age / 3600),
+    }
+}
+
+/// True when a click on the row may start a check.
+fn can_check(phase: &Phase) -> bool {
+    matches!(phase, Phase::Idle | Phase::UpToDate(..) | Phase::Failed(_))
+}
+
+/// The tray's update entry: id, text, enabled. `now` is unix seconds.
+fn row(phase: &Phase, now: u64) -> (&'static str, String, bool) {
     match phase {
         Phase::Off => (
             "check_updates",
@@ -97,20 +145,54 @@ pub fn menu_item(phase: &Phase) -> (&'static str, String, bool) {
         ),
         Phase::Idle => ("check_updates", "Check for updates…".into(), true),
         Phase::Checking => ("check_updates", "Checking for updates…".into(), false),
-        Phase::Downloading(v) => ("check_updates", format!("Downloading Golem {v}…"), false),
-        Phase::Waiting(v) => (
-            "update_waiting",
-            format!("Golem {v} installed: restarts after the answer"),
+        Phase::UpToDate(at, clock) => (
+            "check_updates",
+            format!("Up to date · {}", checked_text(*at, clock.as_deref(), now)),
+            true,
+        ),
+        Phase::Failed(reason) => ("check_updates", format!("Could not check: {reason}"), true),
+        Phase::Downloading(v, Some(percent)) => (
+            "check_updates",
+            format!("Downloading Golem {v}… {percent}%"),
             false,
         ),
-        Phase::Ready(_) => ("update_restart", "Update ready: restart Golem".into(), true),
+        Phase::Downloading(v, None) => ("check_updates", format!("Downloading Golem {v}…"), false),
+        Phase::Waiting(v) => (
+            "update_waiting",
+            format!("{v} is ready: waits for the answer"),
+            false,
+        ),
+        Phase::Ready(v) => ("update_restart", format!("Restart to update to {v}"), true),
+    }
+}
+
+/// The tray's update entry: id, text, enabled.
+pub fn menu_item(phase: &Phase) -> (&'static str, String, bool) {
+    row(phase, now())
+}
+
+/// The state in words, for other places (About, in 26.3).
+#[allow(dead_code)]
+pub fn state_text() -> String {
+    menu_item(&current()).1
+}
+
+/// True when an update is ready: the tray puts its row first.
+pub fn ready() -> bool {
+    enabled() && matches!(phase(), Phase::Ready(_))
+}
+
+fn current() -> Phase {
+    if enabled() {
+        phase()
+    } else {
+        Phase::Off
     }
 }
 
 /// For the tray menu.
 pub fn menu_items() -> Vec<(&'static str, String, bool)> {
-    let phase = if enabled() { phase() } else { Phase::Off };
-    vec![menu_item(&phase)]
+    vec![menu_item(&current())]
 }
 
 /// The tray's menu events for this module. True when the id was ours.
@@ -138,6 +220,20 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// The local wall-clock time as `HH:MM`, from `date` (no time crate in this app). None where there is no
+/// such command; the row then counts minutes instead.
+fn local_clock() -> Option<String> {
+    let out = Command::new("date")
+        .arg("+%H:%M")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    let ok = text.len() == 5 && text.as_bytes()[2] == b':';
+    (out.status.success() && ok).then_some(text)
+}
+
 fn tell(app: &AppHandle, text: &str) {
     let _ = app
         .notification()
@@ -161,7 +257,7 @@ pub fn start(app: &AppHandle) {
             let last = std::fs::read_to_string(&stamp)
                 .ok()
                 .and_then(|t| t.trim().parse().ok());
-            if due(last, now()) && phase() == Phase::Idle {
+            if due(last, now()) && can_check(&phase()) {
                 if let Some(dir) = stamp.parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
@@ -173,9 +269,9 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// "Check for updates…": the result is told in a notification.
+/// "Check for updates…": the answer is written in the menu row, and also told in a notification.
 fn check_now(app: &AppHandle) {
-    if !enabled() || phase() != Phase::Idle {
+    if !enabled() || !can_check(&phase()) {
         return;
     }
     let app = app.clone();
@@ -186,16 +282,25 @@ fn run_check(app: &AppHandle, manual: bool) {
     set_phase(app, Phase::Checking);
     match tauri::async_runtime::block_on(check_and_install(app)) {
         Ok(None) => {
-            set_phase(app, Phase::Idle);
+            set_phase(app, Phase::UpToDate(now(), local_clock()));
             if manual {
                 tell(app, "Golem is up to date.");
             }
         }
         Ok(Some(version)) => finish_install(app, &version),
         Err(message) => {
-            set_phase(app, Phase::Idle);
+            // A failure of the daily check stays quiet; only a click shows it.
+            let reason = short_reason(&message);
+            set_phase(
+                app,
+                if manual {
+                    Phase::Failed(reason.clone())
+                } else {
+                    Phase::Idle
+                },
+            );
             if manual {
-                tell(app, &format!("Could not check for updates: {message}"));
+                tell(app, &format!("Could not check for updates: {reason}"));
             }
         }
     }
@@ -217,9 +322,22 @@ async fn check_and_install(app: &AppHandle) -> Result<Option<String>, String> {
         return Ok(None);
     };
     let version = update.version.clone();
-    set_phase(app, Phase::Downloading(version.clone()));
+    set_phase(app, Phase::Downloading(version.clone(), None));
+    let (mut got, mut shown) = (0u64, None);
     update
-        .download_and_install(|_, _| {}, || {})
+        .download_and_install(
+            |chunk, total| {
+                got += chunk as u64;
+                let percent = total
+                    .filter(|t| *t > 0)
+                    .map(|t| (got * 100 / t).min(100) as u8);
+                if percent != shown {
+                    shown = percent;
+                    set_phase(app, Phase::Downloading(version.clone(), percent));
+                }
+            },
+            || {},
+        )
         .await
         .map_err(|e| e.to_string())?;
     Ok(Some(version))
@@ -338,16 +456,91 @@ mod tests {
 
     #[test]
     fn the_tray_says_where_the_update_is() {
+        let text = |p: &Phase| row(p, 10_000);
         assert_eq!(
-            menu_item(&Phase::Idle),
+            text(&Phase::Idle),
             ("check_updates", "Check for updates…".into(), true)
         );
-        assert!(!menu_item(&Phase::Off).2);
-        assert!(!menu_item(&Phase::Checking).2);
-        assert!(!menu_item(&Phase::Waiting("1.0.0".into())).2);
+        assert!(!text(&Phase::Off).2);
+        assert!(!text(&Phase::Checking).2);
         assert_eq!(
-            menu_item(&Phase::Ready("1.0.0".into())),
-            ("update_restart", "Update ready: restart Golem".into(), true)
+            text(&Phase::Downloading("0.28.0".into(), Some(42))).1,
+            "Downloading Golem 0.28.0… 42%"
         );
+        assert_eq!(
+            text(&Phase::Downloading("0.28.0".into(), None)).1,
+            "Downloading Golem 0.28.0…"
+        );
+        assert_eq!(
+            text(&Phase::Waiting("0.28.0".into())),
+            (
+                "update_waiting",
+                "0.28.0 is ready: waits for the answer".into(),
+                false
+            )
+        );
+        assert_eq!(
+            text(&Phase::Ready("0.28.0".into())),
+            ("update_restart", "Restart to update to 0.28.0".into(), true)
+        );
+    }
+
+    #[test]
+    fn the_row_answers_a_check() {
+        let now = 10_000;
+        let fresh = Phase::UpToDate(now - 5, Some("09:12".into()));
+        assert_eq!(
+            row(&fresh, now),
+            (
+                "check_updates",
+                "Up to date · checked just now".into(),
+                true
+            )
+        );
+        let older = Phase::UpToDate(now - 120, Some("09:12".into()));
+        assert_eq!(row(&older, now).1, "Up to date · checked 09:12");
+        let no_clock = Phase::UpToDate(now - 120, None);
+        assert_eq!(row(&no_clock, now).1, "Up to date · checked 2 min ago");
+        let hours = Phase::UpToDate(now - 7300, None);
+        assert_eq!(row(&hours, now).1, "Up to date · checked 2 h ago");
+        let failed = Phase::Failed("no connection".into());
+        assert_eq!(
+            row(&failed, now),
+            (
+                "check_updates",
+                "Could not check: no connection".into(),
+                true
+            )
+        );
+    }
+
+    #[test]
+    fn a_click_checks_again_from_the_quiet_states() {
+        assert!(can_check(&Phase::Idle));
+        assert!(can_check(&Phase::UpToDate(1, None)));
+        assert!(can_check(&Phase::Failed("x".into())));
+        assert!(!can_check(&Phase::Checking));
+        assert!(!can_check(&Phase::Downloading("1.0.0".into(), None)));
+        assert!(!can_check(&Phase::Waiting("1.0.0".into())));
+        assert!(!can_check(&Phase::Ready("1.0.0".into())));
+        assert!(!can_check(&Phase::Off));
+    }
+
+    #[test]
+    fn failures_are_told_in_plain_words() {
+        assert_eq!(
+            short_reason("error sending request for url (https://x)"),
+            "no connection"
+        );
+        assert_eq!(
+            short_reason("Download request failed with status: 404"),
+            "the server did not answer"
+        );
+        assert_eq!(
+            short_reason("The signature could not be verified"),
+            "the update's signature is wrong"
+        );
+        let long = "q".repeat(100);
+        assert_eq!(short_reason(&long), "q".repeat(60));
     }
 }

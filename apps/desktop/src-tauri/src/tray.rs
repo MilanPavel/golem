@@ -315,6 +315,12 @@ fn build_menu(app: &AppHandle, line: &WatchLine, paused: bool) -> tauri::Result<
     let label = |id: &str, text: String, enabled: bool| {
         MenuItem::with_id(app, id, text, enabled, None::<&str>)
     };
+    if crate::updater::ready() {
+        for (id, text, enabled) in crate::updater::menu_items() {
+            menu.append(&label(id, text, enabled)?)?;
+        }
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
     let version = app.package_info().version.to_string();
     menu.append(&label(
         "version",
@@ -356,8 +362,10 @@ fn build_menu(app: &AppHandle, line: &WatchLine, paused: bool) -> tauri::Result<
     for (id, text) in crate::first_run::menu_items() {
         menu.append(&label(id, text.into(), true)?)?;
     }
-    for (id, text, enabled) in crate::updater::menu_items() {
-        menu.append(&label(id, text, enabled)?)?;
+    if !crate::updater::ready() {
+        for (id, text, enabled) in crate::updater::menu_items() {
+            menu.append(&label(id, text, enabled)?)?;
+        }
     }
     let quit = if cfg!(target_os = "windows") {
         "Exit"
