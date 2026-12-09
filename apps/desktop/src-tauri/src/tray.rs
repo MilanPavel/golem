@@ -522,7 +522,7 @@ fn build_menu(app: &AppHandle, line: &WatchLine, paused: bool) -> tauri::Result<
             .map(|(id, text)| (id.to_string(), text.to_string()))
             .collect(),
         open_at_login: open_at_login(app),
-        system: cfg!(target_os = "macos"),
+        system: crate::system::READABLE,
         windows: cfg!(target_os = "windows"),
         linux: cfg!(target_os = "linux"),
         macos: cfg!(target_os = "macos"),
