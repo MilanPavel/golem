@@ -75,6 +75,19 @@ class _Chat:
 
         await _until(done)
 
+    async def pushed_until(
+        self, session_id: str, check: Callable[[SessionSummary], bool], *, last: bool = False
+    ) -> None:
+        """Wait until a pushed summary (the newest one, with ``last``) satisfies ``check``."""
+
+        async def done() -> bool:
+            pushed = self.pushed(session_id)
+            if last:
+                return bool(pushed) and check(pushed[-1])
+            return any(check(s) for s in pushed)
+
+        await _until(done)
+
     async def finished(self, run_id: str) -> None:
         async def done() -> bool:
             run = await self.runs.get(run_id)
@@ -106,14 +119,15 @@ async def test_local_only_the_third_chat_is_queued_on_the_model_and_clears_when_
         "slot",
         "qwen3:8b",
     )
-    assert any(s.wait_reason == "slot" for s in chat.pushed(third_session))
+    # The event is stored before its summary is published, so the push can trail the stored wait.
+    await chat.pushed_until(third_session, lambda s: s.wait_reason == "slot")
 
     model.release.set()
     for run in (first, second, third):
         await chat.finished(run)
     summary = await chat.summary(third_session)
     assert (summary.wait_reason, summary.wait_line) == (None, None)
-    assert chat.pushed(third_session)[-1].wait_reason is None
+    await chat.pushed_until(third_session, lambda s: s.wait_reason is None, last=True)
 
 
 async def test_a_wait_is_pushed_once_and_a_position_change_pushes_nothing(
