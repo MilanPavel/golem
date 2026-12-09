@@ -731,7 +731,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Download the draft release
-        run: gh release download "$TAG" --pattern 'Golem-*-${{ matrix.target }}.*' --dir "$RUNNER_TEMP/release"
+        run: gh release download "$TAG" --pattern 'Golem-*-${{ matrix.target }}.*' --pattern 'Golem-*-${{ matrix.target }}-app.tar.gz*' --dir "$RUNNER_TEMP/release"
 
       - name: Check the files
         run: |
