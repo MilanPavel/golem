@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import type { ConnectionState, SessionSummary } from "@golem/client";
 
-import { DOWN_LINE, formatWatchLine, parseApproveArgs, parseStatusArgs, watchLine } from "./status-watch.ts";
-import { watchStatus, type WatchClient } from "./status-watch-run.ts";
+import { DOWN_LINE, formatWatchLine, parseApproveArgs, parseStatusArgs, routinesFact, watchLine } from "./status-watch.ts";
+import { watchStatus, type Every, type WatchClient } from "./status-watch-run.ts";
 
 const NOW = Date.parse("2026-12-05T10:00:00Z");
 
@@ -28,6 +28,7 @@ test("watchLine counts running sessions and lists what needs the user", () => {
     state: "running",
     running: 1,
     needs: [{ id: "s_b:call_1", session_id: "s_b", kind: "approval", summary: "Run git push", answerable: true }],
+    working: [{ session_id: "s_a", title: "chat s_a", since: "", routine: false }],
   });
 });
 
@@ -79,6 +80,7 @@ test("watchStatus prints only when the line changes", async () => {
     },
     watchSessions: () => Promise.resolve(),
     status: () => Promise.resolve({ state: "running" }),
+    listRoutines: () => Promise.reject(new Error("not offered")),
   } as unknown as WatchClient;
   const out: string[] = [];
   watchStatus(client, (text) => out.push(text), () => NOW);
@@ -93,4 +95,104 @@ test("watchStatus prints only when the line changes", async () => {
   assert.deepEqual(lines.map((l) => [l.daemon, l.running, l.needs.length]), [["down", 0, 0], ["up", 0, 0], ["up", 1, 0], ["up", 1, 1]]);
   stateListeners[0]?.({ status: "reconnecting", attempt: 1, delayMs: 100 });
   assert.equal((JSON.parse(out[out.length - 1] as string) as { daemon: string }).daemon, "down");
+});
+
+test("working lists up to five running sessions, newest first, and marks routine ones", () => {
+  const many = Array.from({ length: 7 }, (_, i) => ({
+    ...(session(`s_${i}`, "running") as object),
+    created_at: `2026-12-05T09:0${i}:00Z`,
+    origin: i === 6 ? "routine:digest" : "user",
+  })) as never[];
+  const line = watchLine("running", [...many, session("s_idle", "idle")], NOW);
+  assert.equal(line.running, 7);
+  assert.deepEqual(line.working?.map((w) => w.session_id), ["s_6", "s_5", "s_4", "s_3", "s_2"]);
+  assert.equal(line.working?.[0]?.routine, true);
+  assert.equal(line.working?.[1]?.routine, false);
+  assert.equal(line.working?.[0]?.since, "2026-12-05T09:06:00Z");
+});
+
+test("routinesFact picks the next two runs and says when all are paused", () => {
+  const r = (name: string, next_at: string | null, extra: object = {}) => ({ config: { name }, next_at, ...extra });
+  const fact = routinesFact([r("c", "2026-12-05T12:00:00Z"), r("a", "2026-12-05T10:30:00Z"), r("b", "2026-12-05T11:00:00Z"), r("p", "2026-12-05T10:10:00Z", { paused: true }), r("x", null)]);
+  assert.deepEqual(fact, { paused: false, next: [{ name: "a", at: "2026-12-05T10:30:00Z" }, { name: "b", at: "2026-12-05T11:00:00Z" }] });
+  assert.deepEqual(routinesFact([r("p", "2026-12-05T10:10:00Z", { paused: true })]), { paused: true, next: [] });
+  assert.deepEqual(routinesFact([]), { paused: false, next: [] });
+});
+
+function fakeClient(opts: { routines?: () => Promise<unknown>; model?: { provider: string; name: string } }) {
+  const stateListeners: ((s: ConnectionState) => void)[] = [];
+  let polls = 0;
+  let tick: () => void = () => undefined;
+  let stopped = 0;
+  const calls = { status: 0, routines: 0 };
+  const client = {
+    state: { status: "connecting" },
+    onState: (l: (s: ConnectionState) => void) => {
+      stateListeners.push(l);
+      return () => undefined;
+    },
+    onSessionSummary: () => () => undefined,
+    watchSessions: () => Promise.resolve(),
+    status: () => {
+      calls.status += 1;
+      return Promise.resolve({ state: "running", model_provider: opts.model?.provider, model_name: opts.model?.name });
+    },
+    listRoutines: () => {
+      calls.routines += 1;
+      return (opts.routines ?? (() => Promise.reject(new Error("not offered"))))();
+    },
+  } as unknown as WatchClient;
+  const every: Every = (run, ms) => {
+    assert.equal(ms, 10_000);
+    polls += 1;
+    tick = run;
+    return () => {
+      stopped += 1;
+    };
+  };
+  return { client, every, stateListeners, calls, tick: () => tick(), polls: () => polls, stopped: () => stopped };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+test("watchStatus adds the default model and routines, asks again only on the timer, prints only on change", async () => {
+  let next = "2026-12-05T10:30:00Z";
+  const fake = fakeClient({
+    model: { provider: "omlx", name: "qwen" },
+    routines: () => Promise.resolve({ routines: [{ config: { name: "digest" }, next_at: next }] }),
+  });
+  const out: string[] = [];
+  watchStatus(fake.client, (text) => out.push(text), () => NOW, fake.every);
+  fake.stateListeners[0]?.({ status: "connected" });
+  await settle();
+  const last = (): Record<string, unknown> => JSON.parse(out[out.length - 1] as string) as Record<string, unknown>;
+  assert.equal(last()["default_model"], "omlx/qwen");
+  assert.deepEqual(last()["routines"], { paused: false, next: [{ name: "digest", at: next }] });
+  assert.deepEqual(last()["working"], []);
+  const printed = out.length;
+  assert.deepEqual([fake.calls.status, fake.calls.routines, fake.polls()], [1, 1, 1]);
+  fake.tick();
+  await settle();
+  assert.equal(out.length, printed, "same facts print nothing");
+  assert.deepEqual([fake.calls.status, fake.calls.routines], [2, 2]);
+  next = "2026-12-05T11:30:00Z";
+  fake.tick();
+  await settle();
+  assert.equal(out.length, printed + 1);
+  fake.stateListeners[0]?.({ status: "reconnecting", attempt: 1, delayMs: 100 });
+  assert.equal(fake.stopped(), 1);
+  assert.deepEqual(JSON.parse(out[out.length - 1] as string), { daemon: "down", state: "", running: 0, needs: [] });
+});
+
+test("a daemon that does not offer routines or a default model leaves those fields out", async () => {
+  const fake = fakeClient({});
+  const out: string[] = [];
+  watchStatus(fake.client, (text) => out.push(text), () => NOW, fake.every);
+  fake.stateListeners[0]?.({ status: "connected" });
+  await settle();
+  const line = JSON.parse(out[out.length - 1] as string) as Record<string, unknown>;
+  assert.equal(line["daemon"], "up");
+  assert.equal("routines" in line, false);
+  assert.equal("default_model" in line, false);
+  assert.equal("models" in line, false);
 });

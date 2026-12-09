@@ -17,6 +17,8 @@ golem has commands in two places: `golem …` in your shell, and `/…` inside t
 | `golem tui` | Opens the terminal chat in this folder. On a first run it opens the setup window |
 | `golem --version` | Prints the version |
 | `golem status` | Is the daemon up? Prints its pid, version, and uptime |
+| `golem status --watch --json` | Prints one JSON line whenever something changes, and runs until stopped (the desktop app reads it). Fields: `daemon` (`up`/`down`), `state`, `running` (sessions with a run open), `needs` (what waits for you, each with the `id` that `golem approve` takes), `working` (up to 5 running sessions: `session_id`, `title`, `since`, `routine`), `default_model` (`provider/name`), and `routines` (`paused`, and `next`: the next two runs as `name` and `at`). `default_model` and `routines` are left out when the daemon does not answer them. Asked again every 10 seconds, with plain reads that load no model |
+| `golem approve <id> allow\|deny` | Answers one tool call that waits for you, with the `id` from `golem status --watch --json` |
 | `golem doctor` | Checks the whole install, and says how to fix each problem |
 | `golem install` / `uninstall` | Sets up or removes both background jobs: the service and the web page. `~/.golem` stays. [Uninstall](./uninstall.md) has the whole removal |
 | `golem daemon install` / `uninstall` | Sets up or removes the background service. `~/.golem` stays |
@@ -44,6 +46,8 @@ golem has commands in two places: `golem …` in your shell, and `/…` inside t
 | `golem data query <source> <sql>` | Runs SQL and prints an aligned table, then the row count and time. Give the SQL on stdin with `-` or no word. `--limit N` caps the rows, and `--format csv` or `json` prints only the rows, for scripts. Ctrl-C stops the query and exits 130. `golem help data` shows the same |
 | `golem auth list` | Which providers have a key |
 | `golem models` | Every model you can use or download, with size, price, and context. `--refresh` asks the providers again |
+| `golem models unload <name>` | Takes an oMLX model (`omlx/<id>`) out of memory |
+| `golem models default <ref>` | Sets the default model, the one a new chat gets |
 | `golem models score --reset <ref>` | Starts a model's score from nothing. The score is how often its tool calls were valid and how often runs stepped up from it. Usage and cost stay |
 | `golem cost` | What model calls cost: tokens and money for today and the last 7 days, the week by model, and what running locally saved. Same report as `/cost`, without the session row |
 | `golem eval routing [--days 14] [--session <id>]` | What the sessions recorded on this Mac would have cost on a frontier model, on a local model and on `auto`: cost, prompts that would not fit the window, step-ups and the largest share of a window. It also lists the five sessions where `auto` would have spent most. It is a calculation over the stored events, so it calls no model and costs nothing. Sessions from before sizes were recorded are skipped, and the report says how many. See [Replaying recorded sessions](../vision/routing.md#replaying-recorded-sessions) |
