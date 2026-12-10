@@ -468,6 +468,28 @@ def test_second_process_exits(short_home: Path) -> None:
         first.stop()
 
 
+def _spawn_launchd_job(env: dict[str, str], log_path: Path) -> subprocess.Popen[bytes]:
+    with log_path.open("wb") as handle:
+        return subprocess.Popen(
+            [sys.executable, "-m", "golem", "run"],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=handle,
+        )
+
+
+def _wait_for_log(proc: subprocess.Popen[bytes], log_path: Path, line: str) -> None:
+    """Block until the child logged ``line``: it is then at its wait, with handlers."""
+    deadline = time.monotonic() + scaled(20)
+    while time.monotonic() < deadline:
+        text = log_path.read_text(encoding="utf-8", errors="replace")
+        if line in text:
+            return
+        assert proc.poll() is None, f"exited {proc.returncode}: {text}"
+        time.sleep(0.05)
+    raise TimeoutError(f"{line!r} not logged; stderr={log_path.read_text(errors='replace')}")
+
+
 def test_launchd_job_waits_for_the_lock_then_serves(short_home: Path) -> None:
     paths = resolve_paths(short_home)
     first = ServeProcess(short_home)
@@ -476,13 +498,9 @@ def test_launchd_job_waits_for_the_lock_then_serves(short_home: Path) -> None:
     second: subprocess.Popen[bytes] | None = None
     try:
         first.wait_listening(paths.socket_path)
-        second = subprocess.Popen(
-            [sys.executable, "-m", "golem", "run"],
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        time.sleep(scaled(1.5))
+        second_log = short_home / "second.stderr"
+        second = _spawn_launchd_job(env, second_log)
+        _wait_for_log(second, second_log, "the launchd job waits for the lock")
         assert second.poll() is None
         assert not (paths.run_dir / "last-error").exists()
         first.stop()
@@ -510,13 +528,9 @@ def test_launchd_job_stops_on_sigterm_while_waiting(short_home: Path) -> None:
     second: subprocess.Popen[bytes] | None = None
     try:
         first.wait_listening(paths.socket_path)
-        second = subprocess.Popen(
-            [sys.executable, "-m", "golem", "run"],
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        time.sleep(scaled(1.5))
+        second_log = short_home / "second.stderr"
+        second = _spawn_launchd_job(env, second_log)
+        _wait_for_log(second, second_log, "the launchd job waits for the lock")
         second.terminate()
         assert second.wait(timeout=scaled(3)) == 0
     finally:
