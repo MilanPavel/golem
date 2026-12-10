@@ -251,7 +251,7 @@ test("oMLX models have Remove, which asks first, warns of a model in memory, and
   const table = await screen.findByRole("table", { name: "oMLX models" });
   await user.click(within(table).getByRole("button", { name: "Remove Qwen3 · 8B · 4-bit" }));
   const ask = await screen.findByRole("group", { name: "Remove Qwen3 · 8B · 4-bit" });
-  expect(within(ask).getByText(/It is loaded in memory, so oMLX unloads it first\./)).toBeTruthy();
+  expect(within(ask).getByText(/It is loaded in memory now\./)).toBeTruthy();
   expect(fake.raw.deleteModel).not.toHaveBeenCalled();
   await user.click(within(ask).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(fake.raw.deleteModel).toHaveBeenCalledWith("omlx/Qwen3-8B-4bit"));

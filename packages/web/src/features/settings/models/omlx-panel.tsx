@@ -176,7 +176,7 @@ export function OmlxPanel({ state, version, onDiskImage = false, listing, models
           {target === null ? null : (
             <div role="group" aria-label={`Remove ${target.label}`} className="flex flex-col gap-2 rounded-lg bg-wait-soft p-3 text-sm">
               <p>{`Remove ${target.label} from oMLX? It deletes the model's files${target.size_gb === null || target.size_gb === undefined ? "." : ` and frees ${target.size_gb} GB.`}`}</p>
-              {target.in_memory === true || target.pinned === true ? <p>{`It is ${target.pinned === true ? "pinned in" : "loaded in"} memory, so oMLX unloads it first.`}</p> : null}
+              {target.in_memory === true || target.pinned === true ? <p>{`It is ${target.pinned === true ? "pinned in" : "loaded in"} memory now.`}</p> : null}
               <span className="flex gap-2">
                 <Button
                   size="sm"
