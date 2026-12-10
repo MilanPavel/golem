@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
 import shutil
 from pathlib import Path
 from typing import Any, cast
@@ -28,10 +29,28 @@ def available() -> bool:
 def binary() -> str | None:
     """The ``omlx`` command on ``PATH``, in ``~/.omlx/bin``, or in Homebrew's folder, or None."""
     found = shutil.which("omlx")
-    if found is not None:
+    if found is not None and not _shim_target_missing(Path(found)):
         return found
     candidates = (Path.home() / ".omlx" / "bin" / "omlx", Path("/opt/homebrew/bin/omlx"))
-    return next((str(path) for path in candidates if path.exists()), None)
+    return next(
+        (str(path) for path in candidates if path.exists() and not _shim_target_missing(path)),
+        None,
+    )
+
+
+def _shim_target_missing(path: Path) -> bool:
+    """True when ``path`` is the app's shell shim and the app it ``exec``s is gone.
+
+    The shim's last line is ``exec '<app>/Contents/MacOS/omlx-cli' "$@"``. After an ejected
+    disk image that path is missing, so the command is not usable.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return False
+    last = next((line.strip() for line in reversed(lines) if line.strip()), "")
+    match = re.match(r"""exec\s+(['"])(.+?)\1""", last)
+    return match is not None and not Path(match.group(2)).exists()
 
 
 def app_installed() -> bool:
