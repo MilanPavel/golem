@@ -1417,8 +1417,7 @@ async def serve_forever() -> int:
             # Another daemon already serves. The launchd job waits for the lock instead of
             # exiting, so launchd does not restart it in a loop, and it takes over at once
             # when the other daemon stops.
-            log.info("%s; the launchd job waits for the lock", exc)
-            if not await _wait_for_lock(app):
+            if not await _wait_for_lock(app, exc):
                 return 0
     except SocketPathTooLong as exc:
         return _refuse_start(paths, exc, describe_socket_path_too_long(exc.path))
@@ -1427,11 +1426,13 @@ async def serve_forever() -> int:
     return 0
 
 
-async def _wait_for_lock(app: DaemonApp) -> bool:
+async def _wait_for_lock(app: DaemonApp, held: DaemonAlreadyRunning) -> bool:
     """Serve once the lock is free. False when SIGTERM or SIGINT came first."""
     loop = asyncio.get_running_loop()
     stop = asyncio.Event()
     installed = _install_signals(loop, stop.set)
+    # Logged after the handlers are in place, so the line tells a test it can send SIGTERM.
+    log.info("%s; the launchd job waits for the lock", held)
     try:
         while not stop.is_set():
             with contextlib.suppress(asyncio.TimeoutError):
