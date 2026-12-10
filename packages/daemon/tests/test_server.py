@@ -9,8 +9,8 @@ import os
 import signal
 import stat
 import subprocess
-import time
 import sys
+import time
 from collections.abc import AsyncIterator, Callable, Mapping
 from pathlib import Path
 from typing import Any, cast
