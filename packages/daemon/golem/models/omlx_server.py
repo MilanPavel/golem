@@ -13,6 +13,7 @@ import asyncio
 import contextlib
 import logging
 import signal
+import socket
 import subprocess
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
@@ -91,12 +92,25 @@ async def _spawn(command: list[str], log_file: Path) -> Process:
         )
 
 
+def _socket_answers(path: Path) -> bool:
+    """True when something listens on the unix socket. A file left by a quit app does not."""
+    if not path.exists():
+        return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(0.5)
+            sock.connect(str(path))
+    except OSError:
+        return False
+    return True
+
+
 def app_running() -> bool:
     """True when the oMLX menu bar app is running. It runs its own server, so golem starts none.
 
-    Its control socket exists, or a process runs from ``oMLX.app``.
+    Its control socket accepts a connection, or a process runs from ``oMLX.app``.
     """
-    if omlx.app_socket().exists():
+    if _socket_answers(omlx.app_socket()):
         return True
     try:
         result = subprocess.run(
