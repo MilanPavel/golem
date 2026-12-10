@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ListedModel, ModelListResult } from "../../../store/models.ts";
 import type { PullsSnapshot } from "../../../store/pulls.ts";
 import { Button } from "../../../ui/button.tsx";
@@ -22,6 +23,8 @@ export type OmlxPanelProps = {
   error: string | null;
   onStar: (model: ListedModel) => void;
   onMakeDefault: (model: ListedModel) => void;
+  /** Deletes the model's files. */
+  onRemove: (model: ListedModel) => void;
   onSettings: () => void;
   /** Opens Get models for oMLX. */
   onGetModels: () => void;
@@ -79,7 +82,8 @@ function EngineLine({ engine }: { engine: EngineActions }) {
  * and running, started by golem or by the oMLX app, with its models. What it says of memory and pins is
  * the models table of step 18.14.7; here the models are the ones `model.list` has, with their stars.
  */
-export function OmlxPanel({ state, version, onDiskImage = false, listing, models, pulls, engine, busy, error, onStar, onMakeDefault, onSettings, onGetModels, memory }: OmlxPanelProps) {
+export function OmlxPanel({ state, version, onDiskImage = false, listing, models, pulls, engine, busy, error, onStar, onMakeDefault, onRemove, onSettings, onGetModels, memory }: OmlxPanelProps) {
+  const [removing, setRemoving] = useState<string | null>(null);
   const working = engine.state.running !== null;
   const installing = engine.state.running === "install";
   if (state === null || state === "unavailable") {
@@ -125,6 +129,7 @@ export function OmlxPanel({ state, version, onDiskImage = false, listing, models
     );
   }
   const defaultName = listing?.default ?? null;
+  const target = models.find((model) => model.ref === removing) ?? null;
   const ready = models.filter((model) => model.status !== "pulling");
   const loaded = ready.filter((model) => model.in_memory === true);
   const inMemory = loaded.length;
@@ -162,7 +167,39 @@ export function OmlxPanel({ state, version, onDiskImage = false, listing, models
         </p>
       ) : (
         <>
-          <ModelTable label="oMLX models" models={models} defaultName={defaultName} pulls={pulls} busy={busy} onStar={onStar} onMakeDefault={onMakeDefault} memory={memory} />
+          <ModelTable label="oMLX models" models={models} defaultName={defaultName} pulls={pulls} busy={busy} onStar={onStar} onMakeDefault={onMakeDefault}
+            onRemove={(model) => {
+              setRemoving(model.ref);
+            }}
+            memory={memory}
+          />
+          {target === null ? null : (
+            <div role="group" aria-label={`Remove ${target.label}`} className="flex flex-col gap-2 rounded-lg bg-wait-soft p-3 text-sm">
+              <p>{`Remove ${target.label} from oMLX? It deletes the model's files${target.size_gb === null || target.size_gb === undefined ? "." : ` and frees ${target.size_gb} GB.`}`}</p>
+              {target.in_memory === true || target.pinned === true ? <p>{`It is ${target.pinned === true ? "pinned in" : "loaded in"} memory now.`}</p> : null}
+              <span className="flex gap-2">
+                <Button
+                  size="sm"
+                  kind="danger"
+                  disabled={busy}
+                  onClick={() => {
+                    onRemove(target);
+                    setRemoving(null);
+                  }}
+                >
+                  Remove
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setRemoving(null);
+                  }}
+                >
+                  Keep it
+                </Button>
+              </span>
+            </div>
+          )}
           {ramGb === null ? null : <p className="text-sm text-faint">{`Memory ${usedGb} of ${ramGb} GB in use by oMLX models`}</p>}
         </>
       )}

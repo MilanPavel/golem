@@ -186,6 +186,9 @@ export function ModelsView({ listing, keys, ollama, pulls, setup, omlx = NO_ENGI
           error={error}
           onStar={onStar}
           onMakeDefault={onMakeDefault}
+          onRemove={(model) => {
+            void run(() => actions.remove(model.ref), "Could not remove the model.");
+          }}
           onSettings={() => {
             setSheet("omlx");
           }}

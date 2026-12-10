@@ -245,6 +245,18 @@ test("an oMLX app that runs from a disk image says to move it to Applications", 
   expect(await screen.findByText(/Move it to Applications: it stops working when the disk image is ejected/)).toBeTruthy();
 });
 
+test("oMLX models have Remove, which asks first, warns of a model in memory, and deletes the ref", async () => {
+  const { fake, user } = mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("running"));
+  await user.click(await screen.findByRole("button", { name: "oMLX, 2 of 4 starred" }));
+  const table = await screen.findByRole("table", { name: "oMLX models" });
+  await user.click(within(table).getByRole("button", { name: "Remove Qwen3 · 8B · 4-bit" }));
+  const ask = await screen.findByRole("group", { name: "Remove Qwen3 · 8B · 4-bit" });
+  expect(within(ask).getByText(/It is loaded in memory now\./)).toBeTruthy();
+  expect(fake.raw.deleteModel).not.toHaveBeenCalled();
+  await user.click(within(ask).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(fake.raw.deleteModel).toHaveBeenCalledWith("omlx/Qwen3-8B-4bit"));
+});
+
 test("oMLX stopped starts with Start oMLX, and shows the daemon's refusal in the page", async () => {
   const { fake, user } = mount("/settings/models", KEYS, OLLAMA_VALUES, withOmlx("stopped", []));
   fake.raw.startEngine.mockRejectedValue(new Error("oMLX is not set up from golem yet."));
