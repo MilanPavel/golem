@@ -9,6 +9,7 @@ import os
 import signal
 import stat
 import subprocess
+import time
 import sys
 from collections.abc import AsyncIterator, Callable, Mapping
 from pathlib import Path
@@ -467,24 +468,60 @@ def test_second_process_exits(short_home: Path) -> None:
         first.stop()
 
 
-def test_launchd_job_exits_clean_when_the_lock_is_held(short_home: Path) -> None:
+def test_launchd_job_waits_for_the_lock_then_serves(short_home: Path) -> None:
     paths = resolve_paths(short_home)
     first = ServeProcess(short_home)
+    env = serve_env(short_home)
+    env["XPC_SERVICE_NAME"] = "dev.golem.daemon"
+    second: subprocess.Popen[bytes] | None = None
     try:
         first.wait_listening(paths.socket_path)
-        env = serve_env(short_home)
-        env["XPC_SERVICE_NAME"] = "dev.golem.daemon"
-        second = subprocess.run(
+        second = subprocess.Popen(
             [sys.executable, "-m", "golem", "run"],
             env=env,
-            capture_output=True,
-            text=True,
-            timeout=scaled(10),
-            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
-        assert second.returncode == 0
+        time.sleep(scaled(1.5))
+        assert second.poll() is None
         assert not (paths.run_dir / "last-error").exists()
+        first.stop()
+        deadline = time.monotonic() + scaled(20)
+        while time.monotonic() < deadline and second.poll() is None:
+            if paths.socket_path.exists() and f"{second.pid}" in paths.pid_file.read_text():
+                break
+            time.sleep(0.2)
+        assert second.poll() is None
+        assert paths.pid_file.read_text().strip() == str(second.pid)
+        time.sleep(scaled(3))  # the daemon installs its signal handlers after it binds
+        second.terminate()
+        assert second.wait(timeout=scaled(10)) == 0
     finally:
+        if second is not None and second.poll() is None:
+            second.kill()
+        first.stop()
+
+
+def test_launchd_job_stops_on_sigterm_while_waiting(short_home: Path) -> None:
+    paths = resolve_paths(short_home)
+    first = ServeProcess(short_home)
+    env = serve_env(short_home)
+    env["XPC_SERVICE_NAME"] = "dev.golem.daemon"
+    second: subprocess.Popen[bytes] | None = None
+    try:
+        first.wait_listening(paths.socket_path)
+        second = subprocess.Popen(
+            [sys.executable, "-m", "golem", "run"],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(scaled(1.5))
+        second.terminate()
+        assert second.wait(timeout=scaled(3)) == 0
+    finally:
+        if second is not None and second.poll() is None:
+            second.kill()
         first.stop()
 
 

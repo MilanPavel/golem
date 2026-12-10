@@ -18,7 +18,7 @@ def test_plist_payload(tmp_path: Path) -> None:
     assert payload["Label"] == "dev.golem.daemon"
     assert payload["ProgramArguments"] == program
     assert payload["RunAtLoad"] is True
-    assert payload["KeepAlive"] == {"SuccessfulExit": False}
+    assert payload["KeepAlive"] is True
     assert payload["ThrottleInterval"] == 2
     assert payload["WorkingDirectory"] == str(Path.home())
     assert payload["EnvironmentVariables"] == {"GOLEM_HOME": str(paths.home)}

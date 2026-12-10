@@ -89,7 +89,7 @@ def plist_payload(paths: GolemPaths, program: list[str]) -> dict[str, Any]:
         "Label": LABEL,
         "ProgramArguments": program,
         "RunAtLoad": True,
-        "KeepAlive": {"SuccessfulExit": False},
+        "KeepAlive": True,
         "ThrottleInterval": 2,
         "WorkingDirectory": str(Path.home()),
         "EnvironmentVariables": {"GOLEM_HOME": str(paths.home)},

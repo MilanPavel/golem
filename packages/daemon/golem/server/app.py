@@ -1384,6 +1384,9 @@ def _retrieve(task: asyncio.Task[None]) -> None:
 LAUNCHD_JOB_ENV = "XPC_SERVICE_NAME"
 """The variable launchd sets to the label of the job it runs."""
 
+LOCK_RETRY_SECONDS = 5.0
+"""How often a launchd job that found the lock held tries again."""
+
 
 async def serve_forever() -> int:
     """Run the daemon until SIGTERM or SIGINT. Returns a process exit code."""
@@ -1406,19 +1409,47 @@ async def serve_forever() -> int:
         bundled_agents=bundled_agents_dir(),
     )
     try:
-        await app.serve()
-    except DaemonAlreadyRunning as exc:
-        if os.environ.get(LAUNCHD_JOB_ENV) == LAUNCHD_LABEL:
-            # Another daemon already serves, so launchd's job has nothing to do. A clean exit
-            # ends the job instead of restarting it every few seconds (KeepAlive.SuccessfulExit).
-            log.info("%s; the launchd job exits", exc)
-            return 0
-        return _refuse_start(paths, exc, describe_lock_held(exc))
+        try:
+            await app.serve()
+        except DaemonAlreadyRunning as exc:
+            if os.environ.get(LAUNCHD_JOB_ENV) != LAUNCHD_LABEL:
+                return _refuse_start(paths, exc, describe_lock_held(exc))
+            # Another daemon already serves. The launchd job waits for the lock instead of
+            # exiting, so launchd does not restart it in a loop, and it takes over at once
+            # when the other daemon stops.
+            log.info("%s; the launchd job waits for the lock", exc)
+            if not await _wait_for_lock(app):
+                return 0
     except SocketPathTooLong as exc:
         return _refuse_start(paths, exc, describe_socket_path_too_long(exc.path))
     except DatabaseTooNewError as exc:
         return _refuse_start(paths, exc, describe_database_too_new(exc))
     return 0
+
+
+async def _wait_for_lock(app: DaemonApp) -> bool:
+    """Serve once the lock is free. False when SIGTERM or SIGINT came first."""
+    loop = asyncio.get_running_loop()
+    stop = asyncio.Event()
+    installed = _install_signals(loop, stop.set)
+    try:
+        while not stop.is_set():
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(stop.wait(), LOCK_RETRY_SECONDS)
+            if stop.is_set():
+                break
+            try:
+                for sig in installed:
+                    loop.remove_signal_handler(sig)
+                installed = []
+                await app.serve()
+                return True
+            except DaemonAlreadyRunning:
+                installed = _install_signals(loop, stop.set)
+    finally:
+        for sig in installed:
+            loop.remove_signal_handler(sig)
+    return False
 
 
 def _refuse_start(paths: GolemPaths, exc: Exception, why: tuple[str, str]) -> int:
