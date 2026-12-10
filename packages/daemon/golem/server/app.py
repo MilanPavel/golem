@@ -41,6 +41,7 @@ from golem.graphs.estimate import TokenRatios
 from golem.graphs.instructions_prompt import instructions_section
 from golem.graphs.prompt import PLAN, SystemPrompt
 from golem.graphs.summarise import Summariser
+from golem.launchd import LABEL as LAUNCHD_LABEL
 from golem.lock import DaemonAlreadyRunning, DaemonLock
 from golem.logging import LOG_FORMAT_ENV, configure_logging
 from golem.mcp import McpSupervisor
@@ -1380,6 +1381,10 @@ def _retrieve(task: asyncio.Task[None]) -> None:
         log.debug("close failed", exc_info=exc)
 
 
+LAUNCHD_JOB_ENV = "XPC_SERVICE_NAME"
+"""The variable launchd sets to the label of the job it runs."""
+
+
 async def serve_forever() -> int:
     """Run the daemon until SIGTERM or SIGINT. Returns a process exit code."""
     paths = resolve_paths()
@@ -1403,6 +1408,11 @@ async def serve_forever() -> int:
     try:
         await app.serve()
     except DaemonAlreadyRunning as exc:
+        if os.environ.get(LAUNCHD_JOB_ENV) == LAUNCHD_LABEL:
+            # Another daemon already serves, so launchd's job has nothing to do. A clean exit
+            # ends the job instead of restarting it every few seconds (KeepAlive.SuccessfulExit).
+            log.info("%s; the launchd job exits", exc)
+            return 0
         return _refuse_start(paths, exc, describe_lock_held(exc))
     except SocketPathTooLong as exc:
         return _refuse_start(paths, exc, describe_socket_path_too_long(exc.path))

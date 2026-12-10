@@ -9,13 +9,14 @@ import os
 import signal
 import stat
 import subprocess
+import sys
 from collections.abc import AsyncIterator, Callable, Mapping
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 from pydantic import BaseModel, ConfigDict
-from support import ServeProcess
+from support import ServeProcess, serve_env
 from timeouts import scaled
 
 from golem import __version__
@@ -463,6 +464,27 @@ def test_second_process_exits(short_home: Path) -> None:
     finally:
         if second is not None:
             second.stop()
+        first.stop()
+
+
+def test_launchd_job_exits_clean_when_the_lock_is_held(short_home: Path) -> None:
+    paths = resolve_paths(short_home)
+    first = ServeProcess(short_home)
+    try:
+        first.wait_listening(paths.socket_path)
+        env = serve_env(short_home)
+        env["XPC_SERVICE_NAME"] = "dev.golem.daemon"
+        second = subprocess.run(
+            [sys.executable, "-m", "golem", "run"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=scaled(10),
+            check=False,
+        )
+        assert second.returncode == 0
+        assert not (paths.run_dir / "last-error").exists()
+    finally:
         first.stop()
 
 
