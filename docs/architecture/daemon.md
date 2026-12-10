@@ -60,7 +60,7 @@ golem takes the fourth way: one daemon per user, behind a Unix socket, started b
 - **One process.** `golem-daemon run` in a release, or `python -m golem run` in a checkout. Every session, run, model call, tool, and MCP server lives in it, as asyncio tasks on one event loop.
 - **One socket.** Clients connect to `~/.golem/run/golem.sock`. Its mode is `0600`, so only your user can open it, and that permission is the login. No network port is opened.
 - **One lock.** A `flock` on `run/golem.pid` decides which daemon owns the socket ([ADR-004](../adr/004-pid-lock.md)).
-- **One owner of its life.** launchd starts it at login, and again 2 seconds after it exits (`KeepAlive`, `ThrottleInterval 2`). The first time `golem tui` finds no daemon and no launch agent, the setup window asks whether to install one, or to run a daemon only while the window is open ([ADR-036](../adr/036-setup-window-asks-for-the-service.md)).
+- **One owner of its life.** launchd starts it at login, and again 2 seconds after it exits (`KeepAlive`, `ThrottleInterval 2`). A launchd job that finds the lock held by another daemon waits and retries every 5 seconds instead of exiting. The first time `golem tui` finds no daemon and no launch agent, the setup window asks whether to install one, or to run a daemon only while the window is open ([ADR-036](../adr/036-setup-window-asks-for-the-service.md)).
 - **Clients only attach.** The `golem` command, one bun binary, is the web UI, the TUI (`golem tui`), and `golem status` ([ADR-019](../adr/019-single-binary.md)). None of them holds the chat. A browser reaches the daemon only through the gateway in `golem` ([ADR-028](../adr/028-web-gateway.md)).
 
 The start, in the order it runs:

@@ -41,6 +41,7 @@ from golem.graphs.estimate import TokenRatios
 from golem.graphs.instructions_prompt import instructions_section
 from golem.graphs.prompt import PLAN, SystemPrompt
 from golem.graphs.summarise import Summariser
+from golem.launchd import LABEL as LAUNCHD_LABEL
 from golem.lock import DaemonAlreadyRunning, DaemonLock
 from golem.logging import LOG_FORMAT_ENV, configure_logging
 from golem.mcp import McpSupervisor
@@ -1380,6 +1381,13 @@ def _retrieve(task: asyncio.Task[None]) -> None:
         log.debug("close failed", exc_info=exc)
 
 
+LAUNCHD_JOB_ENV = "XPC_SERVICE_NAME"
+"""The variable launchd sets to the label of the job it runs."""
+
+LOCK_RETRY_SECONDS = 5.0
+"""How often a launchd job that found the lock held tries again."""
+
+
 async def serve_forever() -> int:
     """Run the daemon until SIGTERM or SIGINT. Returns a process exit code."""
     paths = resolve_paths()
@@ -1401,14 +1409,48 @@ async def serve_forever() -> int:
         bundled_agents=bundled_agents_dir(),
     )
     try:
-        await app.serve()
-    except DaemonAlreadyRunning as exc:
-        return _refuse_start(paths, exc, describe_lock_held(exc))
+        try:
+            await app.serve()
+        except DaemonAlreadyRunning as exc:
+            if os.environ.get(LAUNCHD_JOB_ENV) != LAUNCHD_LABEL:
+                return _refuse_start(paths, exc, describe_lock_held(exc))
+            # Another daemon already serves. The launchd job waits for the lock instead of
+            # exiting, so launchd does not restart it in a loop, and it takes over at once
+            # when the other daemon stops.
+            if not await _wait_for_lock(app, exc):
+                return 0
     except SocketPathTooLong as exc:
         return _refuse_start(paths, exc, describe_socket_path_too_long(exc.path))
     except DatabaseTooNewError as exc:
         return _refuse_start(paths, exc, describe_database_too_new(exc))
     return 0
+
+
+async def _wait_for_lock(app: DaemonApp, held: DaemonAlreadyRunning) -> bool:
+    """Serve once the lock is free. False when SIGTERM or SIGINT came first."""
+    loop = asyncio.get_running_loop()
+    stop = asyncio.Event()
+    installed = _install_signals(loop, stop.set)
+    # Logged after the handlers are in place, so the line tells a test it can send SIGTERM.
+    log.info("%s; the launchd job waits for the lock", held)
+    try:
+        while not stop.is_set():
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(stop.wait(), LOCK_RETRY_SECONDS)
+            if stop.is_set():
+                break
+            try:
+                for sig in installed:
+                    loop.remove_signal_handler(sig)
+                installed = []
+                await app.serve()
+                return True
+            except DaemonAlreadyRunning:
+                installed = _install_signals(loop, stop.set)
+    finally:
+        for sig in installed:
+            loop.remove_signal_handler(sig)
+    return False
 
 
 def _refuse_start(paths: GolemPaths, exc: Exception, why: tuple[str, str]) -> int:

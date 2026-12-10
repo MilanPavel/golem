@@ -168,11 +168,47 @@ fn status(golem: State<Golem>) -> Option<Status> {
     golem.status.lock().unwrap().clone()
 }
 
-/// "Start golem": `golem-daemon serve` as a child, only while the app is open. Then the page again.
+/// Asks launchd to start the installed launch agent. True once the daemon answers.
+/// False when there is no plist, launchd refuses, or nothing answers in 10 seconds.
+#[cfg(target_os = "macos")]
+fn kickstart_agent(app: &AppHandle) -> bool {
+    let Some(home) = std::env::var_os("HOME") else {
+        return false;
+    };
+    let plist = PathBuf::from(home).join("Library/LaunchAgents/dev.golem.daemon.plist");
+    // SAFETY: getuid has no arguments and cannot fail.
+    let target = format!("gui/{}/dev.golem.daemon", unsafe { libc::getuid() });
+    let started = plist.is_file()
+        && Command::new("launchctl")
+            .args(["kickstart", &target])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+    if !started {
+        return false;
+    }
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(500));
+        if let Ok(url) = connect(app) {
+            load(app, url);
+            return true;
+        }
+    }
+    false
+}
+
+/// "Start golem": the launch agent when it is installed, else `golem-daemon serve` as a child,
+/// only while the app is open. Then the page again.
 #[tauri::command]
 fn start_golem(app: AppHandle) {
     std::thread::spawn(move || {
         set_status(&app, "starting", "");
+        // A second daemon next to the agent's would only fight it for the lock.
+        #[cfg(target_os = "macos")]
+        if kickstart_agent(&app) {
+            return;
+        }
         let daemon = Command::new(tree(&app).join("libexec/golem-daemon/golem-daemon"))
             .arg("serve")
             .stdin(Stdio::null())

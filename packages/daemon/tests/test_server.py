@@ -9,13 +9,15 @@ import os
 import signal
 import stat
 import subprocess
+import sys
+import time
 from collections.abc import AsyncIterator, Callable, Mapping
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 from pydantic import BaseModel, ConfigDict
-from support import ServeProcess
+from support import ServeProcess, serve_env
 from timeouts import scaled
 
 from golem import __version__
@@ -463,6 +465,77 @@ def test_second_process_exits(short_home: Path) -> None:
     finally:
         if second is not None:
             second.stop()
+        first.stop()
+
+
+def _spawn_launchd_job(env: dict[str, str], log_path: Path) -> subprocess.Popen[bytes]:
+    with log_path.open("wb") as handle:
+        return subprocess.Popen(
+            [sys.executable, "-m", "golem", "run"],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=handle,
+        )
+
+
+def _wait_for_log(proc: subprocess.Popen[bytes], log_path: Path, line: str) -> None:
+    """Block until the child logged ``line``: it is then at its wait, with handlers."""
+    deadline = time.monotonic() + scaled(20)
+    while time.monotonic() < deadline:
+        text = log_path.read_text(encoding="utf-8", errors="replace")
+        if line in text:
+            return
+        assert proc.poll() is None, f"exited {proc.returncode}: {text}"
+        time.sleep(0.05)
+    raise TimeoutError(f"{line!r} not logged; stderr={log_path.read_text(errors='replace')}")
+
+
+def test_launchd_job_waits_for_the_lock_then_serves(short_home: Path) -> None:
+    paths = resolve_paths(short_home)
+    first = ServeProcess(short_home)
+    env = serve_env(short_home)
+    env["XPC_SERVICE_NAME"] = "dev.golem.daemon"
+    second: subprocess.Popen[bytes] | None = None
+    try:
+        first.wait_listening(paths.socket_path)
+        second_log = short_home / "second.stderr"
+        second = _spawn_launchd_job(env, second_log)
+        _wait_for_log(second, second_log, "the launchd job waits for the lock")
+        assert second.poll() is None
+        assert not (paths.run_dir / "last-error").exists()
+        first.stop()
+        deadline = time.monotonic() + scaled(20)
+        while time.monotonic() < deadline and second.poll() is None:
+            if paths.socket_path.exists() and f"{second.pid}" in paths.pid_file.read_text():
+                break
+            time.sleep(0.2)
+        assert second.poll() is None
+        assert paths.pid_file.read_text().strip() == str(second.pid)
+        time.sleep(scaled(3))  # the daemon installs its signal handlers after it binds
+        second.terminate()
+        assert second.wait(timeout=scaled(10)) == 0
+    finally:
+        if second is not None and second.poll() is None:
+            second.kill()
+        first.stop()
+
+
+def test_launchd_job_stops_on_sigterm_while_waiting(short_home: Path) -> None:
+    paths = resolve_paths(short_home)
+    first = ServeProcess(short_home)
+    env = serve_env(short_home)
+    env["XPC_SERVICE_NAME"] = "dev.golem.daemon"
+    second: subprocess.Popen[bytes] | None = None
+    try:
+        first.wait_listening(paths.socket_path)
+        second_log = short_home / "second.stderr"
+        second = _spawn_launchd_job(env, second_log)
+        _wait_for_log(second, second_log, "the launchd job waits for the lock")
+        second.terminate()
+        assert second.wait(timeout=scaled(3)) == 0
+    finally:
+        if second is not None and second.poll() is None:
+            second.kill()
         first.stop()
 
 
