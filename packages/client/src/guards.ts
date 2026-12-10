@@ -77,6 +77,7 @@ import type { EvalsResumeResult } from "../../protocol/gen/evals-resume-result.t
 import type { EvalsStartResult } from "../../protocol/gen/evals-start-result.ts";
 import type { EvalsStopResult } from "../../protocol/gen/evals-stop-result.ts";
 import type { MemoryChanged } from "../../protocol/gen/memory-changed.ts";
+import type { ProvidersChanged } from "../../protocol/gen/providers-changed.ts";
 import type { DataAddResult } from "../../protocol/gen/data-add-result.ts";
 import type { DataChanged } from "../../protocol/gen/data-changed.ts";
 import type { DataExportResult } from "../../protocol/gen/data-export-result.ts";
@@ -800,6 +801,10 @@ export function isMemoryChanged(value: unknown): value is MemoryChanged {
     typeof value["scope"] === "string" &&
     MEMORY_SCOPES.includes(value["scope"])
   );
+}
+
+export function isProvidersChanged(value: unknown): value is ProvidersChanged {
+  return isRecord(value) && typeof value["provider"] === "string" && value["provider"] !== "";
 }
 
 export function isSessionSetSkillsResult(value: unknown): value is SessionSetSkillsResult {

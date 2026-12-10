@@ -4187,6 +4187,14 @@ class MemoryChanged(BaseModel):
     folder: str | None = None
 
 
+class ProvidersChanged(BaseModel):
+    """A hosted provider's key was stored or removed. Read the model list and the setup again."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    provider: str = Field(min_length=1)
+
+
 class McpListParams(BaseModel):
     """``mcp.list``. The user's MCP servers and their state.
 
@@ -9602,6 +9610,7 @@ __all__ = [
     "PolicyEditResult",
     "PolicyRemoveParams",
     "PolicyUpdateParams",
+    "ProvidersChanged",
     "RelayDevice",
     "RelayDhParams",
     "RelayDhResult",

@@ -8,6 +8,7 @@ const KEYS = [
   ["mcp.list"],
   ["mcp.tools", "fs"],
   ["model.list"],
+  ["auth.list"],
   ["setup.status"],
   ["session.inspect", "a"],
   ["session.inspect", "b"],
@@ -54,6 +55,12 @@ test("a local model server changing state marks model.list and setup.status", ()
   const { fake, stale } = setup();
   fake.emitModelServer({ base_url: "http://localhost:11434", provider: "ollama", state: "stopped" });
   expect(stale()).toEqual(["model.list", "setup.status"]);
+});
+
+test("a key stored or removed marks model.list, auth.list and setup.status", () => {
+  const { fake, stale } = setup();
+  fake.emitProviders({ provider: "anthropic" });
+  expect(stale()).toEqual(["model.list", "auth.list", "setup.status"]);
 });
 
 test("session.updated and a summary mark only that session's inspect", () => {

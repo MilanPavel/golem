@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "A hosted provider's key was stored or removed. Read the model list and the setup again.",
+  "properties": {
+    "provider": {
+      "minLength": 1,
+      "title": "Provider",
+      "type": "string"
+    }
+  },
+  "required": [
+    "provider"
+  ],
+  "title": "ProvidersChanged",
+  "type": "object"
+}

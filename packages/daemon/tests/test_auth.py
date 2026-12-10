@@ -51,6 +51,10 @@ async def test_a_key_is_stored_listed_and_removed(
         again = rpc_result(await client.call("auth.remove", {"provider": "anthropic"}))
         assert again["removed"] is False
         assert store.keys == {}
+        await client.take_events()
+        heard = [n["params"] for n in client.notices if n.get("method") == "providers.changed"]
+        # The second remove found no key, so it announces nothing.
+        assert heard == [{"provider": "anthropic"}, {"provider": "anthropic"}]
     finally:
         await client.close()
         await stop_daemon(app, task)

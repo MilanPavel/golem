@@ -5,7 +5,7 @@ import { foldWorkflowNotice, liveStatusKey } from "./workflow-live.ts";
 
 export type QueryWiringClient = Pick<
   GolemClient,
-  "state" | "onState" | "onEvent" | "onSessionSummary" | "onSkillsChanged" | "onAgentsChanged" | "onMemoryChanged" | "onDevicesChanged" | "onRoutinesChanged" | "onWorkflowEvent" | "onDataChanged" | "onMcpStatus" | "onPull" | "onModelServer"
+  "state" | "onState" | "onEvent" | "onSessionSummary" | "onSkillsChanged" | "onAgentsChanged" | "onMemoryChanged" | "onDevicesChanged" | "onRoutinesChanged" | "onWorkflowEvent" | "onDataChanged" | "onMcpStatus" | "onPull" | "onModelServer" | "onProvidersChanged"
 >;
 
 /** Answers stay fresh until a pushed event says otherwise. Keys are `[method, ...params]`. */
@@ -99,6 +99,12 @@ export function keepQueriesHonest(client: QueryWiringClient, queryClient: QueryC
         stale("model.list");
         stale("setup.status");
       }
+    }),
+    client.onProvidersChanged(() => {
+      // A key stored or removed in a terminal changes which models are on offer. The prefix covers the "all" key too.
+      stale("model.list");
+      stale("auth.list");
+      stale("setup.status");
     }),
     client.onModelServer(() => {
       stale("model.list");

@@ -1,4 +1,4 @@
-import { ASK_CANCELLED, OLLAMA_FAILED, RpcError, SESSION_BUSY, type ChatEvent, type ConnectionState, type OllamaInstallUpdate, type RuntimeInstallUpdate, type McpServerLog, type McpLoginDone, type ModelServerStatus, type MemoryChanged, type DevicePairChanged, type PullUpdate, type EvalUpdate, type SessionSummary, type WorkflowNotice, type WorkflowProposeProgressEvent, type DataChanged } from "@golem/client";
+import { ASK_CANCELLED, OLLAMA_FAILED, RpcError, SESSION_BUSY, type ChatEvent, type ConnectionState, type OllamaInstallUpdate, type RuntimeInstallUpdate, type McpServerLog, type McpLoginDone, type ModelServerStatus, type MemoryChanged, type ProvidersChanged, type DevicePairChanged, type PullUpdate, type EvalUpdate, type SessionSummary, type WorkflowNotice, type WorkflowProposeProgressEvent, type DataChanged } from "@golem/client";
 import { vi } from "vitest";
 import type { ModelListResult } from "./models.ts";
 import type { PageClient } from "./page.ts";
@@ -83,6 +83,7 @@ export function fakeClient() {
   const skills = listeners<string | null>();
   const agents = listeners<string | null>();
   const memory = listeners<MemoryChanged>();
+  const providers = listeners<ProvidersChanged>();
   const devices = listeners<void>();
   const pairs = listeners<DevicePairChanged>();
   const routines = listeners<"changed" | "fired" | "finished">();
@@ -117,6 +118,7 @@ export function fakeClient() {
     copyAgent: vi.fn<PageClient["copyAgent"]>(async (name) => ({ name, description: "", origin: "user", wish: "cheapest" })),
     deleteAgent: vi.fn<PageClient["deleteAgent"]>(async () => ({ agent: null })),
     onMemoryChanged: memory.on,
+    onProvidersChanged: providers.on,
     listMemories: vi.fn<PageClient["listMemories"]>(async () => ({ items: [], total: 0, counts: {}, settings: {} })),
     updateMemory: vi.fn<PageClient["updateMemory"]>(async () => ({}) as never),
     deleteMemories: vi.fn<PageClient["deleteMemories"]>(async (ids) => ({ deleted: ids, missing: [] })),
@@ -392,6 +394,7 @@ export function fakeClient() {
     emitAskProgress: asks.emit,
     emitSummary: summaries.emit,
     emitMemory: memory.emit,
+    emitProviders: providers.emit,
     emitDevices: () => {
       devices.emit();
     },

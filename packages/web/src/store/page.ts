@@ -62,6 +62,7 @@ export type PageClient = Pick<
   | "evalsDataPin"
   | "onEval"
   | "onMemoryChanged"
+  | "onProvidersChanged"
   | "onDevicesChanged"
   | "onDevicePairChanged"
   | "deviceList"
