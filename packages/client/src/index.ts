@@ -82,6 +82,7 @@ export type { DeviceRevokeResult } from "../../protocol/gen/device-revoke-result
 export type { DeviceRule } from "../../protocol/gen/device-rule.ts";
 export type { PairingDevice } from "../../protocol/gen/pairing-device.ts";
 export type { MemoryChanged } from "../../protocol/gen/memory-changed.ts";
+export type { ProvidersChanged } from "../../protocol/gen/providers-changed.ts";
 export type { DataAddParams } from "../../protocol/gen/data-add-params.ts";
 export type { DataAddResult } from "../../protocol/gen/data-add-result.ts";
 export type { DataChanged } from "../../protocol/gen/data-changed.ts";

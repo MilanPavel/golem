@@ -23425,6 +23425,58 @@ public struct PromptSectionInfo: Codable {
     }
 }
 
+/// Server → every connection: a hosted provider's key was stored or removed. Not stored.
+// MARK: - ProvidersChangedNotification
+public struct ProvidersChangedNotification: Codable {
+    public let jsonrpc: Jsonrpc?
+    public let method: ProvidersChangedNotificationMethod?
+    public let params: ProvidersChangedNotificationParams
+
+    public enum CodingKeys: String, CodingKey {
+        case jsonrpc = "jsonrpc"
+        case method = "method"
+        case params = "params"
+    }
+
+    public init(jsonrpc: Jsonrpc?, method: ProvidersChangedNotificationMethod?, params: ProvidersChangedNotificationParams) {
+        self.jsonrpc = jsonrpc
+        self.method = method
+        self.params = params
+    }
+}
+
+public enum ProvidersChangedNotificationMethod: String, Codable {
+    case providersChanged = "providers.changed"
+}
+
+/// A hosted provider's key was stored or removed. Read the model list and the setup again.
+// MARK: - ProvidersChangedNotificationParams
+public struct ProvidersChangedNotificationParams: Codable {
+    public let provider: String
+
+    public enum CodingKeys: String, CodingKey {
+        case provider = "provider"
+    }
+
+    public init(provider: String) {
+        self.provider = provider
+    }
+}
+
+/// A hosted provider's key was stored or removed. Read the model list and the setup again.
+// MARK: - ProvidersChanged
+public struct ProvidersChanged: Codable {
+    public let provider: String
+
+    public enum CodingKeys: String, CodingKey {
+        case provider = "provider"
+    }
+
+    public init(provider: String) {
+        self.provider = provider
+    }
+}
+
 /// A paired device that is not revoked: its id and its 65-byte public key.
 // MARK: - RelayDevice
 public struct RelayDevice: Codable {

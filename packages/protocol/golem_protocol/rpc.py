@@ -28,6 +28,7 @@ from golem_protocol.commands import (
     ModelServerStatus,
     OllamaInstallDone,
     OllamaInstallOutput,
+    ProvidersChanged,
     RoutineChanged,
     RoutineFinished,
     RoutineFired,
@@ -319,6 +320,16 @@ class MemoryChangedNotification(BaseModel):
     params: MemoryChanged
 
 
+class ProvidersChangedNotification(BaseModel):
+    """Server → every connection: a hosted provider's key was stored or removed. Not stored."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    jsonrpc: Literal["2.0"] = "2.0"
+    method: Literal["providers.changed"] = "providers.changed"
+    params: ProvidersChanged
+
+
 class DataChangedNotification(BaseModel):
     """Server → every connection: a data source or the list of them changed. Not stored."""
 
@@ -580,6 +591,7 @@ __all__ = [
     "ModelPullDoneNotification",
     "ModelPullProgressNotification",
     "ModelServerStatusNotification",
+    "ProvidersChangedNotification",
     "RoutineChangedNotification",
     "RoutineFinishedNotification",
     "RoutineFiredNotification",

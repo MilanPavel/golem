@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "ProvidersChanged": {
+      "additionalProperties": false,
+      "description": "A hosted provider's key was stored or removed. Read the model list and the setup again.",
+      "properties": {
+        "provider": {
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "title": "ProvidersChanged",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Server → every connection: a hosted provider's key was stored or removed. Not stored.",
+  "properties": {
+    "jsonrpc": {
+      "const": "2.0",
+      "default": "2.0",
+      "title": "Jsonrpc",
+      "type": "string"
+    },
+    "method": {
+      "const": "providers.changed",
+      "default": "providers.changed",
+      "title": "Method",
+      "type": "string"
+    },
+    "params": {
+      "$ref": "#/$defs/ProvidersChanged"
+    }
+  },
+  "required": [
+    "params"
+  ],
+  "title": "ProvidersChangedNotification",
+  "type": "object"
+}

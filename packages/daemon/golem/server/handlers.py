@@ -552,6 +552,7 @@ from golem_protocol.commands import (
     PolicyEditResult,
     PolicyRemoveParams,
     PolicyUpdateParams,
+    ProvidersChanged,
     RelayDhParams,
     RelaySignParams,
     RevertConflict,
@@ -656,7 +657,7 @@ from golem_protocol.commands import (
     WorkflowStatusParams,
 )
 from golem_protocol.events import FileChangedData, Ping
-from golem_protocol.rpc import ModelOptionsSavedNotification
+from golem_protocol.rpc import ModelOptionsSavedNotification, ProvidersChangedNotification
 from golem_protocol.version import PROTOCOL_MAJOR, PROTOCOL_MINOR
 
 log = logging.getLogger("golem.server")
@@ -1638,6 +1639,9 @@ async def _auth_set(ctx: RequestContext, params: AuthSetParams) -> AuthSetResult
     except KeyStoreError as exc:
         raise RpcCallError(KEYCHAIN_UNAVAILABLE, str(exc)) from exc
     log.info("stored key provider=%s checked=%s", params.provider, models is not None)
+    ctx.state.broadcast(
+        ProvidersChangedNotification(params=ProvidersChanged(provider=params.provider))
+    )
     return AuthSetResult(provider=params.provider, models=models)
 
 
@@ -1657,6 +1661,10 @@ async def _auth_remove(ctx: RequestContext, params: AuthRemoveParams) -> AuthRem
     except KeyStoreError as exc:
         raise RpcCallError(KEYCHAIN_UNAVAILABLE, str(exc)) from exc
     log.info("removed key provider=%s removed=%s", params.provider, removed)
+    if removed:
+        ctx.state.broadcast(
+            ProvidersChangedNotification(params=ProvidersChanged(provider=params.provider))
+        )
     return AuthRemoveResult(provider=params.provider, removed=removed)
 
 

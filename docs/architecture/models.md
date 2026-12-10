@@ -96,6 +96,8 @@ Line 2 is `/model other`: the switch is a stored fact, and it applies from the n
 
 **golem installs Ollama, and checks a key before it keeps it** ([ADR-035](../adr/035-daemon-installs-ollama.md)). A first start should end in a working chat, so the daemon can install Ollama with Homebrew after one question, and `auth.set` tries an API key against its provider before it stores it.
 
+**`providers.changed` tells every connection a key moved.** Minor 220 adds the `providers.changed` notification (`provider`), sent to every connection after `auth.set` stores a key or `auth.remove` removes one. A page that listed models or keys before reads them again.
+
 **Keys live in the Keychain, never in a file.** A config file gets copied, shared, and committed. A setting with a key in it does not load, and the error points to `golem auth set`.
 
 ## Try it

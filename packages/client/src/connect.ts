@@ -70,6 +70,7 @@ import type { DevicePairConfirmResult } from "../../protocol/gen/device-pair-con
 import type { DeviceRenameResult } from "../../protocol/gen/device-rename-result.ts";
 import type { DeviceRevokeResult } from "../../protocol/gen/device-revoke-result.ts";
 import type { MemoryChanged } from "../../protocol/gen/memory-changed.ts";
+import type { ProvidersChanged } from "../../protocol/gen/providers-changed.ts";
 import type { DataAddParams } from "../../protocol/gen/data-add-params.ts";
 import type { DataAddResult } from "../../protocol/gen/data-add-result.ts";
 import type { DataChanged } from "../../protocol/gen/data-changed.ts";
@@ -385,6 +386,7 @@ import {
   isDataRemoveResult,
   isDataSourceResult,
   isMemoryChanged,
+  isProvidersChanged,
   isMemoryDeleteResult,
   isMemoryExportResult,
   isMemoryGetResult,
@@ -1095,6 +1097,8 @@ export interface GolemClient {
   memorySettings(change?: { scope: "you" | "project" | "history"; privacy: "chat" | "local" }): Promise<MemorySettingsResult>;
   /** `memory.changed`: a memory was made, edited, deleted, went stale or was resolved, so a list read before is stale. */
   onMemoryChanged(listener: (change: MemoryChanged) => void): () => void;
+  /** `providers.changed`: a hosted provider's key was stored or removed, so the model list, the keys and the setup read before are stale. */
+  onProvidersChanged(listener: (change: ProvidersChanged) => void): () => void;
   /** `data.list`: every data source the person can see. */
   listData(project?: string): Promise<DataListResult>;
   /** `data.describe`: one source with its tables, a sample, its notes and saved queries. */
@@ -1240,6 +1244,7 @@ export function connectGolem(options: ConnectOptions): GolemClient {
   const askListeners = new Set<(event: WorkflowProposeProgressEvent) => void>();
   const routineListeners = new Set<(kind: "changed" | "fired" | "finished") => void>();
   const memoryListeners = new Set<(change: MemoryChanged) => void>();
+  const providersListeners = new Set<(change: ProvidersChanged) => void>();
   const dataListeners = new Set<(change: DataChanged) => void>();
   const pairListeners = new Set<(change: DevicePairChanged) => void>();
   const deviceListeners = new Set<() => void>();
@@ -1757,6 +1762,20 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       record({ direction: "in", kind: "memory.changed", detail: isMemoryChanged(params) ? `${params.change} ${params.id}` : "", json: line });
       if (isMemoryChanged(params)) {
         for (const listener of memoryListeners) {
+          try {
+            listener(params);
+          } catch {
+            // A listener must not tear the socket down.
+          }
+        }
+      }
+      return;
+    }
+    if (isRecord(message) && message["method"] === "providers.changed") {
+      const params = message["params"];
+      record({ direction: "in", kind: "providers.changed", detail: isProvidersChanged(params) ? params.provider : "", json: line });
+      if (isProvidersChanged(params)) {
+        for (const listener of providersListeners) {
           try {
             listener(params);
           } catch {
@@ -3978,6 +3997,12 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       memoryListeners.add(listener);
       return () => {
         memoryListeners.delete(listener);
+      };
+    },
+    onProvidersChanged(listener: (change: ProvidersChanged) => void): () => void {
+      providersListeners.add(listener);
+      return () => {
+        providersListeners.delete(listener);
       };
     },
     close(): void {

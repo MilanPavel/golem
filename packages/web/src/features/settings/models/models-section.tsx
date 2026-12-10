@@ -8,8 +8,9 @@ import { useSetupActions } from "../../setup/use-setup-actions.ts";
 import { ModelsView, type ModelsActions } from "./models-view.tsx";
 
 /**
- * Settings › Models. It reads `model.list` and `auth.list` again when the tab is seen, because a key set in a
- * terminal pushes no event: a provider moves from Not set up to Hosted by itself.
+ * Settings › Models. A key set in a terminal pushes `providers.changed`, so a provider moves from Not set up
+ * to Hosted by itself. It also reads `model.list` and `auth.list` again when it opens and when the window is
+ * focused, because the desktop webview fires no `visibilitychange` on an app switch.
  */
 export function ModelsSection() {
   // Show all is on: the table of a hosted provider lists every model it offers, so any of them can be starred.
@@ -20,16 +21,25 @@ export function ModelsSection() {
   const status = useSetupStatus();
   const page = usePageActions();
   const { refetch } = listing;
+  const { refetch: refetchKeys } = keys;
   const setup = useSetupActions(refetch);
   const omlx = useEngineActions("omlx");
 
-  useEffect(
-    () =>
-      focusManager.subscribe((focused) => {
-        if (focused) void refetch();
-      }),
-    [refetch],
-  );
+  useEffect(() => {
+    const again = (): void => {
+      void refetch();
+      void refetchKeys();
+    };
+    again();
+    window.addEventListener("focus", again);
+    const off = focusManager.subscribe((focused) => {
+      if (focused) again();
+    });
+    return () => {
+      window.removeEventListener("focus", again);
+      off();
+    };
+  }, [refetch, refetchKeys]);
 
   const actions = useMemo<ModelsActions>(
     () => ({

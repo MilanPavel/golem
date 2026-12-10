@@ -1769,6 +1769,33 @@ test("memory.list reads a page, and memory.changed reaches onMemoryChanged unles
   }
 });
 
+test("providers.changed reaches onProvidersChanged unless it is malformed", async () => {
+  const server = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      onHello: (current) => {
+        write(current, { jsonrpc: "2.0", method: "providers.changed", params: {} });
+        write(current, { jsonrpc: "2.0", method: "providers.changed", params: { provider: "anthropic" } });
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: server.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  const seen: string[] = [];
+  const stop = client.onProvidersChanged((change) => {
+    seen.push(change.provider);
+  });
+  try {
+    for (let tries = 0; tries < 50 && seen.length < 1; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.deepEqual(seen, ["anthropic"]);
+  } finally {
+    stop();
+    client.close();
+    await server.close();
+  }
+});
+
 test("data.* calls send their params, a password stays out of the wire view, and data.changed reaches onDataChanged unless it is malformed", async () => {
   const source = { name: "bank", kind: "files", scope: "user", location: "~/b/*.csv", privacy: "local", status: "ready" };
   const sent: Record<string, unknown>[] = [];
