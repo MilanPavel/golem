@@ -17,7 +17,7 @@ from serve_fakes import FakeProcess
 from test_install import FakeBrew
 
 from golem.config import OmlxSettings
-from golem.models import omlx_server
+from golem.models import omlx, omlx_server
 from golem.models.errors import ModelUnreachable
 from golem.models.install import InstallError
 from golem.models.install import Process as BrewProcess
@@ -344,7 +344,7 @@ def _no_app_process(monkeypatch: pytest.MonkeyPatch) -> None:
     def pgrep(*_a: object, **_k: object) -> subprocess.CompletedProcess[bytes]:
         return subprocess.CompletedProcess([], 1)
 
-    monkeypatch.setattr(omlx_server.subprocess, "run", pgrep)
+    monkeypatch.setattr(subprocess, "run", pgrep)
 
 
 def test_app_running_ignores_a_stale_control_socket(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -355,7 +355,7 @@ def test_app_running_ignores_a_stale_control_socket(monkeypatch: pytest.MonkeyPa
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.bind(str(path))
         sock.close()  # the file stays, nobody listens
-        monkeypatch.setattr(omlx_server.omlx, "app_socket", lambda: path)
+        monkeypatch.setattr(omlx, "app_socket", lambda: path)
         assert path.exists()
         assert omlx_server.app_running() is False
 
@@ -367,5 +367,5 @@ def test_app_running_sees_a_listening_control_socket(monkeypatch: pytest.MonkeyP
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
             server.bind(str(path))
             server.listen(1)
-            monkeypatch.setattr(omlx_server.omlx, "app_socket", lambda: path)
+            monkeypatch.setattr(omlx, "app_socket", lambda: path)
             assert omlx_server.app_running() is True
