@@ -212,6 +212,8 @@ function Pulling({ model, entry, onStop, busy }: { model: ListedModel; entry: Pu
  * tokens in and out. Ollama's has Speed here and Remove, and a row for each download.
  */
 export function ModelTable({ label, models, defaultName, showProvider = false, local = false, pulls, busy, onStar, onMakeDefault, onRemove, onStop, memory }: ModelTableProps) {
+  // Ollama's table always has the Remove column; oMLX's has it once it can remove.
+  const removable = local || onRemove !== undefined;
   return (
     <div className="overflow-x-auto rounded-lg border border-line bg-surface">
       <table className="w-full border-collapse text-sm">
@@ -255,7 +257,7 @@ export function ModelTable({ label, models, defaultName, showProvider = false, l
             <th scope="col" className={TH}>
               Price per million tokens
             </th>
-            {local ? (
+            {removable ? (
               <th scope="col" className={cn(TH, "w-20")}>
                 <span className="sr-only">Remove</span>
               </th>
@@ -318,7 +320,7 @@ export function ModelTable({ label, models, defaultName, showProvider = false, l
                 <td className={TD}>
                   <Code>{priceText(model)}</Code>
                 </td>
-                {local ? (
+                {removable ? (
                   <td className={cn(TD, "text-right")}>
                     {onRemove === undefined ? null : (
                       <Button
