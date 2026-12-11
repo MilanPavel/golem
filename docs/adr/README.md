@@ -71,7 +71,8 @@ An Architecture Decision Record (ADR) is a short note of one choice: what was de
 | [065](065-claude-code-sessions.md) | Claude Code sessions are mirrored into golem as read-only sessions | proposed | 2026-12-04 |
 | [066](066-desktop-app.md) | The desktop app is a Tauri shell around the unchanged release tree, and installs without admin rights | proposed | 2026-12-05 |
 | [067](067-windows-transport-and-service.md) | On Windows the daemon listens on loopback TCP behind a token file, and an HKCU Run entry starts it | proposed | 2026-12-05 |
+| [068](068-inputs.md) | A file is stored once and sent as an id, and each model gets a reading it can take | proposed | 2026-12-11 |
 
 How the running code fits together is in [../architecture.md](../architecture.md).
 
-New records use [template.md](template.md). Number the next file `067-….md` and add a row here.
+New records use [template.md](template.md). Number the next file `069-….md` and add a row here.
