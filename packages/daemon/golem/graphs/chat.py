@@ -132,6 +132,7 @@ from golem.store.files import FileStore
 from golem.tools import default_registry
 from golem.tools.delegate import HelperOutcome, HelperSpec
 from golem.tools.registry import Artifacts, ToolError, ToolRegistry
+from golem_protocol.events import FileInfo
 
 log = logging.getLogger("golem.graphs")
 
@@ -143,6 +144,9 @@ GROWTH_KEY = "golem_window_growth"
 
 INTERRUPTED_KEY = "golem_interrupted"
 """``response_metadata`` flag on a reply the run did not finish."""
+
+FILES_KEY = "files"
+"""``additional_kwargs`` key of a user message: the ids of the files it came with."""
 
 _ASSISTANT_ID = "golem_assistant_message_id"
 
@@ -425,8 +429,13 @@ class ChatRuntime:
         memory: MemoryAccess | None = None,
         notes: Sequence[str] = (),
         branch: str | None = None,
+        files: Sequence[FileInfo] = (),
     ) -> AsyncGenerator[object]:
         """Stream one user turn. The first turn writes the state fields.
+
+        ``files`` are the pictures the user sent. For now the model gets text only: each file adds
+        one line, ``[picture: name, not shown]``, to the text it reads, and the ids stay on the
+        message in ``additional_kwargs``.
 
         ``notes`` are texts from golem the model reads before the user's message, each as a
         note (see :mod:`golem.graphs.notes`), not as something the user said. ``branch`` is the
@@ -472,7 +481,7 @@ class ChatRuntime:
         existing = await self.values(session_id)
         undone = await self._undone_note(session_id, existing)
         graph_input = _turn_input(
-            [*undone[0], *map(note, notes), HumanMessage(content=text, id=user_message_id)],
+            [*undone[0], *map(note, notes), _user_message(text, user_message_id, files)],
             session_id=session_id,
             model_profile=model_profile,
             schema_version=schema_version,
@@ -2383,6 +2392,18 @@ def _with_ids(calls: Sequence[ToolCall]) -> list[ToolCall]:
             call = ToolCall(name=call["name"], args=call["args"], id=new_id("c"))
         fixed.append(call)
     return fixed
+
+
+def _user_message(text: str, message_id: str, files: Sequence[FileInfo]) -> HumanMessage:
+    """The user's message. Until a model can see a picture, each file is a line of text."""
+    if not files:
+        return HumanMessage(content=text, id=message_id)
+    lines = [f"[picture: {file.name}, not shown]" for file in files]
+    return HumanMessage(
+        content="\n".join([text, *lines] if text else lines),
+        id=message_id,
+        additional_kwargs={FILES_KEY: [file.id for file in files]},
+    )
 
 
 def _messages(values: Mapping[str, object]) -> list[BaseMessage]:

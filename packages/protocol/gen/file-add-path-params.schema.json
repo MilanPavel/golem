@@ -1,0 +1,29 @@
+{
+  "additionalProperties": false,
+  "description": "``file.add_path``. Keep a copy of the file at ``path`` of the daemon's machine, without an\nupload. Only a connection on this machine may call it: a paired phone gets error ``-32022``.",
+  "properties": {
+    "path": {
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    },
+    "session_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Session Id"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "title": "FileAddPathParams",
+  "type": "object"
+}

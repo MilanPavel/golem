@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "How many bytes the upload holds now.",
+  "properties": {
+    "received": {
+      "minimum": 0,
+      "title": "Received",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "received"
+  ],
+  "title": "FileChunkResult",
+  "type": "object"
+}

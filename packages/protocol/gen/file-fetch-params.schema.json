@@ -1,0 +1,29 @@
+{
+  "additionalProperties": false,
+  "description": "``file.fetch``. ``length`` bytes (at most 256 KiB) of a kept file, from ``offset``.\n\nThis is the contract's ``file.read``. That name already reads a text file of a session's\nfolder, so the bytes of a kept file are fetched.",
+  "properties": {
+    "file_id": {
+      "minLength": 1,
+      "title": "File Id",
+      "type": "string"
+    },
+    "length": {
+      "default": 262144,
+      "maximum": 262144,
+      "minimum": 1,
+      "title": "Length",
+      "type": "integer"
+    },
+    "offset": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Offset",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "file_id"
+  ],
+  "title": "FileFetchParams",
+  "type": "object"
+}

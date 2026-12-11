@@ -35,6 +35,7 @@ import type { ChangesListResult } from "../../protocol/gen/changes-list-result.t
 import type { ChangesRevertResult } from "../../protocol/gen/changes-revert-result.ts";
 import type { FileListResult } from "../../protocol/gen/file-list-result.ts";
 import type { FileReadResult } from "../../protocol/gen/file-read-result.ts";
+import type { FileInfo } from "../../protocol/gen/file-info.ts";
 import type { ChangesSuggestMessageResult } from "../../protocol/gen/changes-suggest-message-result.ts";
 import type { ConfigGetResult } from "../../protocol/gen/config-get-result.ts";
 import type { PolicyEditResult } from "../../protocol/gen/policy-edit-result.ts";
@@ -58,7 +59,26 @@ export type ConsentChoice = "session" | "once" | "local";
 /** What `routine.preview` checks besides the schedule: a workflow routine's workflow and inputs. `onWatch` says the routine watches a folder, which passes `path`. */
 export type RoutinePreviewCheck = { workflow?: string; inputs?: Record<string, string | number | boolean>; onWatch?: boolean; folder?: string | null };
 
-export type SendOptions ={ cwd?: string; skill?: SkillCall; stronger?: boolean };
+const FILE_CHUNK_BYTES = 256 * 1024;
+
+function toBase64(bytes: Uint8Array): string {
+  let text = "";
+  for (let at = 0; at < bytes.length; at += 0x8000) {
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  }
+  return btoa(text);
+}
+
+function fromBase64(data: string): Uint8Array {
+  const text = atob(data);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) {
+    bytes[i] = text.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export type SendOptions = { cwd?: string; skill?: SkillCall; stronger?: boolean; files?: string[] };
 import type { DaemonStatus } from "../../protocol/gen/daemon-status.ts";
 import type { McpListResult } from "../../protocol/gen/mcp-list-result.ts";
 import type { McpServer } from "../../protocol/gen/mcp-server.ts";
@@ -295,6 +315,10 @@ import {
   isChangesListResult,
   isChangesRevertResult,
   isFileListResult,
+  isFileBeginResult,
+  isFileChunkResult,
+  isFileCommitResult,
+  isFileFetchResult,
   isFileReadResult,
   isFsListDirsResult,
   isFsChooseFolderResult,
@@ -689,6 +713,14 @@ export interface GolemClient {
   changesRevert(sessionId: string, target: ChangesRevertTarget, force?: boolean): Promise<ChangesRevertResult>;
   /** The start of one text file of the session's folder, with its line count. */
   readFile(sessionId: string, path: string): Promise<FileReadResult>;
+  /**
+   * Give the daemon a picture or file: `file.begin`, one `file.chunk` for each 256 KiB, then
+   * `file.commit`. Name the returned `id` in `sendMessage`'s `files`. `onProgress` is called with
+   * the bytes sent so far and the total after each chunk. A failure aborts the upload.
+   */
+  uploadFile(bytes: Uint8Array, name: string, onProgress?: (sent: number, total: number) => void): Promise<FileInfo>;
+  /** The bytes of a kept file, read in chunks (`file.fetch`). */
+  fetchFile(fileId: string): Promise<Uint8Array>;
   /** Files of the session's folder whose path holds `query`, shortest first. */
   listFiles(sessionId: string, query?: string, limit?: number, hidden?: boolean): Promise<FileListResult>;
   /** Commit `paths` of the session folder with the user's own git. Never pushes. */
@@ -2154,6 +2186,9 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       if (options?.stronger === true) {
         params["stronger"] = true;
       }
+      if (options?.files !== undefined && options.files.length > 0) {
+        params["files"] = options.files;
+      }
       const result = await call("message.send", params);
       if (!isMessageSendResult(result)) {
         throw new Error("invalid message.send result");
@@ -2440,6 +2475,61 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         throw new Error("invalid file.read result");
       }
       return result;
+    },
+    async uploadFile(
+      bytes: Uint8Array,
+      name: string,
+      onProgress?: (sent: number, total: number) => void,
+    ): Promise<FileInfo> {
+      await ready;
+      const begun = await call("file.begin", { name, size: bytes.length });
+      if (!isFileBeginResult(begun)) {
+        throw new Error("invalid file.begin result");
+      }
+      try {
+        let seq = 0;
+        for (let at = 0; at < bytes.length; at += FILE_CHUNK_BYTES) {
+          const piece = bytes.subarray(at, at + FILE_CHUNK_BYTES);
+          const sent = await call("file.chunk", { upload_id: begun.upload_id, seq, data: toBase64(piece) });
+          if (!isFileChunkResult(sent)) {
+            throw new Error("invalid file.chunk result");
+          }
+          seq += 1;
+          onProgress?.(at + piece.length, bytes.length);
+        }
+        const done = await call("file.commit", { upload_id: begun.upload_id });
+        if (!isFileCommitResult(done)) {
+          throw new Error("invalid file.commit result");
+        }
+        return done.file;
+      } catch (error) {
+        await call("file.abort", { upload_id: begun.upload_id }).catch(() => undefined);
+        throw error;
+      }
+    },
+    async fetchFile(fileId: string): Promise<Uint8Array> {
+      await ready;
+      const pieces: Uint8Array[] = [];
+      let offset = 0;
+      for (;;) {
+        const result = await call("file.fetch", { file_id: fileId, offset, length: FILE_CHUNK_BYTES });
+        if (!isFileFetchResult(result)) {
+          throw new Error("invalid file.fetch result");
+        }
+        const piece = fromBase64(result.data);
+        pieces.push(piece);
+        offset += piece.length;
+        if (result.eof || piece.length === 0) {
+          break;
+        }
+      }
+      const whole = new Uint8Array(offset);
+      let at = 0;
+      for (const piece of pieces) {
+        whole.set(piece, at);
+        at += piece.length;
+      }
+      return whole;
     },
     async listFiles(sessionId: string, query?: string, limit?: number, hidden?: boolean): Promise<FileListResult> {
       await ready;

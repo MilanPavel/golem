@@ -1,9 +1,74 @@
 {
   "$defs": {
+    "FileInfo": {
+      "additionalProperties": false,
+      "description": "A picture or file the daemon keeps: what a client needs to show it.\n\n``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height`` are set\nfor a picture.",
+      "properties": {
+        "height": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Height"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "mime": {
+          "title": "Mime",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "size": {
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Width"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "mime",
+        "size"
+      ],
+      "title": "FileInfo",
+      "type": "object"
+    },
     "MessageCompletedData": {
       "additionalProperties": false,
-      "description": "Full text of a user or assistant message.\n\n``interrupted`` is true when the run stopped before the model finished.\n``text`` is then what had streamed so far. ``skill`` is set on a user\nmessage that invoked a skill: ``text`` is then the skill body the model\ngot, with the arguments filled in, and a client can show the skill's name\nand arguments instead.\n\n``thinking`` is the whole thinking text of an assistant message, None when\nthe model did not think. ``thinking_ms`` is the time from the first\nthinking fragment to the first answer fragment, or to the end when no\nanswer text came.",
+      "description": "Full text of a user or assistant message.\n\n``interrupted`` is true when the run stopped before the model finished.\n``text`` is then what had streamed so far. ``skill`` is set on a user\nmessage that invoked a skill: ``text`` is then the skill body the model\ngot, with the arguments filled in, and a client can show the skill's name\nand arguments instead.\n\n``thinking`` is the whole thinking text of an assistant message, None when\nthe model did not think. ``thinking_ms`` is the time from the first\nthinking fragment to the first answer fragment, or to the end when no\nanswer text came.\n\n``files`` are the pictures and files a user message came with, in the order the user named\nthem. ``text`` stays what the user typed: the model's own lines about the files are not in it.",
       "properties": {
+        "files": {
+          "items": {
+            "$ref": "#/$defs/FileInfo"
+          },
+          "title": "Files",
+          "type": "array"
+        },
         "interrupted": {
           "default": false,
           "title": "Interrupted",

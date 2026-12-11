@@ -18,6 +18,7 @@ from golem_protocol.events import (
     ApprovalResolvedEvent,
     ChatEvent,
     ConsentAnswer,
+    FileInfo,
     MessageCompletedEvent,
     RouteConsentAnsweredEvent,
     RouteConsentNeededEvent,
@@ -108,6 +109,8 @@ class PendingConsent:
     diff_artifact_id: str | None = None
     model_profile: str | None = None
     """The paid model that would run, which is what two questions have in common."""
+    files: tuple[FileInfo, ...] = ()
+    """The files the held-back user message came with."""
 
 
 def pending_consent(events: list[ChatEvent]) -> PendingConsent | None:
@@ -139,6 +142,7 @@ def pending_consent(events: list[ChatEvent]) -> PendingConsent | None:
         brief=asked.data.brief,
         diff_artifact_id=asked.data.diff_artifact_id,
         model_profile=asked.data.model_profile,
+        files=tuple(user.data.files),
     )
 
 

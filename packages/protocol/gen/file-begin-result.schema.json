@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "The id the chunks, the commit and the abort name.",
+  "properties": {
+    "upload_id": {
+      "minLength": 1,
+      "title": "Upload Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "upload_id"
+  ],
+  "title": "FileBeginResult",
+  "type": "object"
+}

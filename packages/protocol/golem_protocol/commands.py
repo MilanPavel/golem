@@ -12,6 +12,7 @@ from golem_protocol.events import (
     AgentLimits,
     AgentOrigin,
     ConsentAnswer,
+    FileInfo,
     ModelRejection,
     PermissionMode,
     PromptSectionInfo,
@@ -483,15 +484,27 @@ class MessageSendParams(BaseModel):
     ``stronger`` runs this one turn on the tier above the model that wrote the last
     answer (ADR-055). The session's model and route do not change. It needs route
     ``auto``. When no stronger model may be used, the send fails and no turn starts.
+
+    ``files`` are the ids ``file.commit`` or ``file.add_path`` gave, at most ``[files]
+    max_per_message`` of them. ``text`` may be empty when ``files`` is not. The send binds each
+    file to the session. An id that is unknown, or held by another session, is error
+    ``-32602``.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     session_id: str = Field(min_length=1)
-    text: str = Field(min_length=1, max_length=100_000)
+    text: str = Field(max_length=100_000)
     cwd: str | None = Field(default=None, min_length=1)
     skill: SkillCall | None = None
     stronger: bool = False
+    files: list[str] = Field(default_factory=list[str], max_length=100)
+
+    @model_validator(mode="after")
+    def _something_to_say(self) -> Self:
+        if self.text == "" and not self.files:
+            raise ValueError("text may be empty only when files are sent")
+        return self
 
 
 class MessageSendResult(BaseModel):
@@ -616,12 +629,13 @@ class SessionInspectParams(BaseModel):
 
 
 class InspectMessage(BaseModel):
-    """One checkpoint message as plain text."""
+    """One checkpoint message as plain text. ``files`` are the files a user message came with."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     role: Literal["user", "assistant", "system", "tool"]
     text: str
+    files: list[FileInfo] = Field(default_factory=list[FileInfo])
 
 
 class SessionInspectResult(BaseModel):
@@ -5707,6 +5721,132 @@ class ArtifactReadResult(BaseModel):
     size: int = Field(ge=0)
 
 
+class FileBeginParams(BaseModel):
+    """``file.begin``. Start uploading one file of ``size`` bytes. Chunks follow (``file.chunk``)
+    and ``file.commit`` ends it.
+
+    ``session_id`` holds the file for that session from the start. Without it the first
+    ``message.send`` that names the file binds it. Uploads wait in memory: at most a few at a
+    time, a few bytes in all, and one nobody touches for 10 minutes is dropped.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1, max_length=255)
+    size: int = Field(ge=1)
+    session_id: str | None = Field(default=None, min_length=1)
+
+
+class FileBeginResult(BaseModel):
+    """The id the chunks, the commit and the abort name."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    upload_id: str = Field(min_length=1)
+
+
+FILE_CHUNK_MAX_BYTES = 256 * 1024
+"""The most bytes one ``file.chunk`` carries, before base64."""
+
+FILE_CHUNK_MAX_CHARS = (FILE_CHUNK_MAX_BYTES + 2) // 3 * 4
+"""The longest ``data`` of a ``file.chunk``: base64 of 256 KiB."""
+
+
+class FileChunkParams(BaseModel):
+    """``file.chunk``. The next piece of an upload. ``seq`` counts from 0 and each chunk must be
+    the one after the last; any other ``seq`` is error ``-32602``. ``data`` is base64 of at most
+    256 KiB of bytes."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    upload_id: str = Field(min_length=1)
+    seq: int = Field(ge=0)
+    data: str = Field(min_length=1, max_length=FILE_CHUNK_MAX_CHARS)
+
+
+class FileChunkResult(BaseModel):
+    """How many bytes the upload holds now."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    received: int = Field(ge=0)
+
+
+class FileCommitParams(BaseModel):
+    """``file.commit``. End an upload and keep the file. The bytes received must be the ``size``
+    ``file.begin`` named, and must be a picture golem reads, or the call fails with error
+    ``-32602`` that says why."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    upload_id: str = Field(min_length=1)
+
+
+class FileCommitResult(BaseModel):
+    """The file as kept. Name its ``id`` in ``message.send``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    file: FileInfo
+
+
+class FileAbortParams(BaseModel):
+    """``file.abort``. Drop an upload and its bytes. An upload that is gone is not an error."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    upload_id: str = Field(min_length=1)
+
+
+class FileAbortResult(BaseModel):
+    """``aborted`` is false when there was no such upload."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    aborted: bool
+
+
+class FileAddPathParams(BaseModel):
+    """``file.add_path``. Keep a copy of the file at ``path`` of the daemon's machine, without an
+    upload. Only a connection on this machine may call it: a paired phone gets error ``-32022``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    path: str = Field(min_length=1)
+    session_id: str | None = Field(default=None, min_length=1)
+
+
+class FileAddPathResult(BaseModel):
+    """The file as kept."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    file: FileInfo
+
+
+class FileFetchParams(BaseModel):
+    """``file.fetch``. ``length`` bytes (at most 256 KiB) of a kept file, from ``offset``.
+
+    This is the contract's ``file.read``. That name already reads a text file of a session's
+    folder, so the bytes of a kept file are fetched.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    file_id: str = Field(min_length=1)
+    offset: int = Field(default=0, ge=0)
+    length: int = Field(default=FILE_CHUNK_MAX_BYTES, ge=1, le=FILE_CHUNK_MAX_BYTES)
+
+
+class FileFetchResult(BaseModel):
+    """``data`` is base64. ``eof`` is true when the bytes end at or before ``offset + length``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    data: str
+    eof: bool
+
+
 class ChangesListParams(BaseModel):
     """``changes.list``. The files a session changed, each as its net change."""
 
@@ -9181,6 +9321,8 @@ class DataChanged(BaseModel):
 
 
 __all__ = [
+    "FILE_CHUNK_MAX_BYTES",
+    "FILE_CHUNK_MAX_CHARS",
     "AgentInfo",
     "AgentLimitKey",
     "AgentLimits",
@@ -9421,6 +9563,18 @@ __all__ = [
     "EvalsStartResult",
     "EvalsStopParams",
     "EvalsStopResult",
+    "FileAbortParams",
+    "FileAbortResult",
+    "FileAddPathParams",
+    "FileAddPathResult",
+    "FileBeginParams",
+    "FileBeginResult",
+    "FileChunkParams",
+    "FileChunkResult",
+    "FileCommitParams",
+    "FileCommitResult",
+    "FileFetchParams",
+    "FileFetchResult",
     "FileListParams",
     "FileListResult",
     "FileReadParams",

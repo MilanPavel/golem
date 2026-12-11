@@ -18,6 +18,7 @@ from golem.modes import (
     CLAUDE_CODE_METHODS,
     DEVICE_METHODS,
     EDIT_METHODS,
+    FILE_METHODS,
     LOCAL_MODEL_METHODS,
     MODES,
     PERSONAL,
@@ -184,7 +185,12 @@ async def test_serve_reports_its_mode(short_home: Path, clean_env: None) -> None
 
 async def test_personal_is_unchanged(short_home: Path, clean_env: None) -> None:
     for method in (
-        EDIT_METHODS | CHANGE_METHODS | CLAUDE_CODE_METHODS | LOCAL_MODEL_METHODS | DEVICE_METHODS
+        EDIT_METHODS
+        | CHANGE_METHODS
+        | CLAUDE_CODE_METHODS
+        | FILE_METHODS
+        | LOCAL_MODEL_METHODS
+        | DEVICE_METHODS
     ):
         assert refused(PERSONAL, method) is None
     assert Policy(None).ask_denied is False
@@ -219,6 +225,7 @@ def test_every_method_is_refused_or_allowed_in_serve() -> None:
         EDIT_METHODS,
         CHANGE_METHODS,
         CLAUDE_CODE_METHODS,
+        FILE_METHODS,
         LOCAL_MODEL_METHODS,
         DEVICE_METHODS,
         SERVE_METHODS,

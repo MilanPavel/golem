@@ -91,6 +91,7 @@ from golem_protocol.events import (
     EmptyEventData,
     EventType,
     FileChangedData,
+    FileInfo,
     HelperStartedEvent,
     HelperWaitData,
     MessageCompletedData,
@@ -173,6 +174,8 @@ class Turn:
     """The scope of a helper session, from its record. None for any other session."""
     memory: MemoryAccess | None = field(default=None, compare=False)
     """What the run may use of long-term memory. None when memory is off, and for a helper."""
+    files: tuple[FileInfo, ...] = ()
+    """The pictures and files the user sent with this message, in the order they named them."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -373,6 +376,7 @@ async def run_turn(
             memory=turn.memory,
             notes=() if change is None else (change.note,),
             branch=branch,
+            files=turn.files,
         )
         return await _finish(stream, progress, emit)
     except asyncio.CancelledError:
@@ -415,6 +419,7 @@ async def _begin(
             role="user",
             text=turn.text,
             skill=None if skill is None else skill.call,
+            files=list(turn.files),
         ),
     )
     # Emits are shielded: once one is awaited, it lands even if this task is cancelled.

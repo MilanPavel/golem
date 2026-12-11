@@ -64,7 +64,7 @@ file.chunk    { upload_id, seq, data }               # base64, at most 256 KiB o
 file.commit   { upload_id }                          -> { file: FileInfo }
 file.abort    { upload_id }
 file.add_path { path, session_id? }                  -> { file: FileInfo }   # local connections only
-file.read     { file_id, offset, length }            -> { data, eof }
+file.fetch    { file_id, offset, length }            -> { data, eof }   # file.read is taken (a text file of a session folder)
 FileInfo      { id, name, mime, size, width?, height? }
 
 message.send  { ..., files: [file_id] }              # at most 10; text may be empty when files is not

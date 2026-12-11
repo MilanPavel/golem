@@ -1,0 +1,36 @@
+{
+  "additionalProperties": false,
+  "description": "``file.begin``. Start uploading one file of ``size`` bytes. Chunks follow (``file.chunk``)\nand ``file.commit`` ends it.\n\n``session_id`` holds the file for that session from the start. Without it the first\n``message.send`` that names the file binds it. Uploads wait in memory: at most a few at a\ntime, a few bytes in all, and one nobody touches for 10 minutes is dropped.",
+  "properties": {
+    "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "session_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Session Id"
+    },
+    "size": {
+      "minimum": 1,
+      "title": "Size",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name",
+    "size"
+  ],
+  "title": "FileBeginParams",
+  "type": "object"
+}

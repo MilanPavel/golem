@@ -244,6 +244,10 @@ class FileStore:
         self._check_size(size, limits)
         return await self.put(path.name, _read_chunks(path), session_id)
 
+    def ensure_size(self, size: int) -> None:
+        """Raises :class:`FileLimitError` when a file of ``size`` bytes is over ``max_file_mb``."""
+        self._check_size(size, self._settings())
+
     async def _write_partial(
         self, partial: Path, data: Bytes, limits: FileSettings
     ) -> tuple[str, int]:

@@ -226,6 +226,7 @@ export type { ChangedFile, ChangesListResult } from "../../protocol/gen/changes-
 export type { ChangesRevertResult, RevertConflict } from "../../protocol/gen/changes-revert-result.ts";
 export type { FileListResult } from "../../protocol/gen/file-list-result.ts";
 export type { FileReadResult } from "../../protocol/gen/file-read-result.ts";
+export type { FileInfo } from "../../protocol/gen/file-info.ts";
 export type { McpToolInfo, McpToolsResult } from "../../protocol/gen/mcp-tools-result.ts";
 export type { TraceContext } from "../../protocol/gen/trace-context.ts";
 export type { TraceContextEvent } from "../../protocol/gen/trace-context-event.ts";

@@ -1,0 +1,15 @@
+{
+  "additionalProperties": false,
+  "description": "``aborted`` is false when there was no such upload.",
+  "properties": {
+    "aborted": {
+      "title": "Aborted",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "aborted"
+  ],
+  "title": "FileAbortResult",
+  "type": "object"
+}

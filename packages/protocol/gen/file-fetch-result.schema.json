@@ -1,0 +1,20 @@
+{
+  "additionalProperties": false,
+  "description": "``data`` is base64. ``eof`` is true when the bytes end at or before ``offset + length``.",
+  "properties": {
+    "data": {
+      "title": "Data",
+      "type": "string"
+    },
+    "eof": {
+      "title": "Eof",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "data",
+    "eof"
+  ],
+  "title": "FileFetchResult",
+  "type": "object"
+}

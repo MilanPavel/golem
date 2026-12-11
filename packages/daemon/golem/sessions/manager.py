@@ -143,6 +143,7 @@ from golem.skills.pinned import PinMemory, SkillPinError, pinnable, pinned_folde
 from golem.skills.registry import SkillRegistry
 from golem.store.blobs import BlobStore
 from golem.store.devices import DeviceStore
+from golem.store.files import UnknownFileError
 from golem.store.records import RunRecord, RunRecords, SessionActivity, SessionRecords
 from golem.tools.delegate import HelperOutcome, HelperSpec, describe
 from golem.tools.registry import ToolError, ToolScope
@@ -165,6 +166,7 @@ from golem_protocol.events import (
     ContextChangedData,
     EmptyEventData,
     FileChangedData,
+    FileInfo,
     ForkedFrom,
     HelperAppliedData,
     HelperDiscardedData,
@@ -1626,8 +1628,13 @@ class SessionManager:
         skill: SkillCall | None = None,
         stronger: bool = False,
         read_folders: tuple[str, ...] = (),
+        files: Sequence[str] = (),
     ) -> str:
         """Start one graph run. Returns ``run_id`` before the model finishes.
+
+        ``files`` are ids of kept files. The send binds them to the session, and the user message
+        carries them. :class:`~golem.store.files.FileError` when one is unknown, held by another
+        session, or there are too many.
 
         The run's events go to the targets attached to ``session_id``. A
         session without a folder takes ``cwd`` first, with ``session.updated``.
@@ -1650,7 +1657,13 @@ class SessionManager:
             if session.parent is not None:
                 raise HelperSessionError
             return await self._send(
-                session, text, cwd=cwd, skill=skill, stronger=stronger, read_folders=read_folders
+                session,
+                text,
+                cwd=cwd,
+                skill=skill,
+                stronger=stronger,
+                read_folders=read_folders,
+                files=files,
             )
 
     async def _send(
@@ -1662,6 +1675,7 @@ class SessionManager:
         skill: SkillCall | None = None,
         stronger: bool = False,
         read_folders: tuple[str, ...] = (),
+        files: Sequence[str] = (),
     ) -> str:
         """Start one run of ``session`` on ``text``, with the manager's lock held."""
         session_id = session.session_id
@@ -1671,6 +1685,7 @@ class SessionManager:
             raise SessionBusyError(session_id)
         if await self._run_records.waiting(session_id) is not None:
             raise SessionBusyError(session_id)
+        sent = await self._bind_files(session_id, files)
         room = None if self.budget is None else await self.budget.room(session_id)
         # The folder may come with this message, so it is known before the model is chosen.
         folder = session.cwd if session.cwd is not None else cwd
@@ -1724,6 +1739,7 @@ class SessionManager:
             local_only=local_only,
             read_folders=read_folders,
             memory=memory,
+            files=sent,
         )
         if routed.ask is not None:
             await ask_consent(self._runtime, self._events, turn, routed.ask)
@@ -3302,6 +3318,7 @@ class SessionManager:
         local_only: bool = False,
         read_folders: tuple[str, ...] = (),
         memory: MemoryAccess | None = None,
+        files: tuple[FileInfo, ...] = (),
     ) -> Turn:
         return Turn(
             session_id=session.session_id,
@@ -3332,6 +3349,31 @@ class SessionManager:
             read_folders=read_folders,
             child=self._child_of(session),
             memory=memory,
+            files=files,
+        )
+
+    async def _bind_files(self, session_id: str, ids: Sequence[str]) -> tuple[FileInfo, ...]:
+        """Hold the files ``ids`` for the session, in the order named, and say what they are.
+
+        Raises :class:`~golem.store.files.FileError` at the first bad id."""
+        if not ids:
+            return ()
+        store = self._runtime.files
+        if store is None:
+            raise UnknownFileError("this daemon keeps no files")
+        store.ensure_count(len(ids))
+        ordered = list(dict.fromkeys(ids))
+        found = [await store.bind(file_id, session_id) for file_id in ordered]
+        return tuple(
+            FileInfo(
+                id=item.file_id,
+                name=item.name,
+                mime=item.mime,
+                size=item.size,
+                width=item.width,
+                height=item.height,
+            )
+            for item in found
         )
 
     async def answer_consent(self, session_id: str, run_id: str, answer: ConsentAnswer) -> str:
@@ -3471,6 +3513,7 @@ class SessionManager:
             growth=await self._growth_for(session, routed.profile),
             local_only=local_only,
             memory=memory,
+            files=pending.files,
         )
         if answer == "once" and room is not None and room.spent and self.budget is not None:
             self.budget.exempt(session_id)

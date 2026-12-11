@@ -159,6 +159,23 @@ class SkillCall(BaseModel):
     args: str = Field(default="", max_length=100_000)
 
 
+class FileInfo(BaseModel):
+    """A picture or file the daemon keeps: what a client needs to show it.
+
+    ``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height`` are set
+    for a picture.
+    """
+
+    model_config = _CONFIG
+
+    id: str = Field(min_length=1)
+    name: str
+    mime: str
+    size: int = Field(ge=0)
+    width: int | None = Field(default=None, ge=1)
+    height: int | None = Field(default=None, ge=1)
+
+
 class MessageCompletedData(BaseModel):
     """Full text of a user or assistant message.
 
@@ -172,6 +189,9 @@ class MessageCompletedData(BaseModel):
     the model did not think. ``thinking_ms`` is the time from the first
     thinking fragment to the first answer fragment, or to the end when no
     answer text came.
+
+    ``files`` are the pictures and files a user message came with, in the order the user named
+    them. ``text`` stays what the user typed: the model's own lines about the files are not in it.
     """
 
     model_config = _CONFIG
@@ -181,6 +201,7 @@ class MessageCompletedData(BaseModel):
     text: str
     interrupted: bool = False
     skill: SkillCall | None = None
+    files: list[FileInfo] = Field(default_factory=list[FileInfo])
     thinking: str | None = None
     thinking_ms: int | None = Field(default=None, ge=0)
 
@@ -2172,6 +2193,7 @@ __all__ = [
     "EventType",
     "FileChangedData",
     "FileChangedEvent",
+    "FileInfo",
     "ForkedFrom",
     "HelperAppliedData",
     "HelperAppliedEvent",

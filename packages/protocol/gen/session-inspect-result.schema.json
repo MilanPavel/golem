@@ -1,9 +1,74 @@
 {
   "$defs": {
+    "FileInfo": {
+      "additionalProperties": false,
+      "description": "A picture or file the daemon keeps: what a client needs to show it.\n\n``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height`` are set\nfor a picture.",
+      "properties": {
+        "height": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Height"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "mime": {
+          "title": "Mime",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "size": {
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Width"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "mime",
+        "size"
+      ],
+      "title": "FileInfo",
+      "type": "object"
+    },
     "InspectMessage": {
       "additionalProperties": false,
-      "description": "One checkpoint message as plain text.",
+      "description": "One checkpoint message as plain text. ``files`` are the files a user message came with.",
       "properties": {
+        "files": {
+          "items": {
+            "$ref": "#/$defs/FileInfo"
+          },
+          "title": "Files",
+          "type": "array"
+        },
         "role": {
           "enum": [
             "user",

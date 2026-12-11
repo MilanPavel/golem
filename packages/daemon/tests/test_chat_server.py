@@ -141,8 +141,8 @@ async def test_inspect_reads_checkpoint_messages(short_home: Path) -> None:
         inspected = rpc_result(await client.call("session.inspect", {"session_id": session_id}))
         assert inspected["message_count"] == 2
         assert _unprompted(inspected["messages"]) == [
-            {"role": "user", "text": "hello"},
-            {"role": "assistant", "text": "Hi"},
+            {"role": "user", "text": "hello", "files": []},
+            {"role": "assistant", "text": "Hi", "files": []},
         ]
     finally:
         await client.close()
