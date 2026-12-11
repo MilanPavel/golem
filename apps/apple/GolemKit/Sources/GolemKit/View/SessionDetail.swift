@@ -119,7 +119,7 @@ public struct ConnectionSessionChannel: SessionChannel {
     }
 
     public func send(sessionId: String, text: String) async throws -> String {
-        let params = MessageSendParams(cwd: nil, sessionID: sessionId, skill: nil, stronger: nil, text: text)
+        let params = MessageSendParams(cwd: nil, files: nil, sessionID: sessionId, skill: nil, stronger: nil, text: text)
         // Without a link nothing is written, which the outbox needs to know: it may send this one again.
         guard await connection.state == .connected else { throw SessionFailure.failed(SessionFailure.notSentMessage) }
         do {

@@ -12010,6 +12010,141 @@ public enum Tool: String, Codable {
     case claudeCode = "claude-code"
 }
 
+/// ``file.abort``. Drop an upload and its bytes. An upload that is gone is not an error.
+// MARK: - FileAbortParams
+public struct FileAbortParams: Codable {
+    public let uploadID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case uploadID = "upload_id"
+    }
+
+    public init(uploadID: String) {
+        self.uploadID = uploadID
+    }
+}
+
+/// ``aborted`` is false when there was no such upload.
+// MARK: - FileAbortResult
+public struct FileAbortResult: Codable {
+    public let aborted: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case aborted = "aborted"
+    }
+
+    public init(aborted: Bool) {
+        self.aborted = aborted
+    }
+}
+
+/// ``file.add_path``. Keep a copy of the file at ``path`` of the daemon's machine, without
+/// an
+/// upload. Only a connection on this machine may call it: a paired phone gets error
+/// ``-32022``.
+// MARK: - FileAddPathParams
+public struct FileAddPathParams: Codable {
+    public let path: String
+    public let sessionID: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case path = "path"
+        case sessionID = "session_id"
+    }
+
+    public init(path: String, sessionID: String?) {
+        self.path = path
+        self.sessionID = sessionID
+    }
+}
+
+/// The file as kept.
+// MARK: - FileAddPathResult
+public struct FileAddPathResult: Codable {
+    public let file: FileAddPathResultFile
+
+    public enum CodingKeys: String, CodingKey {
+        case file = "file"
+    }
+
+    public init(file: FileAddPathResultFile) {
+        self.file = file
+    }
+}
+
+/// A picture or file the daemon keeps: what a client needs to show it.
+///
+/// ``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height``
+/// are set
+/// for a picture.
+// MARK: - FileAddPathResultFile
+public struct FileAddPathResultFile: Codable {
+    public let height: Int?
+    public let id: String
+    public let mime: String
+    public let name: String
+    public let size: Int
+    public let width: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case height = "height"
+        case id = "id"
+        case mime = "mime"
+        case name = "name"
+        case size = "size"
+        case width = "width"
+    }
+
+    public init(height: Int?, id: String, mime: String, name: String, size: Int, width: Int?) {
+        self.height = height
+        self.id = id
+        self.mime = mime
+        self.name = name
+        self.size = size
+        self.width = width
+    }
+}
+
+/// ``file.begin``. Start uploading one file of ``size`` bytes. Chunks follow
+/// (``file.chunk``)
+/// and ``file.commit`` ends it.
+///
+/// ``session_id`` holds the file for that session from the start. Without it the first
+/// ``message.send`` that names the file binds it. Uploads wait in memory: at most a few at a
+/// time, a few bytes in all, and one nobody touches for 10 minutes is dropped.
+// MARK: - FileBeginParams
+public struct FileBeginParams: Codable {
+    public let name: String
+    public let sessionID: String?
+    public let size: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case name = "name"
+        case sessionID = "session_id"
+        case size = "size"
+    }
+
+    public init(name: String, sessionID: String?, size: Int) {
+        self.name = name
+        self.sessionID = sessionID
+        self.size = size
+    }
+}
+
+/// The id the chunks, the commit and the abort name.
+// MARK: - FileBeginResult
+public struct FileBeginResult: Codable {
+    public let uploadID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case uploadID = "upload_id"
+    }
+
+    public init(uploadID: String) {
+        self.uploadID = uploadID
+    }
+}
+
 /// One change to one file, recorded before this event was sent.
 ///
 /// ``path`` is relative to the session folder. ``call_id`` is the tool call that
@@ -12128,6 +12263,179 @@ public struct FileChangedEventData: Codable {
 
 public enum FileChangedEventType: String, Codable {
     case fileChanged = "file.changed"
+}
+
+/// ``file.chunk``. The next piece of an upload. ``seq`` counts from 0 and each chunk must be
+/// the one after the last; any other ``seq`` is error ``-32602``. ``data`` is base64 of at
+/// most
+/// 256 KiB of bytes.
+// MARK: - FileChunkParams
+public struct FileChunkParams: Codable {
+    public let data: String
+    public let seq: Int
+    public let uploadID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case data = "data"
+        case seq = "seq"
+        case uploadID = "upload_id"
+    }
+
+    public init(data: String, seq: Int, uploadID: String) {
+        self.data = data
+        self.seq = seq
+        self.uploadID = uploadID
+    }
+}
+
+/// How many bytes the upload holds now.
+// MARK: - FileChunkResult
+public struct FileChunkResult: Codable {
+    public let received: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case received = "received"
+    }
+
+    public init(received: Int) {
+        self.received = received
+    }
+}
+
+/// ``file.commit``. End an upload and keep the file. The bytes received must be the ``size``
+/// ``file.begin`` named, and must be a picture golem reads, or the call fails with error
+/// ``-32602`` that says why.
+// MARK: - FileCommitParams
+public struct FileCommitParams: Codable {
+    public let uploadID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case uploadID = "upload_id"
+    }
+
+    public init(uploadID: String) {
+        self.uploadID = uploadID
+    }
+}
+
+/// The file as kept. Name its ``id`` in ``message.send``.
+// MARK: - FileCommitResult
+public struct FileCommitResult: Codable {
+    public let file: FileCommitResultFile
+
+    public enum CodingKeys: String, CodingKey {
+        case file = "file"
+    }
+
+    public init(file: FileCommitResultFile) {
+        self.file = file
+    }
+}
+
+/// A picture or file the daemon keeps: what a client needs to show it.
+///
+/// ``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height``
+/// are set
+/// for a picture.
+// MARK: - FileCommitResultFile
+public struct FileCommitResultFile: Codable {
+    public let height: Int?
+    public let id: String
+    public let mime: String
+    public let name: String
+    public let size: Int
+    public let width: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case height = "height"
+        case id = "id"
+        case mime = "mime"
+        case name = "name"
+        case size = "size"
+        case width = "width"
+    }
+
+    public init(height: Int?, id: String, mime: String, name: String, size: Int, width: Int?) {
+        self.height = height
+        self.id = id
+        self.mime = mime
+        self.name = name
+        self.size = size
+        self.width = width
+    }
+}
+
+/// ``file.fetch``. ``length`` bytes (at most 256 KiB) of a kept file, from ``offset``.
+///
+/// This is the contract's ``file.read``. That name already reads a text file of a session's
+/// folder, so the bytes of a kept file are fetched.
+// MARK: - FileFetchParams
+public struct FileFetchParams: Codable {
+    public let fileID: String
+    public let length: Int?
+    public let offset: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case fileID = "file_id"
+        case length = "length"
+        case offset = "offset"
+    }
+
+    public init(fileID: String, length: Int?, offset: Int?) {
+        self.fileID = fileID
+        self.length = length
+        self.offset = offset
+    }
+}
+
+/// ``data`` is base64. ``eof`` is true when the bytes end at or before ``offset + length``.
+// MARK: - FileFetchResult
+public struct FileFetchResult: Codable {
+    public let data: String
+    public let eof: Bool
+
+    public enum CodingKeys: String, CodingKey {
+        case data = "data"
+        case eof = "eof"
+    }
+
+    public init(data: String, eof: Bool) {
+        self.data = data
+        self.eof = eof
+    }
+}
+
+/// A picture or file the daemon keeps: what a client needs to show it.
+///
+/// ``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height``
+/// are set
+/// for a picture.
+// MARK: - FileInfo
+public struct FileInfo: Codable {
+    public let height: Int?
+    public let id: String
+    public let mime: String
+    public let name: String
+    public let size: Int
+    public let width: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case height = "height"
+        case id = "id"
+        case mime = "mime"
+        case name = "name"
+        case size = "size"
+        case width = "width"
+    }
+
+    public init(height: Int?, id: String, mime: String, name: String, size: Int, width: Int?) {
+        self.height = height
+        self.id = id
+        self.mime = mime
+        self.name = name
+        self.size = size
+        self.width = width
+    }
 }
 
 /// ``file.list``. Files of the session's folder whose path holds ``query``,
@@ -14072,20 +14380,56 @@ public struct InboxPost: Codable {
     }
 }
 
-/// One checkpoint message as plain text.
+/// One checkpoint message as plain text. ``files`` are the files a user message came with.
 // MARK: - InspectMessage
 public struct InspectMessage: Codable {
+    public let files: [InspectMessageFile]?
     public let role: InspectMessageRole
     public let text: String
 
     public enum CodingKeys: String, CodingKey {
+        case files = "files"
         case role = "role"
         case text = "text"
     }
 
-    public init(role: InspectMessageRole, text: String) {
+    public init(files: [InspectMessageFile]?, role: InspectMessageRole, text: String) {
+        self.files = files
         self.role = role
         self.text = text
+    }
+}
+
+/// A picture or file the daemon keeps: what a client needs to show it.
+///
+/// ``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height``
+/// are set
+/// for a picture.
+// MARK: - InspectMessageFile
+public struct InspectMessageFile: Codable {
+    public let height: Int?
+    public let id: String
+    public let mime: String
+    public let name: String
+    public let size: Int
+    public let width: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case height = "height"
+        case id = "id"
+        case mime = "mime"
+        case name = "name"
+        case size = "size"
+        case width = "width"
+    }
+
+    public init(height: Int?, id: String, mime: String, name: String, size: Int, width: Int?) {
+        self.height = height
+        self.id = id
+        self.mime = mime
+        self.name = name
+        self.size = size
+        self.width = width
     }
 }
 
@@ -18427,8 +18771,14 @@ public struct StickyMemorySource: Codable {
 /// the model did not think. ``thinking_ms`` is the time from the first
 /// thinking fragment to the first answer fragment, or to the end when no
 /// answer text came.
+///
+/// ``files`` are the pictures and files a user message came with, in the order the user
+/// named
+/// them. ``text`` stays what the user typed: the model's own lines about the files are not
+/// in it.
 // MARK: - MessageCompletedData
 public struct MessageCompletedData: Codable {
+    public let files: [MessageCompletedDataFile]?
     public let interrupted: Bool?
     public let messageID: String
     public let role: MessageCompletedDataRole
@@ -18438,6 +18788,7 @@ public struct MessageCompletedData: Codable {
     public let thinkingMS: Int?
 
     public enum CodingKeys: String, CodingKey {
+        case files = "files"
         case interrupted = "interrupted"
         case messageID = "message_id"
         case role = "role"
@@ -18447,7 +18798,8 @@ public struct MessageCompletedData: Codable {
         case thinkingMS = "thinking_ms"
     }
 
-    public init(interrupted: Bool?, messageID: String, role: MessageCompletedDataRole, skill: MessageCompletedDataSkillCall?, text: String, thinking: String?, thinkingMS: Int?) {
+    public init(files: [MessageCompletedDataFile]?, interrupted: Bool?, messageID: String, role: MessageCompletedDataRole, skill: MessageCompletedDataSkillCall?, text: String, thinking: String?, thinkingMS: Int?) {
+        self.files = files
         self.interrupted = interrupted
         self.messageID = messageID
         self.role = role
@@ -18455,6 +18807,39 @@ public struct MessageCompletedData: Codable {
         self.text = text
         self.thinking = thinking
         self.thinkingMS = thinkingMS
+    }
+}
+
+/// A picture or file the daemon keeps: what a client needs to show it.
+///
+/// ``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height``
+/// are set
+/// for a picture.
+// MARK: - MessageCompletedDataFile
+public struct MessageCompletedDataFile: Codable {
+    public let height: Int?
+    public let id: String
+    public let mime: String
+    public let name: String
+    public let size: Int
+    public let width: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case height = "height"
+        case id = "id"
+        case mime = "mime"
+        case name = "name"
+        case size = "size"
+        case width = "width"
+    }
+
+    public init(height: Int?, id: String, mime: String, name: String, size: Int, width: Int?) {
+        self.height = height
+        self.id = id
+        self.mime = mime
+        self.name = name
+        self.size = size
+        self.width = width
     }
 }
 
@@ -18521,8 +18906,14 @@ public struct MessageCompletedEvent: Codable {
 /// the model did not think. ``thinking_ms`` is the time from the first
 /// thinking fragment to the first answer fragment, or to the end when no
 /// answer text came.
+///
+/// ``files`` are the pictures and files a user message came with, in the order the user
+/// named
+/// them. ``text`` stays what the user typed: the model's own lines about the files are not
+/// in it.
 // MARK: - MessageCompletedEventData
 public struct MessageCompletedEventData: Codable {
+    public let files: [DataFile]?
     public let interrupted: Bool?
     public let messageID: String
     public let role: MessageCompletedDataRole
@@ -18532,6 +18923,7 @@ public struct MessageCompletedEventData: Codable {
     public let thinkingMS: Int?
 
     public enum CodingKeys: String, CodingKey {
+        case files = "files"
         case interrupted = "interrupted"
         case messageID = "message_id"
         case role = "role"
@@ -18541,7 +18933,8 @@ public struct MessageCompletedEventData: Codable {
         case thinkingMS = "thinking_ms"
     }
 
-    public init(interrupted: Bool?, messageID: String, role: MessageCompletedDataRole, skill: PurpleSkillCall?, text: String, thinking: String?, thinkingMS: Int?) {
+    public init(files: [DataFile]?, interrupted: Bool?, messageID: String, role: MessageCompletedDataRole, skill: PurpleSkillCall?, text: String, thinking: String?, thinkingMS: Int?) {
+        self.files = files
         self.interrupted = interrupted
         self.messageID = messageID
         self.role = role
@@ -18549,6 +18942,39 @@ public struct MessageCompletedEventData: Codable {
         self.text = text
         self.thinking = thinking
         self.thinkingMS = thinkingMS
+    }
+}
+
+/// A picture or file the daemon keeps: what a client needs to show it.
+///
+/// ``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height``
+/// are set
+/// for a picture.
+// MARK: - DataFile
+public struct DataFile: Codable {
+    public let height: Int?
+    public let id: String
+    public let mime: String
+    public let name: String
+    public let size: Int
+    public let width: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case height = "height"
+        case id = "id"
+        case mime = "mime"
+        case name = "name"
+        case size = "size"
+        case width = "width"
+    }
+
+    public init(height: Int?, id: String, mime: String, name: String, size: Int, width: Int?) {
+        self.height = height
+        self.id = id
+        self.mime = mime
+        self.name = name
+        self.size = size
+        self.width = width
     }
 }
 
@@ -18655,9 +19081,16 @@ public enum MessageDeltaEventType: String, Codable {
 /// ``stronger`` runs this one turn on the tier above the model that wrote the last
 /// answer (ADR-055). The session's model and route do not change. It needs route
 /// ``auto``. When no stronger model may be used, the send fails and no turn starts.
+///
+/// ``files`` are the ids ``file.commit`` or ``file.add_path`` gave, at most ``[files]
+/// max_per_message`` of them. ``text`` may be empty when ``files`` is not. The send binds
+/// each
+/// file to the session. An id that is unknown, or held by another session, is error
+/// ``-32602``.
 // MARK: - MessageSendParams
 public struct MessageSendParams: Codable {
     public let cwd: String?
+    public let files: [String]?
     public let sessionID: String
     public let skill: MessageSendParamsSkillCall?
     public let stronger: Bool?
@@ -18665,14 +19098,16 @@ public struct MessageSendParams: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case cwd = "cwd"
+        case files = "files"
         case sessionID = "session_id"
         case skill = "skill"
         case stronger = "stronger"
         case text = "text"
     }
 
-    public init(cwd: String?, sessionID: String, skill: MessageSendParamsSkillCall?, stronger: Bool?, text: String) {
+    public init(cwd: String?, files: [String]?, sessionID: String, skill: MessageSendParamsSkillCall?, stronger: Bool?, text: String) {
         self.cwd = cwd
+        self.files = files
         self.sessionID = sessionID
         self.skill = skill
         self.stronger = stronger
@@ -26787,6 +27222,11 @@ public struct Params: Codable {
 /// thinking fragment to the first answer fragment, or to the end when no
 /// answer text came.
 ///
+/// ``files`` are the pictures and files a user message came with, in the order the user
+/// named
+/// them. ``text`` stays what the user typed: the model's own lines about the files are not
+/// in it.
+///
 /// A request went to the model.
 ///
 /// ``message_id`` is the assistant reply's id, which identifies the model
@@ -27185,6 +27625,7 @@ public struct ParamsData: Codable {
     public let messageID: String?
     public let role: MessageCompletedDataRole?
     public let text: String?
+    public let files: [FileClass]?
     public let interrupted: Bool?
     public let skill: FluffySkillCall?
     public let thinking: String?
@@ -27303,7 +27744,6 @@ public struct ParamsData: Codable {
     public let answerTokens: Int?
     public let checksFailed: [String]?
     public let checksNote: String?
-    public let files: [TentacledWorkerFile]?
     public let modelCalls: Int?
     public let stopped: Stopped?
     public let tokens: Int?
@@ -27345,6 +27785,7 @@ public struct ParamsData: Codable {
         case messageID = "message_id"
         case role = "role"
         case text = "text"
+        case files = "files"
         case interrupted = "interrupted"
         case skill = "skill"
         case thinking = "thinking"
@@ -27463,7 +27904,6 @@ public struct ParamsData: Codable {
         case answerTokens = "answer_tokens"
         case checksFailed = "checks_failed"
         case checksNote = "checks_note"
-        case files = "files"
         case modelCalls = "model_calls"
         case stopped = "stopped"
         case tokens = "tokens"
@@ -27474,7 +27914,7 @@ public struct ParamsData: Codable {
         case toBranch = "to_branch"
     }
 
-    public init(agent: Agent?, cwd: String?, forkedFrom: PurpleForkedFrom?, modelName: String?, modelProfile: String?, modelProvider: String?, origin: String?, parent: PurpleSessionParent?, principal: String?, route: RouteEnum?, traceparent: String?, allowedTools: [PurpleSessionAllowance]?, mcpServers: [String]?, paidOk: Bool?, title: String?, runID: String?, status: PurpleStatus?, summary: String?, reason: String?, detail: String?, model: String?, provider: String?, rejected: [FluffyModelRejection]?, replacesModel: String?, tier: Tier?, options: [String: Option]?, mode: DefaultPermissionModeEnum?, on: Bool?, messageID: String?, role: MessageCompletedDataRole?, text: String?, interrupted: Bool?, skill: FluffySkillCall?, thinking: String?, thinkingMS: Int?, clearedIDS: [String]?, contextWindow: Int?, estimatedTokens: Int?, index: Int?, messageBytes: [Int]?, messageChars: [Int]?, messageIDS: [String]?, numCtx: Int?, parentCallID: String?, profile: String?, summaryChars: Int?, systemBytes: Int?, systemChars: Int?, systemPromptSHA: String?, systemSections: [TentacledPromptSectionInfo]?, toolsBytes: Int?, toolsChars: Int?, toolsSHA: String?, windowEstimated: Bool?, windowPlanned: Bool?, costUsd: Double?, failed: Bool?, firstTokenMS: Int?, latencyMS: Int?, loadMS: Int?, price: FluffyCallPrice?, promptMS: Int?, replyMS: Int?, stopReason: String?, textToolCalls: TextToolCalls?, usage: FluffyTokenUsage?, waitedMS: Int?, action: ContextChangedDataAction?, afterTokens: Int?, beforeTokens: Int?, count: Int?, reloadMS: Int?, room: Int?, windowFrom: Int?, windowTo: Int?, code: Code?, hint: String?, message: String?, args: [String: JSONAny]?, callID: String?, name: String?, chars: Int?, lines: Int?, path: String?, holder: String?, line: String?, position: Int?, retryInMS: Int?, scope: ModelWaitingDataScope?, silentMS: Int?, waiting: Bool?, willRetry: Bool?, window: Int?, artifactID: String?, diff: String?, durationMS: Int?, preview: String?, rowsWithheld: Bool?, sources: [PurpleToolSource]?, table: PurpleToolTable?, truncated: Bool?, allowedUsd: Double?, askOverUsd: Double?, cheaperModel: String?, estimateUsd: Double?, source: String?, subject: String?, answeredIn: AnsweredIn?, decision: Decision?, device: String?, rule: String?, alternatives: [Answer]?, brief: String?, caps: FluffyConsentCaps?, diffArtifactID: String?, estimatedUsd: Double?, helperID: String?, label: String?, notSent: [String]?, sent: [String]?, signal: String?, why: String?, answer: Answer?, todos: [PurpleTodo]?, planID: String?, steps: [FluffyPlanStep]?, added: Int?, changeID: String?, removed: Int?, reverts: String?, hash: String?, how: How?, checks: ChecksUnion?, checkID: String?, command: String?, round: Int?, exitCode: Int?, output: String?, pickReason: String?, wish: String?, calls: Int?, stepID: String?, capUsd: Double?, spentUsd: Double?, state: PurpleState?, helperIDS: [String]?, answerTokens: Int?, checksFailed: [String]?, checksNote: String?, files: [TentacledWorkerFile]?, modelCalls: Int?, stopped: Stopped?, tokens: Int?, workingMS: Int?, changeIDS: [String]?, fromBranch: String?, pathsCount: Int?, toBranch: String?) {
+    public init(agent: Agent?, cwd: String?, forkedFrom: PurpleForkedFrom?, modelName: String?, modelProfile: String?, modelProvider: String?, origin: String?, parent: PurpleSessionParent?, principal: String?, route: RouteEnum?, traceparent: String?, allowedTools: [PurpleSessionAllowance]?, mcpServers: [String]?, paidOk: Bool?, title: String?, runID: String?, status: PurpleStatus?, summary: String?, reason: String?, detail: String?, model: String?, provider: String?, rejected: [FluffyModelRejection]?, replacesModel: String?, tier: Tier?, options: [String: Option]?, mode: DefaultPermissionModeEnum?, on: Bool?, messageID: String?, role: MessageCompletedDataRole?, text: String?, files: [FileClass]?, interrupted: Bool?, skill: FluffySkillCall?, thinking: String?, thinkingMS: Int?, clearedIDS: [String]?, contextWindow: Int?, estimatedTokens: Int?, index: Int?, messageBytes: [Int]?, messageChars: [Int]?, messageIDS: [String]?, numCtx: Int?, parentCallID: String?, profile: String?, summaryChars: Int?, systemBytes: Int?, systemChars: Int?, systemPromptSHA: String?, systemSections: [TentacledPromptSectionInfo]?, toolsBytes: Int?, toolsChars: Int?, toolsSHA: String?, windowEstimated: Bool?, windowPlanned: Bool?, costUsd: Double?, failed: Bool?, firstTokenMS: Int?, latencyMS: Int?, loadMS: Int?, price: FluffyCallPrice?, promptMS: Int?, replyMS: Int?, stopReason: String?, textToolCalls: TextToolCalls?, usage: FluffyTokenUsage?, waitedMS: Int?, action: ContextChangedDataAction?, afterTokens: Int?, beforeTokens: Int?, count: Int?, reloadMS: Int?, room: Int?, windowFrom: Int?, windowTo: Int?, code: Code?, hint: String?, message: String?, args: [String: JSONAny]?, callID: String?, name: String?, chars: Int?, lines: Int?, path: String?, holder: String?, line: String?, position: Int?, retryInMS: Int?, scope: ModelWaitingDataScope?, silentMS: Int?, waiting: Bool?, willRetry: Bool?, window: Int?, artifactID: String?, diff: String?, durationMS: Int?, preview: String?, rowsWithheld: Bool?, sources: [PurpleToolSource]?, table: PurpleToolTable?, truncated: Bool?, allowedUsd: Double?, askOverUsd: Double?, cheaperModel: String?, estimateUsd: Double?, source: String?, subject: String?, answeredIn: AnsweredIn?, decision: Decision?, device: String?, rule: String?, alternatives: [Answer]?, brief: String?, caps: FluffyConsentCaps?, diffArtifactID: String?, estimatedUsd: Double?, helperID: String?, label: String?, notSent: [String]?, sent: [String]?, signal: String?, why: String?, answer: Answer?, todos: [PurpleTodo]?, planID: String?, steps: [FluffyPlanStep]?, added: Int?, changeID: String?, removed: Int?, reverts: String?, hash: String?, how: How?, checks: ChecksUnion?, checkID: String?, command: String?, round: Int?, exitCode: Int?, output: String?, pickReason: String?, wish: String?, calls: Int?, stepID: String?, capUsd: Double?, spentUsd: Double?, state: PurpleState?, helperIDS: [String]?, answerTokens: Int?, checksFailed: [String]?, checksNote: String?, modelCalls: Int?, stopped: Stopped?, tokens: Int?, workingMS: Int?, changeIDS: [String]?, fromBranch: String?, pathsCount: Int?, toBranch: String?) {
         self.agent = agent
         self.cwd = cwd
         self.forkedFrom = forkedFrom
@@ -27506,6 +27946,7 @@ public struct ParamsData: Codable {
         self.messageID = messageID
         self.role = role
         self.text = text
+        self.files = files
         self.interrupted = interrupted
         self.skill = skill
         self.thinking = thinking
@@ -27624,7 +28065,6 @@ public struct ParamsData: Codable {
         self.answerTokens = answerTokens
         self.checksFailed = checksFailed
         self.checksNote = checksNote
-        self.files = files
         self.modelCalls = modelCalls
         self.stopped = stopped
         self.tokens = tokens
@@ -27838,24 +28278,48 @@ public enum Code: String, Codable {
     case unsupportedParameter = "unsupported_parameter"
 }
 
+/// A picture or file the daemon keeps: what a client needs to show it.
+///
+/// ``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height``
+/// are set
+/// for a picture.
+///
 /// One file a worker changed in its copy of the project (ADR-059).
 ///
 /// ``added`` and ``removed`` count the lines of the file's diff.
-// MARK: - TentacledWorkerFile
-public struct TentacledWorkerFile: Codable {
-    public let added: Int
-    public let path: String
-    public let removed: Int
-    public let status: ChangedFileStatus
+// MARK: - FileClass
+public struct FileClass: Codable {
+    public let height: Int?
+    public let id: String?
+    public let mime: String?
+    public let name: String?
+    public let size: Int?
+    public let width: Int?
+    public let added: Int?
+    public let path: String?
+    public let removed: Int?
+    public let status: ChangedFileStatus?
 
     public enum CodingKeys: String, CodingKey {
+        case height = "height"
+        case id = "id"
+        case mime = "mime"
+        case name = "name"
+        case size = "size"
+        case width = "width"
         case added = "added"
         case path = "path"
         case removed = "removed"
         case status = "status"
     }
 
-    public init(added: Int, path: String, removed: Int, status: ChangedFileStatus) {
+    public init(height: Int?, id: String?, mime: String?, name: String?, size: Int?, width: Int?, added: Int?, path: String?, removed: Int?, status: ChangedFileStatus?) {
+        self.height = height
+        self.id = id
+        self.mime = mime
+        self.name = name
+        self.size = size
+        self.width = width
         self.added = added
         self.path = path
         self.removed = removed
@@ -30496,20 +30960,56 @@ public struct SessionInspectResult: Codable {
     }
 }
 
-/// One checkpoint message as plain text.
+/// One checkpoint message as plain text. ``files`` are the files a user message came with.
 // MARK: - MessageClass
 public struct MessageClass: Codable {
+    public let files: [MessageFile]?
     public let role: InspectMessageRole
     public let text: String
 
     public enum CodingKeys: String, CodingKey {
+        case files = "files"
         case role = "role"
         case text = "text"
     }
 
-    public init(role: InspectMessageRole, text: String) {
+    public init(files: [MessageFile]?, role: InspectMessageRole, text: String) {
+        self.files = files
         self.role = role
         self.text = text
+    }
+}
+
+/// A picture or file the daemon keeps: what a client needs to show it.
+///
+/// ``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height``
+/// are set
+/// for a picture.
+// MARK: - MessageFile
+public struct MessageFile: Codable {
+    public let height: Int?
+    public let id: String
+    public let mime: String
+    public let name: String
+    public let size: Int
+    public let width: Int?
+
+    public enum CodingKeys: String, CodingKey {
+        case height = "height"
+        case id = "id"
+        case mime = "mime"
+        case name = "name"
+        case size = "size"
+        case width = "width"
+    }
+
+    public init(height: Int?, id: String, mime: String, name: String, size: Int, width: Int?) {
+        self.height = height
+        self.id = id
+        self.mime = mime
+        self.name = name
+        self.size = size
+        self.width = width
     }
 }
 

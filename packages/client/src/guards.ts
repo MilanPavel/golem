@@ -18,6 +18,11 @@ import type { ChangesCommitResult } from "../../protocol/gen/changes-commit-resu
 import type { ChangesListResult } from "../../protocol/gen/changes-list-result.ts";
 import type { FileListResult } from "../../protocol/gen/file-list-result.ts";
 import type { FileReadResult } from "../../protocol/gen/file-read-result.ts";
+import type { FileBeginResult } from "../../protocol/gen/file-begin-result.ts";
+import type { FileChunkResult } from "../../protocol/gen/file-chunk-result.ts";
+import type { FileCommitResult } from "../../protocol/gen/file-commit-result.ts";
+import type { FileFetchResult } from "../../protocol/gen/file-fetch-result.ts";
+import type { FileInfo } from "../../protocol/gen/file-info.ts";
 import type { DirEntry, FsListDirsResult } from "../../protocol/gen/fs-list-dirs-result.ts";
 import type { FsChooseFolderResult } from "../../protocol/gen/fs-choose-folder-result.ts";
 import type { GitBranchesResult } from "../../protocol/gen/git-branches-result.ts";
@@ -1217,6 +1222,32 @@ export function isFileReadResult(value: unknown): value is FileReadResult {
     typeof value["truncated"] === "boolean" &&
     typeof value["lines"] === "number"
   );
+}
+
+export function isFileInfo(value: unknown): value is FileInfo {
+  return (
+    isRecord(value) &&
+    typeof value["id"] === "string" &&
+    typeof value["name"] === "string" &&
+    typeof value["mime"] === "string" &&
+    typeof value["size"] === "number"
+  );
+}
+
+export function isFileBeginResult(value: unknown): value is FileBeginResult {
+  return isRecord(value) && typeof value["upload_id"] === "string";
+}
+
+export function isFileChunkResult(value: unknown): value is FileChunkResult {
+  return isRecord(value) && typeof value["received"] === "number";
+}
+
+export function isFileCommitResult(value: unknown): value is FileCommitResult {
+  return isRecord(value) && isFileInfo(value["file"]);
+}
+
+export function isFileFetchResult(value: unknown): value is FileFetchResult {
+  return isRecord(value) && typeof value["data"] === "string" && typeof value["eof"] === "boolean";
 }
 
 export function isFileListResult(value: unknown): value is FileListResult {

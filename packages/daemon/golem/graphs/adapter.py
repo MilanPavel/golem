@@ -439,6 +439,8 @@ class PlainMessage:
 
     role: Literal["user", "assistant", "system", "tool"]
     text: str
+    files: tuple[str, ...] = ()
+    """The ids of the files a user message came with."""
 
 
 def plain_messages(values: Mapping[str, object]) -> list[PlainMessage]:
@@ -460,7 +462,11 @@ def plain_messages(values: Mapping[str, object]) -> list[PlainMessage]:
         if isinstance(item, AIMessage) and item.tool_calls:
             calls = [f"→ {call['name']}({_args_text(call['args'])})" for call in item.tool_calls]
             text = "\n".join([text, *calls] if text else calls)
-        found.append(PlainMessage(role, text))
+        ids = item.additional_kwargs.get("files")
+        files = ()
+        if isinstance(ids, list):
+            files = tuple(i for i in cast(list[object], ids) if isinstance(i, str))
+        found.append(PlainMessage(role, text, files))
     return found
 
 

@@ -3252,6 +3252,78 @@ test("the repo info and the folder dialog send their arguments, localUi follows 
   }
 });
 
+test("uploadFile sends 256 KiB chunks in order, reports progress and commits", async () => {
+  const seen: [string, Record<string, unknown>][] = [];
+  const info = { id: "f_1", name: "cat.png", mime: "image/png", size: 614_400, width: 10, height: 10 };
+  const daemon = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: {
+        "file.begin": { upload_id: "u_1" },
+        "file.chunk": { received: 1 },
+        "file.commit": { file: info },
+        "file.abort": { aborted: true },
+      },
+      onRequest: (_socket, method, params) => {
+        if (method.startsWith("file.")) seen.push([method, params]);
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    const bytes = new Uint8Array(614_400).map((_, i) => i % 251);
+    const progress: [number, number][] = [];
+    const file = await client.uploadFile(bytes, "cat.png", (sent, total) => progress.push([sent, total]));
+    assert.deepEqual(file, info);
+    assert.deepEqual(progress, [
+      [262_144, 614_400],
+      [524_288, 614_400],
+      [614_400, 614_400],
+    ]);
+    assert.deepEqual(
+      seen.map(([method]) => method),
+      ["file.begin", "file.chunk", "file.chunk", "file.chunk", "file.commit"],
+    );
+    assert.deepEqual(seen[0], ["file.begin", { name: "cat.png", size: 614_400 }]);
+    const chunks = seen.filter(([method]) => method === "file.chunk").map(([, params]) => params);
+    assert.deepEqual(chunks.map((params) => params["seq"]), [0, 1, 2]);
+    const sizes = chunks.map((params) => Buffer.from(String(params["data"]), "base64").length);
+    assert.deepEqual(sizes, [262_144, 262_144, 90_112]);
+    assert.deepEqual(Buffer.concat(chunks.map((params) => Buffer.from(String(params["data"]), "base64"))), Buffer.from(bytes));
+    assert.deepEqual(seen[4], ["file.commit", { upload_id: "u_1" }]);
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
+test("uploadFile aborts the upload when a chunk fails, and fetchFile reads the bytes back", async () => {
+  const seen: string[] = [];
+  const daemon = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: {
+        "file.begin": { upload_id: "u_2" },
+        "file.chunk": { wrong: true },
+        "file.abort": { aborted: true },
+        "file.fetch": { data: Buffer.from("hello").toString("base64"), eof: true },
+      },
+      onRequest: (_socket, method) => {
+        if (method.startsWith("file.")) seen.push(method);
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    await assert.rejects(() => client.uploadFile(new Uint8Array(10), "a.png"), /invalid file.chunk result/);
+    assert.deepEqual(seen, ["file.begin", "file.chunk", "file.abort"]);
+    assert.equal(Buffer.from(await client.fetchFile("f_1")).toString(), "hello");
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
 test("readFile and listFiles send their arguments and reject a malformed result", async () => {
   const seen: [string, Record<string, unknown>][] = [];
   const read = { path: "a.txt", text: "hi", truncated: false, lines: 1 };

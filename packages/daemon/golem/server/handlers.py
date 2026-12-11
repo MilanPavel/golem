@@ -181,6 +181,16 @@ from golem.server.evals_rpc import (
     evals_start,
     evals_stop,
 )
+from golem.server.file_rpc import (
+    file_abort,
+    file_add_path,
+    file_begin,
+    file_chunk,
+    file_commit,
+    file_failed,
+    file_fetch,
+    info_of,
+)
 from golem.server.inbox import inbox_done, inbox_list
 from golem.server.mcp_catalog import mcp_catalog, runtime_install, runtime_install_cancel
 from golem.server.mcp_edit import (
@@ -291,6 +301,7 @@ from golem.skills.index import build_index
 from golem.skills.invoke import SkillInvokeError
 from golem.skills.pinned import SkillPinError
 from golem.skills.registry import listed_skill
+from golem.store.files import FileError
 from golem.tools import sandbox
 from golem.tools.paths import NO_FOLDER, writable
 from golem.tools.registry import ToolError, ToolScope
@@ -421,6 +432,12 @@ from golem_protocol.commands import (
     EvalsResumeParams,
     EvalsStartParams,
     EvalsStopParams,
+    FileAbortParams,
+    FileAddPathParams,
+    FileBeginParams,
+    FileChunkParams,
+    FileCommitParams,
+    FileFetchParams,
     FileListParams,
     FileListResult,
     FileReadParams,
@@ -656,7 +673,7 @@ from golem_protocol.commands import (
     WorkflowStatsParams,
     WorkflowStatusParams,
 )
-from golem_protocol.events import FileChangedData, Ping
+from golem_protocol.events import FileChangedData, FileInfo, Ping
 from golem_protocol.rpc import ModelOptionsSavedNotification, ProvidersChangedNotification
 from golem_protocol.version import PROTOCOL_MAJOR, PROTOCOL_MINOR
 
@@ -916,7 +933,10 @@ async def _message_send(ctx: RequestContext, params: MessageSendParams) -> Messa
             cwd=params.cwd,
             skill=params.skill,
             stronger=params.stronger,
+            files=params.files,
         )
+    except FileError as exc:
+        raise file_failed(exc) from exc
     except SessionNotFoundError as exc:
         raise RpcCallError(SESSION_NOT_FOUND, "session not found") from exc
     except SessionBusyError as exc:
@@ -1183,9 +1203,21 @@ async def _session_inspect(
         model_name=view.model_name,
         message_count=view.stored,
         messages=[
-            InspectMessage(role=message.role, text=message.text) for message in view.messages
+            InspectMessage(
+                role=message.role, text=message.text, files=await _file_infos(ctx, message.files)
+            )
+            for message in view.messages
         ],
     )
+
+
+async def _file_infos(ctx: RequestContext, ids: tuple[str, ...]) -> list[FileInfo]:
+    """The kept files named by ``ids``, in order. One that is gone is left out."""
+    store = ctx.state.files
+    if store is None or not ids:
+        return []
+    found = [await store.get(file_id) for file_id in ids]
+    return [info_of(item) for item in found if item is not None]
 
 
 def _changes(ctx: RequestContext) -> ChangeStore:
@@ -2745,6 +2777,12 @@ def standard_methods() -> dict[str, Method]:
         "helper.discard": Method("helper.discard", HelperDiscardParams, True, _helper_discard),
         "helper.retry": Method("helper.retry", HelperRetryParams, True, _helper_retry),
         "artifact.read": Method("artifact.read", ArtifactReadParams, True, _artifact_read),
+        "file.begin": Method("file.begin", FileBeginParams, True, file_begin),
+        "file.chunk": Method("file.chunk", FileChunkParams, True, file_chunk),
+        "file.commit": Method("file.commit", FileCommitParams, True, file_commit),
+        "file.abort": Method("file.abort", FileAbortParams, True, file_abort),
+        "file.add_path": Method("file.add_path", FileAddPathParams, True, file_add_path),
+        "file.fetch": Method("file.fetch", FileFetchParams, True, file_fetch),
         "changes.list": Method("changes.list", ChangesListParams, True, _changes_list),
         "changes.diff": Method("changes.diff", ChangesDiffParams, True, _changes_diff),
         "changes.revert": Method("changes.revert", ChangesRevertParams, True, _changes_revert),

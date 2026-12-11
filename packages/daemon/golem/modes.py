@@ -36,6 +36,8 @@ class Capabilities:
     """No ``[serve.limits]``: nobody is counted or held to a daily amount. True only for you."""
     silent: bool
     """No ``[serve.webhooks]``: golem tells no app when a run ends. True only for you."""
+    files: bool = True
+    """Clients may upload files (``file.begin``...). A serve golem takes none yet (27.27)."""
 
 
 PERSONAL = Capabilities(
@@ -62,6 +64,7 @@ SERVE = Capabilities(
     wait_for_ask=False,
     unlimited=False,
     silent=False,
+    files=False,
 )
 
 MODES: dict[Mode, Capabilities] = {"personal": PERSONAL, "serve": SERVE}
@@ -145,6 +148,11 @@ CLAUDE_CODE_METHODS = frozenset(
 )
 """The RPC methods for Claude Code sessions on this machine (ADR-065). A serve golem has no
 shell, so it refuses them: Claude Code is a local program that runs its own tools."""
+
+FILE_METHODS = frozenset(
+    {"file.begin", "file.chunk", "file.commit", "file.abort", "file.add_path", "file.fetch"}
+)
+"""The RPC methods that give golem a file and read it back. A serve golem refuses them for now."""
 
 LOCAL_MODEL_METHODS = frozenset(
     {
@@ -395,6 +403,8 @@ def refused(caps: Capabilities, method: str) -> str | None:
         return "this golem is in serve mode: it does not write files"
     if not caps.shell and method in CLAUDE_CODE_METHODS:
         return "this golem is in serve mode: it shows no Claude Code sessions"
+    if not caps.files and method in FILE_METHODS:
+        return "this golem is in serve mode: it takes no files yet"
     if not caps.local_models and method in LOCAL_MODEL_METHODS:
         return "this golem is in serve mode: it runs no local model server"
     if not caps.devices and method in DEVICE_METHODS:
@@ -425,6 +435,7 @@ __all__ = [
     "CLAUDE_CODE_METHODS",
     "DEVICE_METHODS",
     "EDIT_METHODS",
+    "FILE_METHODS",
     "LOCAL_MODEL_METHODS",
     "MODES",
     "PERSONAL",

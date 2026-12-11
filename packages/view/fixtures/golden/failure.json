@@ -37,6 +37,7 @@
     },
     {
       "data": {
+        "files": [],
         "interrupted": false,
         "message_id": "id-3",
         "role": "user",
@@ -194,6 +195,7 @@
     },
     {
       "data": {
+        "files": [],
         "interrupted": false,
         "message_id": "id-3",
         "role": "user",

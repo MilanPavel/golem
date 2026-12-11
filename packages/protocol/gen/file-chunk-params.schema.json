@@ -1,0 +1,29 @@
+{
+  "additionalProperties": false,
+  "description": "``file.chunk``. The next piece of an upload. ``seq`` counts from 0 and each chunk must be\nthe one after the last; any other ``seq`` is error ``-32602``. ``data`` is base64 of at most\n256 KiB of bytes.",
+  "properties": {
+    "data": {
+      "maxLength": 349528,
+      "minLength": 1,
+      "title": "Data",
+      "type": "string"
+    },
+    "seq": {
+      "minimum": 0,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "upload_id": {
+      "minLength": 1,
+      "title": "Upload Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "upload_id",
+    "seq",
+    "data"
+  ],
+  "title": "FileChunkParams",
+  "type": "object"
+}

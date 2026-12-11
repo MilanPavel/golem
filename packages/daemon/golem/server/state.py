@@ -44,6 +44,7 @@ from golem.secrets import SecretStore
 from golem.serve_limits import ServeLimits
 from golem.serve_users import UserData
 from golem.serve_webhooks import WebhookSender
+from golem.server.uploads import UploadBook
 from golem.sessions.agent_usage import AgentUsage
 from golem.sessions.drafts import ModelDrafts
 from golem.sessions.manager import SessionManager
@@ -114,6 +115,8 @@ class DaemonState:
     artifacts: ArtifactStore | None = None
     files: FileStore | None = None
     """The pictures and files people gave golem, once the database is open."""
+    uploads: UploadBook = field(default_factory=UploadBook)
+    """The uploads in progress (``file.begin`` to ``file.commit``), in memory."""
     changes: ChangeStore | None = None
     usage: Usage | None = None
     drafts: ModelDrafts | None = None

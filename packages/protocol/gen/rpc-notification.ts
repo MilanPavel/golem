@@ -191,11 +191,18 @@ export type Seq12 = number;
 export type SessionId14 = string;
 export type Ts12 = string;
 export type Type12 = 'message.thinking.delta';
+export type Height = number | null;
+export type Id = string;
+export type Mime = string;
+export type Name1 = string;
+export type Size = number;
+export type Width = number | null;
+export type Files = FileInfo[];
 export type Interrupted = boolean;
 export type MessageId4 = string;
 export type Role1 = 'user' | 'assistant';
 export type Args = string;
-export type Name1 = string;
+export type Name2 = string;
 export type Text2 = string;
 export type Thinking = string | null;
 export type ThinkingMs = number | null;
@@ -223,7 +230,7 @@ export type SystemChars = number | null;
 export type SystemPromptSha = string | null;
 export type SystemSections = PromptSectionInfo[] | null;
 export type Chars = number;
-export type Name2 = string;
+export type Name3 = string;
 export type Tier2 = ('local' | 'budget' | 'frontier') | null;
 export type ToolsBytes = number | null;
 export type ToolsChars = number | null;
@@ -312,7 +319,7 @@ export type Ts20 = string;
 export type Type20 = 'run.cancelled';
 export type CallId1 = string;
 export type MessageId7 = string;
-export type Name3 = string;
+export type Name4 = string;
 export type ParentCallId2 = string | null;
 export type RunId22 = string;
 export type Seq21 = number;
@@ -323,7 +330,7 @@ export type Chars1 = number;
 export type Index2 = number;
 export type Lines = number;
 export type MessageId8 = string;
-export type Name4 = string;
+export type Name5 = string;
 export type Path = string | null;
 export type RunId23 = string;
 export type Seq22 = number;
@@ -375,7 +382,7 @@ export type Snippet = string;
 export type Title1 = string;
 export type Url = string;
 export type Summary1 = string;
-export type Name5 = string;
+export type Name6 = string;
 export type Type26 = string;
 export type Columns = ToolTableColumn[];
 export type ResultId = string;
@@ -407,7 +414,7 @@ export type Diff1 = string | null;
 export type EstimateUsd = number | null;
 export type MessageId10 = string | null;
 export type Model3 = string | null;
-export type Name6 = string;
+export type Name7 = string;
 export type Source2 = string;
 export type Subject1 = string | null;
 export type RunId29 = string;
@@ -422,7 +429,7 @@ export type Args3 = {
 export type CallId7 = string;
 export type Decision = 'allow' | 'allow_session' | 'allow_always' | 'deny';
 export type Device = string | null;
-export type Name7 = string;
+export type Name8 = string;
 export type Rule = string | null;
 export type Subject2 = string | null;
 export type RunId30 = string;
@@ -486,7 +493,7 @@ export type SessionId33 = string;
 export type Ts31 = string;
 export type Type32 = 'route.consent.answered';
 export type CallId8 = string | null;
-export type Id = string;
+export type Id1 = string;
 export type Status1 = 'pending' | 'in_progress' | 'done';
 export type Text4 = string;
 export type Todos = Todo[];
@@ -678,7 +685,7 @@ export type Steps =
 /**
  * @maxItems 20
  */
-export type Files =
+export type Files1 =
   | []
   | [string]
   | [string, string]
@@ -833,7 +840,7 @@ export type Ts34 = string;
 export type Type35 = 'file.changed';
 export type Hash = string;
 export type How = 'invoked' | 'pinned' | 'model';
-export type Name8 = string;
+export type Name9 = string;
 export type Path2 = string;
 export type Source4 = 'project' | 'user' | 'bundled';
 export type RunId36 = string | null;
@@ -841,7 +848,7 @@ export type Seq35 = number;
 export type SessionId37 = string;
 export type Ts35 = string;
 export type Type36 = 'skill.activated';
-export type Name9 = string;
+export type Name10 = string;
 export type Reason4 = 'unpinned';
 export type RunId37 = string | null;
 export type Seq36 = number;
@@ -849,7 +856,7 @@ export type SessionId38 = string;
 export type Ts36 = string;
 export type Type37 = 'skill.deactivated';
 export type Message2 = string;
-export type Name10 = string;
+export type Name11 = string;
 export type Reason5 = 'missing' | 'disabled' | 'broken';
 export type RunId38 = string | null;
 export type Seq37 = number;
@@ -857,7 +864,7 @@ export type SessionId39 = string;
 export type Ts37 = string;
 export type Type38 = 'skill.skipped';
 export type Command = string;
-export type Name11 = string;
+export type Name12 = string;
 export type Checks = CheckInfo[];
 export type RunId39 = string;
 export type Seq38 = number;
@@ -866,7 +873,7 @@ export type Ts38 = string;
 export type Type39 = 'check.offered';
 export type CheckId = string;
 export type Command1 = string;
-export type Name12 = string;
+export type Name13 = string;
 export type Round = number;
 export type RunId40 = string;
 export type Seq39 = number;
@@ -877,7 +884,7 @@ export type ArtifactId1 = string | null;
 export type CheckId1 = string;
 export type DurationMs2 = number;
 export type ExitCode = number | null;
-export type Name13 = string;
+export type Name14 = string;
 export type Output2 = string;
 export type Round1 = number;
 export type Status3 = 'passed' | 'failed' | 'timed_out';
@@ -912,7 +919,7 @@ export type Type43 = 'helper.model';
 export type CallId13 = string;
 export type Calls = number;
 export type Index5 = number;
-export type Name14 = string;
+export type Name15 = string;
 export type Status4 = 'running' | 'done' | 'failed';
 export type StepId = string;
 export type Summary2 = string | null;
@@ -953,7 +960,7 @@ export type ChecksNote = string | null;
 export type CostUsd1 = number;
 export type DiffArtifactId1 = string | null;
 export type DurationMs3 = number;
-export type Files1 = WorkerFile[] | null;
+export type Files2 = WorkerFile[] | null;
 export type Added2 = number;
 export type Path3 = string;
 export type Removed1 = number;
@@ -1497,10 +1504,14 @@ export interface MessageCompletedEvent {
  * thinking fragment to the first answer fragment, or to the end when no
  * answer text came.
  *
+ * ``files`` are the pictures and files a user message came with, in the order the user named
+ * them. ``text`` stays what the user typed: the model's own lines about the files are not in it.
+ *
  * This interface was referenced by `RpcNotification`'s JSON-Schema
  * via the `definition` "MessageCompletedData".
  */
 export interface MessageCompletedData {
+  files?: Files;
   interrupted?: Interrupted;
   message_id: MessageId4;
   role: Role1;
@@ -1510,6 +1521,23 @@ export interface MessageCompletedData {
   thinking_ms?: ThinkingMs;
 }
 /**
+ * A picture or file the daemon keeps: what a client needs to show it.
+ *
+ * ``id`` is what ``message.send`` names and ``file.fetch`` reads. ``width`` and ``height`` are set
+ * for a picture.
+ *
+ * This interface was referenced by `RpcNotification`'s JSON-Schema
+ * via the `definition` "FileInfo".
+ */
+export interface FileInfo {
+  height?: Height;
+  id: Id;
+  mime: Mime;
+  name: Name1;
+  size: Size;
+  width?: Width;
+}
+/**
  * A skill run once by name, with what was typed after it.
  *
  * This interface was referenced by `RpcNotification`'s JSON-Schema
@@ -1517,7 +1545,7 @@ export interface MessageCompletedData {
  */
 export interface SkillCall {
   args?: Args;
-  name: Name1;
+  name: Name2;
 }
 /**
  * The request for one assistant message went to the model.
@@ -1608,7 +1636,7 @@ export interface ModelCallStartedData {
  */
 export interface PromptSectionInfo {
   chars: Chars;
-  name: Name2;
+  name: Name3;
 }
 /**
  * The model call ended. Comes before the call's ``tool.requested`` events.
@@ -1863,7 +1891,7 @@ export interface ToolRequestedData {
   args: Args1;
   call_id: CallId1;
   message_id: MessageId7;
-  name: Name3;
+  name: Name4;
   parent_call_id?: ParentCallId2;
 }
 export interface Args1 {
@@ -1898,7 +1926,7 @@ export interface ToolWritingData {
   index: Index2;
   lines: Lines;
   message_id: MessageId8;
-  name: Name4;
+  name: Name5;
   path?: Path;
 }
 /**
@@ -2105,7 +2133,7 @@ export interface ToolTable {
  * via the `definition` "ToolTableColumn".
  */
 export interface ToolTableColumn {
-  name: Name5;
+  name: Name6;
   type: Type26;
 }
 /**
@@ -2181,7 +2209,7 @@ export interface ApprovalNeededData {
   estimate_usd?: EstimateUsd;
   message_id?: MessageId10;
   model?: Model3;
-  name: Name6;
+  name: Name7;
   source: Source2;
   subject?: Subject1;
 }
@@ -2224,7 +2252,7 @@ export interface ApprovalResolvedData {
   call_id: CallId7;
   decision: Decision;
   device?: Device;
-  name: Name7;
+  name: Name8;
   rule?: Rule;
   subject?: Subject2;
 }
@@ -2359,7 +2387,7 @@ export interface TodosUpdatedData {
  * via the `definition` "Todo".
  */
 export interface Todo {
-  id: Id;
+  id: Id1;
   status: Status1;
   text: Text4;
 }
@@ -2398,7 +2426,7 @@ export interface PlanProposedData {
  * via the `definition` "PlanStep".
  */
 export interface PlanStep {
-  files?: Files;
+  files?: Files1;
   text: Text5;
 }
 /**
@@ -2473,7 +2501,7 @@ export interface SkillActivatedEvent {
 export interface SkillActivatedData {
   hash: Hash;
   how: How;
-  name: Name8;
+  name: Name9;
   path: Path2;
   source: Source4;
 }
@@ -2498,7 +2526,7 @@ export interface SkillDeactivatedEvent {
  * via the `definition` "SkillDeactivatedData".
  */
 export interface SkillDeactivatedData {
-  name: Name9;
+  name: Name10;
   reason: Reason4;
 }
 /**
@@ -2530,7 +2558,7 @@ export interface SkillSkippedEvent {
  */
 export interface SkillSkippedData {
   message: Message2;
-  name: Name10;
+  name: Name11;
   reason: Reason5;
 }
 /**
@@ -2566,7 +2594,7 @@ export interface CheckOfferedData {
  */
 export interface CheckInfo {
   command: Command;
-  name: Name11;
+  name: Name12;
 }
 /**
  * A check is running.
@@ -2591,7 +2619,7 @@ export interface CheckStartedEvent {
 export interface CheckStartedData {
   check_id: CheckId;
   command: Command1;
-  name: Name12;
+  name: Name13;
   round?: Round;
 }
 /**
@@ -2622,7 +2650,7 @@ export interface CheckCompletedData {
   check_id: CheckId1;
   duration_ms: DurationMs2;
   exit_code: ExitCode;
-  name: Name13;
+  name: Name14;
   output: Output2;
   round?: Round1;
   status: Status3;
@@ -2727,7 +2755,7 @@ export interface HelperStepData {
   call_id: CallId13;
   calls: Calls;
   index: Index5;
-  name: Name14;
+  name: Name15;
   status: Status4;
   step_id: StepId;
   summary?: Summary2;
@@ -2851,7 +2879,7 @@ export interface HelperEndedData {
   cost_usd: CostUsd1;
   diff_artifact_id?: DiffArtifactId1;
   duration_ms: DurationMs3;
-  files?: Files1;
+  files?: Files2;
   index: Index7;
   model_calls: ModelCalls;
   removed?: Removed2;
