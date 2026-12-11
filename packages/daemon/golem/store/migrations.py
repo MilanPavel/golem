@@ -604,4 +604,21 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         # ``golem``, so the switch starts on it.
         "ALTER TABLE claude_sources ADD COLUMN last_via TEXT",
     ),
+    (
+        # The file store (step 27.1): one row for each picture or file a person gave golem. The
+        # bytes are on disk under ``files/ab/<sha256>``, kept once however many rows name them.
+        # ``session_id`` is null until a message names the file.
+        "CREATE TABLE files ("
+        " file_id TEXT PRIMARY KEY,"
+        " sha256 TEXT NOT NULL,"
+        " name TEXT NOT NULL,"
+        " mime TEXT NOT NULL,"
+        " size INTEGER NOT NULL,"
+        " width INTEGER,"
+        " height INTEGER,"
+        " session_id TEXT,"
+        " created_at TEXT NOT NULL)",
+        "CREATE INDEX files_session ON files (session_id)",
+        "CREATE INDEX files_sha256 ON files (sha256)",
+    ),
 )

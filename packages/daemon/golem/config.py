@@ -315,6 +315,22 @@ class OmlxSettings(BaseModel):
     idle_stop_minutes: int = Field(default=30, ge=0)
 
 
+class FileSettings(BaseModel):
+    """``[files]``. What the file store keeps of the pictures and files people give golem.
+
+    ``max_file_mb`` is the most one file may weigh, ``max_per_message`` the most files one message
+    may name, ``max_total_gb`` the most the store holds in all (a file kept twice counts once),
+    and ``max_pixels`` the most a picture may have (width times height).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    max_file_mb: float = Field(default=20, gt=0)
+    max_per_message: int = Field(default=10, ge=1)
+    max_total_gb: float = Field(default=2, gt=0)
+    max_pixels: int = Field(default=50_000_000, ge=1)
+
+
 Role = Literal["titles", "summarise", "explore"]
 """An internal job golem runs with a model of its own choosing."""
 
@@ -1340,6 +1356,7 @@ BROWSER_SETTINGS = frozenset(
         "memory",
         "agents",
         "data",
+        "files",
         "claude_code",
     }
 )
@@ -1421,6 +1438,7 @@ class GolemSettings(BaseSettings):
     skills: SkillSettings = Field(default_factory=SkillSettings)
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     omlx: OmlxSettings = Field(default_factory=OmlxSettings)
+    files: FileSettings = Field(default_factory=FileSettings)
     routing: RoutingSettings = Field(default_factory=RoutingSettings)
     context: ContextSettings = Field(default_factory=ContextSettings)
     budget: BudgetSettings = Field(default_factory=BudgetSettings)

@@ -50,6 +50,7 @@ USER_TABLES: frozenset[str] = frozenset(
         "runs",
         "artifacts",
         "file_changes",
+        "files",
         "model_calls",
         "model_outcomes",
         "routine_runs",
@@ -236,6 +237,7 @@ class UserData:
         close_session: Callable[[str], Awaitable[object]] | None = None,
         forget_thread: Callable[[str], Awaitable[object]] | None = None,
         forget_memories: Callable[[Sequence[str]], Awaitable[int]] | None = None,
+        forget_files: Callable[[Sequence[str]], Awaitable[int]] | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._database = database
@@ -245,6 +247,7 @@ class UserData:
         self._close_session = close_session
         self._forget_thread = forget_thread
         self._forget_memories = forget_memories
+        self._forget_files = forget_files
         self.clock: Callable[[], datetime] = clock or (lambda: datetime.now(UTC))
         """The time; a test moves it to see the sweep."""
         self._sweeping: asyncio.Task[None] | None = None
@@ -304,6 +307,8 @@ class UserData:
                     log.exception("a checkpoint of a deleted user was not removed")
         if self._forget_memories is not None and scope.sessions:
             counts["memories"] = await self._forget_memories(scope.sessions)
+        if self._forget_files is not None and scope.sessions:
+            await self._forget_files(scope.sessions)
         for path in files:
             with contextlib.suppress(OSError):
                 path.unlink()
@@ -445,6 +450,7 @@ class UserData:
         await remove("workflow_runs", "workflow_run_id", runs, "runs")
         await remove("artifacts", "session_id", sessions)
         await remove("file_changes", "session_id", sessions)
+        await remove("files", "session_id", sessions)
         await remove("events", "session_id", sessions, "session_events")
         await remove("runs", "session_id", sessions)
         await remove("sessions", "session_id", sessions, "sessions")
