@@ -67,6 +67,21 @@ class OmlxModel:
     pinned: bool | None = None
     family: str | None = None
     quant: str | None = None
+    # Whether oMLX's engine for the model takes pictures. None when nothing says.
+    vision: bool | None = None
+
+
+# oMLX's own tests for "this model has a vision part" (model_discovery._has_vision_subconfig).
+_VISION_KEYS = ("vision_config", "vit_config", "mm_vision_tower")
+
+
+def _vision_of(entry: dict[str, Any]) -> bool | None:
+    """Whether oMLX typed the model ``vlm``, from its ``model_type`` or ``engine_type``."""
+    for key in ("model_type", "engine_type"):
+        kind = entry.get(key)
+        if isinstance(kind, str) and kind:
+            return kind == "vlm"
+    return None
 
 
 def _dict(value: object) -> dict[str, Any]:
@@ -107,6 +122,7 @@ def parse_status(body: object) -> list[OmlxModel] | None:
                 or _int(entry.get("max_context_window")),
                 in_memory=_bool(entry.get("loaded")),
                 pinned=_bool(entry.get("pinned")),
+                vision=_vision_of(entry),
             )
         )
     return found
@@ -118,7 +134,7 @@ def parse_models(body: object) -> list[OmlxModel] | None:
     if entries is None:
         return None
     return [
-        OmlxModel(entry["id"], ctx=_int(entry.get("max_model_len")))
+        OmlxModel(entry["id"], ctx=_int(entry.get("max_model_len")), vision=_vision_of(entry))
         for entry in entries
         if isinstance(entry.get("id"), str) and entry["id"] != ""
     ]
@@ -172,6 +188,9 @@ def scan_folders(dirs: list[Path]) -> list[OmlxModel]:
                 ctx=ctx,
                 family=family if isinstance(family, str) and family else None,
                 quant=f"{bits}-bit" if bits is not None else None,
+                # A vision part in the config means oMLX can serve it as a VLM. A model type
+                # oMLX serves as a VLM without one is missed: false is the safe answer.
+                vision=any(isinstance(config.get(key), dict) for key in _VISION_KEYS),
             )
     return list(found.values())
 
