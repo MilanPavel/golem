@@ -28,7 +28,7 @@ A file is bytes on disk, kept once under their sha256, in `files/ab/abcdef…` i
 - The type comes from the first bytes, never from the name or from what the client says.
 - Width and height are read from the file head. The daemon adds no image package.
 - A file is bound to a session by the first `message.send` that names it. A file that no message names is removed after 24 hours.
-- A file lives as long as its session. Deleting the session deletes its files, unless another session holds the same bytes. A fork shares them. Backup includes them.
+- A file lives as long as its session. Deleting the session deletes its files, unless another session holds the same bytes. A fork shares them. The upgrade copy of `golem.db` does not include the bytes.
 - The limits are config keys: 20 MB a file, 10 files a message, 2 GB in all. At a limit golem says which one.
 
 ### Ids everywhere, bytes only at the model call
@@ -89,7 +89,7 @@ A picture is tokens on every turn. When the window gets tight, the oldest pictur
 - **A reading is untrusted text.** Text inside a picture can tell a model to do things. A vision model reads the picture directly, so no wrapper can sit in between. Approvals keep their job.
 - **Local-only folders stay local.** In a local-only folder only a local model may see or describe a file. The bytes never leave this Mac.
 - **Consent.** A picture follows the same rules as text. The existing consent for a paid model covers the first picture, and the question names it (D9).
-- **SVG is never drawn.** An SVG is text. Thumbnails are made as plain JPEG or PNG. Files are served with their sniffed type and `nosniff`.
+- **SVG is never drawn.** An SVG is text. A picture is drawn in the UI only from bytes the daemon sniffed as PNG, JPEG, WebP or GIF. Files are served with their sniffed type and `nosniff`.
 - **Pixel caps.** A cap on pixels as well as bytes, checked from the file head before anything decodes the file.
 - **The first bytes decide the type.** A file named `.png` that is not a PNG is refused.
 
