@@ -183,7 +183,7 @@ def test_fork_title_fits_the_limit() -> None:
     assert long.endswith("… (fork)")
 
 
-async def test_a_fork_has_its_own_file_rows_and_closing_removes_a_sessions_files(
+async def test_a_fork_holds_the_same_file_ids_and_closing_removes_a_sessions_files(
     database: Database, tmp_path: Path
 ) -> None:
     chat, _model, source = await _two_turns(database)
@@ -191,12 +191,13 @@ async def test_a_fork_has_its_own_file_rows_and_closing_removes_a_sessions_files
     chat.runtime.files = files
     ihdr = struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0)
     picture = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\0\0\0\0"
-    await files.put("a.png", picture, source)
+    stored = await files.put("a.png", picture, source)
     fork = await chat.manager.fork(source)
-    assert [f.name for f in await files.list(fork)] == ["a.png"]
+    assert [f.file_id for f in await files.list(fork)] == [stored.file_id]
     await chat.manager.close(source)
     assert await files.list(source) == []
-    assert [f.name for f in await files.list(fork)] == ["a.png"]
+    assert [f.file_id for f in await files.list(fork)] == [stored.file_id]
     assert len([p for p in (tmp_path / "files").rglob("*") if p.is_file()]) == 1
     await chat.manager.close(fork)
+    assert await files.get(stored.file_id) is None
     assert [p for p in (tmp_path / "files").rglob("*") if p.is_file()] == []

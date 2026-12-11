@@ -851,7 +851,7 @@ class SessionManager:
             if source.title is not None:
                 await self._set_title(fork, fork_title(source.title))
             if self._runtime.files is not None:
-                # The fork's rows share the source's bytes; the messages name the new ids later.
+                # The fork holds the same file ids as its source, so its messages name them as is.
                 await self._runtime.files.fork_session(session_id, fork.session_id)
             self._sessions[fork.session_id] = fork
             return fork.session_id

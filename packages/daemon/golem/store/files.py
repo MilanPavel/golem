@@ -79,7 +79,7 @@ class UnknownFileError(FileError):
 
 @dataclass(frozen=True)
 class StoredFile:
-    """One row of ``files``."""
+    """One row of ``files``. The sessions that hold it are in ``file_sessions``."""
 
     file_id: str
     sha256: str
@@ -88,7 +88,6 @@ class StoredFile:
     size: int
     width: int | None
     height: int | None
-    session_id: str | None
     created_at: str
 
 
@@ -307,7 +306,7 @@ class FileStore:
             async with self._database.transaction() as tx:
                 await tx.execute(
                     "INSERT INTO files (file_id, sha256, name, mime, size, width, height,"
-                    " session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         file_id,
                         digest,
@@ -316,10 +315,14 @@ class FileStore:
                         size,
                         sniffed.width,
                         sniffed.height,
-                        session_id,
                         created,
                     ),
                 )
+                if session_id is not None:
+                    await tx.execute(
+                        "INSERT INTO file_sessions (file_id, session_id) VALUES (?, ?)",
+                        (file_id, session_id),
+                    )
         return StoredFile(
             file_id,
             digest,
@@ -328,7 +331,6 @@ class FileStore:
             size,
             sniffed.width,
             sniffed.height,
-            session_id,
             created,
         )
 
@@ -367,7 +369,9 @@ class FileStore:
     async def list(self, session_id: str) -> builtins.list[StoredFile]:
         """The files bound to ``session_id``, oldest first."""
         rows = await self._database.fetch_all(
-            _SELECT + " WHERE session_id = ? ORDER BY rowid", (session_id,)
+            _SELECT + " WHERE file_id IN (SELECT file_id FROM file_sessions WHERE session_id = ?)"
+            " ORDER BY rowid",
+            (session_id,),
         )
         return [_stored(row) for row in rows]
 
@@ -384,88 +388,105 @@ class FileStore:
             )
 
     async def bind(self, file_id: str, session_id: str) -> StoredFile:
-        """Give ``file_id`` to ``session_id``. A file a session already holds stays with it.
+        """Add ``session_id`` to the sessions that hold ``file_id``.
 
-        Raises :class:`UnknownFileError` for an unknown file or one another session holds."""
+        Allowed when no session holds the file yet or this one already does. Raises
+        :class:`UnknownFileError` for an unknown file, or one only other sessions hold: a session
+        cannot take another's file by guessing its id."""
         async with self._lock:
             found = await self.get(file_id)
-            if found is None or found.session_id not in (None, session_id):
+            if found is None:
                 raise UnknownFileError(f"there is no file {file_id}")
-            if found.session_id is None:
-                async with self._database.transaction() as tx:
-                    await tx.execute(
-                        "UPDATE files SET session_id = ? WHERE file_id = ?", (session_id, file_id)
-                    )
-                found = await self.get(file_id)
-            assert found is not None
+            holders = await self._database.fetch_all(
+                "SELECT session_id FROM file_sessions WHERE file_id = ?", (file_id,)
+            )
+            if holders and session_id not in {str(row[0]) for row in holders}:
+                raise UnknownFileError(f"there is no file {file_id}")
+            async with self._database.transaction() as tx:
+                await tx.execute(
+                    "INSERT OR IGNORE INTO file_sessions (file_id, session_id) VALUES (?, ?)",
+                    (file_id, session_id),
+                )
             return found
 
     async def fork_session(
         self, source_id: str, fork_id: str, only: Collection[str] | None = None
-    ) -> dict[str, str]:
-        """Give ``fork_id`` its own row for each file of ``source_id`` (or those in ``only``).
-
-        The bytes are shared. Returns the new id of each old id, so the fork's messages can name
-        them. Removing either session leaves the other's files."""
+    ) -> int:
+        """Let ``fork_id`` hold the files ``source_id`` holds (or those in ``only``), under the
+        same file ids. Returns how many links were added. Removing either session leaves the
+        other's files."""
         async with self._lock:
-            mapping: dict[str, str] = {}
             async with self._database.transaction() as tx:
                 rows = await tx.fetch_all(
-                    _SELECT + " WHERE session_id = ? ORDER BY rowid", (source_id,)
+                    "SELECT file_id FROM file_sessions WHERE session_id = ?", (source_id,)
                 )
+                added = 0
                 for row in rows:
-                    old = _stored(row)
-                    if only is not None and old.file_id not in only:
+                    file_id = str(row[0])
+                    if only is not None and file_id not in only:
                         continue
-                    new = new_id("f")
-                    mapping[old.file_id] = new
-                    await tx.execute(
-                        "INSERT INTO files (file_id, sha256, name, mime, size, width, height,"
-                        " session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (
-                            new,
-                            old.sha256,
-                            old.name,
-                            old.mime,
-                            old.size,
-                            old.width,
-                            old.height,
-                            fork_id,
-                            old.created_at,
+                    added += max(
+                        await tx.execute(
+                            "INSERT OR IGNORE INTO file_sessions (file_id, session_id)"
+                            " VALUES (?, ?)",
+                            (file_id, fork_id),
                         ),
+                        0,
                     )
-            return mapping
+            return added
 
     # Removing
 
     async def remove_session(self, session_id: str) -> int:
-        """Remove the files of ``session_id``. Returns how many rows went. Bytes that another row
-        names stay."""
+        """Remove ``session_id``'s links. A file no session holds any more goes, and so do its
+        bytes when no other row names them. Returns how many links went."""
         async with self._lock:
-            return await self._delete("session_id = ?", (session_id,))
+            rows = await self._database.fetch_all(
+                "SELECT file_id FROM file_sessions WHERE session_id = ?", (session_id,)
+            )
+            async with self._database.transaction() as tx:
+                gone = await tx.execute(
+                    "DELETE FROM file_sessions WHERE session_id = ?", (session_id,)
+                )
+            await self._drop_files([str(row[0]) for row in rows])
+            return max(gone, 0)
 
     async def sweep_unbound(self, older_than: timedelta = KEEP_UNBOUND) -> int:
         """Remove the files no session holds that are older than ``older_than``, and leftover
-        partial files. Returns how many rows went."""
+        partial files. Returns how many files went."""
         cutoff = (self._clock() - older_than).isoformat()
         await asyncio.to_thread(self._clear_partials, older_than.total_seconds())
         async with self._lock:
-            return await self._delete("session_id IS NULL AND created_at < ?", (cutoff,))
+            rows = await self._database.fetch_all(
+                "SELECT file_id FROM files WHERE created_at < ?"
+                " AND NOT EXISTS (SELECT 1 FROM file_sessions s WHERE s.file_id = files.file_id)",
+                (cutoff,),
+            )
+            return await self._drop_files([str(row[0]) for row in rows])
 
-    async def _delete(self, where: str, args: tuple[object, ...]) -> int:
-        rows = await self._database.fetch_all(
-            f"SELECT DISTINCT sha256 FROM files WHERE {where}", args
-        )
-        shas = [str(row[0]) for row in rows]
+    async def _drop_files(self, file_ids: builtins.list[str]) -> int:
+        """Remove those of ``file_ids`` that no session holds, then the bytes nothing names."""
+        shas: set[str] = set()
+        gone = 0
         async with self._database.transaction() as tx:
-            gone = await tx.execute(f"DELETE FROM files WHERE {where}", args)
+            for file_id in file_ids:
+                rows = await tx.fetch_all(
+                    "SELECT sha256 FROM files WHERE file_id = ? AND NOT EXISTS"
+                    " (SELECT 1 FROM file_sessions WHERE file_id = ?)",
+                    (file_id, file_id),
+                )
+                if rows:
+                    shas.add(str(rows[0][0]))
+                    gone += max(
+                        await tx.execute("DELETE FROM files WHERE file_id = ?", (file_id,)), 0
+                    )
         for sha in shas:
             left = await self._database.fetch_one(
                 "SELECT 1 FROM files WHERE sha256 = ? LIMIT 1", (sha,)
             )
             if left is None:
                 await asyncio.to_thread(self._drop_bytes, sha)
-        return max(gone, 0)
+        return gone
 
     def _drop_bytes(self, sha256: str) -> None:
         target = self.path_of(sha256)
@@ -513,13 +534,11 @@ class FileStore:
             await self._sleep(SWEEP_EVERY)
 
 
-_SELECT = (
-    "SELECT file_id, sha256, name, mime, size, width, height, session_id, created_at FROM files"
-)
+_SELECT = "SELECT file_id, sha256, name, mime, size, width, height, created_at FROM files"
 
 
 def _stored(row: sqlite3.Row) -> StoredFile:
-    width, height, session = row["width"], row["height"], row["session_id"]
+    width, height = row["width"], row["height"]
     return StoredFile(
         file_id=str(row["file_id"]),
         sha256=str(row["sha256"]),
@@ -528,7 +547,6 @@ def _stored(row: sqlite3.Row) -> StoredFile:
         size=int(row["size"]),
         width=None if width is None else int(width),
         height=None if height is None else int(height),
-        session_id=None if session is None else str(session),
         created_at=str(row["created_at"]),
     )
 

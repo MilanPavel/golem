@@ -195,9 +195,8 @@ async def test_a_message_may_name_only_so_many_files(database: Database, tmp_pat
 async def test_bind_and_list(store: FileStore) -> None:
     a = await store.put("a.png", png(1, 1))
     b = await store.put("b.png", png(2, 2))
-    bound = await store.bind(a.file_id, "s_1")
-    assert bound.session_id == "s_1"
-    assert (await store.bind(a.file_id, "s_1")).session_id == "s_1"
+    assert (await store.bind(a.file_id, "s_1")).file_id == a.file_id
+    assert (await store.bind(a.file_id, "s_1")).file_id == a.file_id
     with pytest.raises(UnknownFileError):
         await store.bind(a.file_id, "s_2")  # held by another session
     with pytest.raises(UnknownFileError):
@@ -225,24 +224,28 @@ async def test_removing_a_session_keeps_bytes_another_row_names(
     assert await store.remove_session("s_2") == 0
 
 
-async def test_a_fork_shares_the_bytes_and_survives_the_source(
+async def test_a_fork_holds_the_same_file_ids_and_survives_the_source(
     store: FileStore, tmp_path: Path
 ) -> None:
     a = await store.put("a.png", png(), "s_1")
     b = await store.put("b.gif", gif(), "s_1")
-    mapping = await store.fork_session("s_1", "s_2")
-    assert set(mapping) == {a.file_id, b.file_id}
+    assert await store.fork_session("s_1", "s_2") == 2
+    assert await store.fork_session("s_1", "s_2") == 0
     assert len(on_disk(tmp_path / "files")) == 2
-    forked = await store.list("s_2")
-    assert sorted(f.name for f in forked) == ["a.png", "b.gif"]
-    assert {f.file_id for f in forked} == set(mapping.values())
+    assert [f.file_id for f in await store.list("s_2")] == [a.file_id, b.file_id]
+    assert (await store.bind(a.file_id, "s_2")).file_id == a.file_id
+    with pytest.raises(UnknownFileError):
+        await store.bind(a.file_id, "s_9")  # held, but not by s_9
     await store.remove_session("s_1")
     assert len(on_disk(tmp_path / "files")) == 2
-    assert await store.open(mapping[a.file_id]) == png()
-    only = await store.fork_session("s_2", "s_3", only={mapping[b.file_id]})
-    assert len(only) == 1
+    assert await store.open(a.file_id) == png()
+    assert await store.fork_session("s_2", "s_3", only={b.file_id}) == 1
     await store.remove_session("s_2")
-    assert [p.name for p in on_disk(tmp_path / "files")] == [(await store.list("s_3"))[0].sha256]
+    assert [f.file_id for f in await store.list("s_3")] == [b.file_id]
+    assert [p.name for p in on_disk(tmp_path / "files")] == [b.sha256]
+    assert await store.get(a.file_id) is None
+    await store.remove_session("s_3")
+    assert on_disk(tmp_path / "files") == []
 
 
 async def test_the_sweep_removes_what_no_session_holds_after_a_day(

@@ -51,6 +51,7 @@ USER_TABLES: frozenset[str] = frozenset(
         "artifacts",
         "file_changes",
         "files",
+        "file_sessions",
         "model_calls",
         "model_outcomes",
         "routine_runs",
@@ -450,7 +451,14 @@ class UserData:
         await remove("workflow_runs", "workflow_run_id", runs, "runs")
         await remove("artifacts", "session_id", sessions)
         await remove("file_changes", "session_id", sessions)
-        await remove("files", "session_id", sessions)
+        held = await _in(tx, "SELECT file_id FROM file_sessions WHERE session_id IN ({})", sessions)
+        await remove("file_sessions", "session_id", sessions)
+        for chunk in _chunks(held):
+            await tx.execute(
+                f"DELETE FROM files WHERE file_id IN ({_marks(len(chunk))}) AND NOT EXISTS"
+                " (SELECT 1 FROM file_sessions s WHERE s.file_id = files.file_id)",
+                tuple(chunk),
+            )
         await remove("events", "session_id", sessions, "session_events")
         await remove("runs", "session_id", sessions)
         await remove("sessions", "session_id", sessions, "sessions")
