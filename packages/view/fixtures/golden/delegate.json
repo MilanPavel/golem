@@ -37,6 +37,7 @@
     },
     {
       "data": {
+        "files": [],
         "interrupted": false,
         "message_id": "id-3",
         "role": "user",
@@ -120,6 +121,7 @@
     },
     {
       "data": {
+        "files": [],
         "interrupted": false,
         "message_id": "id-4",
         "role": "assistant",
@@ -429,6 +431,7 @@
     },
     {
       "data": {
+        "files": [],
         "interrupted": false,
         "message_id": "id-6",
         "role": "assistant",
@@ -519,6 +522,7 @@
     },
     {
       "data": {
+        "files": [],
         "interrupted": false,
         "message_id": "id-3",
         "role": "user",
@@ -602,6 +606,7 @@
     },
     {
       "data": {
+        "files": [],
         "interrupted": false,
         "message_id": "id-4",
         "role": "assistant",
@@ -911,6 +916,7 @@
     },
     {
       "data": {
+        "files": [],
         "interrupted": false,
         "message_id": "id-6",
         "role": "assistant",
