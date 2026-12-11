@@ -155,6 +155,17 @@ The providers are `openai`, `anthropic`, `google`, `deepseek`, `xai`, `moonshot`
 | `idle_stop_minutes` | `30` | Stop a server golem started after this long unused. `0` never stops it |
 | `parallel` | `1` | How many generations golem sends to a local server at once (1 to 8). Raise it only if you also set `OLLAMA_NUM_PARALLEL` |
 
+### `[files]`
+
+The pictures golem keeps in `<home>/files`. A file over a limit is refused, and the reason names the key.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `max_file_mb` | `20` | The most one file may weigh, in MB |
+| `max_per_message` | `10` | The most files one message may name |
+| `max_total_gb` | `2` | The most the store holds in all, in GB. The same bytes kept twice count once |
+| `max_pixels` | `50000000` | The most pixels one picture may have (width times height) |
+
 ### `[context]`
 
 Settings → Context in the web UI changes these keys. `window` and `keep_alive` are for Ollama only. The shares, the reply reserve and the keep counts apply to every model with a known window, hosted ones too, and the shares are of the window less the reply reserve.

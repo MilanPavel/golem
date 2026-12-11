@@ -148,6 +148,13 @@ class GolemPaths:
         return self.data_dir / "tmp"
 
     @property
+    def files_dir(self) -> Path:
+        """The bytes of the pictures and files, one ``ab/<sha256>`` each (``store/files.py``).
+
+        Next to ``golem.db``, whose ``files`` table names them."""
+        return self.home / "files"
+
+    @property
     def logs_dir(self) -> Path:
         return self.home / "logs"
 

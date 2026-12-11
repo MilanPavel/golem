@@ -134,6 +134,7 @@ from golem.store.claude_sources import ClaudeSources
 from golem.store.database import Database, DatabaseTooNewError
 from golem.store.devices import DeviceStore
 from golem.store.events import EventLog
+from golem.store.files import FileStore
 from golem.store.inbox_posts import InboxPosts
 from golem.store.records import RunRecords, SessionRecords
 from golem.store.routine_runs import RoutineRuns
@@ -418,6 +419,12 @@ class DaemonApp:
                 self.state.data = data
                 self.state.artifacts = ArtifactStore(database)
                 data.results.artifacts = self.state.artifacts
+                files = FileStore(
+                    database,
+                    self.paths.files_dir,
+                    lambda: load_settings(home=self.paths.home, project_dir=self.paths.home).files,
+                )
+                self.state.files = files
                 data.results.start()
                 self.state.changes = ChangeStore(database, BlobStore(database))
                 usage = Usage(database)
@@ -692,6 +699,7 @@ class DaemonApp:
                 chat.enable_mcp = enable_mcp
                 chat.skills = self.state.skills
                 chat.data = data
+                chat.files = files
                 chat.changes = self.state.changes
                 if self._pulls is None:
                     pulls = PullManager(router, ram_gb=models.ram_gb)
@@ -777,6 +785,7 @@ class DaemonApp:
                         saver.adelete_thread,
                     )
                     self._trimmer.start()
+                    files.start_sweeping()
                     if self.caps.triggers:
                         watcher.start()
                     if mirror is not None:
@@ -903,6 +912,12 @@ class DaemonApp:
         async def forget_memories(session_ids: Sequence[str]) -> int:
             return 0 if memory is None else await memory.store.delete_of_sessions(session_ids)
 
+        async def forget_files(session_ids: Sequence[str]) -> int:
+            files = self.state.files
+            if files is None:
+                return 0
+            return sum([await files.remove_session(session_id) for session_id in session_ids])
+
         def keep() -> list[Path]:
             """What golem never deletes, even when a run marks it as an output."""
             return [
@@ -926,6 +941,7 @@ class DaemonApp:
             close_session=sessions.close,
             forget_thread=saver.adelete_thread,
             forget_memories=forget_memories,
+            forget_files=forget_files,
         )
 
     def _webhook_sender(self, settings: GolemSettings, database: Database) -> WebhookSender | None:
@@ -1124,6 +1140,8 @@ class DaemonApp:
             await self.state.claude_mirror.aclose()
         if self.state.routines is not None:
             await self.state.routines.aclose()
+        if self.state.files is not None:
+            await self.state.files.aclose()
         if self._trimmer is not None:
             await self._trimmer.aclose()
         if self.state.webhooks is not None:

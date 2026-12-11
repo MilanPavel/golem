@@ -850,6 +850,9 @@ class SessionManager:
             fork.pins = PinMemory.from_events(pins)
             if source.title is not None:
                 await self._set_title(fork, fork_title(source.title))
+            if self._runtime.files is not None:
+                # The fork holds the same file ids as its source, so its messages name them as is.
+                await self._runtime.files.fork_session(session_id, fork.session_id)
             self._sessions[fork.session_id] = fork
             return fork.session_id
 
@@ -1303,6 +1306,7 @@ class SessionManager:
             closed = await self._close(session_id)
             await self._remove_copies_of(closed)
             await self._forget_results(closed)
+            await self._forget_files(closed)
             return closed
         finally:
             self._stopping.discard(session_id)
@@ -1316,6 +1320,16 @@ class SessionManager:
             await data.results.forget_session(session_id)
         except Exception:
             log.exception("could not remove the query results of session %s", session_id)
+
+    async def _forget_files(self, session_id: str) -> None:
+        """Delete the pictures and files a closed session held."""
+        files = self._runtime.files
+        if files is None:
+            return
+        try:
+            await files.remove_session(session_id)
+        except Exception:
+            log.exception("could not remove the files of session %s", session_id)
 
     async def _remove_copies_of(self, lead_id: str) -> None:
         """Remove every copy of the helpers of ``lead_id``, whether the helper is closed or not.

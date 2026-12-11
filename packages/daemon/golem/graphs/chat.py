@@ -128,6 +128,7 @@ from golem.permissions.policy import Policy
 from golem.sessions.helper_estimate import EstimateCard
 from golem.sessions.ids import new_id
 from golem.skills.registry import SkillRegistry
+from golem.store.files import FileStore
 from golem.tools import default_registry
 from golem.tools.delegate import HelperOutcome, HelperSpec
 from golem.tools.registry import Artifacts, ToolError, ToolRegistry
@@ -282,6 +283,8 @@ class ChatRuntime:
         """The data sources sessions see, for the model's ``data_*`` tools."""
         self.changes: ChangeStore | None = None
         """Where each file a tool writes is recorded. None: not recorded."""
+        self.files: FileStore | None = None
+        """The pictures and files of sessions. A closed session's files are removed from here."""
         self.artifacts: Artifacts | None = None
         """Where big output is kept. A helper that gets the diff reads it from here."""
         self.until_pulled: Callable[[str], Awaitable[None]] | None = None

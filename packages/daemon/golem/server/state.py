@@ -53,6 +53,7 @@ from golem.skills.registry import SkillRegistry
 from golem.store.app_keys import AppKeyStore
 from golem.store.artifacts import ArtifactStore
 from golem.store.devices import DeviceStore
+from golem.store.files import FileStore
 from golem.store.inbox_posts import InboxPosts
 from golem.store.routine_runs import RoutineRuns
 from golem.tools.registry import ToolRegistry
@@ -111,6 +112,8 @@ class DaemonState:
     policy: Policy | None = None
     tools: ToolRegistry | None = None
     artifacts: ArtifactStore | None = None
+    files: FileStore | None = None
+    """The pictures and files people gave golem, once the database is open."""
     changes: ChangeStore | None = None
     usage: Usage | None = None
     drafts: ModelDrafts | None = None
