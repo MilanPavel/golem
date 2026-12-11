@@ -14,6 +14,7 @@ from golem.config import GolemSettings
 from golem.models import omlx
 from golem.models.catalog import CatalogEntry
 from golem.models.discovery import ModelDiscovery
+from golem.models.facts import facts_of
 from golem.models.omlx_models import (
     DELETE_NEEDS_KEY,
     PIN_NEEDS_KEY,
@@ -43,6 +44,8 @@ STATUS = {
             "actual_size": 4_600_000_000,
             "pinned": True,
             "model_context_length": 32768,
+            "model_type": "llm",
+            "engine_type": "batched",
         },
         {
             "id": "gemma-3-12b",
@@ -52,6 +55,8 @@ STATUS = {
             "actual_size": None,
             "pinned": False,
             "max_context_window": 131072,
+            "model_type": "vlm",
+            "engine_type": "vlm",
         },
         {"id": "bare", "loaded": False, "pinned": False},
     ],
@@ -436,3 +441,93 @@ def test_speed_notes_are_kept_per_ref_so_both_engines_have_their_own() -> None:
     omlx_speed, ollama_speed = book.speed("omlx/m"), book.speed("ollama/m")
     assert omlx_speed is not None and ollama_speed is not None
     assert (omlx_speed.reply_tps, ollama_speed.reply_tps) == (100.0, 50.0)
+
+
+def test_the_status_says_which_model_is_a_vision_model() -> None:
+    found = {m.model_id: m for m in parse_status(STATUS) or []}
+    assert found["gemma-3-12b"].vision is True
+    assert found["Qwen3-8B-4bit"].vision is False
+    assert found["bare"].vision is None  # oMLX did not say
+
+
+def test_the_plain_list_says_it_too_when_it_carries_a_type() -> None:
+    body = {
+        "data": [{"id": "v", "model_type": "vlm"}, {"id": "t", "model_type": "llm"}, {"id": "n"}]
+    }
+    found = {m.model_id: m.vision for m in parse_models(body) or []}
+    assert found == {"v": True, "t": False, "n": None}
+
+
+def test_a_folder_with_a_vision_part_is_a_vision_model(tmp_path: Path) -> None:
+    _folder(tmp_path, "seer", config={"model_type": "qwen3_vl", "vision_config": {"depth": 4}})
+    _folder(tmp_path, "plain", config={"model_type": "qwen3"})
+    found = {m.model_id: m.vision for m in scan_folders([tmp_path / ".omlx" / "models"])}
+    assert found == {"seer": True, "plain": False}
+
+
+async def _vision_of_listing(tmp_path: Path, fake: Fake) -> dict[str, bool]:
+    discovery = _discovery(tmp_path, httpx.MockTransport(fake))
+    try:
+        models = (await discovery.list()).models
+    finally:
+        await discovery.aclose()
+    return {m.ref: "vision" in m.categories for m in models if m.provider == "omlx"}
+
+
+async def test_a_vision_model_a_text_model_and_one_that_cannot_be_told(tmp_path: Path) -> None:
+    seen = await _vision_of_listing(tmp_path, Fake())
+    assert seen == {
+        "omlx/gemma-3-12b": True,
+        "omlx/Qwen3-8B-4bit": False,
+        "omlx/bare": False,  # oMLX does not say: treated as unable to see
+    }
+
+
+async def test_the_facts_of_an_omlx_model_carry_vision(tmp_path: Path) -> None:
+    discovery = _discovery(tmp_path, httpx.MockTransport(Fake()))
+    try:
+        models = {m.ref: m for m in (await discovery.list()).models}
+    finally:
+        await discovery.aclose()
+    facts = {
+        ref: facts_of(models[ref], window=None, speed=None, ollama=False)
+        for ref in ("omlx/gemma-3-12b", "omlx/Qwen3-8B-4bit", "omlx/bare")
+    }
+    assert {ref: f.vision for ref, f in facts.items()} == {
+        "omlx/gemma-3-12b": True,
+        "omlx/Qwen3-8B-4bit": False,
+        "omlx/bare": False,
+    }
+
+
+async def test_the_live_fact_beats_the_catalog_for_an_installed_pick(tmp_path: Path) -> None:
+    fake = Fake()
+    catalog = [
+        CatalogEntry(
+            ref="omlx/Qwen3-8B-4bit",
+            label="Q",
+            size_gb=4.0,
+            tags=(),
+            categories=("general", "vision"),
+        ),
+        CatalogEntry(
+            ref="omlx/gemma-3-12b", label="G", size_gb=7.0, tags=(), categories=("general",)
+        ),
+        CatalogEntry(
+            ref="omlx/not-installed",
+            label="N",
+            size_gb=7.0,
+            tags=(),
+            categories=("general", "vision"),
+        ),
+    ]
+    discovery = _discovery(tmp_path, httpx.MockTransport(fake))
+    discovery._catalog = catalog  # pyright: ignore[reportPrivateUsage]
+    try:
+        models = {m.ref: m for m in (await discovery.list()).models}
+    finally:
+        await discovery.aclose()
+    assert "vision" not in models["omlx/Qwen3-8B-4bit"].categories
+    assert "vision" in models["omlx/gemma-3-12b"].categories
+    # Not installed: nothing live to ask, the catalog's word stands.
+    assert "vision" in models["omlx/not-installed"].categories

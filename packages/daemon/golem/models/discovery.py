@@ -237,6 +237,9 @@ class _Found:
     # oMLX only: whether the model is loaded, and whether it is pinned in memory.
     in_memory: bool | None = None
     pinned: bool | None = None
+    # oMLX only: whether the model's engine takes pictures. None when oMLX and the folder
+    # do not say; that counts as "cannot see".
+    vision: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -625,6 +628,7 @@ class ModelDiscovery:
         unknown: frozenset[str] = frozenset(),
     ) -> list[ListedModel]:
         by_ref: dict[str, ListedModel] = {}
+        omlx_vision: dict[str, bool] = {}
         curated_refs = {entry.ref for entry in self._hosted}
         labels = {entry.ref: entry.label for entry in [*self._catalog, *self._hosted]}
         for name, result in results.items():
@@ -645,6 +649,10 @@ class ModelDiscovery:
                     stale=result.stale,
                     status="ready" if result.up else "server_down",
                 )
+                if kind == "omlx":
+                    # An oMLX text-only engine drops a picture silently, so only a model
+                    # oMLX or its folder says can see counts as seeing.
+                    omlx_vision[ref] = found.vision is True
         recommended = self._recommended()
         picks = self._picks()
         for entry in self._catalog:
@@ -652,7 +660,10 @@ class ModelDiscovery:
                 by_ref[entry.ref] = replace(
                     by_ref[entry.ref],
                     tags=entry.tags,
-                    categories=in_order(entry.categories) or by_ref[entry.ref].categories,
+                    categories=_with_vision(
+                        in_order(entry.categories) or by_ref[entry.ref].categories,
+                        omlx_vision.get(entry.ref),
+                    ),
                     recommended=entry.ref == recommended,
                     recommended_for=picks.get(entry.ref, ()),
                 )
@@ -818,7 +829,7 @@ class ModelDiscovery:
             vision = "vision" in found.capabilities
             reasoning = "thinking" in found.capabilities
         else:
-            vision = info.vision if info else None
+            vision = found.vision if found.vision is not None else (info.vision if info else None)
             reasoning = info.reasoning if info else None
         return ListedModel(
             ref=ref,
@@ -1503,7 +1514,16 @@ def _omlx_found(model: omlx_models.OmlxModel) -> _Found:
         size_gb=round(size / 1e9, 1) if size is not None else None,
         in_memory=model.in_memory,
         pinned=model.pinned,
+        vision=model.vision,
     )
+
+
+def _with_vision(categories: tuple[str, ...], vision: bool | None) -> tuple[str, ...]:
+    """The categories with ``vision`` set to what the live engine says; unchanged when unknown."""
+    if vision is None:
+        return categories
+    rest = tuple(name for name in categories if name != "vision")
+    return in_order((*rest, "vision")) if vision else rest
 
 
 def _found_to_json(found: _Found) -> dict[str, object]:
