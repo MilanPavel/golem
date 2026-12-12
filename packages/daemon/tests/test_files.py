@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import stat
 import struct
 from collections.abc import AsyncIterator
@@ -277,6 +278,7 @@ async def test_the_sweep_clears_old_partial_files(database: Database, tmp_path: 
     await store.put("a.png", png(), "s_1")
     stale = tmp_path / "files" / ".partial" / "p_stale"
     stale.write_bytes(b"half")
+    os.utime(stale, (NOW.timestamp(), NOW.timestamp()))  # old by the test clock, not the real one
     await store.sweep_unbound()
     assert not stale.exists()
 
