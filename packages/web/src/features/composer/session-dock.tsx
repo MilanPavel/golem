@@ -2,7 +2,7 @@ import { golemState, loadingLine, waitText, withNotes, type PermissionMode, type
 import { useMutation } from "@tanstack/react-query";
 import { useConnection } from "../../store/connection-context.tsx";
 import { actionErrorText, sendErrorText } from "../../store/errors.ts";
-import { useAttachments, useDraft, useDraftPastes, useNotes, usePageActions, useSession } from "../../store/page-context.tsx";
+import { useDraftFiles, useDraft, useDraftPastes, useNotes, usePageActions, useSession } from "../../store/page-context.tsx";
 import type { SessionView } from "../../store/session-store.ts";
 import { PendingDock } from "./pending-dock.tsx";
 import { DockedChecksQuestion } from "./checks-question.tsx";
@@ -63,7 +63,7 @@ export function SessionDock({ sessionId }: { sessionId: string }) {
   const actions = usePageActions();
   const [text, setText] = useDraft(sessionId);
   const [pastes, setPastes] = useDraftPastes(sessionId);
-  const attach = useAttachments(sessionId);
+  const draftFiles = useDraftFiles(sessionId);
 
   const cwd = useSession(sessionId, selectCwd);
   const active = useSession(sessionId, selectActiveSkills);
@@ -154,7 +154,7 @@ export function SessionDock({ sessionId }: { sessionId: string }) {
             pastes={pastes}
             onPastesChange={setPastes}
             history={browserHistory}
-            attach={attach}
+            draftFiles={draftFiles}
             onSend={sendWithNotes}
             sendLabel={hasNotes ? "Send with notes" : "Send"}
             allowEmpty={hasNotes}

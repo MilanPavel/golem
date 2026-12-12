@@ -11,7 +11,7 @@ import {
 } from "@golem/view";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { DraftFile } from "../../store/drafts.ts";
-import type { DraftAttachments } from "../../store/page-context.tsx";
+import type { DraftFiles } from "../../store/page-context.tsx";
 import { isPicture } from "../../store/picture.ts";
 import { cn } from "../../ui/cn.ts";
 import { useSendKey } from "../chat/chat-choices.ts";
@@ -41,7 +41,7 @@ export type ComposerProps = {
    */
   onSend: (text: string, files?: readonly string[]) => Promise<unknown>;
   /** The pictures of the draft. Without them the composer takes none. They go with the message as the ids of their uploads. */
-  attach?: DraftAttachments;
+  draftFiles?: DraftFiles;
   /** The slash commands. With them, `/` at the start of the draft suggests them. */
   commands?: readonly SuggestCommand[];
   /** What `@` can name, such as the data sources. With them, a word that starts with `@` at the end of the draft suggests them. */
@@ -101,7 +101,7 @@ export function Composer({
   onPastesChange,
   history,
   onSend,
-  attach,
+  draftFiles,
   commands,
   mentions,
   onEdit,
@@ -228,16 +228,16 @@ export function Composer({
   async function submit(): Promise<void> {
     const raw = text;
     const sent = expandPastes(raw, pastes);
-    const hasFiles = attach !== undefined && attach.files.length > 0 && !isCommandLine(sent);
+    const hasFiles = draftFiles !== undefined && draftFiles.files.length > 0 && !isCommandLine(sent);
     if ((sent.trim() === "" && !allowEmpty && !hasFiles) || pending || disabled || waitingForFiles) {
       return;
     }
     // The pictures that go with this message: the send waits for their uploads, and holds back if one failed.
     let carried: readonly DraftFile[] = [];
-    if (attach !== undefined && hasFiles) {
+    if (draftFiles !== undefined && hasFiles) {
       setFileHint(null);
-      if (attach.files.some((file) => file.status === "uploading")) setWaitingForFiles(true);
-      carried = await attach.settled();
+      if (draftFiles.files.some((file) => file.status === "uploading")) setWaitingForFiles(true);
+      carried = await draftFiles.settled();
       setWaitingForFiles(false);
       if (carried.some((file) => file.status === "failed")) {
         setFileHint(FILE_FAILED_HINT);
@@ -253,11 +253,11 @@ export function Composer({
     if (clear === "at-once") {
       onTextChange("");
       onPastesChange(noPastes);
-      attach?.detach(carriedIds);
+      draftFiles?.setAside(carriedIds);
     }
     const restore = (): void => {
       if (clear === "at-once") {
-        attach?.restore(carried);
+        draftFiles?.restore(carried);
         const now = live.current.text;
         if (now === "") {
           onTextChange(raw);
@@ -280,9 +280,9 @@ export function Composer({
       if (clear === "on-success") {
         onTextChange("");
         onPastesChange(noPastes);
-        for (const file of carried) attach?.remove(file.id);
+        for (const file of carried) draftFiles?.remove(file.id);
       } else {
-        attach?.release(carried);
+        draftFiles?.release(carried);
       }
     } catch {
       history.add(sent);
@@ -355,20 +355,20 @@ export function Composer({
 
   function onDrop(event: DragEvent<HTMLDivElement>): void {
     setDragging(false);
-    if (attach === undefined || disabled) return;
+    if (draftFiles === undefined || disabled) return;
     const dropped = pictures(event.dataTransfer.files);
     if (dropped.length === 0) return;
     event.preventDefault();
     setFileHint(null);
-    attach.add(dropped);
+    draftFiles.add(dropped);
   }
 
   function onPaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
-    const images = attach === undefined ? [] : pictures(event.clipboardData.files);
-    if (attach !== undefined && images.length > 0) {
+    const images = draftFiles === undefined ? [] : pictures(event.clipboardData.files);
+    if (draftFiles !== undefined && images.length > 0) {
       event.preventDefault();
       setFileHint(null);
-      attach.add(images);
+      draftFiles.add(images);
       return;
     }
     const pasted = event.clipboardData.getData("text/plain");
@@ -392,8 +392,8 @@ export function Composer({
 
   const large = size === "large";
   const stopping = busy && onStop !== undefined;
-  const hasPictures = attach !== undefined && attach.files.length > 0;
-  const uploading = attach !== undefined && attach.files.some((file) => file.status === "uploading");
+  const hasPictures = draftFiles !== undefined && draftFiles.files.length > 0;
+  const uploading = draftFiles !== undefined && draftFiles.files.some((file) => file.status === "uploading");
   return (
     <div className="relative flex flex-col gap-1.5">
       {open ? (
@@ -421,14 +421,14 @@ export function Composer({
             disabled && "opacity-70",
           )}
           onDragOver={(event) => {
-            if (attach === undefined || disabled || !event.dataTransfer.types.includes("Files")) return;
+            if (draftFiles === undefined || disabled || !event.dataTransfer.types.includes("Files")) return;
             event.preventDefault();
             setDragging(true);
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
         >
-          {attach === undefined ? null : <FileChips files={attach.files} onRemove={attach.remove} onRetry={attach.retry} />}
+          {draftFiles === undefined ? null : <FileChips files={draftFiles.files} onRemove={draftFiles.remove} onRetry={draftFiles.retry} />}
           <textarea
             ref={field}
             name="message"
@@ -468,7 +468,7 @@ export function Composer({
             onPaste={onPaste}
           />
           <div data-composer-bar="" className="-ml-2 flex flex-nowrap items-center gap-0.5">
-            {attach === undefined ? null : (
+            {draftFiles === undefined ? null : (
               <>
                 <input
                   ref={picker}
@@ -482,14 +482,14 @@ export function Composer({
                     event.target.value = "";
                     if (chosen.length > 0) {
                       setFileHint(null);
-                      attach.add(chosen);
+                      draftFiles.add(chosen);
                     }
                   }}
                 />
                 <button
                   type="button"
-                  aria-label="Attach a picture"
-                  title="Attach a picture"
+                  aria-label="Add a picture"
+                  title="Add a picture"
                   disabled={disabled}
                   onClick={() => picker.current?.click()}
                   className="ml-1 grid size-8 flex-none place-items-center rounded-lg text-muted outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2 disabled:pointer-events-none"

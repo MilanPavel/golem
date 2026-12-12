@@ -2,7 +2,7 @@ import { OLLAMA_FAILED, RpcError, type ApprovalChoice, type ConfigGetResult, typ
 import { changeToolFilter, installEventOf, type InstallEvent, type PermissionMode, type CompactAction, type RouteMode, type UseHelpersValue } from "@golem/view";
 import type { QueryClient } from "@tanstack/react-query";
 import { createDrafts, type Drafts } from "./drafts.ts";
-import { createAttachments, type Attachments } from "./attachments.ts";
+import { createDraftFiles, type DraftFilesStore } from "./draft-files.ts";
 import { createNotes, type Notes } from "./notes.ts";
 import { createConnectionStore, type ConnectionStore } from "./connection.ts";
 import { createAppInstall, type AppInstallStore } from "./app-install.ts";
@@ -731,7 +731,7 @@ export type Page = {
   sessionList: SessionList;
   newSession: NewSessionStore;
   drafts: Drafts;
-  attachments: Attachments;
+  draftFiles: DraftFilesStore;
   notes: Notes;
   pulls: Pulls;
   /** The pairing of a phone this page opened, if any. */
@@ -762,7 +762,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
   const sessionList = createSessionList(client);
   const newSession = createNewSession();
   const drafts = createDrafts();
-  const attachments = createAttachments(client, drafts);
+  const draftFiles = createDraftFiles(client, drafts);
   const notes = createNotes();
   const queryClient = createQueryClient();
   const pulls = createPulls(client, Date.now, () => {
@@ -792,7 +792,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
     sessionList,
     newSession,
     drafts,
-    attachments,
+    draftFiles,
     notes,
     pulls,
     pairing,

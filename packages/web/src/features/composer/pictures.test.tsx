@@ -71,7 +71,7 @@ test("dropping a picture on the composer adds it; a drop that is no picture is l
 
 test("the + button picks pictures from the file picker", async () => {
   const { fake, user } = setup();
-  expect(screen.getByRole("button", { name: "Attach a picture" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add a picture" })).toBeTruthy();
   await user.upload(screen.getByLabelText("Choose pictures"), [picture("one.png"), picture("two.png")]);
   await settle();
   expect(screen.getByText("one.png")).toBeTruthy();

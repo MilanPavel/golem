@@ -5,7 +5,7 @@ import { preparePicture, type Prepared } from "./picture.ts";
 /** The most files one message takes. */
 export const MAX_FILES = 10;
 
-export type Attachments = {
+export type DraftFilesStore = {
   /** Reads, shrinks and uploads each picture, with a chip in the draft of `key` all the way. Never rejects: a failure is a failed chip. */
   add(key: string, files: readonly File[]): void;
   /** Uploads a failed chip again. */
@@ -13,7 +13,7 @@ export type Attachments = {
   /** Takes a chip out of the draft and forgets its bytes. */
   remove(key: string, id: string): void;
   /** Takes chips out of the draft, because a send holds them; the previews stay valid for `restore`. */
-  detach(key: string, ids: readonly string[]): void;
+  setAside(key: string, ids: readonly string[]): void;
   /** Puts chips back in front of the others, after a send failed. */
   restore(key: string, files: readonly DraftFile[]): void;
   /** Forgets the chips of a send that worked. */
@@ -25,7 +25,7 @@ export type Attachments = {
 type Prepare = (file: File) => Promise<Prepared>;
 
 /** The pictures of the drafts: they upload while the person types, and the upload goes on when they leave the page of the draft. */
-export function createAttachments(client: Pick<PageClient, "uploadFile">, drafts: Drafts, prepare: Prepare = preparePicture): Attachments {
+export function createDraftFiles(client: Pick<PageClient, "uploadFile">, drafts: Drafts, prepare: Prepare = preparePicture): DraftFilesStore {
   let counter = 0;
   const bytes = new Map<string, { name: string; data: Uint8Array }>();
 
@@ -103,7 +103,7 @@ export function createAttachments(client: Pick<PageClient, "uploadFile">, drafts
       drafts.setFiles(key, files(key).filter((file) => file.id !== id));
       forget(chip);
     },
-    detach(key, ids) {
+    setAside(key, ids) {
       drafts.setFiles(key, files(key).filter((file) => !ids.includes(file.id)));
     },
     restore(key, back) {

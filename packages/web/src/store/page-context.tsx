@@ -229,32 +229,32 @@ export function useDraftPastes(key: string): [Pastes, (pastes: Pastes) => void] 
 }
 
 /** The pictures of a draft, and what changes them. */
-export type DraftAttachments = {
+export type DraftFiles = {
   files: readonly DraftFile[];
   add: (files: readonly File[]) => void;
   retry: (id: string) => void;
   remove: (id: string) => void;
-  detach: (ids: readonly string[]) => void;
+  setAside: (ids: readonly string[]) => void;
   restore: (files: readonly DraftFile[]) => void;
   release: (files: readonly DraftFile[]) => void;
   settled: () => Promise<readonly DraftFile[]>;
 };
 
-export function useAttachments(key: string): DraftAttachments {
-  const { drafts, attachments } = usePage();
+export function useDraftFiles(key: string): DraftFiles {
+  const { drafts, draftFiles } = usePage();
   const files = useSyncExternalStore(drafts.subscribe, () => drafts.get(key).files);
   return useMemo(
     () => ({
       files,
-      add: (picked) => attachments.add(key, picked),
-      retry: (id) => attachments.retry(key, id),
-      remove: (id) => attachments.remove(key, id),
-      detach: (ids) => attachments.detach(key, ids),
-      restore: (back) => attachments.restore(key, back),
-      release: (sent) => attachments.release(sent),
-      settled: () => attachments.settled(key),
+      add: (picked) => draftFiles.add(key, picked),
+      retry: (id) => draftFiles.retry(key, id),
+      remove: (id) => draftFiles.remove(key, id),
+      setAside: (ids) => draftFiles.setAside(key, ids),
+      restore: (back) => draftFiles.restore(key, back),
+      release: (sent) => draftFiles.release(sent),
+      settled: () => draftFiles.settled(key),
     }),
-    [attachments, files, key],
+    [draftFiles, files, key],
   );
 }
 
