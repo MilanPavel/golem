@@ -1,4 +1,4 @@
-import type { ApprovalChoice, ChatEvent, ConsentChoice, SkillCall } from "@golem/client";
+import type { ApprovalChoice, ChatEvent, ConsentChoice, FileInfo, SkillCall } from "@golem/client";
 
 import { noChecks, reduceChecks, type ChecksState } from "./checks.ts";
 import { emptyPlan, reducePlan, type PlanState } from "./plan.ts";
@@ -228,6 +228,8 @@ export type ChatMessage = {
   writing?: WritingBlock | null;
   /** Set on a user message that ran a skill. `text` is then the filled-in body. */
   skill?: SkillCall;
+  /** The pictures and files a user message came with, in the order the user named them. Left out when there are none. */
+  files?: FileInfo[];
 };
 
 /**
@@ -1059,6 +1061,7 @@ function upsertCompleted(
     ...(runId === null || runId === undefined ? {} : { runId }),
     ...(durationMs === undefined ? {} : { durationMs }),
     ...(event.data.skill == null ? {} : { skill: event.data.skill }),
+    ...(event.data.files == null || event.data.files.length === 0 ? {} : { files: event.data.files }),
     ...callOf({ calls }, event.data.message_id),
   };
   if (index < 0) {

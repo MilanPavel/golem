@@ -194,6 +194,7 @@ export type PageClient = Pick<
   | "changesCommitInfo"
   | "changesSuggestMessage"
   | "readFile"
+  | "fetchFile"
   | "listFiles"
   | "restartMcp"
   | "setMcpEnabled"
@@ -271,6 +272,8 @@ export type PageActions = {
   evals: Pick<PageClient, "evalsPlan" | "evalsStart" | "evalsStop" | "evalsResume" | "evalsList" | "evalsGet" | "evalsApply" | "evalsDelete" | "evalsDataPlan" | "evalsDataStart" | "evalsDataList" | "evalsDataGet" | "evalsDataPin" | "onEval">;
   /** Opens the macOS folder dialog on the daemon's Mac, in `start` when given. A null path means the person cancelled. */
   chooseFolder(start: string | null): Promise<FsChooseFolderResult>;
+  /** The bytes of a picture or file the daemon keeps, by file id. Fails with invalid params once its session data is removed. */
+  fetchFile(fileId: string): Promise<Uint8Array>;
   /** Opens a folder in Finder on the daemon's Mac. Only offered when the page is on that Mac. */
   reveal(path: string, output?: { workflowRunId: string; outputIndex: number }): Promise<void>;
   /** Starts a session in `cwd` on `model` (null: the default). */
@@ -882,6 +885,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
         onEval: (listener) => client.onEval(listener),
       },
       chooseFolder: (start) => client.chooseFolder(start),
+      fetchFile: (fileId) => client.fetchFile(fileId),
       reveal: async (path, output) => {
         await (output === undefined ? client.reveal(path) : client.reveal(path, output));
       },
