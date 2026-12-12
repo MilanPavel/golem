@@ -3326,6 +3326,8 @@ class ClaudeContinueParams(BaseModel):
     stays the same. With ``via`` ``golem``, the session is copied into a new golem chat that
     sends ``text`` to ``model_profile`` (null for the default). Only an ended session can go on.
     ``text`` may be empty only with ``via`` ``golem``: the copy is made and nothing is sent.
+    ``files`` are kept files (``file.upload``) that go with ``text``, as in ``message.send``. They
+    bind to the new chat, so they need ``via`` ``golem``: ``claude -p`` takes text only.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -3334,6 +3336,7 @@ class ClaudeContinueParams(BaseModel):
     text: str = Field(default="", max_length=200_000)
     via: ClaudeContinueVia
     model_profile: str | None = Field(default=None, min_length=1)
+    files: list[str] = Field(default_factory=list[str], max_length=100)
 
 
 class ClaudeContinueResult(BaseModel):

@@ -391,6 +391,17 @@ class FileStore:
                 "max_per_message",
             )
 
+    async def ensure_free(self, file_id: str) -> None:
+        """Raises :class:`UnknownFileError` unless ``file_id`` exists and no session holds it."""
+        async with self._lock:
+            if await self.get(file_id) is None:
+                raise UnknownFileError(f"there is no file {file_id}")
+            holders = await self._database.fetch_all(
+                "SELECT session_id FROM file_sessions WHERE file_id = ?", (file_id,)
+            )
+            if holders:
+                raise UnknownFileError(f"there is no file {file_id}")
+
     async def bind(self, file_id: str, session_id: str) -> StoredFile:
         """Add ``session_id`` to the sessions that hold ``file_id``.
 

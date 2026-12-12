@@ -1,10 +1,15 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../app.tsx";
 import { createPage } from "../../store/page.ts";
 import { PageProvider } from "../../store/page-context.tsx";
 import { ev, fakeClient, fakeFrame, rpcError, summary } from "../../store/test-support.ts";
+
+vi.mock("../../store/picture.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../store/picture.ts")>()),
+  preparePicture: vi.fn(async (file: File) => ({ bytes: new Uint8Array([1, 2, 3]), name: file.name, width: 1568, height: 1176, preview: null })),
+}));
 
 const wait = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 5)));
 
@@ -84,6 +89,27 @@ test("a golem send copies the session into a new chat and opens it", async () =>
   await user.type(screen.getByRole("textbox", { name: "Message golem" }), "go on{Enter}");
   await waitFor(() => expect(fake.raw.continueClaude).toHaveBeenCalledWith("a", "go on", "golem", null));
   await waitFor(() => expect(location.pathname).toBe("/s/g1"));
+});
+
+test("a golem send takes a picture and sends it with the text", async () => {
+  const user = userEvent.setup();
+  const fake = await open();
+  fake.raw.continueClaude.mockResolvedValueOnce({ session_id: "g1" } as never);
+  await user.click(via("golem"));
+  await user.upload(screen.getByLabelText("Choose pictures"), new File(["x"], "board.png", { type: "image/png" }));
+  await wait();
+  expect(screen.getByText("board.png")).toBeTruthy();
+  await user.type(screen.getByRole("textbox", { name: "Message golem" }), "what is this?{Enter}");
+  await waitFor(() => expect(fake.raw.continueClaude).toHaveBeenCalledWith("a", "what is this?", "golem", null, ["file_board.png"]));
+  await waitFor(() => expect(location.pathname).toBe("/s/g1"));
+});
+
+test("the Claude Code side takes text only, so it has no picture button", async () => {
+  const user = userEvent.setup();
+  await open();
+  expect(screen.queryByRole("button", { name: "Add a picture" })).toBeNull();
+  await user.click(via("golem"));
+  expect(screen.getByRole("button", { name: "Add a picture" })).toBeTruthy();
 });
 
 test("a refusal shows the daemon's message", async () => {

@@ -295,7 +295,7 @@ export type PageActions = {
   /** Sends `text` again as a new turn on the tier above the last answer. Rejects with the daemon's reason. */
   sendStronger(sessionId: string, text: string): Promise<void>;
   /** Continues a Claude Code session in Claude Code or as a golem chat. Resolves with the session to follow. Rejects with the daemon's reason. */
-  continueClaude(sessionId: string, text: string, via: "claude-code" | "golem", modelProfile?: string | null): Promise<string>;
+  continueClaude(sessionId: string, text: string, via: "claude-code" | "golem", modelProfile?: string | null, files?: readonly string[]): Promise<string>;
   /** Pins a skill for the session, or unpins it. The pinned list arrives as `chat.activeSkills`. */
   pinSkill(sessionId: string, name: string, pin: boolean): Promise<void>;
   /** The `SKILL.md` of the skill `name` that a session in `cwd` sees, with its `version`. */
@@ -907,8 +907,9 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
         if (Object.keys(options).length === 0) await client.sendMessage(sessionId, text);
         else await client.sendMessage(sessionId, text, options);
       },
-      async continueClaude(sessionId, text, via, modelProfile) {
-        return (await client.continueClaude(sessionId, text, via, modelProfile)).session_id;
+      async continueClaude(sessionId, text, via, modelProfile, files) {
+        const started = files === undefined || files.length === 0 ? await client.continueClaude(sessionId, text, via, modelProfile) : await client.continueClaude(sessionId, text, via, modelProfile, files);
+        return started.session_id;
       },
       async sendStronger(sessionId, text) {
         await client.sendMessage(sessionId, text, { stronger: true });
