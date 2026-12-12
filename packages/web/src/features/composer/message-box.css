@@ -1,0 +1,38 @@
+/* The message box is an editor that reads as the plain text field it replaced. It grows with its
+   text up to 40% of the window, then scrolls. */
+.message-box {
+  max-height: var(--spacing-composer-max);
+}
+
+.message-box .cm-editor {
+  min-height: inherit;
+  max-height: var(--spacing-composer-max);
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+}
+
+.message-box .cm-editor.cm-focused {
+  outline: none;
+}
+
+.message-box .cm-scroller {
+  min-height: inherit;
+  font: inherit;
+  line-height: inherit;
+  overflow-y: auto;
+}
+
+.message-box .cm-content {
+  padding: 0;
+  min-height: inherit;
+  caret-color: var(--color-ink);
+}
+
+.message-box .cm-line {
+  padding: 0;
+}
+
+.message-box .cm-placeholder {
+  color: var(--color-faint);
+}

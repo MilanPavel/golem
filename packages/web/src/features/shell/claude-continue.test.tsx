@@ -68,7 +68,7 @@ test("the switch starts on the session's last choice, over the setting", async (
   await wait();
   expect(via("Claude Code").getAttribute("aria-checked")).toBe("true");
   const box = screen.getByRole("textbox", { name: "Message Claude Code" });
-  expect(box.getAttribute("placeholder")).toBe("Message Claude Code");
+  expect(box.getAttribute("aria-placeholder")).toBe("Message Claude Code");
   expect(screen.getByText("claude -p --resume")).toBeTruthy();
   expect(screen.getByText("claude-sonnet-5-5")).toBeTruthy();
 });
