@@ -38,6 +38,7 @@ import type { ClaudeSettings } from "../store/claude.ts";
 import { ConsentBar } from "../features/consent/consent-bar.tsx";
 import { ANSWERED, PENDING_EDIT, PENDING_SHELL } from "../features/approval/sample.ts";
 import { DiffModeSwitch, DiffView } from "../features/diff/index.ts";
+import { USER_CODE_CASES } from "../features/chat/user-code-sample.ts";
 import { SAMPLE_EDIT_DIFF, SAMPLE_LONG_LINE_DIFF, SAMPLE_NEW_FILE_DIFF } from "../features/diff/sample.ts";
 import { TodoList } from "../features/drawer/index.ts";
 import { DiffPanel } from "../features/workbench/file-row.tsx";
@@ -3498,6 +3499,20 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               <ToolLine key={tool.callId} tool={tool} defaultOpen={tool.status === "running"} />
             ))}
           </ul>
+        </div>
+      </section>
+      </Only>
+
+      <Only id="code-in-your-message">
+      <section className="mt-6" id={anchor("Code in your message")}>
+        <h3 className="mb-2 font-mono text-xs text-faint">Code in your message</h3>
+        <div className="flex flex-col gap-3">
+          {USER_CODE_CASES.map((item) => (
+            <div key={item.label} aria-label={`Your message: ${item.label}`} role="group" className="flex flex-col gap-6 rounded-lg border border-line bg-bg p-4">
+              <p className="font-mono text-xs text-faint">{item.label}</p>
+              <TranscriptMessages chat={{ messages: item.messages, error: null, notice: null }} />
+            </div>
+          ))}
         </div>
       </section>
       </Only>

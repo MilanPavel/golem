@@ -1,8 +1,10 @@
 /* The transcript's own styles: Markdown elements, code colours, the cursor, and tool lines.
    Colours come from tokens only. This is one of the few places plain CSS is allowed (ADR-029). */
 
-.prose {
-  /* Shiki's CSS-variables theme reads these. Each token is light-dark() already, so one set serves both themes. */
+.prose,
+.user-code {
+  /* Shiki's CSS-variables theme reads these. Each token is light-dark() already, so one set serves both themes.
+     The code blocks of your own message (`.user-code`) share them. */
   --shiki-foreground: var(--color-ink);
   --shiki-background: transparent;
   --shiki-token-constant: var(--color-wait);
@@ -14,7 +16,9 @@
   --shiki-token-string-expression: var(--color-allow);
   --shiki-token-punctuation: var(--color-muted);
   --shiki-token-link: var(--color-clay-ink);
+}
 
+.prose {
   max-width: 38rem;
   font-family: var(--font-prose);
   font-size: 1.03125rem;

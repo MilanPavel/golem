@@ -14,6 +14,7 @@ import { useDetail } from "./detail.ts";
 import { BatchCardView } from "./helper-card.tsx";
 import { openHelper } from "./helper-open.ts";
 import { MessageFiles } from "./message-files.tsx";
+import { hasCodeBlock, UserText } from "./user-code.tsx";
 import { useFooter } from "./chat-choices.ts";
 import { useThinkingMode } from "./thinking-shown.ts";
 import { useTimesShown } from "./times-shown.ts";
@@ -308,6 +309,7 @@ export const UserMessage = memo(function UserMessage({ message }: { message: Cha
   const commands = notices.filter((notice) => notice.kind === "command");
   const hasFiles = message.files !== undefined;
   // A message of only pictures has no empty bubble under them.
+  const wide = hasCodeBlock(text);
   const bubble = text !== "" || message.skill !== undefined || (notices.length === 0 && !hasFiles);
   return (
     <>
@@ -316,7 +318,7 @@ export const UserMessage = memo(function UserMessage({ message }: { message: Cha
         <TaskNoticeLine key={index} notice={notice} />
       ))}
       {!bubble && commands.length === 0 && !hasFiles ? null : (
-        <article aria-label="You" className="flex max-w-xl flex-col items-end gap-1 self-end">
+        <article aria-label="You" className={cn("flex min-w-0 flex-col items-end gap-1 self-end", wide ? "w-full max-w-3xl" : "max-w-xl")}>
           {commands.map((notice, index) => (
             <Code key={index} tone="muted" className="rounded-full bg-slip px-2.5 py-0.5">
               {notice.command}
@@ -324,7 +326,7 @@ export const UserMessage = memo(function UserMessage({ message }: { message: Cha
           ))}
           {message.files === undefined ? null : <MessageFiles files={message.files} forms={message.fileForms} />}
           {!bubble ? null : (
-            <div className="min-w-0 rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat wrap-anywhere whitespace-pre-wrap">
+            <div className="min-w-0 max-w-full rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat wrap-anywhere whitespace-pre-wrap">
               {message.skill ? (
                 <span className="mb-1 block">
                   <span className="inline-block rounded-full bg-clay-soft px-2 py-0.5 text-meta text-clay-ink">
@@ -332,7 +334,7 @@ export const UserMessage = memo(function UserMessage({ message }: { message: Cha
                   </span>
                 </span>
               ) : null}
-              {text}
+              <UserText text={text} />
             </div>
           )}
           {time ? <time dateTime={message.at} className="text-meta text-muted">{time}</time> : null}

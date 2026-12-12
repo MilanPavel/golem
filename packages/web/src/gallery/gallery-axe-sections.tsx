@@ -67,6 +67,7 @@ export const GALLERY_SECTIONS = [
   "pixel-golem",
   "tab-icon-and-title",
   "transcript",
+  "code-in-your-message",
   "turn",
   "type",
   "thinking",

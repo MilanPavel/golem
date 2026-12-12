@@ -111,6 +111,10 @@ You can put a picture in a message. Paste one into the message box, drop one on 
 
 Pictures work in the web UI for now. The terminal and the iPhone app take none yet.
 
+## Code in your message
+
+In the chat, your message draws its code as code and nothing else. A block you fence with three backticks (or three `~`), with the language after the opening fence, shows as a code block with the language, colours like golem's answers, and a copy button that copies the code without the fences. Text in single backticks shows as inline code. A block longer than 12 lines is folded, with `Show more` and `Show less`. A fence that is never closed, or that does not start its line, stays plain text. The rest of your message is shown exactly as you typed it: `# title`, `*`, `<b>` and `[a](b)` make no heading, list, HTML or link. What golem sends to the model is your text as typed; this only changes how it looks.
+
 ## Settings › Chat
 
 Settings › Chat, in the General group, holds the defaults for every new chat. A chat that is already open keeps what it has, and the composer changes one chat. The first line is **Default model**: the model every new chat starts on, with `Change…`, which opens the model dialog. Picking another model in a chat changes only that chat; the default stays. The rest of the page reads as one chat turn, top to bottom, in one column with three numbered stages. A thin line joins the numbers, and a sample message from you sits between the first and second stage. On a narrow window the notes move under what they describe.
