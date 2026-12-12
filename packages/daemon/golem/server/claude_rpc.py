@@ -26,7 +26,9 @@ from golem.server.dispatcher import (
     RequestContext,
     RpcCallError,
 )
+from golem.server.file_rpc import file_failed
 from golem.sessions.manager import BudgetSpentError, SessionBusyError
+from golem.store.files import FileError
 from golem_protocol.commands import (
     ClaudeContinueParams,
     ClaudeContinueResult,
@@ -149,6 +151,8 @@ async def claude_continue(
     except ContinueError as error:
         code = SESSION_BUSY if error.reason in ("open_in_terminal", "working") else INVALID_PARAMS
         raise RpcCallError(code, str(error), {"reason": error.reason}) from error
+    except FileError as exc:
+        raise file_failed(exc) from exc
     except ModelConfigError as exc:
         raise RpcCallError(MODEL_NOT_CONFIGURED, str(exc)) from exc
     except (SessionBusyError, BudgetSpentError) as exc:
@@ -162,7 +166,12 @@ async def continue_session(
     paths = ctx.state.paths
     loaded = await asyncio.to_thread(load_settings, home=paths.home, project_dir=paths.home)
     return await resumer.run(
-        loaded.claude_code, params.session_id, params.text, params.via, params.model_profile
+        loaded.claude_code,
+        params.session_id,
+        params.text,
+        params.via,
+        params.model_profile,
+        params.files,
     )
 
 

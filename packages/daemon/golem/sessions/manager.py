@@ -3360,6 +3360,18 @@ class SessionManager:
             return 0
         return sum(1 for f in await store.list(session_id) if f.mime.startswith("image/"))
 
+    async def check_files(self, ids: Sequence[str]) -> None:
+        """Raises :class:`~golem.store.files.FileError` when ``ids`` could not go with a message
+        of a session that holds no file yet: too many, unknown, or held by another session."""
+        if not ids:
+            return
+        store = self._runtime.files
+        if store is None:
+            raise UnknownFileError("this daemon keeps no files")
+        store.ensure_count(len(ids))
+        for file_id in dict.fromkeys(ids):
+            await store.ensure_free(file_id)
+
     async def _bind_files(self, session_id: str, ids: Sequence[str]) -> tuple[FileInfo, ...]:
         """Hold the files ``ids`` for the session, in the order named, and say what they are.
 

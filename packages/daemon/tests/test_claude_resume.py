@@ -9,10 +9,12 @@ import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fakes import ToolCallingChatModel
+from test_file_upload_rpc import _upload  # pyright: ignore[reportPrivateUsage]
+from test_files import png
 from test_server import HELLO, RpcClient, error_code, rpc_result, start_daemon, stop_daemon
 
 from golem.claude_code.resume import resumer_for
@@ -289,5 +291,91 @@ async def test_a_session_a_hook_says_is_working_is_refused(
         assert not fake_claude.exists()
     finally:
         live.clear()
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_golem_copy_sends_the_files_with_the_text(short_home: Path, tmp_path: Path) -> None:
+    model = ToolCallingChatModel(replies=["A cat."])
+    app, task, client, _ = await _rig(short_home, tmp_path, age=3600, model=model)
+    try:
+        sid = (await _session(client))["session_id"]
+        info = await _upload(client, png(4, 3), "cat.png")
+        out = rpc_result(
+            await client.call(
+                "claude.continue",
+                {"session_id": sid, "text": "what is this?", "via": "golem", "files": [info["id"]]},
+            )
+        )
+        copy = str(out["session_id"])
+        assert app.state.files is not None
+        assert [f.file_id for f in await app.state.files.list(copy)] == [info["id"]]
+        await client.call("session.attach", {"session_id": copy, "after_seq": 0})
+        await client.wait_for_event("run.completed")
+        inspected = rpc_result(await client.call("session.inspect", {"session_id": copy}))
+        messages = cast(list[dict[str, Any]], inspected["messages"])
+        users = [m for m in messages if m["role"] == "user"]
+        assert users[-1]["text"] == "what is this?"
+        assert users[-1]["files"] == [info]
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_a_golem_copy_takes_files_without_text(short_home: Path, tmp_path: Path) -> None:
+    model = ToolCallingChatModel(replies=["A cat."])
+    app, task, client, _ = await _rig(short_home, tmp_path, age=3600, model=model)
+    try:
+        sid = (await _session(client))["session_id"]
+        info = await _upload(client, png(4, 3), "cat.png")
+        out = rpc_result(
+            await client.call(
+                "claude.continue",
+                {"session_id": sid, "via": "golem", "files": [info["id"]]},
+            )
+        )
+        assert app.state.files is not None
+        assert [f.file_id for f in await app.state.files.list(str(out["session_id"]))] == [
+            info["id"]
+        ]
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_bad_files_are_invalid_params_and_make_no_copy(
+    short_home: Path, tmp_path: Path
+) -> None:
+    app, task, client, _ = await _rig(short_home, tmp_path, age=3600)
+    try:
+        sid = (await _session(client))["session_id"]
+        other = rpc_result(await client.call("session.create", {}))["session_id"]
+        theirs = await _upload(client, png(), "cat.png", session_id=str(other))
+        before = await _listed(client)
+        for files in (["f_nope"], [theirs["id"]], [f"f_{i}" for i in range(11)]):
+            reply = await client.call(
+                "claude.continue", {"session_id": sid, "text": "hi", "via": "golem", "files": files}
+            )
+            assert error_code(reply) == INVALID_PARAMS
+        assert len(await _listed(client)) == len(before)
+        assert app.state.files is not None
+        assert await app.state.files.list(str(other)) != []
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def test_files_cannot_go_to_claude_code(short_home: Path, tmp_path: Path) -> None:
+    app, task, client, _ = await _rig(short_home, tmp_path, age=3600)
+    try:
+        sid = (await _session(client))["session_id"]
+        info = await _upload(client, png(4, 3), "cat.png")
+        reply = await client.call(
+            "claude.continue",
+            {"session_id": sid, "text": "hi", "via": "claude-code", "files": [info["id"]]},
+        )
+        assert error_code(reply) == INVALID_PARAMS
+        assert reply["error"]["data"] == {"reason": "files"}  # type: ignore[index]
+    finally:
         await client.close()
         await stop_daemon(app, task)

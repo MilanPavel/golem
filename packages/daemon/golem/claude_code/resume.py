@@ -130,13 +130,19 @@ class Resumer:
         text: str,
         via: str,
         model_profile: str | None,
+        files: Sequence[str] = (),
     ) -> Started:
         source = await self._mirror.sources.by_session(session_id)
         record = await self._mirror.records.get(session_id)
         if source is None or record is None:
             raise ContinueError("This is not a Claude Code session.", "not_claude")
         if via == "golem":
-            return Started(await self._copy(session_id, text, model_profile))
+            return Started(await self._copy(session_id, text, model_profile, files))
+        if files:
+            raise ContinueError(
+                "Pictures and files go to a golem chat. Claude Code takes text only here.",
+                "files",
+            )
         source_id = source.source_id or Path(source.transcript_path).stem
         resumed = await self._resume(
             settings, session_id, source_id, source.transcript_path, record.cwd, text
@@ -242,9 +248,13 @@ class Resumer:
 
     # -- golem
 
-    async def _copy(self, session_id: str, text: str, model_profile: str | None) -> str:
+    async def _copy(
+        self, session_id: str, text: str, model_profile: str | None, files: Sequence[str]
+    ) -> str:
         record = await self._mirror.records.get(session_id)
         assert record is not None
+        # Checked before the copy is made, so a bad id leaves no half-made chat behind.
+        await self._sessions.check_files(files)
         events = await self._mirror.log.stored(session_id)
         turns = history_of(list(events))
         base = first_words(record.title or UNTITLED, TITLE_MAX_CHARS - len(TITLE_SUFFIX))
@@ -253,8 +263,8 @@ class Resumer:
         await self._sessions.seed(new_session, turns)
         await self._sessions.rename(new_session, title)
         await self._mirror.sources.set_last_via(session_id, "golem")
-        if text != "":
-            await self._sessions.send(new_session, text)
+        if text != "" or files:
+            await self._sessions.send(new_session, text, files=files)
         return new_session
 
 
