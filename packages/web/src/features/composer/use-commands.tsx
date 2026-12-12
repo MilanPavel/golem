@@ -66,12 +66,12 @@ export type UseCommandsOptions = {
   /** The draft starts with `/`: only then are the model and skill lists fetched. */
   typing: boolean;
   /** Sends a message, or runs a skill once, in the session (the empty screen starts one). */
-  send: (text: string, skill?: { name: string; args: string }) => Promise<void>;
+  send: (text: string, skill?: { name: string; args: string }, files?: readonly string[]) => Promise<void>;
 };
 
 export type Commands = {
   /** Runs a draft: a message, or a command. A send that fails rejects, so the composer keeps the text. */
-  run: (raw: string) => Promise<RunResult>;
+  run: (raw: string, files?: readonly string[]) => Promise<RunResult>;
   /** The commands for the suggestions, with the model and skill choices filled in. */
   registry: readonly Command[];
   notice: CommandNotice | null;
@@ -139,7 +139,7 @@ export function useCommands({ session, cwd, typing, send }: UseCommandsOptions):
   }, []);
 
   const run = useCallback(
-    async (raw: string): Promise<RunResult> => {
+    async (raw: string, files?: readonly string[]): Promise<RunResult> => {
       const { send: sendMessage, skills: skillQuery, models: modelQuery, config: configQuery } = latest.current;
       clear();
       const line = raw.trim();
@@ -440,15 +440,22 @@ export function useCommands({ session, cwd, typing, send }: UseCommandsOptions):
         }
       }
 
-      if (outcome.kind === "idle") {
-        return "handled";
-      }
-      if (outcome.kind === "send" || outcome.kind === "skill") {
+      // A picture alone is a message: there is no text for the composer to read as a command.
+      const message =
+        outcome.kind === "send" || outcome.kind === "skill"
+          ? outcome
+          : outcome.kind === "idle" && files !== undefined && files.length > 0
+            ? { kind: "send" as const, text: "" }
+            : null;
+      if (outcome.kind === "idle" || outcome.kind === "send" || outcome.kind === "skill") {
+        if (message === null) {
+          return "handled";
+        }
         if (view.chat.busy) {
           return "busy";
         }
         try {
-          await sendMessage(outcome.text, outcome.kind === "skill" ? { name: outcome.name, args: outcome.args } : undefined);
+          await sendMessage(message.text, message.kind === "skill" ? { name: message.name, args: message.args } : undefined, files);
         } catch (err) {
           // No model chosen yet: the welcome page picks one. The draft stays, and goes when Enter is pressed again.
           if (isNoModelChosen(err)) navigate(welcomePath("engine", "send"));

@@ -54,9 +54,10 @@ test("the row inside the composer has the model, the folder, the context, the mo
   expect(bar.getByRole("button", { name: /^Permission mode: / })).toBeTruthy();
   expect(bar.getByRole("button", { name: "Send" })).toBeTruthy();
   expect(row().closest("[data-composer]")).not.toBeNull();
-  // Model, folder, then (at the right) context, mode and Send.
+  // The + button, model, folder, then (at the right) context, mode and Send.
   const order = Array.from(row().querySelectorAll("button, [title]")).map((node) => node.getAttribute("aria-label") ?? node.getAttribute("title") ?? "");
-  expect(order[0]).toMatch(/^Model:/);
+  expect(order[0]).toBe("Add a picture");
+  expect(order[1]).toMatch(/^Model:/);
   expect(order.at(-1)).toBe("Send");
 });
 

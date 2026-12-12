@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useConnection } from "../../store/connection-context.tsx";
-import { useNewSessionFolder, useDraft, useDraftPastes } from "../../store/page-context.tsx";
+import { useDraftFiles, useNewSessionFolder, useDraft, useDraftPastes } from "../../store/page-context.tsx";
 import { Composer } from "./composer.tsx";
 import { browserHistory } from "./history.ts";
 import { NoticeLine } from "./notice-line.tsx";
@@ -13,6 +13,7 @@ export function NewSessionComposer({ start, barLeft, note }: { start: ReturnType
   const connection = useConnection().state.status;
   const [text, setText] = useDraft(NEW_DRAFT_KEY);
   const [pastes, setPastes] = useDraftPastes(NEW_DRAFT_KEY);
+  const draftFiles = useDraftFiles(NEW_DRAFT_KEY);
   const [folder] = useNewSessionFolder();
   const mentions = useMentions(text.includes("@"));
   const commands = useCommands({ session: null, cwd: folder, typing: text.startsWith("/"), send: start.send });
@@ -30,6 +31,7 @@ export function NewSessionComposer({ start, barLeft, note }: { start: ReturnType
         pastes={pastes}
         onPastesChange={setPastes}
         history={browserHistory}
+        draftFiles={draftFiles}
         onSend={commands.run}
         commands={commands.registry}
         mentions={mentions}

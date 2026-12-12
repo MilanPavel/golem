@@ -9,16 +9,22 @@ import {
   type Pastes,
   type SuggestCommand,
 } from "@golem/view";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import type { DraftFile } from "../../store/drafts.ts";
+import type { DraftFiles } from "../../store/page-context.tsx";
+import { isPicture } from "../../store/picture.ts";
 import { cn } from "../../ui/cn.ts";
 import { useSendKey } from "../chat/chat-choices.ts";
-import { SendIcon, StopIcon } from "../../ui/icons.tsx";
+import { PlusIcon, SendIcon, StopIcon } from "../../ui/icons.tsx";
+import { FileChips } from "./file-chips.tsx";
 import { recall, type History, type Recall } from "./history.ts";
 import { registerComposer } from "./active-composer.ts";
 import { SuggestionList } from "./suggestion-list.tsx";
 import "./composer.css";
 
 export const BUSY_HINT = "golem is answering. Press Esc to stop it.";
+export const FILE_FAILED_HINT = "A picture did not upload. Retry it or remove it, then send.";
+export const FILES_WAIT_LABEL = "Send when the pictures are uploaded";
 
 export type ComposerProps = {
   /** "large" is the centred composer of the empty screen. */
@@ -33,7 +39,9 @@ export type ComposerProps = {
    * "handled" means the text was a command, which history does not keep; "busy" means a run holds
    * it back, so the draft stays and the hint says why.
    */
-  onSend: (text: string) => Promise<unknown>;
+  onSend: (text: string, files?: readonly string[]) => Promise<unknown>;
+  /** The pictures of the draft. Without them the composer takes none. They go with the message as the ids of their uploads. */
+  draftFiles?: DraftFiles;
   /** The slash commands. With them, `/` at the start of the draft suggests them. */
   commands?: readonly SuggestCommand[];
   /** What `@` can name, such as the data sources. With them, a word that starts with `@` at the end of the draft suggests them. */
@@ -93,6 +101,7 @@ export function Composer({
   onPastesChange,
   history,
   onSend,
+  draftFiles,
   commands,
   mentions,
   onEdit,
@@ -114,6 +123,10 @@ export function Composer({
 }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const [fileHint, setFileHint] = useState<string | null>(null);
+  const [waitingForFiles, setWaitingForFiles] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const sendKey = useSendKey();
   const recalled = useRef<Recall | null>(null);
   const [browsing, setBrowsing] = useState(false);
@@ -215,18 +228,36 @@ export function Composer({
   async function submit(): Promise<void> {
     const raw = text;
     const sent = expandPastes(raw, pastes);
-    if ((sent.trim() === "" && !allowEmpty) || pending || disabled) {
+    const hasFiles = draftFiles !== undefined && draftFiles.files.length > 0 && !isCommandLine(sent);
+    if ((sent.trim() === "" && !allowEmpty && !hasFiles) || pending || disabled || waitingForFiles) {
       return;
     }
+    // The pictures that go with this message: the send waits for their uploads, and holds back if one failed.
+    let carried: readonly DraftFile[] = [];
+    if (draftFiles !== undefined && hasFiles) {
+      setFileHint(null);
+      if (draftFiles.files.some((file) => file.status === "uploading")) setWaitingForFiles(true);
+      carried = await draftFiles.settled();
+      setWaitingForFiles(false);
+      if (carried.some((file) => file.status === "failed")) {
+        setFileHint(FILE_FAILED_HINT);
+        return;
+      }
+      if (sent.trim() === "" && !allowEmpty && carried.length === 0) return;
+    }
+    const carriedIds = carried.map((file) => file.id);
+    const fileIds = carried.flatMap((file) => (file.fileId === null ? [] : [file.fileId]));
     const savedPastes = pastes;
     recalling(null);
     setHint(null);
     if (clear === "at-once") {
       onTextChange("");
       onPastesChange(noPastes);
+      draftFiles?.setAside(carriedIds);
     }
     const restore = (): void => {
       if (clear === "at-once") {
+        draftFiles?.restore(carried);
         const now = live.current.text;
         if (now === "") {
           onTextChange(raw);
@@ -237,7 +268,7 @@ export function Composer({
       }
     };
     try {
-      const result = await onSend(sent);
+      const result = await onSend(sent, fileIds.length > 0 ? fileIds : undefined);
       if (result === "busy") {
         restore();
         setHint(BUSY_HINT);
@@ -249,6 +280,9 @@ export function Composer({
       if (clear === "on-success") {
         onTextChange("");
         onPastesChange(noPastes);
+        for (const file of carried) draftFiles?.remove(file.id);
+      } else {
+        draftFiles?.release(carried);
       }
     } catch {
       history.add(sent);
@@ -315,7 +349,28 @@ export function Composer({
     }
   }
 
+  function pictures(list: FileList | null | undefined): File[] {
+    return list === null || list === undefined ? [] : [...list].filter(isPicture);
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>): void {
+    setDragging(false);
+    if (draftFiles === undefined || disabled) return;
+    const dropped = pictures(event.dataTransfer.files);
+    if (dropped.length === 0) return;
+    event.preventDefault();
+    setFileHint(null);
+    draftFiles.add(dropped);
+  }
+
   function onPaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
+    const images = draftFiles === undefined ? [] : pictures(event.clipboardData.files);
+    if (draftFiles !== undefined && images.length > 0) {
+      event.preventDefault();
+      setFileHint(null);
+      draftFiles.add(images);
+      return;
+    }
     const pasted = event.clipboardData.getData("text/plain");
     if (pasted === "") {
       return;
@@ -337,6 +392,8 @@ export function Composer({
 
   const large = size === "large";
   const stopping = busy && onStop !== undefined;
+  const hasPictures = draftFiles !== undefined && draftFiles.files.length > 0;
+  const uploading = draftFiles !== undefined && draftFiles.files.some((file) => file.status === "uploading");
   return (
     <div className="relative flex flex-col gap-1.5">
       {open ? (
@@ -360,9 +417,18 @@ export function Composer({
           data-composer={size}
           className={cn(
             "flex flex-col gap-2.5 rounded-xl border border-line-strong bg-surface py-3 pr-3 pl-4 text-left shadow-soft focus-within:border-clay",
+            dragging && "border-clay",
             disabled && "opacity-70",
           )}
+          onDragOver={(event) => {
+            if (draftFiles === undefined || disabled || !event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
         >
+          {draftFiles === undefined ? null : <FileChips files={draftFiles.files} onRemove={draftFiles.remove} onRetry={draftFiles.retry} />}
           <textarea
             ref={field}
             name="message"
@@ -402,6 +468,36 @@ export function Composer({
             onPaste={onPaste}
           />
           <div data-composer-bar="" className="-ml-2 flex flex-nowrap items-center gap-0.5">
+            {draftFiles === undefined ? null : (
+              <>
+                <input
+                  ref={picker}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  hidden
+                  aria-label="Choose pictures"
+                  onChange={(event) => {
+                    const chosen = pictures(event.target.files);
+                    event.target.value = "";
+                    if (chosen.length > 0) {
+                      setFileHint(null);
+                      draftFiles.add(chosen);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  aria-label="Add a picture"
+                  title="Add a picture"
+                  disabled={disabled}
+                  onClick={() => picker.current?.click()}
+                  className="ml-1 grid size-8 flex-none place-items-center rounded-lg text-muted outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2 disabled:pointer-events-none"
+                >
+                  <PlusIcon className="size-4" />
+                </button>
+              </>
+            )}
             <div className="-m-1 flex min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-hidden p-1">{barLeft}</div>
             <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-0.5">
               {barRight}
@@ -417,8 +513,9 @@ export function Composer({
               ) : (
                 <button
                   type="button"
-                  aria-label={sendLabel}
-                  disabled={disabled || pending || busy || (text.trim() === "" && !allowEmpty)}
+                  aria-label={uploading ? FILES_WAIT_LABEL : sendLabel}
+                  title={uploading ? FILES_WAIT_LABEL : undefined}
+                  disabled={disabled || pending || busy || (text.trim() === "" && !allowEmpty && !hasPictures)}
                   onClick={() => void submit()}
                   className="grid size-9 place-items-center rounded-md border border-clay bg-clay text-on-clay outline-offset-2 outline-clay hover:brightness-105 focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-50"
                 >
@@ -429,6 +526,11 @@ export function Composer({
           </div>
         </div>
       </div>
+      {fileHint !== null || waitingForFiles ? (
+        <p role="status" className="px-1 text-xs text-muted">
+          {waitingForFiles ? "Sending as soon as the pictures are uploaded." : fileHint}
+        </p>
+      ) : null}
       {busy && hint !== null ? (
         <p role="status" className="px-1 text-xs text-muted">
           {hint}

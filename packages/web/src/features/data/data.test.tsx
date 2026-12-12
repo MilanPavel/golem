@@ -517,7 +517,7 @@ test("adding a source through the panel calls data.add with the scope and opens 
     raw.inspectData.mockResolvedValue(SAMPLE_INSPECT_FILES);
     raw.describeData.mockResolvedValue(SAMPLE_BANK_DESCRIBED);
   });
-  await user.click(await screen.findByRole("button", { name: /Add/ }));
+  await user.click(await screen.findByRole("button", { name: "Add" }));
   const dialog = await screen.findByRole("dialog", { name: "Add a source" });
   await user.click(within(dialog).getByRole("button", { name: "Next" }));
   await user.type(within(dialog).getByRole("textbox", { name: "Path" }), "~/Documents/bank/*.csv");
