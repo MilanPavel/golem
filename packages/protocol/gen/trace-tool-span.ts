@@ -28,6 +28,11 @@ export type DurationMs1 = number | null;
 export type End1 = string | null;
 export type FirstTokenMs1 = number | null;
 export type Id1 = string;
+export type By = string | null;
+export type File = string;
+export type Form = 'picture' | 'description' | 'text' | 'note';
+export type Tokens = number;
+export type Inputs = CallInput[];
 export type Kind1 = 'run' | 'model' | 'tool';
 export type LoadMs = number | null;
 export type Model1 = string | null;
@@ -96,6 +101,7 @@ export interface TraceHelperModelSpan {
   end?: End1;
   first_token_ms?: FirstTokenMs1;
   id: Id1;
+  inputs?: Inputs;
   kind: Kind1;
   load_ms?: LoadMs;
   model?: Model1;
@@ -144,4 +150,21 @@ export interface TraceTokens {
   cache_write?: CacheWrite;
   input?: Input;
   output?: Output;
+}
+/**
+ * What one file became in a model call: the form the model was sent, and its size.
+ *
+ * ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+ * reading written by another model, named in ``by``), ``text`` (the file's text) or ``note``
+ * (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+ * estimate of what that form adds to the prompt.
+ *
+ * This interface was referenced by `TraceToolSpan`'s JSON-Schema
+ * via the `definition` "CallInput".
+ */
+export interface CallInput {
+  by?: By;
+  file: File;
+  form: Form;
+  tokens: Tokens;
 }

@@ -1,0 +1,240 @@
+"""A user's picture in the model call: stored as an id, built into the call at the edge.
+
+The stored message (the checkpoint, summaries, the trace) is the user's text plus ``files`` (the
+ids) and ``file_info`` (a name and a size for each, enough to name them). It never holds bytes.
+:func:`hydrate` runs on the list a call sends and nowhere else: for a model that can see, each
+file becomes a langchain-core standard image block; for one that cannot, each becomes a note.
+The bytes are read from the file store for the call and dropped with the list.
+
+The block is always ``{"type": "image", "base64": ..., "mime_type": ...}``, never a ``url``
+block, which Ollama refuses (``tests/test_picture_shapes.py`` pins what each adapter does).
+"""
+
+from __future__ import annotations
+
+import base64
+import logging
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from math import ceil
+from typing import Literal, cast
+
+from langchain_core.messages import BaseMessage, HumanMessage
+
+from golem.store.files import FileError, FileStore
+
+log = logging.getLogger("golem.pictures")
+
+FILES_KEY = "files"
+"""``additional_kwargs`` key of a user message: the ids of the files it came with."""
+INFO_KEY = "file_info"
+"""``additional_kwargs`` key of a user message: a name, type and size for each of those files."""
+
+Form = Literal["picture", "description", "text", "note"]
+
+CHARS_PER_TOKEN = 4
+"""The rule the prompt estimate uses to turn characters into tokens before a call teaches it."""
+
+
+@dataclass(frozen=True, slots=True)
+class FileRef:
+    """A file a user message came with, as the stored message names it."""
+
+    id: str
+    name: str
+    mime: str = ""
+    width: int | None = None
+    height: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Input:
+    """What one file became in a call. ``tokens`` is an estimate."""
+
+    file: str
+    form: Form
+    tokens: int
+    by: str | None = None
+
+
+def note_line(name: str) -> str:
+    """The line a model that cannot see gets in place of a picture."""
+    return f"[A picture was sent: {name}. You cannot see pictures.]"
+
+
+def gone_line(name: str) -> str:
+    """The line when the bytes of a picture cannot be read at the call."""
+    return f"[A picture was sent: {name}. It is no longer available.]"
+
+
+def refs_of(message: BaseMessage) -> list[FileRef]:
+    """The files a user message came with. Empty for any other message."""
+    if not isinstance(message, HumanMessage):
+        return []
+    ids = message.additional_kwargs.get(FILES_KEY)
+    if not isinstance(ids, list) or not ids:
+        return []
+    info: dict[str, Mapping[str, object]] = {}
+    raw = message.additional_kwargs.get(INFO_KEY)
+    if isinstance(raw, list):
+        for item in cast("list[object]", raw):
+            if isinstance(item, dict):
+                row = cast("Mapping[str, object]", item)
+                key = row.get("id")
+                if isinstance(key, str):
+                    info[key] = row
+    refs: list[FileRef] = []
+    for file_id in cast("list[object]", ids):
+        if not isinstance(file_id, str):
+            continue
+        row = info.get(file_id, {})
+        name, mime = row.get("name"), row.get("mime")
+        width, height = row.get("width"), row.get("height")
+        refs.append(
+            FileRef(
+                file_id,
+                name if isinstance(name, str) else file_id,
+                mime if isinstance(mime, str) else "",
+                width if isinstance(width, int) else None,
+                height if isinstance(height, int) else None,
+            )
+        )
+    return refs
+
+
+def user_message(text: str, message_id: str, files: Sequence[FileRef]) -> HumanMessage:
+    """The stored user message: the text, and ids and names for the files. No bytes."""
+    if not files:
+        return HumanMessage(content=text, id=message_id)
+    return HumanMessage(
+        content=text,
+        id=message_id,
+        additional_kwargs={
+            FILES_KEY: [f.id for f in files],
+            INFO_KEY: [
+                {"id": f.id, "name": f.name, "mime": f.mime, "width": f.width, "height": f.height}
+                for f in files
+            ],
+        },
+    )
+
+
+def picture_tokens(kind: str | None, width: int | None, height: int | None) -> int:
+    """Tokens one picture adds to a prompt, by provider ``kind``. Over-counts when unsure.
+
+    One place for the rule, so a measured one can replace it (ticket 27.8). OpenAI's is read from
+    ``langchain-openai``; the rest are the providers' public rules from memory, unverified (see
+    the spike, #2489). A picture of unknown size counts as 1,568 x 1,176, the size a client sends.
+    """
+    w, h = max(1, width or 1568), max(1, height or 1176)
+    if kind == "anthropic":
+        # About w*h/750, the long side shrunk to 1568 px.
+        scale = min(1.0, 1568 / max(w, h))
+        return ceil(w * scale * h * scale / 750) + 4
+    if kind in ("openai", "xai"):
+        if max(w, h) > 2048:
+            s = 2048 / max(w, h)
+            w, h = int(w * s), int(h * s)
+        if min(w, h) > 768:
+            s = 768 / min(w, h)
+            w, h = int(w * s), int(h * s)
+        return 170 * ceil(w / 512) * ceil(h / 512) + 85
+    if kind == "google":
+        if max(w, h) <= 384:
+            return 258
+        return 258 * ceil(w / 768) * ceil(h / 768)
+    # Ollama, oMLX, other OpenAI-compatible: one token per 28 x 28 pixels, 256 to 4096.
+    return max(256, min(4096, ceil(w / 28) * ceil(h / 28)))
+
+
+def picture_chars(message: BaseMessage) -> int:
+    """The characters a message's pictures count for in a size estimate.
+
+    A prompt estimate counts characters. A provider-neutral picture size, in the same unit, keeps
+    the context meter and the fit check from reading a picture as zero. A model that cannot see
+    gets a short note instead, so this over-counts for it, which is the safe side."""
+    return sum(
+        picture_tokens(None, ref.width, ref.height) * CHARS_PER_TOKEN for ref in refs_of(message)
+    )
+
+
+def text_with_notes(message: BaseMessage, text: str) -> str:
+    """``text`` of a user message followed by one note per picture. For summaries and helpers,
+    which never get the picture."""
+    refs = refs_of(message)
+    if not refs:
+        return text
+    lines = [note_line(ref.name) for ref in refs]
+    return "\n".join([text, *lines] if text else lines)
+
+
+async def hydrate(
+    messages: Sequence[BaseMessage],
+    store: FileStore | None,
+    *,
+    vision: bool,
+    kind: str | None,
+) -> tuple[list[BaseMessage], list[Input]]:
+    """``messages`` as the model takes them, and what each file became.
+
+    A user message with files is copied with its content rebuilt: for a model that sees, the text
+    block and a picture block per file, else the text and one note per picture. A message with no
+    files, and the stored list, are untouched. A picture whose bytes cannot be read becomes a
+    note that says so.
+    """
+    sent: list[BaseMessage] = []
+    inputs: list[Input] = []
+    for message in messages:
+        refs = refs_of(message)
+        if not refs:
+            sent.append(message)
+            continue
+        text = message.text
+        blocks: list[dict[str, object]] = [{"type": "text", "text": text}] if text else []
+        lines: list[str] = [text] if text else []
+        for ref in refs:
+            data = await _bytes(store, ref) if vision else None
+            if data is not None:
+                blocks.append(
+                    {
+                        "type": "image",
+                        "base64": base64.b64encode(data).decode("ascii"),
+                        "mime_type": ref.mime or "image/png",
+                    }
+                )
+                inputs.append(Input(ref.id, "picture", picture_tokens(kind, ref.width, ref.height)))
+                continue
+            line = gone_line(ref.name) if vision else note_line(ref.name)
+            blocks.append({"type": "text", "text": line})
+            lines.append(line)
+            inputs.append(Input(ref.id, "note", ceil(len(line) / CHARS_PER_TOKEN)))
+        if any(block["type"] == "image" for block in blocks):
+            content: str | list[str | dict[str, object]] = [*blocks]
+        else:
+            content = "\n".join(lines)
+        sent.append(message.model_copy(update={"content": content}))
+    return sent, inputs
+
+
+async def _bytes(store: FileStore | None, ref: FileRef) -> bytes | None:
+    if store is None:
+        return None
+    try:
+        return await store.open(ref.id)
+    except FileError:
+        log.warning("the bytes of file %s are gone; the model gets a note", ref.id)
+        return None
+
+
+_REFUSALS = ("image", "vision", "multimodal", "multi-modal", "image_url", "content type")
+
+
+def refuses_pictures(error: BaseException) -> bool:
+    """Whether a provider error says the model takes no pictures.
+
+    Matches loosely on the words the spike found (#2489); the texts are unverified. This is a
+    second guard: the ``vision`` fact decides the form first."""
+    if getattr(error, "status_code", None) in (401, 403, 429):
+        return False
+    text = f"{type(error).__name__} {error}".lower()
+    return any(word in text for word in _REFUSALS)

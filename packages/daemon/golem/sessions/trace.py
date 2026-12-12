@@ -318,6 +318,7 @@ def _recorded_models(
                 model=model,
                 tokens=tokens,
                 cost_usd=None if done is None else done.data.cost_usd,
+                inputs=[] if done is None else list(done.data.inputs),
                 load_ms=None if done is None else done.data.load_ms,
                 prompt_ms=None if done is None else done.data.prompt_ms,
                 reply_ms=None if done is None else done.data.reply_ms,

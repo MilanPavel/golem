@@ -700,6 +700,7 @@ class DaemonApp:
                 chat.skills = self.state.skills
                 chat.data = data
                 chat.files = files
+                chat.vision_of = lambda profile: _vision_of(router, models, profile)
                 chat.changes = self.state.changes
                 if self._pulls is None:
                     pulls = PullManager(router, ram_gb=models.ram_gb)
@@ -1260,6 +1261,18 @@ def _helper_prices(router: ModelRouter, models: ModelDiscovery, profile: str) ->
 def _is_read_only(tools: ToolRegistry | None, name: str) -> bool:
     tool = None if tools is None else tools.get(name)
     return tool is not None and tool.read_only
+
+
+def _vision_of(router: ModelRouter, models: ModelDiscovery, profile: str) -> bool:
+    """Whether the model a profile name resolves to can see pictures, as last listed. No I/O.
+
+    The same fact as ``ModelFacts.vision``: ``vision`` among the categories of the listing. A model
+    that is not listed does not count as seeing."""
+    try:
+        ref = router.resolve(profile).ref
+    except ModelConfigError:
+        return False
+    return any(ref == m.ref and "vision" in m.categories for m in models.cached())
 
 
 def _tier_of(router: ModelRouter, models: ModelDiscovery, profile: str) -> Tier | None:

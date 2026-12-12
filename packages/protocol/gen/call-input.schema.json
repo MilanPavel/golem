@@ -1,0 +1,45 @@
+{
+  "additionalProperties": false,
+  "description": "What one file became in a model call: the form the model was sent, and its size.\n\n``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a\nreading written by another model, named in ``by``), ``text`` (the file's text) or ``note``\n(a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's\nestimate of what that form adds to the prompt.",
+  "properties": {
+    "by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "By"
+    },
+    "file": {
+      "minLength": 1,
+      "title": "File",
+      "type": "string"
+    },
+    "form": {
+      "enum": [
+        "picture",
+        "description",
+        "text",
+        "note"
+      ],
+      "title": "Form",
+      "type": "string"
+    },
+    "tokens": {
+      "minimum": 0,
+      "title": "Tokens",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "file",
+    "form",
+    "tokens"
+  ],
+  "title": "CallInput",
+  "type": "object"
+}

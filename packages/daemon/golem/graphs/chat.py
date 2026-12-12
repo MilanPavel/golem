@@ -65,6 +65,14 @@ from golem.graphs.estimate import TokenRatios
 from golem.graphs.fit import Fitted, fit_prompt, num_predict_of, prompt_estimate, reply_reserve
 from golem.graphs.memory_stub import stub_local_notes
 from golem.graphs.notes import is_note, note
+from golem.graphs.pictures import (
+    FileRef,
+    Input,
+    hydrate,
+    picture_chars,
+    refuses_pictures,
+    user_message,
+)
 from golem.graphs.prompt import PINNED_KEY, PromptContext, SystemPrompt
 from golem.graphs.result_budget import ResultBudget, result_budget
 from golem.graphs.state import AgentState
@@ -145,8 +153,6 @@ GROWTH_KEY = "golem_window_growth"
 INTERRUPTED_KEY = "golem_interrupted"
 """``response_metadata`` flag on a reply the run did not finish."""
 
-FILES_KEY = "files"
-"""``additional_kwargs`` key of a user message: the ids of the files it came with."""
 
 _ASSISTANT_ID = "golem_assistant_message_id"
 
@@ -289,6 +295,9 @@ class ChatRuntime:
         """Where each file a tool writes is recorded. None: not recorded."""
         self.files: FileStore | None = None
         """The pictures and files of sessions. A closed session's files are removed from here."""
+        self.vision_of: Callable[[str], bool] | None = None
+        """Whether a profile's model can see pictures (its ``vision`` fact). No I/O. None: no model
+        can, so a picture is sent as a note."""
         self.artifacts: Artifacts | None = None
         """Where big output is kept. A helper that gets the diff reads it from here."""
         self.until_pulled: Callable[[str], Awaitable[None]] | None = None
@@ -433,9 +442,8 @@ class ChatRuntime:
     ) -> AsyncGenerator[object]:
         """Stream one user turn. The first turn writes the state fields.
 
-        ``files`` are the pictures the user sent. For now the model gets text only: each file adds
-        one line, ``[picture: name, not shown]``, to the text it reads, and the ids stay on the
-        message in ``additional_kwargs``.
+        ``files`` are the pictures the user sent. The message keeps their ids and names, and the
+        model call builds the picture (or a note, for a model that cannot see) from the file store.
 
         ``notes`` are texts from golem the model reads before the user's message, each as a
         note (see :mod:`golem.graphs.notes`), not as something the user said. ``branch`` is the
@@ -1099,7 +1107,17 @@ def open_chat(
             if current is not original:
                 history = view(plain, current)
                 sent = _outgoing(system, history, final, lead=child is None)
+            # The picture is built here, for this call only. The stored messages keep ids.
+            vision = bool(runtime and runtime[0].vision_of and runtime[0].vision_of(profile))
+            body, picked = await hydrate(
+                sent,
+                runtime[0].files if runtime else None,
+                vision=vision,
+                kind=router.kind(profile),
+            )
             request: dict[str, object] = {STREAM_KEY: "model.request", "message_id": message_id}
+            if picked:
+                request["inputs"] = _inputs_item(picked)
             request["profile"] = profile
             request["message_ids"] = [m.id for m in history if m.id]
             request["cleared_ids"] = cleared_ids(messages, current)
@@ -1133,8 +1151,10 @@ def open_chat(
             arrived: float | None = None
             grew_told = False
 
+            retried_inputs: list[Input] = []
+
             async def attempt() -> AIMessage:
-                nonlocal arrived, grew_told
+                nonlocal arrived, grew_told, body, picked
                 async with _gated(
                     router,
                     dispatcher,
@@ -1160,7 +1180,17 @@ def open_chat(
                                 "line": router.resolve(profile).model_id,
                             }
                         )
-                    return await binder.invoke(profile, chat, sent, schemas, call)
+                    try:
+                        return await binder.invoke(profile, chat, body, schemas, call)
+                    except Exception as exc:
+                        if not (any(i.form == "picture" for i in picked) and refuses_pictures(exc)):
+                            raise
+                        # The fact said the model sees and the provider says it does not: once
+                        # more, with a note for each picture.
+                        log.warning("%s refused a picture (%s); retrying with notes", profile, exc)
+                        body, picked = await hydrate(sent, None, vision=False, kind=None)
+                        retried_inputs.extend(picked)
+                        return await binder.invoke(profile, chat, body, schemas, call)
 
             try:
                 provided = router.provider_line(profile)
@@ -1244,6 +1274,8 @@ def open_chat(
         }
         if text_tool_calls is not None:
             response_item["text_tool_calls"] = text_tool_calls
+        if retried_inputs:
+            response_item["inputs"] = _inputs_item(retried_inputs)
         # Only Ollama sends these numbers, so a hosted reply has none.
         timings = _timings(response)
         if timings:
@@ -1367,7 +1399,7 @@ def open_chat(
         stepped: StepUp | StepAsk | None = None
         session_id = state.get("session_id", "")
         if ask is not None:
-            tokens = sum(len(message_text(m)) for m in state["messages"]) // 4
+            tokens = sum(len(message_text(m)) + picture_chars(m) for m in state["messages"]) // 4
             request = StepRequest(signal, need, tokens, detail)
             stepped = await ask(session_id, profile, request)
             if isinstance(stepped, StepAsk):
@@ -1580,7 +1612,7 @@ def _fill_note(
         return None
     # What the tool round added since that call was sent.
     last = max((i for i, m in enumerate(messages) if isinstance(m, AIMessage)), default=-1)
-    used += sum(len(message_text(m)) for m in messages[last + 1 :]) // 4
+    used += sum(len(message_text(m)) + picture_chars(m) for m in messages[last + 1 :]) // 4
     settings = rt.router.agent_settings()
     share = settings.delegate
     tier = rt.tier_of(profile) if rt.tier_of is not None else None
@@ -2094,20 +2126,35 @@ def _sizes(
 ) -> dict[str, object]:
     """The characters and UTF-8 bytes of what a model call sends, for ``model.request``.
 
-    A message counts its text and, for a reply, its tool calls as JSON. The tool
+    A message counts its text and, for a reply, its tool calls as JSON. A picture counts as the
+    characters the estimate gives it (:func:`picture_chars`), in chars and in bytes alike. The tool
     schemas count as the compact JSON the call stores.
     """
     system_text = "" if system is None else message_text(system)
     tools_text = json.dumps(schemas, sort_keys=True, separators=(",", ":")) if schemas else ""
     texts = [_sent_text(m) for m in messages]
+    pictures = [picture_chars(m) for m in messages]
     return {
         "system_chars": len(system_text),
         "system_bytes": len(system_text.encode()),
         "tools_chars": len(tools_text),
         "tools_bytes": len(tools_text.encode()),
-        "message_chars": [len(t) for t in texts],
-        "message_bytes": [len(t.encode()) for t in texts],
+        "message_chars": [len(t) + p for t, p in zip(texts, pictures, strict=True)],
+        "message_bytes": [len(t.encode()) + p for t, p in zip(texts, pictures, strict=True)],
     }
+
+
+def _inputs_item(inputs: Sequence[Input]) -> list[dict[str, object]]:
+    """The files a call carried, as a stream item."""
+    return [
+        {
+            "file": i.file,
+            "form": i.form,
+            "tokens": i.tokens,
+            **({} if i.by is None else {"by": i.by}),
+        }
+        for i in inputs
+    ]
 
 
 def _sent_text(message: BaseMessage) -> str:
@@ -2395,15 +2442,12 @@ def _with_ids(calls: Sequence[ToolCall]) -> list[ToolCall]:
 
 
 def _user_message(text: str, message_id: str, files: Sequence[FileInfo]) -> HumanMessage:
-    """The user's message. Until a model can see a picture, each file is a line of text."""
-    if not files:
-        return HumanMessage(content=text, id=message_id)
-    lines = [f"[picture: {file.name}, not shown]" for file in files]
-    return HumanMessage(
-        content="\n".join([text, *lines] if text else lines),
-        id=message_id,
-        additional_kwargs={FILES_KEY: [file.id for file in files]},
-    )
+    """The user's message as the checkpoint keeps it: the text, and the ids and names of its files.
+
+    The picture is built into the call that is sent, never into this message (see
+    :mod:`golem.graphs.pictures`)."""
+    refs = [FileRef(f.id, f.name, f.mime, f.width, f.height) for f in files]
+    return user_message(text, message_id, refs)
 
 
 def _messages(values: Mapping[str, object]) -> list[BaseMessage]:

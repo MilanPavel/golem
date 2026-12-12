@@ -30,6 +30,7 @@ from pydantic import BaseModel
 
 from golem.config import ModelPrice
 from golem.graphs.adapter import message_text
+from golem.graphs.pictures import text_with_notes
 from golem.models.cost import cost_usd
 from golem.models.dispatcher import Dispatcher, job_slot
 from golem.models.errors import BUDGET_HINT, BudgetSpent
@@ -100,6 +101,7 @@ def render(messages: Sequence[BaseMessage]) -> list[str]:
     for message in messages:
         text = message_text(message).strip()
         if isinstance(message, HumanMessage):
+            text = text_with_notes(message, text)
             lines.append(f"User: {text}")
         elif isinstance(message, AIMessage):
             parts = [f"Assistant: {text}"] if text else []

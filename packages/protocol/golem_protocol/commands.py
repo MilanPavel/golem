@@ -11,6 +11,7 @@ from golem_protocol.events import (
     HELPER_BRIEF_MAX_CHARS,
     AgentLimits,
     AgentOrigin,
+    CallInput,
     ConsentAnswer,
     FileInfo,
     ModelRejection,
@@ -919,6 +920,8 @@ class _TraceModelFields(TraceSpan):
     prompt_cut_kind: Literal["older_messages", "middle"] | None = None
     dropped_message_ids: list[str] = Field(default_factory=list[str])
     dropped_tokens: int | None = Field(default=None, ge=0)
+    inputs: list[CallInput] = Field(default_factory=list[CallInput])
+    """The files the call carried and the form each was sent in."""
 
 
 class TraceHelperToolSpan(TraceSpan):
@@ -1116,6 +1119,10 @@ class TraceMessage(BaseModel):
     tokens: int | None = Field(default=None, ge=0)
     original: str | None = None
     """For a tool result sent as a stub, ``text`` is the stub and this is the full result."""
+    files: list[str] = Field(default_factory=list[str])
+    """The ids of the files a user message came with. The text does not include them."""
+    picture_chars: int = Field(default=0, ge=0)
+    """What the pictures of this message count for in a size estimate, in characters."""
 
 
 class TraceSpanResult(BaseModel):

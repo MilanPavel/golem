@@ -280,7 +280,7 @@ async def test_add_path_works_on_this_machine_and_not_from_a_phone(
         await stop_daemon(app, task)
 
 
-async def test_send_with_files_shows_the_model_a_line_and_the_client_the_files(
+async def test_send_with_files_shows_a_model_that_cannot_see_a_note_and_the_client_the_files(
     short_home: Path,
 ) -> None:
     model = ScriptedChatModel(replies=["I see"])
@@ -298,14 +298,19 @@ async def test_send_with_files_shows_the_model_a_line_and_the_client_the_files(
         assert user["text"] == "what is this?"
         assert user["files"] == [info]
         prompt = "\n".join(model.seen[-1])
-        assert "what is this?\n[picture: cat.png, not shown]" in prompt
+        assert "what is this?\n[A picture was sent: cat.png. You cannot see pictures.]" in prompt
 
         inspected = _ok(await client.call("session.inspect", {"session_id": session_id}))
         users = [m for m in inspected["messages"] if m["role"] == "user"]
         assert users[0]["files"] == [info]
-        assert users[0]["text"] == "what is this?\n[picture: cat.png, not shown]"
+        assert users[0]["text"] == "what is this?"  # the stored message holds no note
 
         assert [f.file_id for f in await app.state.files.list(session_id)] == [info["id"]]
+
+        traced = _ok(await client.call("trace.get", {"session_id": session_id}))
+        (model_span,) = traced["runs"][0]["children"]
+        (carried,) = model_span["inputs"]
+        assert (carried["file"], carried["form"]) == (info["id"], "note")
     finally:
         await client.close()
         await stop_daemon(app, task)
@@ -328,9 +333,10 @@ async def test_send_with_only_files_and_no_text(short_home: Path) -> None:
         (user,) = _user_events(client)
         assert user["text"] == ""
         assert [f["id"] for f in user["files"]] == [one["id"], two["id"]]
-        assert "[picture: one.png, not shown]\n[picture: two.png, not shown]" in "\n".join(
-            model.seen[-1]
-        )
+        assert (
+            "[A picture was sent: one.png. You cannot see pictures.]\n"
+            "[A picture was sent: two.png. You cannot see pictures.]"
+        ) in "\n".join(model.seen[-1])
         nothing = await client.call("message.send", {"session_id": session_id, "text": ""})
         assert error_code(nothing) == INVALID_PARAMS
     finally:

@@ -59,7 +59,7 @@ def _tool_name(schema: Mapping[str, object]) -> str:
 
 
 def _message_weight(message: TraceMessage) -> int:
-    weight = len(message.text)
+    weight = len(message.text) + message.picture_chars
     if message.tool_calls:
         weight += len(_compact(message.tool_calls))
     return weight

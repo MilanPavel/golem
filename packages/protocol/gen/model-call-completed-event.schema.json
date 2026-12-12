@@ -1,5 +1,50 @@
 {
   "$defs": {
+    "CallInput": {
+      "additionalProperties": false,
+      "description": "What one file became in a model call: the form the model was sent, and its size.\n\n``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a\nreading written by another model, named in ``by``), ``text`` (the file's text) or ``note``\n(a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's\nestimate of what that form adds to the prompt.",
+      "properties": {
+        "by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "By"
+        },
+        "file": {
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "form": {
+          "enum": [
+            "picture",
+            "description",
+            "text",
+            "note"
+          ],
+          "title": "Form",
+          "type": "string"
+        },
+        "tokens": {
+          "minimum": 0,
+          "title": "Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file",
+        "form",
+        "tokens"
+      ],
+      "title": "CallInput",
+      "type": "object"
+    },
     "CallPrice": {
       "additionalProperties": false,
       "description": "USD per million tokens, as golem knew it when the call ended.",
@@ -49,7 +94,7 @@
     },
     "ModelCallCompletedData": {
       "additionalProperties": false,
-      "description": "A model call ended.\n\n``first_token_ms`` is the time from the request to the first text, and\nNone when no text came. ``latency_ms`` is the time to the end.\n``failed`` is true when the call raised or was stopped.\n\n``context_window`` is the window the call ran with, read from the model server\nafter the call. Exact. None when it could not be read.\n\n``text_tool_calls`` is set when the model wrote a tool call as text in its\nreply. ``recovered`` means golem turned the text into tool calls. ``unread``\nmeans the text held a call golem could not read, so the reply stayed text.\nNone when the reply had no such text.\n\n``cost_usd`` is the cost of this call at ``price``. Both are None when the\nprice is not known. A local model costs 0.\n\n``load_ms``, ``prompt_ms`` and ``reply_ms`` are the time the model server spent loading\nthe model, reading the prompt and writing the reply. From the model server's own clock.\nOllama only.\n\n``waited_ms`` is the time the call spent waiting for a slot, for a model load or for a\nprovider that backed off, all waits counted, short ones too. None when it did not wait.\nA helper's working clock leaves it out.\n\n``parent_call_id`` is legacy. Old logs set it on an event of a child run: the id of\nthe ``delegate`` call that started it. The event is in the parent's run, and a client\nthat does not know child runs ignores it. None for the run's own events. A new helper\nwrites none, because it has its own session and ``helper.*`` events. The field stays,\nsince removing it would break old logs.",
+      "description": "A model call ended.\n\n``first_token_ms`` is the time from the request to the first text, and\nNone when no text came. ``latency_ms`` is the time to the end.\n``failed`` is true when the call raised or was stopped.\n\n``context_window`` is the window the call ran with, read from the model server\nafter the call. Exact. None when it could not be read.\n\n``text_tool_calls`` is set when the model wrote a tool call as text in its\nreply. ``recovered`` means golem turned the text into tool calls. ``unread``\nmeans the text held a call golem could not read, so the reply stayed text.\nNone when the reply had no such text.\n\n``cost_usd`` is the cost of this call at ``price``. Both are None when the\nprice is not known. A local model costs 0.\n\n``load_ms``, ``prompt_ms`` and ``reply_ms`` are the time the model server spent loading\nthe model, reading the prompt and writing the reply. From the model server's own clock.\nOllama only.\n\n``waited_ms`` is the time the call spent waiting for a slot, for a model load or for a\nprovider that backed off, all waits counted, short ones too. None when it did not wait.\nA helper's working clock leaves it out.\n\n``inputs`` lists the files the call carried and the form each was sent in, after any retry\nwithout pictures.\n\n``parent_call_id`` is legacy. Old logs set it on an event of a child run: the id of\nthe ``delegate`` call that started it. The event is in the parent's run, and a client\nthat does not know child runs ignores it. None for the run's own events. A new helper\nwrites none, because it has its own session and ``helper.*`` events. The field stays,\nsince removing it would break old logs.",
       "properties": {
         "context_window": {
           "anyOf": [
@@ -94,6 +139,13 @@
           ],
           "default": null,
           "title": "First Token Ms"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/CallInput"
+          },
+          "title": "Inputs",
+          "type": "array"
         },
         "latency_ms": {
           "minimum": 0,

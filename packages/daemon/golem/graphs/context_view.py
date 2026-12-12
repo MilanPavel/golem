@@ -14,6 +14,7 @@ from typing import TypedDict
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
 from golem.graphs.adapter import message_text
+from golem.graphs.pictures import picture_chars
 
 
 class ContextView(TypedDict, total=False):
@@ -145,8 +146,9 @@ MIN_RATIO, MAX_RATIO = 0.15, 0.6
 
 
 def sent_chars(message: BaseMessage) -> int:
-    """Characters of a message as a call sends it: its text and a reply's tool calls."""
-    size = len(message_text(message))
+    """Characters of a message as a call sends it: its text, its pictures (as the estimate counts
+    them) and a reply's tool calls."""
+    size = len(message_text(message)) + picture_chars(message)
     if isinstance(message, AIMessage) and message.tool_calls:
         size += len(json.dumps(message.tool_calls, ensure_ascii=False, default=str))
     return size
