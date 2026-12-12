@@ -275,6 +275,13 @@
           "default": null,
           "title": "Call Id"
         },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
         "id": {
           "anyOf": [
             {
@@ -298,6 +305,12 @@
           ],
           "default": null,
           "title": "Original"
+        },
+        "picture_chars": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Picture Chars",
+          "type": "integer"
         },
         "role": {
           "enum": [

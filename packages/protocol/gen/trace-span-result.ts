@@ -29,8 +29,10 @@ export type Window = number | null;
 export type WindowEstimated = boolean;
 export type WindowPlanned = boolean;
 export type CallId = string | null;
+export type Files = string[];
 export type Id = string | null;
 export type Original = string | null;
+export type PictureChars = number;
 export type Role = 'user' | 'assistant' | 'tool';
 export type Text = string;
 export type Tokens3 = number | null;
@@ -170,8 +172,10 @@ export interface TraceContextItem {
  */
 export interface TraceMessage {
   call_id?: CallId;
+  files?: Files;
   id?: Id;
   original?: Original;
+  picture_chars?: PictureChars;
   role: Role;
   text: Text;
   tokens?: Tokens3;

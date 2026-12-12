@@ -60,6 +60,7 @@ from golem.graphs.adapter import (
     Translator,
 )
 from golem.graphs.chat import ChatRuntime, Growth
+from golem.graphs.pictures import Input
 from golem.graphs.step_up import Consent
 from golem.graphs.tools_node import Answer, ChildScope
 from golem.memory.service import MemoryAccess
@@ -81,6 +82,7 @@ from golem_protocol.events import (
     ApprovalNeededEvent,
     ApprovalResolvedData,
     BranchChangedData,
+    CallInput,
     CallPrice,
     CheckCompletedData,
     CheckInfo,
@@ -275,6 +277,9 @@ class _Progress:
     first_at: float | None = None
     ran_window: int | None = None
     text_tool_calls: Literal["recovered", "unread"] | None = None
+    inputs: tuple[Input, ...] = ()
+    """The files the call sent and the form of each, from ``model.request``, or
+    ``model.response`` after a retry without pictures."""
     timings: Mapping[str, int] = field(default_factory=dict[str, int])
     """The model server's own numbers for the call, from ``model.response``."""
     waited_ms: int = 0
@@ -747,6 +752,7 @@ async def _apply(
         progress.first_at = None
         progress.ran_window = None
         progress.text_tool_calls = None
+        progress.inputs = fact.inputs
         progress.timings = {}
         progress.waited_ms = 0
         progress.wait_since = None
@@ -802,6 +808,8 @@ async def _apply(
         progress.ran_window = fact.context_window
         progress.text_tool_calls = fact.text_tool_calls
         progress.timings = fact.timings
+        if fact.inputs is not None:
+            progress.inputs = fact.inputs
     elif isinstance(fact, ThinkingDelta) and progress.open is not None:
         if progress.think_at is None:
             progress.think_at = time.monotonic()
@@ -1133,6 +1141,10 @@ async def _end_call(
             prompt_ms=timings.get("prompt_ms"),
             reply_ms=timings.get("reply_ms"),
             waited_ms=waited or None,
+            inputs=[
+                CallInput(file=i.file, form=i.form, tokens=i.tokens, by=i.by)
+                for i in progress.inputs
+            ],
         ),
     )
 

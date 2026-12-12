@@ -15,6 +15,7 @@ from typing import Literal, cast, get_args
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
 
 from golem.graphs.partial_args import partial_field, partial_string
+from golem.graphs.pictures import Input, picture_chars, refs_of
 from golem_protocol.commands import TraceMessage
 from golem_protocol.events import ConsentAnswer, ConsentCaps, RouteConsentNeededData, WaitReason
 
@@ -96,7 +97,8 @@ class ModelRequested:
     when not given. ``profile`` is the profile this call uses, or None when not given.
     ``cleared_ids`` are the tool results sent as a one-line stub. ``summary_chars`` is the
     length of the summary sent as the first message, or None. ``estimated_tokens`` is the
-    prompt as golem estimated it before sending, or None.
+    prompt as golem estimated it before sending, or None. ``inputs`` are the files the call
+    carries and the form each was sent in.
     """
 
     message_id: str
@@ -118,6 +120,7 @@ class ModelRequested:
     cleared_ids: tuple[str, ...] = ()
     summary_chars: int | None = None
     estimated_tokens: int | None = None
+    inputs: tuple[Input, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +163,7 @@ class ModelResponded:
     ``context_window`` is the window it ran with, read from the model server after
     the call. None when it could not be read. ``text_tool_calls`` says what became of a
     tool call the model wrote as text: ``recovered`` or ``unread``. None when there was none.
+    ``inputs`` is set only when a retry without pictures changed what the call carried.
     """
 
     message_id: str
@@ -168,6 +172,7 @@ class ModelResponded:
     timings: Mapping[str, int] = field(default_factory=dict[str, int])
     """The model server's own numbers: ``load_ms``, ``prompt_ms``, ``reply_ms``,
     ``prompt_tokens``, ``reply_tokens``. Each may be absent. Ollama only."""
+    inputs: tuple[Input, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -499,6 +504,8 @@ def trace_messages(values: Mapping[str, object]) -> list[TraceMessage]:
                 text=message_text(item),
                 tool_calls=calls,
                 call_id=item.tool_call_id if isinstance(item, ToolMessage) else None,
+                files=[ref.id for ref in refs_of(item)],
+                picture_chars=picture_chars(item),
             )
         )
     return found
@@ -995,6 +1002,7 @@ def _custom(data: object) -> Fact | None:
             _positive(item.get("context_window")),
             _text_calls(text_calls),
             _timings(item.get("timings")),
+            _inputs(item.get("inputs")) or None,
         )
     if kind == "context.changed" and item.get("action") in ("cleared", "summarised", "grew"):
         action = cast(Literal["cleared", "summarised", "grew"], item.get("action"))
@@ -1160,7 +1168,34 @@ def _request(message_id: str, item: Mapping[str, object]) -> ModelRequested:
         else (),
         _count(item.get("summary_chars")),
         _count(item.get("estimated_tokens")),
+        _inputs(item.get("inputs")),
     )
+
+
+def _inputs(value: object) -> tuple[Input, ...]:
+    """The ``inputs`` of a ``model.request`` or ``model.response`` item."""
+    if not isinstance(value, list):
+        return ()
+    found: list[Input] = []
+    for raw in cast("list[object]", value):
+        if not isinstance(raw, dict):
+            continue
+        row = cast("Mapping[str, object]", raw)
+        file, form, tokens, by = row.get("file"), row.get("form"), row.get("tokens"), row.get("by")
+        if (
+            isinstance(file, str)
+            and form in ("picture", "description", "text", "note")
+            and isinstance(tokens, int)
+        ):
+            found.append(
+                Input(
+                    file,
+                    form,
+                    tokens,
+                    by if isinstance(by, str) else None,
+                )
+            )
+    return tuple(found)
 
 
 def _count(value: object) -> int | None:

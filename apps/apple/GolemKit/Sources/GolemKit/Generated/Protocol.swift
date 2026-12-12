@@ -2594,6 +2594,42 @@ public enum BranchChangedEventType: String, Codable {
     case branchChanged = "branch.changed"
 }
 
+/// What one file became in a model call: the form the model was sent, and its size.
+///
+/// ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+/// reading written by another model, named in ``by``), ``text`` (the file's text) or
+/// ``note``
+/// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+/// estimate of what that form adds to the prompt.
+// MARK: - CallInput
+public struct CallInput: Codable {
+    public let by: String?
+    public let file: String
+    public let form: Form
+    public let tokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case file = "file"
+        case form = "form"
+        case tokens = "tokens"
+    }
+
+    public init(by: String?, file: String, form: Form, tokens: Int) {
+        self.by = by
+        self.file = file
+        self.form = form
+        self.tokens = tokens
+    }
+}
+
+public enum Form: String, Codable {
+    case description = "description"
+    case note = "note"
+    case picture = "picture"
+    case text = "text"
+}
+
 /// USD per million tokens, as golem knew it when the call ended.
 // MARK: - CallPrice
 public struct CallPrice: Codable {
@@ -19633,6 +19669,10 @@ public struct ModelBenchRow: Codable {
 /// provider that backed off, all waits counted, short ones too. None when it did not wait.
 /// A helper's working clock leaves it out.
 ///
+/// ``inputs`` lists the files the call carried and the form each was sent in, after any
+/// retry
+/// without pictures.
+///
 /// ``parent_call_id`` is legacy. Old logs set it on an event of a child run: the id of
 /// the ``delegate`` call that started it. The event is in the parent's run, and a client
 /// that does not know child runs ignores it. None for the run's own events. A new helper
@@ -19644,6 +19684,7 @@ public struct ModelCallCompletedData: Codable {
     public let costUsd: Double?
     public let failed: Bool?
     public let firstTokenMS: Int?
+    public let inputs: [ModelCallCompletedDataInput]?
     public let latencyMS: Int
     public let loadMS: Int?
     public let messageID: String
@@ -19661,6 +19702,7 @@ public struct ModelCallCompletedData: Codable {
         case costUsd = "cost_usd"
         case failed = "failed"
         case firstTokenMS = "first_token_ms"
+        case inputs = "inputs"
         case latencyMS = "latency_ms"
         case loadMS = "load_ms"
         case messageID = "message_id"
@@ -19674,11 +19716,12 @@ public struct ModelCallCompletedData: Codable {
         case waitedMS = "waited_ms"
     }
 
-    public init(contextWindow: Int?, costUsd: Double?, failed: Bool?, firstTokenMS: Int?, latencyMS: Int, loadMS: Int?, messageID: String, parentCallID: String?, price: ModelCallCompletedDataCallPrice?, promptMS: Int?, replyMS: Int?, stopReason: String?, textToolCalls: TextToolCalls?, usage: ModelCallCompletedDataTokenUsage?, waitedMS: Int?) {
+    public init(contextWindow: Int?, costUsd: Double?, failed: Bool?, firstTokenMS: Int?, inputs: [ModelCallCompletedDataInput]?, latencyMS: Int, loadMS: Int?, messageID: String, parentCallID: String?, price: ModelCallCompletedDataCallPrice?, promptMS: Int?, replyMS: Int?, stopReason: String?, textToolCalls: TextToolCalls?, usage: ModelCallCompletedDataTokenUsage?, waitedMS: Int?) {
         self.contextWindow = contextWindow
         self.costUsd = costUsd
         self.failed = failed
         self.firstTokenMS = firstTokenMS
+        self.inputs = inputs
         self.latencyMS = latencyMS
         self.loadMS = loadMS
         self.messageID = messageID
@@ -19690,6 +19733,35 @@ public struct ModelCallCompletedData: Codable {
         self.textToolCalls = textToolCalls
         self.usage = usage
         self.waitedMS = waitedMS
+    }
+}
+
+/// What one file became in a model call: the form the model was sent, and its size.
+///
+/// ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+/// reading written by another model, named in ``by``), ``text`` (the file's text) or
+/// ``note``
+/// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+/// estimate of what that form adds to the prompt.
+// MARK: - ModelCallCompletedDataInput
+public struct ModelCallCompletedDataInput: Codable {
+    public let by: String?
+    public let file: String
+    public let form: Form
+    public let tokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case file = "file"
+        case form = "form"
+        case tokens = "tokens"
+    }
+
+    public init(by: String?, file: String, form: Form, tokens: Int) {
+        self.by = by
+        self.file = file
+        self.form = form
+        self.tokens = tokens
     }
 }
 
@@ -19795,6 +19867,10 @@ public struct ModelCallCompletedEvent: Codable {
 /// provider that backed off, all waits counted, short ones too. None when it did not wait.
 /// A helper's working clock leaves it out.
 ///
+/// ``inputs`` lists the files the call carried and the form each was sent in, after any
+/// retry
+/// without pictures.
+///
 /// ``parent_call_id`` is legacy. Old logs set it on an event of a child run: the id of
 /// the ``delegate`` call that started it. The event is in the parent's run, and a client
 /// that does not know child runs ignores it. None for the run's own events. A new helper
@@ -19806,6 +19882,7 @@ public struct ModelCallCompletedEventData: Codable {
     public let costUsd: Double?
     public let failed: Bool?
     public let firstTokenMS: Int?
+    public let inputs: [PurpleCallInput]?
     public let latencyMS: Int
     public let loadMS: Int?
     public let messageID: String
@@ -19823,6 +19900,7 @@ public struct ModelCallCompletedEventData: Codable {
         case costUsd = "cost_usd"
         case failed = "failed"
         case firstTokenMS = "first_token_ms"
+        case inputs = "inputs"
         case latencyMS = "latency_ms"
         case loadMS = "load_ms"
         case messageID = "message_id"
@@ -19836,11 +19914,12 @@ public struct ModelCallCompletedEventData: Codable {
         case waitedMS = "waited_ms"
     }
 
-    public init(contextWindow: Int?, costUsd: Double?, failed: Bool?, firstTokenMS: Int?, latencyMS: Int, loadMS: Int?, messageID: String, parentCallID: String?, price: PurpleCallPrice?, promptMS: Int?, replyMS: Int?, stopReason: String?, textToolCalls: TextToolCalls?, usage: PurpleTokenUsage?, waitedMS: Int?) {
+    public init(contextWindow: Int?, costUsd: Double?, failed: Bool?, firstTokenMS: Int?, inputs: [PurpleCallInput]?, latencyMS: Int, loadMS: Int?, messageID: String, parentCallID: String?, price: PurpleCallPrice?, promptMS: Int?, replyMS: Int?, stopReason: String?, textToolCalls: TextToolCalls?, usage: PurpleTokenUsage?, waitedMS: Int?) {
         self.contextWindow = contextWindow
         self.costUsd = costUsd
         self.failed = failed
         self.firstTokenMS = firstTokenMS
+        self.inputs = inputs
         self.latencyMS = latencyMS
         self.loadMS = loadMS
         self.messageID = messageID
@@ -19852,6 +19931,35 @@ public struct ModelCallCompletedEventData: Codable {
         self.textToolCalls = textToolCalls
         self.usage = usage
         self.waitedMS = waitedMS
+    }
+}
+
+/// What one file became in a model call: the form the model was sent, and its size.
+///
+/// ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+/// reading written by another model, named in ``by``), ``text`` (the file's text) or
+/// ``note``
+/// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+/// estimate of what that form adds to the prompt.
+// MARK: - PurpleCallInput
+public struct PurpleCallInput: Codable {
+    public let by: String?
+    public let file: String
+    public let form: Form
+    public let tokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case file = "file"
+        case form = "form"
+        case tokens = "tokens"
+    }
+
+    public init(by: String?, file: String, form: Form, tokens: Int) {
+        self.by = by
+        self.file = file
+        self.form = form
+        self.tokens = tokens
     }
 }
 
@@ -27285,6 +27393,10 @@ public struct Params: Codable {
 /// provider that backed off, all waits counted, short ones too. None when it did not wait.
 /// A helper's working clock leaves it out.
 ///
+/// ``inputs`` lists the files the call carried and the form each was sent in, after any
+/// retry
+/// without pictures.
+///
 /// ``parent_call_id`` is legacy. Old logs set it on an event of a child run: the id of
 /// the ``delegate`` call that started it. The event is in the parent's run, and a client
 /// that does not know child runs ignores it. None for the run's own events. A new helper
@@ -27653,6 +27765,7 @@ public struct ParamsData: Codable {
     public let costUsd: Double?
     public let failed: Bool?
     public let firstTokenMS: Int?
+    public let inputs: [FluffyCallInput]?
     public let latencyMS: Int?
     public let loadMS: Int?
     public let price: FluffyCallPrice?
@@ -27813,6 +27926,7 @@ public struct ParamsData: Codable {
         case costUsd = "cost_usd"
         case failed = "failed"
         case firstTokenMS = "first_token_ms"
+        case inputs = "inputs"
         case latencyMS = "latency_ms"
         case loadMS = "load_ms"
         case price = "price"
@@ -27914,7 +28028,7 @@ public struct ParamsData: Codable {
         case toBranch = "to_branch"
     }
 
-    public init(agent: Agent?, cwd: String?, forkedFrom: PurpleForkedFrom?, modelName: String?, modelProfile: String?, modelProvider: String?, origin: String?, parent: PurpleSessionParent?, principal: String?, route: RouteEnum?, traceparent: String?, allowedTools: [PurpleSessionAllowance]?, mcpServers: [String]?, paidOk: Bool?, title: String?, runID: String?, status: PurpleStatus?, summary: String?, reason: String?, detail: String?, model: String?, provider: String?, rejected: [FluffyModelRejection]?, replacesModel: String?, tier: Tier?, options: [String: Option]?, mode: DefaultPermissionModeEnum?, on: Bool?, messageID: String?, role: MessageCompletedDataRole?, text: String?, files: [FileClass]?, interrupted: Bool?, skill: FluffySkillCall?, thinking: String?, thinkingMS: Int?, clearedIDS: [String]?, contextWindow: Int?, estimatedTokens: Int?, index: Int?, messageBytes: [Int]?, messageChars: [Int]?, messageIDS: [String]?, numCtx: Int?, parentCallID: String?, profile: String?, summaryChars: Int?, systemBytes: Int?, systemChars: Int?, systemPromptSHA: String?, systemSections: [TentacledPromptSectionInfo]?, toolsBytes: Int?, toolsChars: Int?, toolsSHA: String?, windowEstimated: Bool?, windowPlanned: Bool?, costUsd: Double?, failed: Bool?, firstTokenMS: Int?, latencyMS: Int?, loadMS: Int?, price: FluffyCallPrice?, promptMS: Int?, replyMS: Int?, stopReason: String?, textToolCalls: TextToolCalls?, usage: FluffyTokenUsage?, waitedMS: Int?, action: ContextChangedDataAction?, afterTokens: Int?, beforeTokens: Int?, count: Int?, reloadMS: Int?, room: Int?, windowFrom: Int?, windowTo: Int?, code: Code?, hint: String?, message: String?, args: [String: JSONAny]?, callID: String?, name: String?, chars: Int?, lines: Int?, path: String?, holder: String?, line: String?, position: Int?, retryInMS: Int?, scope: ModelWaitingDataScope?, silentMS: Int?, waiting: Bool?, willRetry: Bool?, window: Int?, artifactID: String?, diff: String?, durationMS: Int?, preview: String?, rowsWithheld: Bool?, sources: [PurpleToolSource]?, table: PurpleToolTable?, truncated: Bool?, allowedUsd: Double?, askOverUsd: Double?, cheaperModel: String?, estimateUsd: Double?, source: String?, subject: String?, answeredIn: AnsweredIn?, decision: Decision?, device: String?, rule: String?, alternatives: [Answer]?, brief: String?, caps: FluffyConsentCaps?, diffArtifactID: String?, estimatedUsd: Double?, helperID: String?, label: String?, notSent: [String]?, sent: [String]?, signal: String?, why: String?, answer: Answer?, todos: [PurpleTodo]?, planID: String?, steps: [FluffyPlanStep]?, added: Int?, changeID: String?, removed: Int?, reverts: String?, hash: String?, how: How?, checks: ChecksUnion?, checkID: String?, command: String?, round: Int?, exitCode: Int?, output: String?, pickReason: String?, wish: String?, calls: Int?, stepID: String?, capUsd: Double?, spentUsd: Double?, state: PurpleState?, helperIDS: [String]?, answerTokens: Int?, checksFailed: [String]?, checksNote: String?, modelCalls: Int?, stopped: Stopped?, tokens: Int?, workingMS: Int?, changeIDS: [String]?, fromBranch: String?, pathsCount: Int?, toBranch: String?) {
+    public init(agent: Agent?, cwd: String?, forkedFrom: PurpleForkedFrom?, modelName: String?, modelProfile: String?, modelProvider: String?, origin: String?, parent: PurpleSessionParent?, principal: String?, route: RouteEnum?, traceparent: String?, allowedTools: [PurpleSessionAllowance]?, mcpServers: [String]?, paidOk: Bool?, title: String?, runID: String?, status: PurpleStatus?, summary: String?, reason: String?, detail: String?, model: String?, provider: String?, rejected: [FluffyModelRejection]?, replacesModel: String?, tier: Tier?, options: [String: Option]?, mode: DefaultPermissionModeEnum?, on: Bool?, messageID: String?, role: MessageCompletedDataRole?, text: String?, files: [FileClass]?, interrupted: Bool?, skill: FluffySkillCall?, thinking: String?, thinkingMS: Int?, clearedIDS: [String]?, contextWindow: Int?, estimatedTokens: Int?, index: Int?, messageBytes: [Int]?, messageChars: [Int]?, messageIDS: [String]?, numCtx: Int?, parentCallID: String?, profile: String?, summaryChars: Int?, systemBytes: Int?, systemChars: Int?, systemPromptSHA: String?, systemSections: [TentacledPromptSectionInfo]?, toolsBytes: Int?, toolsChars: Int?, toolsSHA: String?, windowEstimated: Bool?, windowPlanned: Bool?, costUsd: Double?, failed: Bool?, firstTokenMS: Int?, inputs: [FluffyCallInput]?, latencyMS: Int?, loadMS: Int?, price: FluffyCallPrice?, promptMS: Int?, replyMS: Int?, stopReason: String?, textToolCalls: TextToolCalls?, usage: FluffyTokenUsage?, waitedMS: Int?, action: ContextChangedDataAction?, afterTokens: Int?, beforeTokens: Int?, count: Int?, reloadMS: Int?, room: Int?, windowFrom: Int?, windowTo: Int?, code: Code?, hint: String?, message: String?, args: [String: JSONAny]?, callID: String?, name: String?, chars: Int?, lines: Int?, path: String?, holder: String?, line: String?, position: Int?, retryInMS: Int?, scope: ModelWaitingDataScope?, silentMS: Int?, waiting: Bool?, willRetry: Bool?, window: Int?, artifactID: String?, diff: String?, durationMS: Int?, preview: String?, rowsWithheld: Bool?, sources: [PurpleToolSource]?, table: PurpleToolTable?, truncated: Bool?, allowedUsd: Double?, askOverUsd: Double?, cheaperModel: String?, estimateUsd: Double?, source: String?, subject: String?, answeredIn: AnsweredIn?, decision: Decision?, device: String?, rule: String?, alternatives: [Answer]?, brief: String?, caps: FluffyConsentCaps?, diffArtifactID: String?, estimatedUsd: Double?, helperID: String?, label: String?, notSent: [String]?, sent: [String]?, signal: String?, why: String?, answer: Answer?, todos: [PurpleTodo]?, planID: String?, steps: [FluffyPlanStep]?, added: Int?, changeID: String?, removed: Int?, reverts: String?, hash: String?, how: How?, checks: ChecksUnion?, checkID: String?, command: String?, round: Int?, exitCode: Int?, output: String?, pickReason: String?, wish: String?, calls: Int?, stepID: String?, capUsd: Double?, spentUsd: Double?, state: PurpleState?, helperIDS: [String]?, answerTokens: Int?, checksFailed: [String]?, checksNote: String?, modelCalls: Int?, stopped: Stopped?, tokens: Int?, workingMS: Int?, changeIDS: [String]?, fromBranch: String?, pathsCount: Int?, toBranch: String?) {
         self.agent = agent
         self.cwd = cwd
         self.forkedFrom = forkedFrom
@@ -27974,6 +28088,7 @@ public struct ParamsData: Codable {
         self.costUsd = costUsd
         self.failed = failed
         self.firstTokenMS = firstTokenMS
+        self.inputs = inputs
         self.latencyMS = latencyMS
         self.loadMS = loadMS
         self.price = price
@@ -28348,6 +28463,35 @@ public enum How: String, Codable {
     case invoked = "invoked"
     case model = "model"
     case pinned = "pinned"
+}
+
+/// What one file became in a model call: the form the model was sent, and its size.
+///
+/// ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+/// reading written by another model, named in ``by``), ``text`` (the file's text) or
+/// ``note``
+/// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+/// estimate of what that form adds to the prompt.
+// MARK: - FluffyCallInput
+public struct FluffyCallInput: Codable {
+    public let by: String?
+    public let file: String
+    public let form: Form
+    public let tokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case file = "file"
+        case form = "form"
+        case tokens = "tokens"
+    }
+
+    public init(by: String?, file: String, form: Form, tokens: Int) {
+        self.by = by
+        self.file = file
+        self.form = form
+        self.tokens = tokens
+    }
 }
 
 /// The session that started this one, and the ``delegate`` call that did it.
@@ -35195,6 +35339,7 @@ public struct RunChild: Codable {
     public let end: String?
     public let firstTokenMS: Int?
     public let id: String
+    public let inputs: [TentacledCallInput]?
     public let kind: ChildKind
     public let loadMS: Int?
     public let model: String?
@@ -35223,6 +35368,7 @@ public struct RunChild: Codable {
         case end = "end"
         case firstTokenMS = "first_token_ms"
         case id = "id"
+        case inputs = "inputs"
         case kind = "kind"
         case loadMS = "load_ms"
         case model = "model"
@@ -35240,7 +35386,7 @@ public struct RunChild: Codable {
         case windowPlanned = "window_planned"
     }
 
-    public init(approvalWaitMS: Int?, children: [PurpleTraceToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: RunTraceTokens?, windowPlanned: Bool?) {
+    public init(approvalWaitMS: Int?, children: [PurpleTraceToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, inputs: [TentacledCallInput]?, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: RunTraceTokens?, windowPlanned: Bool?) {
         self.approvalWaitMS = approvalWaitMS
         self.children = children
         self.contextWindow = contextWindow
@@ -35252,6 +35398,7 @@ public struct RunChild: Codable {
         self.end = end
         self.firstTokenMS = firstTokenMS
         self.id = id
+        self.inputs = inputs
         self.kind = kind
         self.loadMS = loadMS
         self.model = model
@@ -35343,6 +35490,7 @@ public struct PurpleTraceHelperModelSpan: Codable {
     public let end: String?
     public let firstTokenMS: Int?
     public let id: String
+    public let inputs: [TentacledCallInput]?
     public let kind: ChildKind
     public let loadMS: Int?
     public let model: String?
@@ -35371,6 +35519,7 @@ public struct PurpleTraceHelperModelSpan: Codable {
         case end = "end"
         case firstTokenMS = "first_token_ms"
         case id = "id"
+        case inputs = "inputs"
         case kind = "kind"
         case loadMS = "load_ms"
         case model = "model"
@@ -35388,7 +35537,7 @@ public struct PurpleTraceHelperModelSpan: Codable {
         case windowPlanned = "window_planned"
     }
 
-    public init(approvalWaitMS: Int?, children: [PurpleTraceHelperToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: RunTraceTokens?, windowPlanned: Bool?) {
+    public init(approvalWaitMS: Int?, children: [PurpleTraceHelperToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, inputs: [TentacledCallInput]?, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: RunTraceTokens?, windowPlanned: Bool?) {
         self.approvalWaitMS = approvalWaitMS
         self.children = children
         self.contextWindow = contextWindow
@@ -35400,6 +35549,7 @@ public struct PurpleTraceHelperModelSpan: Codable {
         self.end = end
         self.firstTokenMS = firstTokenMS
         self.id = id
+        self.inputs = inputs
         self.kind = kind
         self.loadMS = loadMS
         self.model = model
@@ -35505,6 +35655,35 @@ public struct RunTraceTokens: Codable {
     }
 }
 
+/// What one file became in a model call: the form the model was sent, and its size.
+///
+/// ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+/// reading written by another model, named in ``by``), ``text`` (the file's text) or
+/// ``note``
+/// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+/// estimate of what that form adds to the prompt.
+// MARK: - TentacledCallInput
+public struct TentacledCallInput: Codable {
+    public let by: String?
+    public let file: String
+    public let form: Form
+    public let tokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case file = "file"
+        case form = "form"
+        case tokens = "tokens"
+    }
+
+    public init(by: String?, file: String, form: Form, tokens: Int) {
+        self.by = by
+        self.file = file
+        self.form = form
+        self.tokens = tokens
+    }
+}
+
 /// Why a run used the model it did: the pick of a session that is not ``pinned``.
 ///
 /// ``reason`` and ``detail`` are those of ``model.routed``, and ``rejected`` the
@@ -35569,6 +35748,7 @@ public struct TraceHelperModelSpan: Codable {
     public let end: String?
     public let firstTokenMS: Int?
     public let id: String
+    public let inputs: [TraceHelperModelSpanInput]?
     public let kind: ChildKind
     public let loadMS: Int?
     public let model: String?
@@ -35597,6 +35777,7 @@ public struct TraceHelperModelSpan: Codable {
         case end = "end"
         case firstTokenMS = "first_token_ms"
         case id = "id"
+        case inputs = "inputs"
         case kind = "kind"
         case loadMS = "load_ms"
         case model = "model"
@@ -35614,7 +35795,7 @@ public struct TraceHelperModelSpan: Codable {
         case windowPlanned = "window_planned"
     }
 
-    public init(approvalWaitMS: Int?, children: [TraceHelperModelSpanChild]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceHelperModelSpanTraceTokens?, windowPlanned: Bool?) {
+    public init(approvalWaitMS: Int?, children: [TraceHelperModelSpanChild]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, inputs: [TraceHelperModelSpanInput]?, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceHelperModelSpanTraceTokens?, windowPlanned: Bool?) {
         self.approvalWaitMS = approvalWaitMS
         self.children = children
         self.contextWindow = contextWindow
@@ -35626,6 +35807,7 @@ public struct TraceHelperModelSpan: Codable {
         self.end = end
         self.firstTokenMS = firstTokenMS
         self.id = id
+        self.inputs = inputs
         self.kind = kind
         self.loadMS = loadMS
         self.model = model
@@ -35717,6 +35899,35 @@ public struct TraceHelperModelSpanTraceTokens: Codable {
     }
 }
 
+/// What one file became in a model call: the form the model was sent, and its size.
+///
+/// ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+/// reading written by another model, named in ``by``), ``text`` (the file's text) or
+/// ``note``
+/// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+/// estimate of what that form adds to the prompt.
+// MARK: - TraceHelperModelSpanInput
+public struct TraceHelperModelSpanInput: Codable {
+    public let by: String?
+    public let file: String
+    public let form: Form
+    public let tokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case file = "file"
+        case form = "form"
+        case tokens = "tokens"
+    }
+
+    public init(by: String?, file: String, form: Form, tokens: Int) {
+        self.by = by
+        self.file = file
+        self.form = form
+        self.tokens = tokens
+    }
+}
+
 /// A tool call of a helper. It has no children.
 // MARK: - TraceHelperToolSpan
 public struct TraceHelperToolSpan: Codable {
@@ -35794,8 +36005,10 @@ public struct TraceHelperToolSpanTraceTokens: Codable {
 // MARK: - TraceMessage
 public struct TraceMessage: Codable {
     public let callID: String?
+    public let files: [String]?
     public let id: String?
     public let original: String?
+    public let pictureChars: Int?
     public let role: TraceMessageRole
     public let text: String
     public let tokens: Int?
@@ -35803,18 +36016,22 @@ public struct TraceMessage: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case callID = "call_id"
+        case files = "files"
         case id = "id"
         case original = "original"
+        case pictureChars = "picture_chars"
         case role = "role"
         case text = "text"
         case tokens = "tokens"
         case toolCalls = "tool_calls"
     }
 
-    public init(callID: String?, id: String?, original: String?, role: TraceMessageRole, text: String, tokens: Int?, toolCalls: [[String: JSONAny]]?) {
+    public init(callID: String?, files: [String]?, id: String?, original: String?, pictureChars: Int?, role: TraceMessageRole, text: String, tokens: Int?, toolCalls: [[String: JSONAny]]?) {
         self.callID = callID
+        self.files = files
         self.id = id
         self.original = original
+        self.pictureChars = pictureChars
         self.role = role
         self.text = text
         self.tokens = tokens
@@ -35845,6 +36062,7 @@ public struct TraceModelSpan: Codable {
     public let end: String?
     public let firstTokenMS: Int?
     public let id: String
+    public let inputs: [TraceModelSpanInput]?
     public let kind: ChildKind
     public let loadMS: Int?
     public let model: String?
@@ -35873,6 +36091,7 @@ public struct TraceModelSpan: Codable {
         case end = "end"
         case firstTokenMS = "first_token_ms"
         case id = "id"
+        case inputs = "inputs"
         case kind = "kind"
         case loadMS = "load_ms"
         case model = "model"
@@ -35890,7 +36109,7 @@ public struct TraceModelSpan: Codable {
         case windowPlanned = "window_planned"
     }
 
-    public init(approvalWaitMS: Int?, children: [TraceModelSpanChild]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceModelSpanTraceTokens?, windowPlanned: Bool?) {
+    public init(approvalWaitMS: Int?, children: [TraceModelSpanChild]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, inputs: [TraceModelSpanInput]?, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceModelSpanTraceTokens?, windowPlanned: Bool?) {
         self.approvalWaitMS = approvalWaitMS
         self.children = children
         self.contextWindow = contextWindow
@@ -35902,6 +36121,7 @@ public struct TraceModelSpan: Codable {
         self.end = end
         self.firstTokenMS = firstTokenMS
         self.id = id
+        self.inputs = inputs
         self.kind = kind
         self.loadMS = loadMS
         self.model = model
@@ -35993,6 +36213,7 @@ public struct FluffyTraceHelperModelSpan: Codable {
     public let end: String?
     public let firstTokenMS: Int?
     public let id: String
+    public let inputs: [TraceModelSpanInput]?
     public let kind: ChildKind
     public let loadMS: Int?
     public let model: String?
@@ -36021,6 +36242,7 @@ public struct FluffyTraceHelperModelSpan: Codable {
         case end = "end"
         case firstTokenMS = "first_token_ms"
         case id = "id"
+        case inputs = "inputs"
         case kind = "kind"
         case loadMS = "load_ms"
         case model = "model"
@@ -36038,7 +36260,7 @@ public struct FluffyTraceHelperModelSpan: Codable {
         case windowPlanned = "window_planned"
     }
 
-    public init(approvalWaitMS: Int?, children: [FluffyTraceHelperToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceModelSpanTraceTokens?, windowPlanned: Bool?) {
+    public init(approvalWaitMS: Int?, children: [FluffyTraceHelperToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, inputs: [TraceModelSpanInput]?, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceModelSpanTraceTokens?, windowPlanned: Bool?) {
         self.approvalWaitMS = approvalWaitMS
         self.children = children
         self.contextWindow = contextWindow
@@ -36050,6 +36272,7 @@ public struct FluffyTraceHelperModelSpan: Codable {
         self.end = end
         self.firstTokenMS = firstTokenMS
         self.id = id
+        self.inputs = inputs
         self.kind = kind
         self.loadMS = loadMS
         self.model = model
@@ -36138,6 +36361,35 @@ public struct TraceModelSpanTraceTokens: Codable {
         self.cacheWrite = cacheWrite
         self.input = input
         self.output = output
+    }
+}
+
+/// What one file became in a model call: the form the model was sent, and its size.
+///
+/// ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+/// reading written by another model, named in ``by``), ``text`` (the file's text) or
+/// ``note``
+/// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+/// estimate of what that form adds to the prompt.
+// MARK: - TraceModelSpanInput
+public struct TraceModelSpanInput: Codable {
+    public let by: String?
+    public let file: String
+    public let form: Form
+    public let tokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case file = "file"
+        case form = "form"
+        case tokens = "tokens"
+    }
+
+    public init(by: String?, file: String, form: Form, tokens: Int) {
+        self.by = by
+        self.file = file
+        self.form = form
+        self.tokens = tokens
     }
 }
 
@@ -36266,6 +36518,7 @@ public struct TraceRunSpanChild: Codable {
     public let end: String?
     public let firstTokenMS: Int?
     public let id: String
+    public let inputs: [StickyCallInput]?
     public let kind: ChildKind
     public let loadMS: Int?
     public let model: String?
@@ -36294,6 +36547,7 @@ public struct TraceRunSpanChild: Codable {
         case end = "end"
         case firstTokenMS = "first_token_ms"
         case id = "id"
+        case inputs = "inputs"
         case kind = "kind"
         case loadMS = "load_ms"
         case model = "model"
@@ -36311,7 +36565,7 @@ public struct TraceRunSpanChild: Codable {
         case windowPlanned = "window_planned"
     }
 
-    public init(approvalWaitMS: Int?, children: [FluffyTraceToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceRunSpanTraceTokens?, windowPlanned: Bool?) {
+    public init(approvalWaitMS: Int?, children: [FluffyTraceToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, inputs: [StickyCallInput]?, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceRunSpanTraceTokens?, windowPlanned: Bool?) {
         self.approvalWaitMS = approvalWaitMS
         self.children = children
         self.contextWindow = contextWindow
@@ -36323,6 +36577,7 @@ public struct TraceRunSpanChild: Codable {
         self.end = end
         self.firstTokenMS = firstTokenMS
         self.id = id
+        self.inputs = inputs
         self.kind = kind
         self.loadMS = loadMS
         self.model = model
@@ -36414,6 +36669,7 @@ public struct TentacledTraceHelperModelSpan: Codable {
     public let end: String?
     public let firstTokenMS: Int?
     public let id: String
+    public let inputs: [StickyCallInput]?
     public let kind: ChildKind
     public let loadMS: Int?
     public let model: String?
@@ -36442,6 +36698,7 @@ public struct TentacledTraceHelperModelSpan: Codable {
         case end = "end"
         case firstTokenMS = "first_token_ms"
         case id = "id"
+        case inputs = "inputs"
         case kind = "kind"
         case loadMS = "load_ms"
         case model = "model"
@@ -36459,7 +36716,7 @@ public struct TentacledTraceHelperModelSpan: Codable {
         case windowPlanned = "window_planned"
     }
 
-    public init(approvalWaitMS: Int?, children: [TentacledTraceHelperToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceRunSpanTraceTokens?, windowPlanned: Bool?) {
+    public init(approvalWaitMS: Int?, children: [TentacledTraceHelperToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, inputs: [StickyCallInput]?, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceRunSpanTraceTokens?, windowPlanned: Bool?) {
         self.approvalWaitMS = approvalWaitMS
         self.children = children
         self.contextWindow = contextWindow
@@ -36471,6 +36728,7 @@ public struct TentacledTraceHelperModelSpan: Codable {
         self.end = end
         self.firstTokenMS = firstTokenMS
         self.id = id
+        self.inputs = inputs
         self.kind = kind
         self.loadMS = loadMS
         self.model = model
@@ -36559,6 +36817,35 @@ public struct TraceRunSpanTraceTokens: Codable {
         self.cacheWrite = cacheWrite
         self.input = input
         self.output = output
+    }
+}
+
+/// What one file became in a model call: the form the model was sent, and its size.
+///
+/// ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+/// reading written by another model, named in ``by``), ``text`` (the file's text) or
+/// ``note``
+/// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+/// estimate of what that form adds to the prompt.
+// MARK: - StickyCallInput
+public struct StickyCallInput: Codable {
+    public let by: String?
+    public let file: String
+    public let form: Form
+    public let tokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case file = "file"
+        case form = "form"
+        case tokens = "tokens"
+    }
+
+    public init(by: String?, file: String, form: Form, tokens: Int) {
+        self.by = by
+        self.file = file
+        self.form = form
+        self.tokens = tokens
     }
 }
 
@@ -36819,8 +37106,10 @@ public struct FluffyTraceContextItem: Codable {
 // MARK: - TraceMessageElement
 public struct TraceMessageElement: Codable {
     public let callID: String?
+    public let files: [String]?
     public let id: String?
     public let original: String?
+    public let pictureChars: Int?
     public let role: TraceMessageRole
     public let text: String
     public let tokens: Int?
@@ -36828,18 +37117,22 @@ public struct TraceMessageElement: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case callID = "call_id"
+        case files = "files"
         case id = "id"
         case original = "original"
+        case pictureChars = "picture_chars"
         case role = "role"
         case text = "text"
         case tokens = "tokens"
         case toolCalls = "tool_calls"
     }
 
-    public init(callID: String?, id: String?, original: String?, role: TraceMessageRole, text: String, tokens: Int?, toolCalls: [[String: JSONAny]]?) {
+    public init(callID: String?, files: [String]?, id: String?, original: String?, pictureChars: Int?, role: TraceMessageRole, text: String, tokens: Int?, toolCalls: [[String: JSONAny]]?) {
         self.callID = callID
+        self.files = files
         self.id = id
         self.original = original
+        self.pictureChars = pictureChars
         self.role = role
         self.text = text
         self.tokens = tokens
@@ -37127,6 +37420,7 @@ public struct TraceToolSpanChild: Codable {
     public let end: String?
     public let firstTokenMS: Int?
     public let id: String
+    public let inputs: [IndigoCallInput]?
     public let kind: ChildKind
     public let loadMS: Int?
     public let model: String?
@@ -37155,6 +37449,7 @@ public struct TraceToolSpanChild: Codable {
         case end = "end"
         case firstTokenMS = "first_token_ms"
         case id = "id"
+        case inputs = "inputs"
         case kind = "kind"
         case loadMS = "load_ms"
         case model = "model"
@@ -37172,7 +37467,7 @@ public struct TraceToolSpanChild: Codable {
         case windowPlanned = "window_planned"
     }
 
-    public init(approvalWaitMS: Int?, children: [StickyTraceHelperToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceToolSpanTraceTokens?, windowPlanned: Bool?) {
+    public init(approvalWaitMS: Int?, children: [StickyTraceHelperToolSpan]?, contextWindow: Int?, contextWindowEstimated: Bool?, costUsd: Double?, droppedMessageIDS: [String]?, droppedTokens: Int?, durationMS: Int?, end: String?, firstTokenMS: Int?, id: String, inputs: [IndigoCallInput]?, kind: ChildKind, loadMS: Int?, model: String?, name: String, numCtx: Int?, preview: String?, promptCut: PromptCut?, promptCutKind: PromptCutKind?, promptMS: Int?, recorded: Bool?, replyMS: Int?, start: String, status: ChildStatus, tokens: TraceToolSpanTraceTokens?, windowPlanned: Bool?) {
         self.approvalWaitMS = approvalWaitMS
         self.children = children
         self.contextWindow = contextWindow
@@ -37184,6 +37479,7 @@ public struct TraceToolSpanChild: Codable {
         self.end = end
         self.firstTokenMS = firstTokenMS
         self.id = id
+        self.inputs = inputs
         self.kind = kind
         self.loadMS = loadMS
         self.model = model
@@ -37272,6 +37568,35 @@ public struct TraceToolSpanTraceTokens: Codable {
         self.cacheWrite = cacheWrite
         self.input = input
         self.output = output
+    }
+}
+
+/// What one file became in a model call: the form the model was sent, and its size.
+///
+/// ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+/// reading written by another model, named in ``by``), ``text`` (the file's text) or
+/// ``note``
+/// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+/// estimate of what that form adds to the prompt.
+// MARK: - IndigoCallInput
+public struct IndigoCallInput: Codable {
+    public let by: String?
+    public let file: String
+    public let form: Form
+    public let tokens: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case file = "file"
+        case form = "form"
+        case tokens = "tokens"
+    }
+
+    public init(by: String?, file: String, form: Form, tokens: Int) {
+        self.by = by
+        self.file = file
+        self.form = form
+        self.tokens = tokens
     }
 }
 

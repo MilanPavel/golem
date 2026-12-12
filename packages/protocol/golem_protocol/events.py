@@ -176,6 +176,23 @@ class FileInfo(BaseModel):
     height: int | None = Field(default=None, ge=1)
 
 
+class CallInput(BaseModel):
+    """What one file became in a model call: the form the model was sent, and its size.
+
+    ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+    reading written by another model, named in ``by``), ``text`` (the file's text) or ``note``
+    (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+    estimate of what that form adds to the prompt.
+    """
+
+    model_config = _CONFIG
+
+    file: str = Field(min_length=1)
+    form: Literal["picture", "description", "text", "note"]
+    tokens: int = Field(ge=0)
+    by: str | None = None
+
+
 class MessageCompletedData(BaseModel):
     """Full text of a user or assistant message.
 
@@ -894,6 +911,9 @@ class ModelCallCompletedData(BaseModel):
     provider that backed off, all waits counted, short ones too. None when it did not wait.
     A helper's working clock leaves it out.
 
+    ``inputs`` lists the files the call carried and the form each was sent in, after any retry
+    without pictures.
+
     ``parent_call_id`` is legacy. Old logs set it on an event of a child run: the id of
     the ``delegate`` call that started it. The event is in the parent's run, and a client
     that does not know child runs ignores it. None for the run's own events. A new helper
@@ -917,6 +937,8 @@ class ModelCallCompletedData(BaseModel):
     prompt_ms: int | None = Field(default=None, ge=0)
     reply_ms: int | None = Field(default=None, ge=0)
     waited_ms: int | None = Field(default=None, ge=0)
+    inputs: list[CallInput] = Field(default_factory=list[CallInput])
+    """The files the call carried, each in the form the model was sent. Empty when none."""
     parent_call_id: str | None = Field(default=None, min_length=1)
 
 
@@ -2176,6 +2198,7 @@ __all__ = [
     "ApprovalResolvedEvent",
     "BranchChangedData",
     "BranchChangedEvent",
+    "CallInput",
     "CallPrice",
     "ChatEvent",
     "CheckCompletedData",

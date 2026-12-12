@@ -246,6 +246,11 @@ export type ContextWindow1 = number | null;
 export type CostUsd = number | null;
 export type Failed = boolean;
 export type FirstTokenMs = number | null;
+export type By = string | null;
+export type File = string;
+export type Form = 'picture' | 'description' | 'text' | 'note';
+export type Tokens = number;
+export type Inputs = CallInput[];
 export type LatencyMs = number;
 export type LoadMs = number | null;
 export type MessageId6 = string;
@@ -969,7 +974,7 @@ export type Index7 = number;
 export type ModelCalls = number;
 export type Removed2 = number | null;
 export type Stopped = 'done' | 'calls' | 'time' | 'cost' | 'budget' | 'tokens' | 'cancelled' | 'failed';
-export type Tokens = number;
+export type Tokens1 = number;
 export type WorkingMs = number;
 export type RunId47 = string | null;
 export type Seq46 = number;
@@ -1678,6 +1683,9 @@ export interface ModelCallCompletedEvent {
  * provider that backed off, all waits counted, short ones too. None when it did not wait.
  * A helper's working clock leaves it out.
  *
+ * ``inputs`` lists the files the call carried and the form each was sent in, after any retry
+ * without pictures.
+ *
  * ``parent_call_id`` is legacy. Old logs set it on an event of a child run: the id of
  * the ``delegate`` call that started it. The event is in the parent's run, and a client
  * that does not know child runs ignores it. None for the run's own events. A new helper
@@ -1692,6 +1700,7 @@ export interface ModelCallCompletedData {
   cost_usd?: CostUsd;
   failed?: Failed;
   first_token_ms?: FirstTokenMs;
+  inputs?: Inputs;
   latency_ms: LatencyMs;
   load_ms?: LoadMs;
   message_id: MessageId6;
@@ -1703,6 +1712,23 @@ export interface ModelCallCompletedData {
   text_tool_calls?: TextToolCalls;
   usage?: TokenUsage | null;
   waited_ms?: WaitedMs;
+}
+/**
+ * What one file became in a model call: the form the model was sent, and its size.
+ *
+ * ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
+ * reading written by another model, named in ``by``), ``text`` (the file's text) or ``note``
+ * (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
+ * estimate of what that form adds to the prompt.
+ *
+ * This interface was referenced by `RpcNotification`'s JSON-Schema
+ * via the `definition` "CallInput".
+ */
+export interface CallInput {
+  by?: By;
+  file: File;
+  form: Form;
+  tokens: Tokens;
 }
 /**
  * USD per million tokens, as golem knew it when the call ended.
@@ -2884,7 +2910,7 @@ export interface HelperEndedData {
   model_calls: ModelCalls;
   removed?: Removed2;
   stopped: Stopped;
-  tokens: Tokens;
+  tokens: Tokens1;
   working_ms: WorkingMs;
 }
 /**
