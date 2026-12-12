@@ -54,7 +54,7 @@ function UserCodeBlock({ code, language }: { code: string; language: string }) {
 
   return (
     <div className="user-code my-1.5 overflow-hidden rounded-md border border-line bg-code-bg text-left whitespace-normal text-ink" data-code-block>
-      <div className="flex items-center justify-between gap-2 border-b border-line py-0.5 pr-1 pl-3">
+      <div className="flex items-center justify-between gap-2 pt-1 pr-1.5 pl-3.5">
         <span className="min-w-0 truncate text-micro text-muted">{language}</span>
         <CopyButton text={code} label="code" onFail={() => { selectText(root.current); }} />
       </div>
@@ -62,7 +62,7 @@ function UserCodeBlock({ code, language }: { code: string; language: string }) {
         <pre
           tabIndex={0}
           aria-label={language === "" ? "Code" : `${language} code`}
-          className="m-0 overflow-x-auto px-3 py-2 font-mono text-code whitespace-pre wrap-normal"
+          className="m-0 overflow-x-auto px-3.5 pt-1 pb-3 font-mono text-code whitespace-pre wrap-normal"
         >
           <code key={folded ? "fold" : "all"} className={known ? `language-${language}` : undefined}>
             {shown}
