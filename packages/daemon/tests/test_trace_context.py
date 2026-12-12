@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from golem.graphs.pictures import picture_tokens
 from golem.sessions.context import _split, context_breakdown  # pyright: ignore[reportPrivateUsage]
 from golem_protocol.commands import TraceContext, TraceMessage
 from golem_protocol.events import PromptSectionInfo
@@ -164,6 +165,34 @@ def test_a_schema_without_a_name_is_called_question_mark() -> None:
         messages=[],
     )
     assert [i.name for i in context.parts[1].items] == ["?", "?"]
+
+
+def _user_tokens(pictures: int) -> int:
+    chars = picture_tokens(None, 1568, 1176) * 4
+    message = TraceMessage(
+        role="user",
+        text="u" * 40,
+        files=[f"f_{i}" for i in range(pictures)],
+        picture_chars=chars * pictures,
+    )
+    context, _ = context_breakdown(
+        used=None,
+        window=None,
+        window_estimated=False,
+        num_ctx=None,
+        system_prompt=None,
+        sections=None,
+        tools=None,
+        messages=[message],
+    )
+    return _part(context, "user")
+
+
+def test_the_user_part_counts_one_and_three_pictures() -> None:
+    each = picture_tokens(None, 1568, 1176)
+    assert _user_tokens(0) == 10
+    assert _user_tokens(1) == 10 + each
+    assert _user_tokens(3) == 10 + 3 * each
 
 
 def test_num_ctx_and_an_estimated_window_pass_through() -> None:

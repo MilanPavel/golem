@@ -1,12 +1,13 @@
 import { Fragment, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { formatTokens, summaryOfLine, routeHeadline, whyRows, type RouteMode } from "@golem/view";
-import type { TraceMessage, TraceSpanResult, TraceRoute } from "../../store/trace.ts";
+import { formatTokens, inputRows, summaryOfLine, routeHeadline, whyRows, type RouteMode } from "@golem/view";
+import type { TraceMessage, TraceModelSpan, TraceSpanResult, TraceRoute } from "../../store/trace.ts";
 import { Button } from "../../ui/button.tsx";
 import { Code } from "../../ui/code.tsx";
 import { CopyButton, selectText } from "../../ui/copy-command.tsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/tabs.tsx";
 import { Markdown } from "../chat/index.ts";
 import { ArtifactDialog } from "./artifact-dialog.tsx";
+import { CallInputs, type FileInfo } from "./call-inputs.tsx";
 import { ContextMeter } from "./context-meter.tsx";
 import { formatDuration } from "./format.ts";
 import {
@@ -35,6 +36,12 @@ import {
 
 /** What opens a call's whole output. The gallery passes a stand-in, as it has no daemon to read from. */
 export type ArtifactViewer = ComponentType<{ sessionId: string; artifactId: string; open: boolean; onOpenChange: (open: boolean) => void }>;
+
+const NO_FILES: ReadonlyMap<string, FileInfo> = new Map();
+
+function fileNames(files: ReadonlyMap<string, FileInfo>): ReadonlyMap<string, string> {
+  return new Map([...files].map(([id, file]) => [id, file.name]));
+}
 
 const BLOCK = "overflow-x-auto whitespace-pre-wrap break-words rounded-sm bg-code-bg p-3 font-mono text-xs";
 
@@ -420,6 +427,7 @@ export function SpanDetail({
   Artifact = ArtifactDialog,
   route = null,
   routeMode = null,
+  files = NO_FILES,
 }: {
   result: TraceSpanResult;
   sessionId: string;
@@ -428,16 +436,21 @@ export function SpanDetail({
   route?: TraceRoute | null;
   /** The session's route mode, for the line over the table. */
   routeMode?: RouteMode | null;
+  /** The session's pictures and files by id, for their names and small pictures. */
+  files?: ReadonlyMap<string, FileInfo>;
 }) {
   // Pretty or JSON stays as chosen while the tabs change, and starts again with the next span.
   const [mode, setMode] = useState<Mode>("pretty");
   const tabs = tabsOf(result);
   const first = tabs[0];
+  const model = result.span.kind === "model";
+  const callRows = model ? inputRows("inputs" in result.span ? (result.span as TraceModelSpan).inputs : null, result.messages ?? [], fileNames(files)) : [];
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <Header result={result} />
       {route === null ? null : <RouteBlock route={route} mode={routeMode} />}
-      {result.span.kind === "model" && result.context ? <ContextMeter context={result.context} provider={result.provider ?? null} /> : null}
+      {model && result.context ? <ContextMeter context={result.context} provider={result.provider ?? null} inputs={callRows} /> : null}
+      {model ? <CallInputs rows={callRows}files={files} /> : null}
       {first === undefined ? (
         <p className="p-4 text-sm text-faint">A run has no input or output of its own. Select a model call or a tool.</p>
       ) : (

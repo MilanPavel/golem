@@ -728,6 +728,16 @@ export {
   type WindowSource,
 } from "./context-actions.ts";
 export {
+  inputDetail,
+  inputFormText,
+  inputRows,
+  inputsHeading,
+  inputsTotal,
+  inputTokensText,
+  type CallInputLike,
+  type InputRow,
+} from "./call-inputs.ts";
+export {
   CHARS_PER_TOKEN,
   CONTEXT_KEYS,
   CONTEXT_LABELS,
