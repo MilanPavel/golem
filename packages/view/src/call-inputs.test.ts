@@ -43,6 +43,8 @@ test("an unnamed file gets a plain word, and a text file says text", () => {
   assert.equal(rows[0]?.name, "A picture or file");
   assert.equal(rows[0]?.tokensText, "1 token");
   assert.equal(inputDetail("text", null), "File. Sent as text.");
+  assert.equal(inputDetail("text", "macos-vision"), "Picture. Sent as the words found in it by macos-vision.");
+  assert.equal(inputFormText("text", "macos-vision"), "text by macos-vision");
 });
 
 test("without the call's inputs the files of the messages are listed with an estimate", () => {

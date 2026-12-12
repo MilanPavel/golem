@@ -76,6 +76,7 @@ from golem.graphs.pictures import (
 )
 from golem.graphs.prompt import PINNED_KEY, PromptContext, SystemPrompt
 from golem.graphs.reader import Reader
+from golem.graphs.recognizer import Recognizer
 from golem.graphs.result_budget import ResultBudget, result_budget
 from golem.graphs.state import AgentState
 from golem.graphs.step_up import NextModel, StepAsk, StepRequest, StepUp
@@ -302,6 +303,9 @@ class ChatRuntime:
         can, so a picture is sent as a note."""
         self.reader: Reader | None = None
         """Writes the description of a picture for a model that cannot see. None: a note."""
+        self.recognizer: Recognizer | None = None
+        """Finds the words in a picture with the system's text recognition, when no reader gave a
+        description. None: a note."""
         self.artifacts: Artifacts | None = None
         """Where big output is kept. A helper that gets the diff reads it from here."""
         self.until_pulled: Callable[[str], Awaitable[None]] | None = None
@@ -1119,6 +1123,7 @@ def open_chat(
                 vision=vision,
                 kind=router.kind(profile),
                 describe=_describing(runtime[0].reader if runtime else None, state, local_only),
+                recognize=runtime[0].recognizer.read if runtime and runtime[0].recognizer else None,
             )
             request: dict[str, object] = {STREAM_KEY: "model.request", "message_id": message_id}
             if picked:
@@ -1200,6 +1205,11 @@ def open_chat(
                             kind=None,
                             describe=_describing(
                                 runtime[0].reader if runtime else None, state, local_only
+                            ),
+                            recognize=(
+                                runtime[0].recognizer.read
+                                if runtime and runtime[0].recognizer
+                                else None
                             ),
                         )
                         retried_inputs.extend(picked)

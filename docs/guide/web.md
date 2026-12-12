@@ -101,6 +101,8 @@ You can put a picture in a message. Paste one into the message box, drop one on 
 
 **Whether the model can see.** A model that can see gets the picture itself. A model that cannot gets a line in its place, `[A picture was sent: board.png. You cannot see pictures.]`, so it can tell you so instead of guessing. On route `auto`, golem prefers a model that can see once the chat holds a picture, for that turn and the later ones, and the reason in the answer's footer ends with `can read pictures`. On `pinned`, the chat keeps its model, whether it can see or not.
 
+**Words from a screenshot, on a Mac.** When the model cannot see and no model that can see is there to describe the picture, a Mac reads the words in it with its own text recognition. It needs nothing installed, and the picture never leaves your Mac. The model gets only the words, marked as words found in the picture and not a description of it, and the trace shows `text by macos-vision`. A picture with no words stays a note. On Linux and Windows this is skipped, and the note stays.
+
 **What a picture costs.** A picture takes room in the model's window, like text. The context chip counts it, and a model call in [the trace](#trace-a-session) lists each picture of the call, with the form the model got (`picture` or `note`) and the tokens it added.
 
 Pictures work in the web UI for now. The terminal and the iPhone app take none yet.

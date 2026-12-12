@@ -29,7 +29,7 @@ export function inputDetail(form: CallInputLike["form"] | null, by: string | nul
     case "description":
       return by === null ? "Picture. Sent as a description." : `Picture. Sent as a description by ${by}.`;
     case "text":
-      return "File. Sent as text.";
+      return by === null ? "File. Sent as text." : `Picture. Sent as the words found in it by ${by}.`;
     case "note":
       return "Picture. Sent as a note: the model cannot see it.";
     case null:
@@ -45,7 +45,7 @@ export function inputTokensText(tokens: number): string {
 /** The short word the trace row shows after the name: `picture`, `description by gemma3:12b`, `text`, `note`. */
 export function inputFormText(form: CallInputLike["form"] | null, by: string | null): string {
   if (form === null) return "estimated";
-  return form === "description" && by !== null ? `description by ${by}` : form;
+  return (form === "description" || form === "text") && by !== null ? `${form} by ${by}` : form;
 }
 
 /**

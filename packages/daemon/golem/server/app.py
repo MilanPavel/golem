@@ -41,6 +41,7 @@ from golem.graphs.estimate import TokenRatios
 from golem.graphs.instructions_prompt import instructions_section
 from golem.graphs.prompt import PLAN, SystemPrompt
 from golem.graphs.reader import Reader
+from golem.graphs.recognizer import Recognizer
 from golem.graphs.summarise import Summariser
 from golem.launchd import LABEL as LAUNCHD_LABEL
 from golem.lock import DaemonAlreadyRunning, DaemonLock
@@ -713,6 +714,7 @@ class DaemonApp:
                     tier_of=lambda profile: _tier_of(router, models, profile),
                     paid_ok=budget.paid_ok,
                 )
+                chat.recognizer = Recognizer(files)
                 chat.changes = self.state.changes
                 if self._pulls is None:
                     pulls = PullManager(router, ram_gb=models.ram_gb)

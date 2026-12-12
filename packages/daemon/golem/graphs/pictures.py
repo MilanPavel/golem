@@ -22,7 +22,7 @@ from typing import Literal, cast
 from langchain_core.messages import BaseMessage, HumanMessage
 
 from golem.store.files import FileError, FileStore
-from golem.tools.untrusted import READING_NOTE, wrap
+from golem.tools.untrusted import READING_NOTE, TEXT_NOTE, wrap
 
 log = logging.getLogger("golem.pictures")
 
@@ -74,6 +74,11 @@ Describe = Callable[[FileRef], Awaitable[Reading | None]]
 def description_line(name: str, text: str) -> str:
     """A description as the model gets it: untrusted text, marked as one."""
     return wrap(text, tag="picture_description", note=READING_NOTE, file=name)
+
+
+def text_line(name: str, text: str) -> str:
+    """The words a text recogniser found in a picture, untrusted, and said to be only the words."""
+    return wrap(text, tag="picture_text", note=TEXT_NOTE, file=name)
 
 
 def note_line(name: str) -> str:
@@ -194,6 +199,7 @@ async def hydrate(
     vision: bool,
     kind: str | None,
     describe: Describe | None = None,
+    recognize: Describe | None = None,
 ) -> tuple[list[BaseMessage], list[Input]]:
     """``messages`` as the model takes them, and what each file became.
 
@@ -203,7 +209,7 @@ async def hydrate(
     note that says so.
 
     A model that cannot see gets the description ``describe`` gives (form ``description``, by the
-    reader), else the note.
+    reader), else the words ``recognize`` finds in it (form ``text``), else the note.
     """
     sent: list[BaseMessage] = []
     inputs: list[Input] = []
@@ -235,6 +241,16 @@ async def hydrate(
                     lines.append(line)
                     inputs.append(
                         Input(ref.id, "description", ceil(len(line) / CHARS_PER_TOKEN), read.model)
+                    )
+                    continue
+            if not vision and recognize is not None:
+                found = await recognize(ref)
+                if found is not None:
+                    line = text_line(ref.name, found.text)
+                    blocks.append({"type": "text", "text": line})
+                    lines.append(line)
+                    inputs.append(
+                        Input(ref.id, "text", ceil(len(line) / CHARS_PER_TOKEN), found.model)
                     )
                     continue
             line = gone_line(ref.name) if vision else note_line(ref.name)
