@@ -6,6 +6,16 @@ export type XssCase = {
   present: string[];
 };
 
+/** Hostile file names. A name comes from the user's disk or a sender, so it is drawn as text and nothing else. */
+export const HOSTILE_FILE_NAMES: readonly string[] = [
+  '<script>alert(1)</script>.png',
+  '"><img src=x onerror=alert(1)>.jpg',
+  "<svg onload=alert(1)>.png",
+  '<iframe src="https://example.com/x"></iframe>.gif',
+  "javascript:alert(1).webp",
+  '<style>body{display:none}</style>.png',
+];
+
 /** Shared by the unit tests and, later, the end-to-end tests. */
 export const XSS_CORPUS: readonly XssCase[] = [
   {

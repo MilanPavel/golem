@@ -13,6 +13,7 @@ import { PixelGolem } from "../../ui/pixel-golem.tsx";
 import { useDetail } from "./detail.ts";
 import { BatchCardView } from "./helper-card.tsx";
 import { openHelper } from "./helper-open.ts";
+import { MessageFiles } from "./message-files.tsx";
 import { useFooter } from "./chat-choices.ts";
 import { useThinkingMode } from "./thinking-shown.ts";
 import { useTimesShown } from "./times-shown.ts";
@@ -305,20 +306,23 @@ export const UserMessage = memo(function UserMessage({ message }: { message: Cha
   const { notices, text } = parseUserText(message.text);
   const tasks = notices.filter((notice) => notice.kind === "task");
   const commands = notices.filter((notice) => notice.kind === "command");
-  const bubble = text !== "" || message.skill !== undefined || notices.length === 0;
+  const hasFiles = message.files !== undefined;
+  // A message of only pictures has no empty bubble under them.
+  const bubble = text !== "" || message.skill !== undefined || (notices.length === 0 && !hasFiles);
   return (
     <>
       {/* A background task finishing is the system talking, so it reads like golem's own notices. */}
       {tasks.map((notice, index) => (
         <TaskNoticeLine key={index} notice={notice} />
       ))}
-      {!bubble && commands.length === 0 ? null : (
+      {!bubble && commands.length === 0 && !hasFiles ? null : (
         <article aria-label="You" className="flex max-w-xl flex-col items-end gap-1 self-end">
           {commands.map((notice, index) => (
             <Code key={index} tone="muted" className="rounded-full bg-slip px-2.5 py-0.5">
               {notice.command}
             </Code>
           ))}
+          {message.files === undefined ? null : <MessageFiles files={message.files} />}
           {!bubble ? null : (
             <div className="min-w-0 rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat wrap-anywhere whitespace-pre-wrap">
               {message.skill ? (

@@ -959,6 +959,17 @@ test("a replayed user message that ran a skill keeps its skill marker", () => {
   assert.equal("skill" in (live.messages[1] ?? {}), false);
 });
 
+test("a user message keeps the files it came with, and one with none has no files key", () => {
+  const file = { id: "f_1", name: "board.png", mime: "image/png", size: 2048, width: 10, height: 8 };
+  const events = [
+    { seq: 1, session_id: "s", run_id: "r", ts: "t", type: "message.completed", data: { message_id: "u1", role: "user", text: "look", files: [file] } },
+    { seq: 2, session_id: "s", run_id: "r", ts: "t", type: "message.completed", data: { message_id: "u2", role: "user", text: "plain", files: [] } },
+  ] satisfies ChatEvent[];
+  const live = events.reduce(reduceChat, emptyChat);
+  assert.deepEqual(live.messages[0]?.files, [file]);
+  assert.equal("files" in (live.messages[1] ?? {}), false);
+});
+
 test("pins and unpins become the active skills, in pin order; an invoked skill is not one", () => {
   const activated = (seq: number, name: string, how: "pinned" | "invoked") =>
     ({

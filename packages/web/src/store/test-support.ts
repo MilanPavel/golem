@@ -288,6 +288,7 @@ export function fakeClient() {
     changesCommitInfo: vi.fn<PageClient["changesCommitInfo"]>(async () => ({ repository: false, branch: null, paths: [] })),
     changesSuggestMessage: vi.fn<PageClient["changesSuggestMessage"]>(async () => ({ message: "" })),
     readFile: vi.fn<PageClient["readFile"]>(async (_id, path) => ({ path, text: "", truncated: false, lines: 0 })),
+    fetchFile: vi.fn<PageClient["fetchFile"]>(async () => new Uint8Array()),
     listFiles: vi.fn<PageClient["listFiles"]>(async () => ({ paths: [], more: false })),
     getCost: vi.fn<PageClient["getCost"]>(async () => ({
       today: { calls: 0, input: 0, output: 0, cost_usd: 0, saved_usd: 0 },
