@@ -385,3 +385,31 @@ def test_a_good_or_unknown_tool_score_is_not_rejected() -> None:
     for score in (0.5, 0.9, None):
         model = replace(LOCAL, tool_score=score)
         assert ref(pick("auto", model, [model, CHEAP], Traits()).model) == "ollama/qwen3:27b"
+
+
+SEES = facts("ollama/eyes", "local", vision=True)
+
+
+def test_a_turn_with_a_picture_takes_a_model_that_can_see_and_says_so() -> None:
+    choice = pick("auto", LOCAL, [LOCAL, SEES], Traits(has_image=True))
+    assert choice.model == SEES
+    assert choice.detail.endswith("can read pictures")
+    assert [(r.ref, r.why) for r in choice.rejected] == [(LOCAL.ref, "cannot read images")]
+
+
+def test_a_picture_and_no_model_that_sees_finds_nothing_so_the_caller_falls_back() -> None:
+    assert pick("auto", LOCAL, [LOCAL, CHEAP], Traits(has_image=True)).model is None
+    assert pick("auto", LOCAL, [LOCAL, CHEAP], Traits()).model == LOCAL
+
+
+def test_picture_tokens_count_in_the_fit_check() -> None:
+    small = facts("ollama/eyes2", "local", window=6000, vision=True)
+    roomy = replace(SEES, ref="ollama/roomy", profile="ollama/roomy", window=40000)
+    traits = Traits(has_image=True, prompt_tokens=2000)
+    assert pick("auto", small, [small, roomy], traits).model == roomy
+
+
+def test_the_ladder_prefers_a_local_model_that_can_see_for_a_picture() -> None:
+    settings = LadderSettings()
+    assert ladder(settings, LOCAL.ref, [LOCAL, SEES])[0] == LOCAL
+    assert ladder(settings, LOCAL.ref, [LOCAL, SEES], has_image=True)[0] == SEES
