@@ -15,6 +15,8 @@ export interface FakeOllama {
   holdPulls(): void;
   /** Lets the held pulls finish, and stops holding later ones. */
   releasePulls(): void;
+  /** The parsed body of every `/api/chat` call, in order. A picture is in `messages[].images` as base64. */
+  readonly chats: Array<Record<string, unknown>>;
   /** Queue a reply that is one tool call. Calls are answered in order; after that the plain answer is used. */
   toolCall(name: string, args: Record<string, unknown>): void;
   /** How many times a call loaded a model at a different `num_ctx` than the one it held. */
@@ -33,6 +35,8 @@ export interface FakeOllamaOptions {
   defaultContext?: number;
   /** The largest window `/api/show` reports. Default 131072. */
   maxContext?: number;
+  /** True makes `/api/show` list `vision` among the capabilities, as a model that can see does. */
+  vision?: boolean;
   /** True makes `/api/ps` report half of each model in VRAM. */
   spill?: boolean;
 }
@@ -90,6 +94,7 @@ export async function startFakeOllama(options: FakeOllamaOptions = {}): Promise<
   const installed = [...(options.installed ?? [])];
   const pulls: string[] = [];
   const requests: string[] = [];
+  const chats: Array<Record<string, unknown>> = [];
   const defaultContext = options.defaultContext ?? 32768;
   const maxContext = options.maxContext ?? 131072;
   const loaded = new Map<string, { contextLength: number }>();
@@ -120,7 +125,7 @@ export async function startFakeOllama(options: FakeOllamaOptions = {}): Promise<
     if (url.pathname === "/api/tags") {
       json(res, 200, { models: installed.map((name) => ({ name, model: name })) });
     } else if (url.pathname === "/api/show") {
-      json(res, 200, { model_info: { "general.architecture": "fake", "fake.context_length": maxContext }, capabilities: ["completion", "tools"] });
+      json(res, 200, { model_info: { "general.architecture": "fake", "fake.context_length": maxContext }, capabilities: options.vision === true ? ["completion", "tools", "vision"] : ["completion", "tools"] });
     } else if (url.pathname === "/api/pull") {
       const name = modelName(raw);
       pulls.push(name);
@@ -139,6 +144,7 @@ export async function startFakeOllama(options: FakeOllamaOptions = {}): Promise<
       });
     } else if (url.pathname === "/api/chat") {
       const body = parse(raw);
+      chats.push(body);
       const name = modelName(raw);
       const asked = (body.options as { num_ctx?: unknown } | undefined)?.num_ctx;
       const contextLength = typeof asked === "number" && asked > 0 ? asked : defaultContext;
@@ -191,6 +197,7 @@ export async function startFakeOllama(options: FakeOllamaOptions = {}): Promise<
     installed,
     pulls,
     requests,
+    chats,
     toolCall(name, args) {
       toolCalls.push({ name, args });
     },
