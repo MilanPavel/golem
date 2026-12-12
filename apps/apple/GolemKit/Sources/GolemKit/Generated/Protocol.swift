@@ -3668,21 +3668,27 @@ public enum CheckStartedEventType: String, Codable {
 /// sends ``text`` to ``model_profile`` (null for the default). Only an ended session can go
 /// on.
 /// ``text`` may be empty only with ``via`` ``golem``: the copy is made and nothing is sent.
+/// ``files`` are kept files (``file.upload``) that go with ``text``, as in ``message.send``.
+/// They
+/// bind to the new chat, so they need ``via`` ``golem``: ``claude -p`` takes text only.
 // MARK: - ClaudeContinueParams
 public struct ClaudeContinueParams: Codable {
+    public let files: [String]?
     public let modelProfile: String?
     public let sessionID: String
     public let text: String?
     public let via: Via
 
     public enum CodingKeys: String, CodingKey {
+        case files = "files"
         case modelProfile = "model_profile"
         case sessionID = "session_id"
         case text = "text"
         case via = "via"
     }
 
-    public init(modelProfile: String?, sessionID: String, text: String?, via: Via) {
+    public init(files: [String]?, modelProfile: String?, sessionID: String, text: String?, via: Via) {
+        self.files = files
         self.modelProfile = modelProfile
         self.sessionID = sessionID
         self.text = text

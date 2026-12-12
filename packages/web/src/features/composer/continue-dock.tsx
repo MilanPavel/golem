@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useConnection } from "../../store/connection-context.tsx";
 import { actionErrorText } from "../../store/errors.ts";
-import { useClaudeSettings, useDraft, useDraftPastes, useNavigate, useNewSessionModel, usePageActions } from "../../store/page-context.tsx";
+import { useClaudeSettings, useDraft, useDraftFiles, useDraftPastes, useNavigate, useNewSessionModel, usePageActions } from "../../store/page-context.tsx";
 import { cn } from "../../ui/cn.ts";
 import { Code } from "../../ui/code.tsx";
 import { FolderIcon, ShieldIcon } from "../../ui/icons.tsx";
@@ -59,7 +59,9 @@ export type ContinueDockViewProps = {
   onTextChange: (text: string) => void;
   pastes: Parameters<typeof Composer>[0]["pastes"];
   onPastesChange: Parameters<typeof Composer>[0]["onPastesChange"];
-  onSend: (text: string) => Promise<unknown>;
+  onSend: (text: string, files?: readonly string[]) => Promise<unknown>;
+  /** The pictures of the draft. Only the golem side takes them: Claude Code gets text. */
+  draftFiles?: Parameters<typeof Composer>[0]["draftFiles"];
   pending?: boolean;
   /** The daemon's reason for the last refusal. */
   error: string | null;
@@ -102,6 +104,7 @@ export function ContinueDockView(props: ContinueDockViewProps) {
         pastes={props.pastes}
         onPastesChange={props.onPastesChange}
         history={browserHistory}
+        {...(claude || props.draftFiles === undefined ? {} : { draftFiles: props.draftFiles })}
         onSend={props.onSend}
         clear="on-success"
         pending={props.pending ?? false}
@@ -184,11 +187,12 @@ export function ContinueDock({
   const via = picked ?? startingVia(claude.last_via, settings.data?.continue_in);
   const [text, setText] = useDraft(sessionId);
   const [pastes, setPastes] = useDraftPastes(sessionId);
+  const draftFiles = useDraftFiles(sessionId);
   const [profile, chooseProfile] = useNewSessionModel();
   const { mode } = useSessionMode(sessionId);
   const send = useMutation({
-    mutationFn: async (message: string) => {
-      const next = await actions.continueClaude(sessionId, message, via, via === "golem" ? profile : undefined);
+    mutationFn: async ({ message, files }: { message: string; files?: readonly string[] }) => {
+      const next = await actions.continueClaude(sessionId, message, via, via === "golem" ? profile : undefined, via === "golem" ? files : undefined);
       if (via === "golem") chooseProfile(null);
       navigate(`/s/${next}`);
     },
@@ -211,7 +215,8 @@ export function ContinueDock({
       onTextChange={setText}
       pastes={pastes}
       onPastesChange={setPastes}
-      onSend={(message) => send.mutateAsync(message)}
+      draftFiles={draftFiles}
+      onSend={(message, files) => send.mutateAsync({ message, ...(files === undefined ? {} : { files }) })}
       pending={send.isPending}
       error={send.error === null ? null : actionErrorText(send.error, "Could not continue the session.")}
       disabledReason={connection === "connected" ? null : "Not connected to golem"}

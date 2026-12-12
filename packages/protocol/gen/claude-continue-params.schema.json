@@ -1,7 +1,15 @@
 {
   "additionalProperties": false,
-  "description": "``claude.continue`` (ADR-065): go on with a mirrored Claude Code session.\n\nWith ``via`` ``claude-code``, golem runs ``claude -p --resume`` for ``text`` and the session\nstays the same. With ``via`` ``golem``, the session is copied into a new golem chat that\nsends ``text`` to ``model_profile`` (null for the default). Only an ended session can go on.\n``text`` may be empty only with ``via`` ``golem``: the copy is made and nothing is sent.",
+  "description": "``claude.continue`` (ADR-065): go on with a mirrored Claude Code session.\n\nWith ``via`` ``claude-code``, golem runs ``claude -p --resume`` for ``text`` and the session\nstays the same. With ``via`` ``golem``, the session is copied into a new golem chat that\nsends ``text`` to ``model_profile`` (null for the default). Only an ended session can go on.\n``text`` may be empty only with ``via`` ``golem``: the copy is made and nothing is sent.\n``files`` are kept files (``file.upload``) that go with ``text``, as in ``message.send``. They\nbind to the new chat, so they need ``via`` ``golem``: ``claude -p`` takes text only.",
   "properties": {
+    "files": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Files",
+      "type": "array"
+    },
     "model_profile": {
       "anyOf": [
         {
