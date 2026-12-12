@@ -10,6 +10,7 @@ export const DEVICE_METHODS: ReadonlySet<string> = new Set([
   "file.chunk",
   "file.commit",
   "file.fetch",
+  "file.look",
   "file.outlook",
   "hello",
   "helpers.respond",

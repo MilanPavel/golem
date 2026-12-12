@@ -20,7 +20,7 @@ export function CallInputs({ rows, files }: { rows: readonly InputRow[]; files: 
             <li key={`${row.file}:${index}`} className="flex items-center gap-2 text-meta">
               {info === undefined ? null : <FileThumb file={info} />}
               <span className="min-w-0 truncate text-ink">{row.name}</span>
-              <span className="text-muted">{inputFormText(row.form, row.by)}</span>
+              <span className="text-muted">{inputFormText(row.form, row.by, row.aged)}</span>
               <span className="ml-auto text-ink tabular-nums">{row.tokensText}</span>
             </li>
           );

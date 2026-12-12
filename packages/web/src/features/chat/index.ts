@@ -20,3 +20,4 @@ export {
   type SendKey,
 } from "./chat-choices.ts";
 export { readTimesShown, setTimesShown, timesShownStore, TIMES_KEY, useTimesShown } from "./times-shown.ts";
+export { LookAgainContext, useLookAgain } from "./message-files.tsx";

@@ -441,6 +441,8 @@ from golem_protocol.commands import (
     FileFetchParams,
     FileListParams,
     FileListResult,
+    FileLookParams,
+    FileLookResult,
     FileOutlookItem,
     FileOutlookParams,
     FileOutlookResult,
@@ -2765,6 +2767,16 @@ async def _file_outlook(ctx: RequestContext, params: FileOutlookParams) -> FileO
     )
 
 
+async def _file_look(ctx: RequestContext, params: FileLookParams) -> FileLookResult:
+    try:
+        await _sessions(ctx).look(params.session_id, params.file_id)
+    except (SessionNotFoundError, SchemaMismatchError) as exc:
+        raise RpcCallError(SESSION_NOT_FOUND, "session not found") from exc
+    except FileError as exc:
+        raise file_failed(exc) from exc
+    return FileLookResult()
+
+
 def _sessions(ctx: RequestContext) -> SessionManager:
     sessions = ctx.state.sessions
     if sessions is None:
@@ -2811,6 +2823,7 @@ def standard_methods() -> dict[str, Method]:
         "file.add_path": Method("file.add_path", FileAddPathParams, True, file_add_path),
         "file.fetch": Method("file.fetch", FileFetchParams, True, file_fetch),
         "file.outlook": Method("file.outlook", FileOutlookParams, True, _file_outlook),
+        "file.look": Method("file.look", FileLookParams, True, _file_look),
         "file.usage": Method("file.usage", FileUsageParams, True, file_usage),
         "changes.list": Method("changes.list", ChangesListParams, True, _changes_list),
         "changes.diff": Method("changes.diff", ChangesDiffParams, True, _changes_diff),

@@ -4,6 +4,7 @@ export type ContextWindow = number | null;
 export type CostUsd = number | null;
 export type Failed = boolean;
 export type FirstTokenMs = number | null;
+export type Aged = boolean;
 export type By = string | null;
 export type File = string;
 export type Form = 'picture' | 'description' | 'text' | 'note';
@@ -85,12 +86,15 @@ export interface ModelCallCompletedData {
  * ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
  * reading written by another model, named in ``by``), ``text`` (the file's text) or ``note``
  * (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
- * estimate of what that form adds to the prompt.
+ * estimate of what that form adds to the prompt. ``aged`` is true when the model could see the
+ * picture but it is an old one, sent as words so the prompt fits the window (``file.look`` asks
+ * to send it in full again); false when the model cannot see, or the picture is sent in full.
  *
  * This interface was referenced by `ModelCallCompletedData`'s JSON-Schema
  * via the `definition` "CallInput".
  */
 export interface CallInput {
+  aged?: Aged;
   by?: By;
   file: File;
   form: Form;

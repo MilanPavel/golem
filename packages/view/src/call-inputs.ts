@@ -17,12 +17,18 @@ export type InputRow = {
   detail: string;
   /** `1,180 tokens`, or an empty string when there is no count. */
   tokensText: string;
+  /** True for an older picture the model could see, sent as words to fit the window. */
+  aged: boolean;
 };
 
 const FALLBACK_NAME = "A picture or file";
 
 /** The line under a file's name: what it is and what the model got. */
-export function inputDetail(form: CallInputLike["form"] | null, by: string | null): string {
+export function inputDetail(form: CallInputLike["form"] | null, by: string | null, aged = false): string {
+  if (aged && form !== null && form !== "picture") {
+    const words = form === "description" ? (by === null ? "its description" : `its description by ${by}`) : form === "text" ? (by === null ? "its words" : `the words found in it by ${by}`) : "a short note";
+    return `Picture. An older picture, sent as ${words} to fit the window.`;
+  }
   switch (form) {
     case "picture":
       return "Picture. Sent as a picture.";
@@ -43,9 +49,10 @@ export function inputTokensText(tokens: number): string {
 }
 
 /** The short word the trace row shows after the name: `picture`, `description by gemma3:12b`, `text`, `note`. */
-export function inputFormText(form: CallInputLike["form"] | null, by: string | null): string {
+export function inputFormText(form: CallInputLike["form"] | null, by: string | null, aged = false): string {
   if (form === null) return "estimated";
-  return (form === "description" || form === "text") && by !== null ? `${form} by ${by}` : form;
+  const word = (form === "description" || form === "text") && by !== null ? `${form} by ${by}` : form;
+  return aged ? `${word}, old` : word;
 }
 
 /**
@@ -70,8 +77,9 @@ export function inputRows(
         form: input.form,
         by,
         tokens: input.tokens,
-        detail: inputDetail(input.form, by),
+        detail: inputDetail(input.form, by, input.aged === true),
         tokensText: inputTokensText(input.tokens),
+        aged: input.aged === true,
       };
     });
   }
@@ -87,6 +95,7 @@ export function inputRows(
       tokens: each > 0 ? each : null,
       detail: inputDetail(null, null),
       tokensText: each > 0 ? `about ${inputTokensText(each)}` : "",
+      aged: false,
     }));
   });
 }
@@ -108,8 +117,9 @@ export function inputsHeading(rows: readonly InputRow[]): string {
  * The words under a picture in the transcript: what the model got of it. `null` while no call has ended,
  * so the row shows the size instead. A model's name is its short ref as the daemon wrote it.
  */
-export function fileCaption(form: { form: CallInputLike["form"]; by: string | null; model: string | null } | undefined): string | null {
+export function fileCaption(form: { form: CallInputLike["form"]; by: string | null; model: string | null; aged?: boolean } | undefined): string | null {
   if (form === undefined) return null;
+  if (form.aged === true) return "sent as words now";
   switch (form.form) {
     case "picture":
       return form.model === null ? "seen by the model" : `seen by ${form.model}`;

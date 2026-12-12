@@ -158,6 +158,7 @@ FILE_METHODS = frozenset(
         "file.add_path",
         "file.fetch",
         "file.outlook",
+        "file.look",
         "file.usage",
     }
 )

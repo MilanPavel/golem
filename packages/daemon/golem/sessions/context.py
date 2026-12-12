@@ -21,7 +21,7 @@ from golem_protocol.commands import (
     TraceContextPart,
     TraceMessage,
 )
-from golem_protocol.events import PromptSectionInfo
+from golem_protocol.events import CallInput, PromptSectionInfo
 
 Key = Literal["system", "tools", "user", "assistant", "tool_results", "summary"]
 _KEYS: tuple[Key, ...] = get_args(Key)
@@ -56,6 +56,28 @@ def _tool_name(schema: Mapping[str, object]) -> str:
         if isinstance(name, str) and name:
             return name
     return "?"
+
+
+def _as_sent(messages: Sequence[TraceMessage], inputs: Sequence[CallInput]) -> list[TraceMessage]:
+    """``messages`` with the pictures counted as the call sent them (#2503): a picture that went
+    as words counts as those words, not as the picture. Without ``inputs`` nothing changes."""
+    forms = {i.file: i for i in inputs}
+    if not forms:
+        return list(messages)
+    shown: list[TraceMessage] = []
+    for m in messages:
+        if not m.files or m.picture_chars == 0 or not any(f in forms for f in m.files):
+            shown.append(m)
+            continue
+        each = m.picture_chars // len(m.files)
+        chars = 0
+        for file in m.files:
+            sent = forms.get(file)
+            chars += (
+                each if sent is None or sent.form == "picture" else sent.tokens * CHARS_PER_TOKEN
+            )
+        shown.append(m.model_copy(update={"picture_chars": chars}))
+    return shown
 
 
 def _message_weight(message: TraceMessage) -> int:
@@ -99,6 +121,7 @@ def context_breakdown(
     summary_chars: int = 0,
     window_planned: bool = False,
     reserve: int | None = None,
+    inputs: Sequence[CallInput] = (),
 ) -> tuple[TraceContext, list[TraceMessage]]:
     """The context of one model call, and ``messages`` with ``tokens`` set on each.
 
@@ -108,7 +131,7 @@ def context_breakdown(
     message comes back as the stub; ``cleared`` has their number and the tokens saved.
     ``summary_chars`` is the summary of old turns sent as the first message. It is its own part.
     """
-    messages, saved = _stubbed(messages, cleared_ids)
+    messages, saved = _stubbed(_as_sent(messages, inputs), cleared_ids)
     prompt_chars = 0 if system_prompt is None else len(system_prompt)
     section_list = list(sections or [])
     schemas = list(tools or [])

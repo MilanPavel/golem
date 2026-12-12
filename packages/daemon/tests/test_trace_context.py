@@ -7,7 +7,7 @@ import json
 from golem.graphs.pictures import picture_tokens
 from golem.sessions.context import _split, context_breakdown  # pyright: ignore[reportPrivateUsage]
 from golem_protocol.commands import TraceContext, TraceMessage
-from golem_protocol.events import PromptSectionInfo
+from golem_protocol.events import CallInput, PromptSectionInfo
 
 
 def _tool(name: str, size: int = 10) -> dict[str, object]:
@@ -193,6 +193,38 @@ def test_the_user_part_counts_one_and_three_pictures() -> None:
     assert _user_tokens(0) == 10
     assert _user_tokens(1) == 10 + each
     assert _user_tokens(3) == 10 + 3 * each
+
+
+def test_an_aged_picture_counts_as_the_words_the_call_sent_not_as_the_picture() -> None:
+    each = picture_tokens(None, 1568, 1176)
+    message = TraceMessage(
+        role="user", text="u" * 40, files=["f_0", "f_1"], picture_chars=each * 4 * 2
+    )
+
+    def user(inputs: list[CallInput]) -> int:
+        context, sized = context_breakdown(
+            used=None,
+            window=None,
+            window_estimated=False,
+            num_ctx=None,
+            system_prompt=None,
+            sections=None,
+            tools=None,
+            messages=[message],
+            inputs=inputs,
+        )
+        assert sized[0].tokens == _part(context, "user")
+        return _part(context, "user")
+
+    whole = user([])
+    assert whole == 10 + 2 * each
+    both = [
+        CallInput(file="f_0", form="picture", tokens=each),
+        CallInput(file="f_1", form="picture", tokens=each),
+    ]
+    assert user(both) == whole
+    aged = [both[0], CallInput(file="f_1", form="description", tokens=30, aged=True)]
+    assert user(aged) == 10 + each + 30
 
 
 def test_num_ctx_and_an_estimated_window_pass_through() -> None:

@@ -425,3 +425,64 @@ async def test_when_aging_is_not_enough_the_summary_runs_after_it(
     assert aged and aged[0] <= summed[0]
     # The newest picture is still a picture in the call that summarised.
     assert _forms(done[summed[0]])[infos[summed[0]].id] == "picture"
+
+
+# "Look again" (#2503): one picture in full for the next turn, then aged again.
+
+
+def _aged_flags(items: list[dict[str, Any]]) -> dict[str, bool]:
+    (request,) = [i for i in items if i["golem"] == "model.request"]
+    return {i["file"]: i.get("aged", False) for i in request.get("inputs", [])}
+
+
+async def test_the_order_of_cuts_leaves_a_kept_picture_for_last() -> None:
+    history = _history(1, 2, 3, newest=4)
+    # Room for two pictures: the oldest two would age, but f1 is kept, so f2 and f3 go.
+    aged = await _age(history, int(FULL * 2.5), _Words("sofa"), keep=["f1"])
+    assert list(aged) == ["u2", "u3"]
+    # Still too tight: the kept picture stays in full and everything else is cut.
+    tight = await _age(history, 10, _Words("sofa"), keep=["f1"])
+    assert list(tight) == ["u2", "u3"]
+    # A kept id that is not in the history changes nothing.
+    assert list(await _age(history, 10, _Words("sofa"), keep=["f_nope"])) == ["u1", "u2", "u3"]
+
+
+async def test_look_again_sends_the_picture_in_full_once_and_the_next_call_ages_it_again(
+    store: FileStore,
+) -> None:
+    model = ToolCallingChatModel(replies=["a", "b", "c", "d"])
+    runtime = _runtime(model, store, _Reader("A sofa"))
+    infos = [await _kept(store, f"p{n}.png") for n in range(4)]
+
+    for n in range(2):
+        await _turn(runtime, n, infos[n])
+    runtime.look_again(SESSION, infos[0].id)
+    third = await _turn(runtime, 2, infos[2])
+    # Without the look, turn 3 ages the first picture (see the tests above).
+    assert _forms(third)[infos[0].id] == "picture"
+    assert _aged_flags(third)[infos[0].id] is False
+    assert runtime.looking(SESSION) == frozenset({infos[0].id})
+
+    fourth = await _turn(runtime, 3, infos[3])
+    assert runtime.looking(SESSION) == frozenset()
+    assert _forms(fourth)[infos[0].id] == "description"
+    assert _aged_flags(fourth)[infos[0].id] is True
+    assert _aged_flags(fourth)[infos[3].id] is False
+    assert any("A sofa of p0.png" in str(m.content) for m in model.seen[3])
+
+
+async def test_look_again_keeps_the_picture_and_cuts_others_when_the_room_is_short(
+    store: FileStore,
+) -> None:
+    model = ToolCallingChatModel(replies=["a", "b", "c", "d"])
+    runtime = _runtime(model, store, _Reader("A sofa"))
+    infos = [await _kept(store, f"p{n}.png") for n in range(4)]
+    for n in range(3):
+        await _turn(runtime, n, infos[n])
+    runtime.look_again(SESSION, infos[0].id)
+    last = await _turn(runtime, 3, infos[3])
+    forms = _forms(last)
+    # The kept picture stays in full; the others are cut instead, and the newest is never cut.
+    assert forms[infos[0].id] == "picture"
+    assert forms[infos[1].id] == "description" and forms[infos[2].id] == "description"
+    assert forms[infos[3].id] == "picture"

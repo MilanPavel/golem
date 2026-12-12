@@ -2,7 +2,7 @@ import type { ChatMessage } from "@golem/view";
 import { QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { FileChips } from "../features/composer/file-chips.tsx";
-import { MessageFiles } from "../features/chat/message-files.tsx";
+import { LookAgainContext, MessageFiles, type LookAgain } from "../features/chat/message-files.tsx";
 import type { DraftFile } from "../store/drafts.ts";
 import type { Page } from "../store/page.ts";
 import { PageProvider } from "../store/page-context.tsx";
@@ -24,6 +24,12 @@ const MANY = Array.from({ length: 9 }, (_, index) => draft(`m${index}`, { name: 
 
 const FILE_ID = "file_gallery_1";
 const FILES: NonNullable<ChatMessage["files"]> = [{ id: FILE_ID, name: "image.png", mime: "image/png", size: 290_000, width: 1568, height: 1176 }];
+
+type Form = NonNullable<ChatMessage["fileForms"]>[string];
+/** An older picture the model could see, sent as words so the prompt fits. */
+const AGED: Form = { form: "description", by: "gemma3:12b", model: "claude-sonnet-4-5", aged: true };
+const ASK: LookAgain = { ask: () => Promise.resolve(), asked: new Map() };
+const ASKED: LookAgain = { ask: () => Promise.resolve(), asked: new Map([[FILE_ID, AGED]]) };
 
 function bytes(): Uint8Array {
   return Uint8Array.from(atob(SAMPLE_PICTURE_BASE64), (char) => char.charCodeAt(0));
@@ -70,6 +76,23 @@ export function PicturesGallery({ theme }: { theme: string }) {
             </article>
           </PageProvider>
         </div>
+        {(
+          [
+            ["Older picture sent as words", ASK],
+            ["Older picture asked to look again", ASKED],
+          ] as const
+        ).map(([label, look]) => (
+          <div key={label} role="region" aria-label={`${label}, ${theme}`} className="rounded-lg border border-line bg-bg p-4">
+            <PageProvider page={page}>
+              <LookAgainContext.Provider value={look}>
+                <article aria-label="You" className="flex flex-col items-end gap-1">
+                  <MessageFiles files={FILES} forms={{ [FILE_ID]: AGED }} />
+                  <div className="min-w-0 rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat">And what about the first one?</div>
+                </article>
+              </LookAgainContext.Provider>
+            </PageProvider>
+          </div>
+        ))}
       </div>
     </section>
   );

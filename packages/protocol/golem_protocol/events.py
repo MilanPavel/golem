@@ -182,7 +182,9 @@ class CallInput(BaseModel):
     ``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a
     reading written by another model, named in ``by``), ``text`` (the file's text) or ``note``
     (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
-    estimate of what that form adds to the prompt.
+    estimate of what that form adds to the prompt. ``aged`` is true when the model could see the
+    picture but it is an old one, sent as words so the prompt fits the window (``file.look`` asks
+    to send it in full again); false when the model cannot see, or the picture is sent in full.
     """
 
     model_config = _CONFIG
@@ -191,6 +193,7 @@ class CallInput(BaseModel):
     form: Literal["picture", "description", "text", "note"]
     tokens: int = Field(ge=0)
     by: str | None = None
+    aged: bool = False
 
 
 class MessageCompletedData(BaseModel):

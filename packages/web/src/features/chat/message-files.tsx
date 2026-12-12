@@ -1,10 +1,11 @@
 import { bytesText, fileCaption, type ChatMessage } from "@golem/view";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePageActionsOrNull } from "../../store/page-context.tsx";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../../ui/dialog.tsx";
 import { isDrawable, pictures, type PictureHold, type PictureState } from "./picture-cache.ts";
 
 type MessageFile = NonNullable<ChatMessage["files"]>[number];
+type MessageFileForm = NonNullable<ChatMessage["fileForms"]>[string];
 type Fetch = (fileId: string) => Promise<Uint8Array>;
 
 const LOADING: PictureState = { kind: "loading" };
@@ -25,28 +26,90 @@ export function fileDetail(file: MessageFile): string {
   return file.width && file.height ? `${file.width.toLocaleString("en-US")} × ${file.height.toLocaleString("en-US")} · ${size}` : size;
 }
 
+/**
+ * "Look again" for the pictures of a transcript. `ask` has golem send the picture in full with the next message.
+ * `asked` holds the form each asked picture had then, so the line says so until a call gives the picture a new form.
+ */
+export type LookAgain = { ask: (fileId: string, form: MessageFileForm) => Promise<void>; asked: ReadonlyMap<string, MessageFileForm> };
+export const LookAgainContext = createContext<LookAgain | null>(null);
+
+/** What to put in `LookAgainContext`, given the call that asks the daemon. */
+export function useLookAgain(send: (fileId: string) => Promise<void>): LookAgain {
+  const [asked, setAsked] = useState<ReadonlyMap<string, MessageFileForm>>(new Map());
+  const ask = useCallback(
+    async (fileId: string, form: MessageFileForm) => {
+      await send(fileId);
+      setAsked((before) => new Map(before).set(fileId, form));
+    },
+    [send],
+  );
+  return useMemo(() => ({ ask, asked }), [ask, asked]);
+}
+
 /** The pictures and files of a user message: a small picture for each one the page may draw, a name for the rest. */
 export function MessageFiles({ files, forms }: { files: readonly MessageFile[]; forms?: ChatMessage["fileForms"] }) {
   const fetchFile = usePageActionsOrNull()?.fetchFile ?? null;
+  const look = useContext(LookAgainContext);
   return (
     <ul aria-label="Pictures and files" className="flex max-w-full list-none flex-col items-end gap-2 p-0">
-      {files.map((file) => (
-        <li key={file.id} className="max-w-full">
-          {isDrawable(file.mime) ? <Picture file={file} fetchFile={fetchFile} caption={fileCaption(forms?.[file.id])} /> : <FileLine file={file} note={null} caption={fileCaption(forms?.[file.id])} />}
-        </li>
-      ))}
+      {files.map((file) => {
+        const form = forms?.[file.id];
+        const aged = form?.aged === true && look !== null;
+        const asked = aged && look.asked.get(file.id) === form;
+        const caption = asked ? "will be sent in full with your next message" : fileCaption(form);
+        const action = aged && !asked && form !== undefined ? <LookButton fileId={file.id} form={form} look={look} /> : null;
+        return (
+          <li key={file.id} className="max-w-full">
+            {isDrawable(file.mime) ? <Picture file={file} fetchFile={fetchFile} caption={caption} action={action} /> : <FileLine file={file} note={null} caption={caption} />}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
+/** A quiet text button after the caption of an older picture: the next message sends it in full. A failure is said, not hidden. */
+function LookButton({ fileId, form, look }: { fileId: string; form: MessageFileForm; look: LookAgain }) {
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  return (
+    <span className="inline-flex items-baseline gap-1.5">
+      <button
+        type="button"
+        disabled={state === "busy"}
+        onClick={() => {
+          setState("busy");
+          look.ask(fileId, form).then(
+            () => {
+              setState("idle");
+            },
+            () => {
+              setState("failed");
+            },
+          );
+        }}
+        className="text-meta text-clay-ink outline-offset-2 outline-clay hover:underline focus-visible:outline-2"
+      >
+        Look again
+      </button>
+      {state === "failed" ? <span className="text-meta text-muted">could not ask golem, try again</span> : null}
+    </span>
+  );
+}
+
 /** A file's name and size as plain text. A name is untrusted: it is only ever drawn as text. */
-function FileLine({ file, note, caption = null }: { file: MessageFile; note: string | null; caption?: string | null }) {
+function FileLine({ file, note, caption = null, action = null }: { file: MessageFile; note: string | null; caption?: string | null; action?: ReactNode }) {
   return (
     <p className="flex max-w-full flex-wrap items-baseline justify-end gap-x-1.5 text-meta text-muted">
       <span className="min-w-0 text-ink-soft wrap-anywhere">{file.name}</span>
       <span aria-hidden="true">·</span>
       {/* What the model got of the file, once a call has ended; until then the size. */}
       <span>{note ?? caption ?? bytesText(file.size)}</span>
+      {action === null ? null : (
+        <>
+          <span aria-hidden="true">·</span>
+          {action}
+        </>
+      )}
     </p>
   );
 }
@@ -111,13 +174,13 @@ export function FileThumb({ file }: { file: Pick<MessageFile, "id" | "mime" | "n
   );
 }
 
-function Picture({ file, fetchFile, caption }: { file: MessageFile; fetchFile: Fetch | null; caption: string | null }) {
+function Picture({ file, fetchFile, caption, action }: { file: MessageFile; fetchFile: Fetch | null; caption: string | null; action: ReactNode }) {
   const [ref, seen] = useSeen();
   const state = usePicture(file, fetchFile, seen);
   const [open, setOpen] = useState(false);
   const size = thumbSize(file);
 
-  if (fetchFile === null) return <FileLine file={file} note={null} caption={caption} />;
+  if (fetchFile === null) return <FileLine file={file} note={null} caption={caption} action={action} />;
   if (state.kind === "gone") return <FileLine file={file} note="no longer kept" />;
   if (state.kind === "failed") return <FileLine file={file} note="could not be loaded" />;
 
@@ -146,7 +209,7 @@ function Picture({ file, fetchFile, caption }: { file: MessageFile; fetchFile: F
           style={{ width: size.width, height: size.height }}
         />
       )}
-      <FileLine file={file} note={null} caption={caption} />
+      <FileLine file={file} note={null} caption={caption} action={action} />
     </div>
   );
 }

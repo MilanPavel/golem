@@ -323,6 +323,24 @@ class ChatRuntime:
         ``delegate`` call is refused, since a helper cannot be started."""
         self.next_model: NextModel | None = None
         """Names the model a run steps up to. None: a run never steps up."""
+        self._look_next: dict[str, set[str]] = {}
+        self._look_now: dict[str, frozenset[str]] = {}
+
+    def look_again(self, session_id: str, file_id: str) -> None:
+        """Send the picture ``file_id`` in full on the session's next turn (#2503). Only that
+        turn: :meth:`stream` takes the ids when the turn starts, and the turn after has none."""
+        self._look_next.setdefault(session_id, set()).add(file_id)
+
+    def looking(self, session_id: str) -> frozenset[str]:
+        """The pictures the session's running turn sends in full whatever their age."""
+        return self._look_now.get(session_id, frozenset())
+
+    def _begin_look(self, session_id: str) -> None:
+        taken = self._look_next.pop(session_id, None)
+        if taken:
+            self._look_now[session_id] = frozenset(taken)
+        else:
+            self._look_now.pop(session_id, None)
 
     @property
     def child_limits(self) -> ChildLimits:
@@ -494,6 +512,7 @@ class ChatRuntime:
             },
             "recursion_limit": _recursion_limit(max_calls),
         }
+        self._begin_look(session_id)
         await self.answer_dangling(session_id)
         existing = await self.values(session_id)
         undone = await self._undone_note(session_id, existing)
@@ -1067,6 +1086,7 @@ def open_chat(
                     recognize=(
                         runtime[0].recognizer.read if runtime and runtime[0].recognizer else None
                     ),
+                    keep=runtime[0].looking(state.get("session_id") or "") if runtime else (),
                 )
                 if aged.messages:
                     aged_now = True
@@ -2206,6 +2226,7 @@ def _inputs_item(inputs: Sequence[Input]) -> list[dict[str, object]]:
             "form": i.form,
             "tokens": i.tokens,
             **({} if i.by is None else {"by": i.by}),
+            **({"aged": True} if i.aged else {}),
         }
         for i in inputs
     ]
