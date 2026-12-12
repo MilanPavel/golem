@@ -42,6 +42,7 @@ from golem.coding.changes import ChangeStore
 from golem.config import ContextSettings, ModelPrice, PermissionMode
 from golem.data.sources import DataSources
 from golem.graphs.adapter import CONSENT_KIND, STREAM_KEY, message_text, stop_reason_of
+from golem.graphs.aging import age_pictures, estimate_with_pictures
 from golem.graphs.checks_node import CHECKS_KEY, checks_node
 from golem.graphs.child import (
     FINAL_REQUEST,
@@ -1051,7 +1052,38 @@ def open_chat(
                 else 0
             )
             room = _room(clearing, window)
+            vision = bool(runtime and runtime[0].vision_of and runtime[0].vision_of(profile))
+            aged_now = False
+            if vision and clearing is not None and room is not None:
+                # Old pictures go to words before any text is cleared or summarised.
+                aged = await age_pictures(
+                    history,
+                    ratios=learned,
+                    model=profile,
+                    kind=router.kind(profile),
+                    fixed_chars=system_chars + tools_chars,
+                    limit=int(clearing.compact_at * room),
+                    describe=_describing(runtime[0].reader if runtime else None, state, local_only),
+                    recognize=(
+                        runtime[0].recognizer.read if runtime and runtime[0].recognizer else None
+                    ),
+                )
+                if aged.messages:
+                    aged_now = True
+                    plain = [aged.messages.get(m.id or "", m) for m in plain]
+                    history = view(plain, state.get("context_view"))
+                    sent = _outgoing(system, history, final, lead=child is None)
             used, ratio = used_tokens(history, system_chars, tools_chars, learned.learned(profile))
+            if aged_now:
+                # The last reply's token count was measured with these pictures in full. The
+                # aged prompt is at most what the estimate says, so text is not cleared or
+                # summarised for room the pictures already gave back.
+                used = min(
+                    used,
+                    estimate_with_pictures(
+                        learned, profile, router.kind(profile), history, system_chars + tools_chars
+                    ),
+                )
             if clearing is not None and room is not None:
                 cleared = _clear_old(plain, current, clearing, room, used, ratio)
                 if cleared is not None:
@@ -1116,7 +1148,6 @@ def open_chat(
                 history = view(plain, current)
                 sent = _outgoing(system, history, final, lead=child is None)
             # The picture is built here, for this call only. The stored messages keep ids.
-            vision = bool(runtime and runtime[0].vision_of and runtime[0].vision_of(profile))
             body, picked = await hydrate(
                 sent,
                 runtime[0].files if runtime else None,

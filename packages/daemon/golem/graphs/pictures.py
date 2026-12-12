@@ -91,6 +91,39 @@ def gone_line(name: str) -> str:
     return f"[A picture was sent: {name}. It is no longer available.]"
 
 
+def aged_line(name: str) -> str:
+    """The line for an older picture that is no longer sent in full and has no words to stand in
+    for it. Not the "cannot see" line: the model may well see."""
+    return f"[A picture was sent: {name}. It is an older picture, no longer sent in full.]"
+
+
+AGED_KEY = "aged_files"
+"""``additional_kwargs`` key of a user message the call aged: what each aged file became."""
+
+
+def aged_inputs(message: BaseMessage) -> list[Input]:
+    """The files of ``message`` that were aged into text for this call, as :class:`Input`."""
+    raw = message.additional_kwargs.get(AGED_KEY)
+    if not isinstance(raw, list):
+        return []
+    found: list[Input] = []
+    for item in cast("list[object]", raw):
+        if not isinstance(item, dict):
+            continue
+        row = cast("Mapping[str, object]", item)
+        file_id, form, tokens, by = row.get("id"), row.get("form"), row.get("tokens"), row.get("by")
+        if isinstance(file_id, str) and form in ("description", "text", "note"):
+            found.append(
+                Input(
+                    file_id,
+                    cast(Form, form),
+                    tokens if isinstance(tokens, int) else 0,
+                    by if isinstance(by, str) else None,
+                )
+            )
+    return found
+
+
 def refs_of(message: BaseMessage) -> list[FileRef]:
     """The files a user message came with. Empty for any other message."""
     if not isinstance(message, HumanMessage):
@@ -214,6 +247,7 @@ async def hydrate(
     sent: list[BaseMessage] = []
     inputs: list[Input] = []
     for message in messages:
+        inputs.extend(aged_inputs(message))
         refs = refs_of(message)
         if not refs:
             sent.append(message)
@@ -233,36 +267,41 @@ async def hydrate(
                 )
                 inputs.append(Input(ref.id, "picture", picture_tokens(kind, ref.width, ref.height)))
                 continue
-            if not vision and describe is not None:
-                read = await describe(ref)
-                if read is not None:
-                    line = description_line(ref.name, read.text)
-                    blocks.append({"type": "text", "text": line})
-                    lines.append(line)
-                    inputs.append(
-                        Input(ref.id, "description", ceil(len(line) / CHARS_PER_TOKEN), read.model)
-                    )
-                    continue
-            if not vision and recognize is not None:
-                found = await recognize(ref)
-                if found is not None:
-                    line = text_line(ref.name, found.text)
-                    blocks.append({"type": "text", "text": line})
-                    lines.append(line)
-                    inputs.append(
-                        Input(ref.id, "text", ceil(len(line) / CHARS_PER_TOKEN), found.model)
-                    )
-                    continue
-            line = gone_line(ref.name) if vision else note_line(ref.name)
+            if vision:
+                line, made = await text_form(ref, None, None, gone_line)
+            else:
+                line, made = await text_form(ref, describe, recognize, note_line)
             blocks.append({"type": "text", "text": line})
             lines.append(line)
-            inputs.append(Input(ref.id, "note", ceil(len(line) / CHARS_PER_TOKEN)))
+            inputs.append(made)
         if any(block["type"] == "image" for block in blocks):
             content: str | list[str | dict[str, object]] = [*blocks]
         else:
             content = "\n".join(lines)
         sent.append(message.model_copy(update={"content": content}))
     return sent, inputs
+
+
+async def text_form(
+    ref: FileRef,
+    describe: Describe | None,
+    recognize: Describe | None,
+    fallback: Callable[[str], str],
+) -> tuple[str, Input]:
+    """What a picture is in words: the description the reader gives (form ``description``), else
+    the words ``recognize`` finds (form ``text``), else ``fallback(name)`` (form ``note``)."""
+    if describe is not None:
+        read = await describe(ref)
+        if read is not None:
+            line = description_line(ref.name, read.text)
+            return line, Input(ref.id, "description", ceil(len(line) / CHARS_PER_TOKEN), read.model)
+    if recognize is not None:
+        found = await recognize(ref)
+        if found is not None:
+            line = text_line(ref.name, found.text)
+            return line, Input(ref.id, "text", ceil(len(line) / CHARS_PER_TOKEN), found.model)
+    line = fallback(ref.name)
+    return line, Input(ref.id, "note", ceil(len(line) / CHARS_PER_TOKEN))
 
 
 async def _bytes(store: FileStore | None, ref: FileRef) -> bytes | None:

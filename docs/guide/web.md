@@ -107,6 +107,8 @@ You can put a picture in a message. Paste one into the message box, drop one on 
 
 **What a picture costs.** A picture takes room in the model's window, like text. The context chip counts it, and a model call in [the trace](#trace-a-session) lists each picture of the call, with the form the model got (`picture` or `note`) and the tokens it added.
 
+**Old pictures turn into words.** In a long chat the window can fill with pictures you are no longer looking at. When the prompt reaches the line where golem would start summarising, it first sends the oldest pictures of a model that can see as words instead: the description a reader model wrote, else the words a Mac found in the picture, else a line that names the file and says it is an older picture no longer sent in full. It goes oldest first and stops as soon as the prompt is under the line, and it never touches the pictures of your newest message. Only when that is not enough does golem summarise text. Your chat keeps the pictures; only what the model is sent changes, and the trace shows the form each picture has in each call (`description`, `text` or `note`).
+
 Pictures work in the web UI for now. The terminal and the iPhone app take none yet.
 
 ## Settings › Chat
