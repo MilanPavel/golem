@@ -52,6 +52,7 @@ USER_TABLES: frozenset[str] = frozenset(
         "file_changes",
         "files",
         "file_sessions",
+        "readings",
         "model_calls",
         "model_outcomes",
         "routine_runs",
@@ -457,6 +458,11 @@ class UserData:
             await tx.execute(
                 f"DELETE FROM files WHERE file_id IN ({_marks(len(chunk))}) AND NOT EXISTS"
                 " (SELECT 1 FROM file_sessions s WHERE s.file_id = files.file_id)",
+                tuple(chunk),
+            )
+            await tx.execute(
+                f"DELETE FROM readings WHERE file_id IN ({_marks(len(chunk))}) AND NOT EXISTS"
+                " (SELECT 1 FROM files f WHERE f.file_id = readings.file_id)",
                 tuple(chunk),
             )
         await remove("events", "session_id", sessions, "session_events")
