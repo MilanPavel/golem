@@ -43,7 +43,7 @@ test("pasting a picture makes a chip, uploads it, and sends it with the message"
   paste([picture()]);
   await settle();
   expect(screen.getByText("board.png")).toBeTruthy();
-  expect(screen.getByText("1,568 × 1,176 · 3 B")).toBeTruthy();
+  expect(screen.getByRole("listitem", { name: "board.png" }).getAttribute("title")).toBe("board.png · 1,568 × 1,176 · 3 B");
   expect(fake.raw.uploadFile).toHaveBeenCalledTimes(1);
   await user.click(box());
   await user.keyboard("turn this into tasks{Enter}");
@@ -96,7 +96,7 @@ test("a failed upload shows its reason on the chip, holds the send back, and Ret
   fake.raw.uploadFile.mockRejectedValueOnce(rpcError(-32602, "larger than 20 MB"));
   paste([picture()]);
   await settle();
-  expect(screen.getByText("failed · larger than 20 MB")).toBeTruthy();
+  expect(screen.getByText("larger than 20 MB")).toBeTruthy();
   await user.click(box());
   await user.keyboard("look{Enter}");
   await settle();
@@ -106,7 +106,7 @@ test("a failed upload shows its reason on the chip, holds the send back, and Ret
   await user.click(screen.getByRole("button", { name: "Retry" }));
   await settle();
   expect(fake.raw.uploadFile).toHaveBeenCalledTimes(2);
-  expect(screen.queryByText(/failed ·/)).toBeNull();
+  expect(screen.queryByText("larger than 20 MB")).toBeNull();
   await user.click(box());
   await user.keyboard("{Enter}");
   await settle();
@@ -135,7 +135,7 @@ test("Send waits for a running upload, says so, and is never disabled", async ()
   );
   paste([picture()]);
   await settle();
-  expect(screen.getByText(/Uploading/)).toBeTruthy();
+  expect(screen.getByRole("progressbar", { name: "Uploading board.png" })).toBeTruthy();
   const send = screen.getByRole("button", { name: "Send when the pictures are uploaded" }) as HTMLButtonElement;
   expect(send.disabled).toBe(false);
   await user.click(send);

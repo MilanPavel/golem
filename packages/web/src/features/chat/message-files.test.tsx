@@ -216,3 +216,17 @@ test("bytes that arrive after the picture was dropped make no URL", async () => 
   await act(async () => {});
   expect(created).toHaveLength(0);
 });
+
+test("the small picture is at most 240 by 160, and the loading box has the same size", async () => {
+  let release: (data: Uint8Array) => void = () => undefined;
+  setup(() => new Promise<Uint8Array>((resolve) => (release = resolve)), [board()]);
+  const loading = await screen.findByRole("img", { name: "whiteboard.jpg, loading" });
+  expect(loading.style.width).toBe("213px");
+  expect(loading.style.height).toBe("160px");
+  expect(screen.getByRole("list", { name: "Pictures and files" })).toBeTruthy();
+  await act(async () => release(new Uint8Array([1, 2, 3])));
+  const image = await screen.findByRole("img", { name: "whiteboard.jpg" });
+  expect(image.getAttribute("width")).toBe("213");
+  expect(image.getAttribute("height")).toBe("160");
+  expect(image.style.width).toBe("213px");
+});

@@ -8,61 +8,80 @@ export function sizeText(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
-function detail(file: DraftFile): string {
-  if (file.status === "failed") return `failed · ${file.reason ?? "could not upload"}`;
-  if (file.status === "uploading") {
-    const percent = file.total > 0 ? Math.min(100, Math.floor((file.sent / file.total) * 100)) : 0;
-    return `Uploading… ${percent}%`;
-  }
-  return [file.dimensions, sizeText(file.size)].filter((part) => part !== null).join(" · ");
+function percentOf(file: DraftFile): number | null {
+  return file.total > 0 ? Math.min(100, Math.floor((file.sent / file.total) * 100)) : null;
 }
 
-function Chip({ file, onRemove, onRetry }: { file: DraftFile; onRemove: () => void; onRetry: () => void }) {
+/** What the tooltip says: the name, and what is known of the picture. */
+function tip(file: DraftFile): string {
+  if (file.status === "failed") return `${file.name}, failed, ${file.reason ?? "could not upload"}`;
+  return [file.name, file.dimensions, sizeText(file.size)].filter((part) => part !== null).join(" · ");
+}
+
+const ROUND_BUTTON = "outline-offset-2 outline-clay focus-visible:outline-2";
+
+/** A tile is 96 px square, whatever is in it, so the box does not jump when one is added. */
+function Tile({ file, onRemove, onRetry }: { file: DraftFile; onRemove: () => void; onRetry: () => void }) {
   const failed = file.status === "failed";
   const uploading = file.status === "uploading";
-  const percent = file.total > 0 ? Math.min(100, Math.floor((file.sent / file.total) * 100)) : 0;
+  const percent = percentOf(file);
+  const reason = file.reason ?? "could not upload";
   return (
-    <li
-      data-file={file.status}
-      className={`relative flex max-w-62 flex-none items-center gap-2 rounded-lg border py-1 pr-1.5 pl-1 ${failed ? "border-deny bg-deny-soft" : "border-line-strong bg-bg"}`}
-    >
-      <span className="relative grid size-9 flex-none place-items-center overflow-hidden rounded-md bg-sunken">
-        {file.preview === null ? null : <img src={file.preview} alt="" className="size-full object-cover" />}
-        {uploading ? <span className="absolute inset-0 bg-bg/55" /> : null}
-      </span>
-      <span className="flex min-w-0 flex-col leading-tight">
-        <span className="truncate text-sm text-ink">{file.name}</span>
-        <span className={`truncate text-xs ${failed ? "text-deny" : uploading ? "text-clay-ink" : "text-faint"}`}>{detail(file)}</span>
-      </span>
-      {failed ? (
-        <button type="button" onClick={onRetry} className="flex-none rounded-md border border-deny px-2 py-0.5 text-xs text-deny outline-offset-2 outline-clay hover:brightness-95 focus-visible:outline-2">
-          Retry
+    <li data-file={file.status} title={tip(file)} aria-label={failed ? `${file.name}, failed, ${reason}` : file.name} className="flex w-24 flex-none flex-col">
+      <div className={`relative size-24 flex-none overflow-hidden rounded-xl border ${failed ? "border-deny bg-deny-soft" : "border-line-strong bg-sunken"}`}>
+        {failed ? (
+          <span aria-hidden="true" className="absolute inset-0 grid place-items-center pb-3 text-2xl font-semibold text-deny opacity-75">
+            !
+          </span>
+        ) : file.preview !== null ? (
+          <img src={file.preview} alt="" className={`size-full object-cover ${uploading ? "opacity-45" : ""}`} />
+        ) : uploading ? null : (
+          // Not a picture the page can draw: a compact tile with its name.
+          <span data-file-name className="absolute inset-0 grid place-items-center p-2 text-center text-xs wrap-anywhere text-ink-soft">
+            <span className="line-clamp-3">{file.name}</span>
+          </span>
+        )}
+        <button
+          type="button"
+          aria-label={`Remove ${file.name}`}
+          onClick={onRemove}
+          className={`absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-ink/70 text-bg hover:bg-ink ${ROUND_BUTTON}`}
+        >
+          <CloseIcon className="size-2.5" />
         </button>
-      ) : null}
-      <button
-        type="button"
-        aria-label={`Remove ${file.name}`}
-        onClick={onRemove}
-        className="grid size-5.5 flex-none place-items-center rounded-md text-faint outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2"
-      >
-        <CloseIcon className="size-3" />
-      </button>
-      {uploading ? (
-        <span role="progressbar" aria-label={`Uploading ${file.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="absolute right-1.5 -bottom-px left-1.5 h-0.5 overflow-hidden rounded-full bg-line">
-          <i className="block h-full bg-clay" style={{ width: `${percent}%` }} />
+        {uploading ? (
+          <span
+            role="progressbar"
+            aria-label={`Uploading ${file.name}`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent ?? undefined}
+            className="absolute right-0 bottom-0 left-0 h-0.75 bg-line"
+          >
+            <i className={`block h-full bg-clay ${percent === null ? "w-1/3 motion-safe:animate-pulse" : ""}`} style={percent === null ? undefined : { width: `${percent}%` }} />
+          </span>
+        ) : null}
+      </div>
+      {failed ? (
+        <span className="mt-1 flex flex-col text-xs leading-tight">
+          <span className="truncate text-ink-soft">{file.name}</span>
+          <span className="text-deny">{reason}</span>
+          <button type="button" onClick={onRetry} className={`mt-1 self-start rounded-md border border-deny px-2 py-0.5 text-xs text-deny hover:brightness-95 ${ROUND_BUTTON}`}>
+            Retry
+          </button>
         </span>
       ) : null}
     </li>
   );
 }
 
-/** The pictures of a draft, in a row above the text. A long row is cut at the edge, so the box stays as it is. */
+/** The pictures of a draft, as a row of tiles above the text. A long row scrolls sideways, so the box stays as it is. */
 export function FileChips({ files, onRemove, onRetry }: { files: readonly DraftFile[]; onRemove: (id: string) => void; onRetry: (id: string) => void }) {
   if (files.length === 0) return null;
   return (
-    <ul aria-label="Pictures" className="-ml-1 flex flex-nowrap gap-2 overflow-hidden pb-0.5">
+    <ul aria-label="Pictures" className="flex list-none flex-nowrap items-start gap-2.5 overflow-x-auto p-0.5 pb-1">
       {files.map((file) => (
-        <Chip key={file.id} file={file} onRemove={() => onRemove(file.id)} onRetry={() => onRetry(file.id)} />
+        <Tile key={file.id} file={file} onRemove={() => onRemove(file.id)} onRetry={() => onRetry(file.id)} />
       ))}
     </ul>
   );
