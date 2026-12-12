@@ -174,7 +174,13 @@ async def test_routing_get_and_set_round_trip(short_home: Path) -> None:
         assert got["routing"]["paid"] == "ask"
         assert got["routing"]["budget_max_price"] == 1.5
         assert got["ladder"] == {"local": "ollama/small", "budget": None, "frontier": None}
-        assert got["roles"] == {"titles": "session", "summarise": "session", "explore": "session"}
+        assert got["roles"] == {
+            "titles": "session",
+            "summarise": "session",
+            "explore": "session",
+            "reader": "auto",
+        }
+        assert got["picked"]["reader"] is None
         assert got["budget"] == {"daily_usd": 2.0, "session_usd": None, "over": "local"}
         assert got["context"]["window"] == "auto"
         assert got["picked"]["local"] == "ollama/big"
@@ -186,7 +192,7 @@ async def test_routing_get_and_set_round_trip(short_home: Path) -> None:
                 {
                     "routing": {"mode": "local", "local_only": ["/Users/me/private"]},
                     "ladder": {"local": None},
-                    "roles": {"titles": "ollama/small"},
+                    "roles": {"titles": "ollama/small", "reader": "ollama/small"},
                     "budget": {"session_usd": 0.5, "over": "ask"},
                     "context": {"window": 16384, "clear_at": 0.6},
                 },
@@ -202,7 +208,8 @@ async def test_routing_get_and_set_round_trip(short_home: Path) -> None:
         for kept in ("# mine", "# how golem picks", "# a day"):
             assert kept in text
         parsed = tomllib.loads(text)
-        assert parsed["routing"]["roles"] == {"titles": "ollama/small"}
+        assert saved["values"]["roles"]["reader"] == "ollama/small"
+        assert parsed["routing"]["roles"] == {"titles": "ollama/small", "reader": "ollama/small"}
         assert "ladder" not in parsed["routing"]
         assert parsed["context"] == {"window": 16384, "clear_at": 0.6}
 
@@ -219,6 +226,11 @@ async def test_routing_get_and_set_round_trip(short_home: Path) -> None:
         parsed = tomllib.loads(config.read_text("utf-8"))
         assert "local_only" not in parsed["routing"]
         assert parsed["budget"] == {"daily_usd": 2.0, "session_usd": 0.5}
+
+        back = _result(await client.call("routing.set", {"roles": {"reader": "auto"}}))
+        assert back["ok"] is True and back["values"]["roles"]["reader"] == "auto"
+        bad = _result(await client.call("routing.set", {"roles": {"reader": "nope/none"}}))
+        assert [error["path"] for error in bad["errors"]] == ["routing.roles.reader"]
     finally:
         await client.close()
         await stop_daemon(app, task)

@@ -61,7 +61,7 @@ export const ROUTING_WORDS = {
     noFolders: "No folders yet.",
     addFolder: "Add a folder",
     jobs: "Small jobs",
-    jobsLine: "Three things golem does beside answering you. The list is fixed; you choose the model for each.",
+    jobsLine: "Four things golem does beside answering you. The list is fixed; you choose the model for each.",
     automatic: "Automatic",
     automaticNote:
       "Automatic means: on a local chat, the chat's own model, so no second model has to load. On a hosted chat, the cheapest ready Budget model.",
@@ -86,6 +86,7 @@ export const ROLES = [
   { role: "titles", title: "Titles", line: "Names a new chat after your first message." },
   { role: "summarise", title: "Summaries", line: "Writes the summary of earlier turns (step 2 below, and /compact)." },
   { role: "explore", title: "Explorer", line: "A helper that reads many files for one question and reports back." },
+  { role: "reader", title: "Reader", line: "Describes a picture for a model that cannot see." },
 ] as const;
 
 function modelName(ref: string): string {

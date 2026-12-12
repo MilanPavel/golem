@@ -67,6 +67,7 @@ import { FORM_CASES } from "../features/setup/sample.ts";
 import { HeroCard, PathsGrid } from "../features/setup/info-parts.tsx";
 import { HowFarView } from "../features/settings/chat-alone.tsx";
 import { ChatSection } from "../features/settings/chat-section.tsx";
+import { PicturesAndFilesView } from "../features/settings/pictures-and-files.tsx";
 import { DefaultModel } from "../features/settings/default-model.tsx";
 import { Stage, YouRow } from "../features/settings/chat-stage.tsx";
 import { InstructionsView } from "../features/settings/chat-instructions.tsx";
@@ -91,7 +92,7 @@ import { SAMPLE_BROKEN_SKILL_MD, SAMPLE_SKILLS } from "../features/settings/skil
 import { ContextView } from "../features/settings/context-section.tsx";
 import { CONTEXT_CASES, PLANNED_WINDOW } from "../features/settings/context-sample.ts";
 import { RoutingView } from "../features/settings/routing-section.tsx";
-import { ROUTING_CASES, ROUTING_LISTING } from "../features/settings/routing-sample.ts";
+import { DEFAULT_ROUTING, ROUTING_CASES, ROUTING_LISTING } from "../features/settings/routing-sample.ts";
 import { UsageView } from "../features/settings/usage-section.tsx";
 import { EMPTY_USAGE, SAMPLE_USAGE, SAMPLE_USAGE_WITH_HELPERS } from "../features/settings/usage-sample.ts";
 import { CodeEditor } from "../features/settings/config/code-editor.tsx";
@@ -218,7 +219,7 @@ function GalleryInstructions() {
 function GalleryChatSettings() {
   const [mode, setMode] = useState<PermissionMode>("balanced");
   const [plan, setPlan] = useState(false);
-  return <ChatSection model={<DefaultModel listing={DEFAULT_LISTINGS[0]?.listing ?? null} variant="row" />} instructions={<GalleryInstructions />} alone={<HowFarView mode={mode} planFirst={plan} onMode={setMode} onPlan={setPlan} />} />;
+  return <ChatSection model={<DefaultModel listing={DEFAULT_LISTINGS[0]?.listing ?? null} variant="row" />} instructions={<GalleryInstructions />} alone={<HowFarView mode={mode} planFirst={plan} onMode={setMode} onPlan={setPlan} />} pictures={<PicturesAndFilesView values={{ ...DEFAULT_ROUTING, picked: { ...DEFAULT_ROUTING.picked, reader: "ollama/gemma4:e4b" } }} listing={ROUTING_LISTING} pulls={NO_PULLS} errors={{}} usage={{ bytes: 212_000_000, files: 340 }} onChange={() => {}} />} />;
 }
 
 function ctxCase(label: string, used: number, window: number | null, extra: Partial<ContextActionsInput> = {}) {

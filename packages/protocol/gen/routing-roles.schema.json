@@ -1,9 +1,13 @@
 {
   "additionalProperties": false,
-  "description": "``[routing.roles]``. Each is ``session`` or a model name.",
+  "description": "``[routing.roles]``. Each is ``session`` or a model name. ``reader`` is ``auto`` or a model\nname: the model that describes a picture for a model that cannot see.",
   "properties": {
     "explore": {
       "title": "Explore",
+      "type": "string"
+    },
+    "reader": {
+      "title": "Reader",
       "type": "string"
     },
     "summarise": {
@@ -18,7 +22,8 @@
   "required": [
     "titles",
     "summarise",
-    "explore"
+    "explore",
+    "reader"
   ],
   "title": "RoutingRoles",
   "type": "object"

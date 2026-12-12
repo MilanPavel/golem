@@ -7,7 +7,7 @@ import { Button } from "../../ui/button.tsx";
 import { Code } from "../../ui/code.tsx";
 import { ModelPick } from "./routing-model-pick.tsx";
 import { CARD, FieldError, Part, type RoutingErrors } from "./routing-parts.tsx";
-import { usableModels } from "./routing-derive.ts";
+import { readerAutoText, usableModels, visionModels } from "./routing-derive.ts";
 
 export type FolderBrowserSlot = (done: { onPick: (path: string) => void; onCancel: () => void }) => ReactNode;
 
@@ -77,12 +77,14 @@ function Folders({
 
 function Jobs({
   roles,
+  picked,
   listing,
   pulls,
   errors,
   onChange,
 }: {
   roles: RoutingGetResult["roles"];
+  picked: RoutingGetResult["picked"];
   listing: ModelListResult | null;
   pulls: PullsSnapshot;
   errors: RoutingErrors;
@@ -98,6 +100,8 @@ function Jobs({
         const path = `routing.roles.${role}`;
         const errorId = `role-${role}-error`;
         const value = roles[role];
+        const reader = role === "reader";
+        const empty = reader ? "auto" : "session";
         return (
           <div key={role} className="grid grid-cols-1 items-center gap-3 border-t border-line py-2 first:border-t-0 @route:cols-route-job">
             <div>
@@ -107,12 +111,12 @@ function Jobs({
             <div className="flex flex-col gap-1">
               <ModelPick
                 label={title}
-                value={value === "session" ? null : value}
+                value={value === empty ? null : value}
                 listing={listing}
-                models={models}
+                models={reader ? visionModels(listing) : models}
                 pulls={pulls}
-                emptyText={words.automatic}
-                onPick={(ref) => onChange({ roles: { [role]: ref ?? "session" } })}
+                emptyText={reader ? readerAutoText(picked.reader) : words.automatic}
+                onPick={(ref) => onChange({ roles: { [role]: ref ?? empty } })}
                 describedBy={errors[path] === undefined ? undefined : errorId}
                 invalid={errors[path] !== undefined}
                 className="w-full text-meta"
@@ -147,7 +151,7 @@ export function RoutingExceptions({
     <Part setting="exceptions" title={ROUTING_WORDS.exceptions.title}>
       <div className="grid grid-cols-1 items-start gap-4 @route:grid-cols-2">
         <Folders folders={values.routing.local_only} errors={errors} onChange={onChange} folderBrowser={folderBrowser} />
-        <Jobs roles={values.roles} listing={listing} pulls={pulls} errors={errors} onChange={onChange} />
+        <Jobs roles={values.roles} picked={values.picked} listing={listing} pulls={pulls} errors={errors} onChange={onChange} />
       </div>
     </Part>
   );

@@ -189,6 +189,7 @@ from golem.server.file_rpc import (
     file_commit,
     file_failed,
     file_fetch,
+    file_usage,
     info_of,
 )
 from golem.server.inbox import inbox_done, inbox_list
@@ -445,6 +446,7 @@ from golem_protocol.commands import (
     FileOutlookResult,
     FileReadParams,
     FileReadResult,
+    FileUsageParams,
     FsChooseFolderParams,
     FsChooseFolderResult,
     FsListDirsParams,
@@ -1796,6 +1798,7 @@ async def _model_list(ctx: RequestContext, params: ModelListParams) -> ModelList
                     retried=model.score.retried,
                     tool_calls=model.score.tool_calls,
                 ),
+                reads_pictures=model.reads_pictures,
                 starred=model.starred,
                 in_memory=model.in_memory,
                 pinned=model.pinned,
@@ -2808,6 +2811,7 @@ def standard_methods() -> dict[str, Method]:
         "file.add_path": Method("file.add_path", FileAddPathParams, True, file_add_path),
         "file.fetch": Method("file.fetch", FileFetchParams, True, file_fetch),
         "file.outlook": Method("file.outlook", FileOutlookParams, True, _file_outlook),
+        "file.usage": Method("file.usage", FileUsageParams, True, file_usage),
         "changes.list": Method("changes.list", ChangesListParams, True, _changes_list),
         "changes.diff": Method("changes.diff", ChangesDiffParams, True, _changes_diff),
         "changes.revert": Method("changes.revert", ChangesRevertParams, True, _changes_revert),

@@ -16,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 from golem.config import BudgetSettings, ContextSettings, RoutingSettings
 from golem.config_edit import RawConflictError, set_keys
 from golem.models.pick import tier_picks
+from golem.models.roles import reader_for
 from golem.models.router import ModelConfigError, ModelRouter
 from golem.models.tiers import TIERS
 from golem.server.dispatcher import INTERNAL_ERROR, RequestContext, RpcCallError
@@ -59,7 +60,14 @@ async def _picked(ctx: RequestContext) -> RoutingPicked:
     refs.extend(sessions.listed_refs())
     facts = await sessions.facts.facts(list(dict.fromkeys(refs)))
     picks = tier_picks(RoutingSettings().ladder, default, facts)
+    models = ctx.state.models
+    reader = (
+        None
+        if models is None
+        else reader_for(sessions.router.roles(), models.cached(), models.tier_of_ref)
+    )
     return RoutingPicked(
+        reader=reader,
         local=None if picks["local"] is None else picks["local"].ref,
         budget=None if picks["budget"] is None else picks["budget"].ref,
         frontier=None if picks["frontier"] is None else picks["frontier"].ref,
@@ -104,7 +112,7 @@ async def _values(ctx: RequestContext) -> RoutingGetResult:
             local_only=list(routing.local_only),
         ),
         ladder=RoutingLadder(**routing.ladder.model_dump()),
-        roles=RoutingRoles(**routing.roles.model_dump(exclude={"reader"})),
+        roles=RoutingRoles(**routing.roles.model_dump()),
         budget=RoutingBudget(**budget.model_dump()),
         context=RoutingContext(**context.model_dump()),
         picked=await _picked(ctx),
@@ -179,7 +187,7 @@ def _check_models(
         if name in TIERS and tier is not None and tier != name:
             errors.append(_error(path, f"{ref} is a {tier} model, not a {name} one"))
     for name, value in roles.items():
-        if value is None or value == "session":
+        if value is None or value == ("auto" if name == "reader" else "session"):
             continue
         try:
             router.resolve(value)

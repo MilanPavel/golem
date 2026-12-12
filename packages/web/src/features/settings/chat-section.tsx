@@ -28,6 +28,7 @@ import { Choice } from "./chat-controls.tsx";
 import { FooterChips, FooterSample, sampleFooter } from "./chat-footer.tsx";
 import { Stage, YouRow } from "./chat-stage.tsx";
 import { ChatDefaultModel } from "./default-model.tsx";
+import { PicturesAndFiles } from "./pictures-and-files.tsx";
 
 const DETAIL_LABELS: Record<Detail, string> = { quiet: "Quiet", normal: "Normal", verbose: "Verbose" };
 const THINKING_LABELS: Record<ThinkingMode, string> = { hidden: "Hidden", collapsed: "Collapsed", open: "Open" };
@@ -165,7 +166,7 @@ function WhatTheChatShows() {
 }
 
 /** Settings › Chat as one chat turn: what golem reads, how far it goes alone, and what you see. The screen choices are kept in this browser; the rest are saved in the config. */
-export function ChatSection({ model = <ChatDefaultModel />, instructions = <YourInstructions />, alone = <HowFarItGoesAlone /> }: { model?: ReactNode; instructions?: ReactNode; alone?: ReactNode }) {
+export function ChatSection({ model = <ChatDefaultModel />, instructions = <YourInstructions />, alone = <HowFarItGoesAlone />, pictures = <PicturesAndFiles /> }: { model?: ReactNode; instructions?: ReactNode; alone?: ReactNode; pictures?: ReactNode }) {
   return (
     <div className="flex w-full max-w-chat-page flex-col">
       {model}
@@ -179,6 +180,7 @@ export function ChatSection({ model = <ChatDefaultModel />, instructions = <Your
       <Stage number={3} title="What you see" hint="only this screen, saved on this device; the answer does not change" last>
         <WhatTheChatShows />
       </Stage>
+      {pictures}
     </div>
   );
 }

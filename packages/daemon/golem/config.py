@@ -341,8 +341,7 @@ class RoleSettings(BaseModel):
     A value is ``"session"``, a profile name, or a ``provider/model`` ref. ``"session"``
     means the session's own model, or a ready budget model when the session is hosted.
     ``reader`` writes the description of a picture for a model that cannot see: ``auto`` is the
-    best local vision model that is ready (``golem.models.roles.reader_for``). It is not in the
-    protocol's ``routing.get`` yet.
+    best local vision model that is ready (``golem.models.roles.reader_for``).
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)

@@ -1,4 +1,4 @@
-import { OLLAMA_FAILED, RpcError, type ApprovalChoice, type ConfigGetResult, type ConfigRawGetResult, type ConfigRawResult, type FsListDirsResult, type GitBranchesResult, type GitInfoResult, type FsChooseFolderResult, type McpAddParams, type McpCallResult, type McpImportApplyParams, type McpImportApplyResult, type McpImportScanResult, type McpCatalogResult, type McpListResult, type McpLogsResult, type McpServerConfig, type McpServerDetail, type McpServerLog, type McpLoginDone, type McpTestProgress, type McpTestResult, type GolemClient, type SendOptions, type RoutinePreviewCheck, type RuntimeName, type SetupStatusResult, type SkillListResult, type AgentsListResult, type AgentsSaveResult, type AgentsDeleteResult, type TraceGetResult, type TraceSpanResult, type ArtifactReadResult, type ChangesDiffResult, type ChangesDiffTarget, type ChangesListResult, type ChangesRevertResult, type ChangesRevertTarget, type ChangesCommitResult, type ChangesCommitInfoResult, type ChangesSuggestMessageResult, type ModelOptionsGetResult, type ModelOptionsSetResult, type SessionSetOptionsResult, type SkillCreateResult, type SkillReadResult, type SkillWriteResult, type AuthListResult, type FileListResult, type FileOutlookResult, type FileReadResult, type CostGetResult, type SessionCompactResult, type ConsentChoice, type RoutingGetResult, type RoutingSetParams, type RoutingSetResult, type NotificationsValues, type NotificationsSetParams, type NotificationsSetResult, type NotifyTestResult, type ChatSetParams, type ChatSetResult, type ChatValues, type ChatPromptResult, type ChatDraftResult, type ChatSuggestionsResult, type ChatSuggestionDismissResult, type AgentLimitsChange } from "@golem/client";
+import { OLLAMA_FAILED, RpcError, type ApprovalChoice, type ConfigGetResult, type ConfigRawGetResult, type ConfigRawResult, type FsListDirsResult, type GitBranchesResult, type GitInfoResult, type FsChooseFolderResult, type McpAddParams, type McpCallResult, type McpImportApplyParams, type McpImportApplyResult, type McpImportScanResult, type McpCatalogResult, type McpListResult, type McpLogsResult, type McpServerConfig, type McpServerDetail, type McpServerLog, type McpLoginDone, type McpTestProgress, type McpTestResult, type GolemClient, type SendOptions, type RoutinePreviewCheck, type RuntimeName, type SetupStatusResult, type SkillListResult, type AgentsListResult, type AgentsSaveResult, type AgentsDeleteResult, type TraceGetResult, type TraceSpanResult, type ArtifactReadResult, type ChangesDiffResult, type ChangesDiffTarget, type ChangesListResult, type ChangesRevertResult, type ChangesRevertTarget, type ChangesCommitResult, type ChangesCommitInfoResult, type ChangesSuggestMessageResult, type ModelOptionsGetResult, type ModelOptionsSetResult, type SessionSetOptionsResult, type SkillCreateResult, type SkillReadResult, type SkillWriteResult, type AuthListResult, type FileListResult, type FileOutlookResult, type FileUsageResult, type FileReadResult, type CostGetResult, type SessionCompactResult, type ConsentChoice, type RoutingGetResult, type RoutingSetParams, type RoutingSetResult, type NotificationsValues, type NotificationsSetParams, type NotificationsSetResult, type NotifyTestResult, type ChatSetParams, type ChatSetResult, type ChatValues, type ChatPromptResult, type ChatDraftResult, type ChatSuggestionsResult, type ChatSuggestionDismissResult, type AgentLimitsChange } from "@golem/client";
 import { changeToolFilter, installEventOf, type InstallEvent, type PermissionMode, type CompactAction, type RouteMode, type UseHelpersValue } from "@golem/view";
 import type { QueryClient } from "@tanstack/react-query";
 import { createDrafts, type Drafts } from "./drafts.ts";
@@ -170,6 +170,7 @@ export type PageClient = Pick<
   | "getTrace"
   | "getCost"
   | "getRouting"
+  | "fileUsage"
   | "getNotifications"
   | "getChat"
   | "setChat"
@@ -683,6 +684,8 @@ export type PageQueries = {
   cost(sessionId?: string): Promise<CostGetResult>;
   /** The routing, budget and context settings, from `routing.get`. */
   routing(): Promise<RoutingGetResult>;
+  /** What the kept pictures and files take on this Mac, from file.usage. */
+  fileUsage(): Promise<FileUsageResult>;
   /** The `[ollama]` settings, from `ollama.settings.get`. */
   ollamaSettings(): Promise<OllamaSettingsValues>;
   /** The defaults for every new chat, from `chat.get`. */
@@ -836,6 +839,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       mcpTools: (name, sessionId) => client.mcpTools(name, sessionId ?? undefined),
       cost: (sessionId) => (sessionId === undefined ? client.getCost() : client.getCost(sessionId)),
       routing: () => client.getRouting(),
+      fileUsage: () => client.fileUsage(),
       ollamaSettings: () => client.getOllamaSettings(),
       chat: () => client.getChat(),
       chatSuggestions: () => client.getChatSuggestions(),

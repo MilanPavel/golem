@@ -81,6 +81,19 @@ def _user_events(client: RpcClient) -> list[dict[str, Any]]:
     return found
 
 
+async def test_file_usage_says_the_bytes_and_files_kept(short_home: Path) -> None:
+    app, task, client = await _start(short_home)
+    try:
+        assert _ok(await client.call("file.usage", {})) == {"bytes": 0, "files": 0}
+        data = png(7, 5, extra=b"x" * 1000)
+        await _upload(client, data)
+        await _upload(client, data)
+        assert _ok(await client.call("file.usage", {})) == {"bytes": len(data), "files": 1}
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
 async def test_a_full_upload_keeps_the_file_and_fetch_reads_it_back(short_home: Path) -> None:
     app, task, client = await _start(short_home)
     try:

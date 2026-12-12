@@ -122,6 +122,7 @@ public enum MethodAccess {
         "file.list",
         "file.outlook",
         "file.read",
+        "file.usage",
         "fs.choose_folder",
         "fs.list_dirs",
         "fs.reveal",

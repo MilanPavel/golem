@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "description": "``bytes`` is the disk the kept files use, ``files`` how many there are. The same bytes\nkept for two sessions count once.",
+  "properties": {
+    "bytes": {
+      "minimum": 0,
+      "title": "Bytes",
+      "type": "integer"
+    },
+    "files": {
+      "minimum": 0,
+      "title": "Files",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "bytes",
+    "files"
+  ],
+  "title": "FileUsageResult",
+  "type": "object"
+}

@@ -28,6 +28,8 @@ from golem_protocol.commands import (
     FileCommitResult,
     FileFetchParams,
     FileFetchResult,
+    FileUsageParams,
+    FileUsageResult,
 )
 from golem_protocol.events import FileInfo
 
@@ -117,6 +119,12 @@ async def file_add_path(ctx: RequestContext, params: FileAddPathParams) -> FileA
             INVALID_PARAMS, f"cannot read {path.name}: {error.strerror or 'unreadable'}"
         ) from error
     return FileAddPathResult(file=info_of(stored))
+
+
+async def file_usage(ctx: RequestContext, params: FileUsageParams) -> FileUsageResult:
+    del params
+    size, count = await _store(ctx).usage()
+    return FileUsageResult(bytes=size, files=count)
 
 
 async def file_fetch(ctx: RequestContext, params: FileFetchParams) -> FileFetchResult:

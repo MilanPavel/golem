@@ -89,11 +89,14 @@ FROM model_check_seeds s LEFT JOIN model_score_resets r ON r.ref = s.ref
 WHERE r.reset_at IS NULL OR julianday(s.at) > julianday(r.reset_at)
 """
 
+_PICTURES = "SELECT ref, ok FROM model_picture_checks"
+
 
 @dataclass(slots=True)
 class _Cache:
     at: float | None = None
     found: dict[str, Score] = field(default_factory=dict[str, Score])
+    pictures: dict[str, bool] = field(default_factory=dict[str, bool])
 
 
 class Scores:
@@ -115,12 +118,19 @@ class Scores:
         return (await self.all()).get(ref)
 
     async def all(self) -> dict[str, Score]:
+        return (await self._cached()).found
+
+    async def pictures(self) -> dict[str, bool]:
+        """Each model whose picture check ran: true when it read the word."""
+        return (await self._cached()).pictures
+
+    async def _cached(self) -> _Cache:
         at = self._cache.at
         if at is not None and self._clock() - at < CACHE_SECONDS:
-            return self._cache.found
-        found = await self._read()
-        self._cache = _Cache(self._clock(), found)
-        return found
+            return self._cache
+        pictures = {str(r[0]): int(r[1]) == 1 for r in await self._database.fetch_all(_PICTURES)}
+        self._cache = _Cache(self._clock(), await self._read(), pictures)
+        return self._cache
 
     async def reset(self, ref: str) -> None:
         """Start the score of ``ref`` from nothing. The usage rows stay."""
@@ -138,6 +148,15 @@ class Scores:
                 "INSERT OR REPLACE INTO model_check_seeds (ref, working, total, at) "
                 "VALUES (?, ?, ?, ?)",
                 (ref, working, total, self._now().isoformat()),
+            )
+        self._cache = _Cache()
+
+    async def seed_pictures(self, ref: str, read: bool) -> None:
+        """Keep the result of the picture check of ``ref``: whether it read the word."""
+        async with self._database.transaction() as tx:
+            await tx.execute(
+                "INSERT OR REPLACE INTO model_picture_checks (ref, ok, at) VALUES (?, ?, ?)",
+                (ref, int(read), self._now().isoformat()),
             )
         self._cache = _Cache()
 

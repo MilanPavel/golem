@@ -157,7 +157,7 @@
     },
     "RoutingPicked": {
       "additionalProperties": false,
-      "description": "The model golem would take for each tier when its ``[routing.ladder]`` line is empty,\nas ``provider/model``, or null when none is ready.",
+      "description": "The model golem would take for each tier when its ``[routing.ladder]`` line is empty,\nas ``provider/model``, or null when none is ready. ``reader`` is the model that would\ndescribe a picture now, by ``[routing.roles] reader``: the one it names, or the model ``auto``\nresolves to. It is null when there is none.",
       "properties": {
         "budget": {
           "anyOf": [
@@ -194,6 +194,18 @@
           ],
           "default": null,
           "title": "Local"
+        },
+        "reader": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reader"
         }
       },
       "title": "RoutingPicked",
@@ -201,10 +213,14 @@
     },
     "RoutingRoles": {
       "additionalProperties": false,
-      "description": "``[routing.roles]``. Each is ``session`` or a model name.",
+      "description": "``[routing.roles]``. Each is ``session`` or a model name. ``reader`` is ``auto`` or a model\nname: the model that describes a picture for a model that cannot see.",
       "properties": {
         "explore": {
           "title": "Explore",
+          "type": "string"
+        },
+        "reader": {
+          "title": "Reader",
           "type": "string"
         },
         "summarise": {
@@ -219,7 +235,8 @@
       "required": [
         "titles",
         "summarise",
-        "explore"
+        "explore",
+        "reader"
       ],
       "title": "RoutingRoles",
       "type": "object"

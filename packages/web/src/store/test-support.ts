@@ -301,11 +301,12 @@ export function fakeClient() {
     getRouting: vi.fn<PageClient["getRouting"]>(async () => ({
       routing: { mode: "pinned", paid: "ask", budget_max_price: 1.5, local_only: [] },
       ladder: {},
-      roles: { titles: "session", summarise: "session", explore: "session" },
+      roles: { titles: "session", summarise: "session", explore: "session", reader: "auto" },
       budget: { over: "local" },
       context: { window: "auto", keep_alive: "30m", reply_reserve: 4096, clear_at: 0.7, clear_to: 0.4, compact_at: 0.85, keep_results: 4, keep_turns: 4 },
       picked: {},
     })),
+    fileUsage: vi.fn<PageClient["fileUsage"]>(async () => ({ bytes: 0, files: 0 })),
     setRouting: vi.fn<PageClient["setRouting"]>(async () => ({ ok: true, errors: [] })),
     getChat: vi.fn<PageClient["getChat"]>(async () => ({ instructions: [], plan_first: false, mode: "balanced" })),
     setChat: vi.fn<PageClient["setChat"]>(async (params) => ({ ok: true, errors: [], values: { instructions: params.instructions ?? [], plan_first: params.plan_first ?? false, mode: "balanced" } })),

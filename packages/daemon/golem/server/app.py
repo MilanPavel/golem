@@ -756,6 +756,7 @@ class DaemonApp:
                     dispatcher=dispatch,
                     local=local,
                     learn_window=learn_window,
+                    vision_of=lambda profile: _vision_of(router, models, profile),
                     price_of=lambda profile: _price_of(router, models, profile),
                 )
                 self.state.checks = checks

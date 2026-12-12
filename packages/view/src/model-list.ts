@@ -204,14 +204,24 @@ export function tierLabel(model: ListedModel): string {
 
 /**
  * One line on how a model did on this Mac, such as `tool calls 96% ok · stepped up 2 of 41 runs`.
- * Empty for a model golem has not used. The tool part waits for 20 tool calls.
+ * Empty for a model golem has not used. The tool part waits for 20 tool calls. A model whose picture check ran
+ * ends with `reads pictures: checked`, or `reads pictures: failed the check` when it did not read the word.
  */
 export function scoreLabel(model: ListedModel): string {
   const score = model.score;
-  if (score === null || score === undefined) {
-    return "";
-  }
   const parts: string[] = [];
+  if (score !== null && score !== undefined) {
+    scoreParts(score, parts);
+  }
+  if (model.reads_pictures === "checked") {
+    parts.push("reads pictures: checked");
+  } else if (model.reads_pictures === "failed") {
+    parts.push("reads pictures: failed the check");
+  }
+  return parts.join(" · ");
+}
+
+function scoreParts(score: NonNullable<ListedModel["score"]>, parts: string[]): void {
   if (score.tool_score !== null && score.tool_score !== undefined) {
     parts.push(`tool calls ${Math.round(score.tool_score * 100)}% ok`);
   }
@@ -221,7 +231,6 @@ export function scoreLabel(model: ListedModel): string {
   if (score.retried > 0) {
     parts.push(`retried ${score.retried} ${score.retried === 1 ? "time" : "times"}`);
   }
-  return parts.join(" · ");
 }
 
 export function priceLabel(model: ListedModel): string {

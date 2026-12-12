@@ -138,6 +138,8 @@ class ListedModel:
     speed: Speed | None = None
     # How the model did on this Mac, filled from the scoreboard.
     score: Score | None = None
+    # The picture check: "checked" when the model read the word, "failed" when it did not.
+    reads_pictures: Literal["checked", "failed"] | None = None
     # In the model menu: in ``[model_menu] starred``, or by default while that key is unset.
     starred: bool = False
     # oMLX only: loaded now, and pinned in memory. None when the server does not say.
@@ -782,7 +784,19 @@ class ModelDiscovery:
         if self.scores is None:
             return models
         scored = await self.scores.all()
-        return [replace(model, score=scored.get(model.ref)) for model in models]
+        pictures = await self.scores.pictures()
+        return [
+            replace(
+                model,
+                score=scored.get(model.ref),
+                reads_pictures=None
+                if model.ref not in pictures
+                else "checked"
+                if pictures[model.ref]
+                else "failed",
+            )
+            for model in models
+        ]
 
     def _offered(self, name: str, live: list[_Found], *, show_all: bool) -> list[_Found]:
         """The live models of a hosted provider that golem puts in the picker."""

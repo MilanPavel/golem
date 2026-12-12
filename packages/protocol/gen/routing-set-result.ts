@@ -23,7 +23,9 @@ export type Local = string | null;
 export type Budget1 = string | null;
 export type Frontier1 = string | null;
 export type Local1 = string | null;
+export type Reader = string | null;
 export type Explore = string;
+export type Reader1 = string;
 export type Summarise = string;
 export type Titles = string;
 export type BudgetMaxPrice = number;
@@ -109,7 +111,9 @@ export interface RoutingLadder {
 }
 /**
  * The model golem would take for each tier when its ``[routing.ladder]`` line is empty,
- * as ``provider/model``, or null when none is ready.
+ * as ``provider/model``, or null when none is ready. ``reader`` is the model that would
+ * describe a picture now, by ``[routing.roles] reader``: the one it names, or the model ``auto``
+ * resolves to. It is null when there is none.
  *
  * This interface was referenced by `RoutingSetResult`'s JSON-Schema
  * via the `definition` "RoutingPicked".
@@ -118,15 +122,18 @@ export interface RoutingPicked {
   budget?: Budget1;
   frontier?: Frontier1;
   local?: Local1;
+  reader?: Reader;
 }
 /**
- * ``[routing.roles]``. Each is ``session`` or a model name.
+ * ``[routing.roles]``. Each is ``session`` or a model name. ``reader`` is ``auto`` or a model
+ * name: the model that describes a picture for a model that cannot see.
  *
  * This interface was referenced by `RoutingSetResult`'s JSON-Schema
  * via the `definition` "RoutingRoles".
  */
 export interface RoutingRoles {
   explore: Explore;
+  reader: Reader1;
   summarise: Summarise;
   titles: Titles;
 }

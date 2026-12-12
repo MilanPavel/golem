@@ -10,6 +10,9 @@ The eval harness can reuse :data:`CASES`: nothing here runs a tool or calls a mo
 
 from __future__ import annotations
 
+import base64
+import struct
+import zlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import cast
@@ -63,6 +66,9 @@ class CheckCase:
     before: tuple[BaseMessage, ...] = ()
     follow: Follow | None = None
     num_predict: int | None = None
+    picture: tuple[str, str] | None = None
+    """``(base64, mime type)`` of a picture sent with the prompt. Only a model that reads
+    pictures is asked such a case."""
 
 
 def invalid(tools: ToolRegistry, call: ToolCall) -> str | None:
@@ -303,14 +309,90 @@ CASES: tuple[CheckCase, ...] = (
     ),
 )
 
+PICTURE_WORD = "TULIP"
+PICTURE_CASE_ID = "reads_pictures"
+
+_GLYPHS = {
+    "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
+    "U": ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "L": ("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
+    "I": ("01110", "00100", "00100", "00100", "00100", "00100", "01110"),
+    "P": ("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
+}
+
+
+def word_png(word: str = PICTURE_WORD, scale: int = 8) -> bytes:
+    """A small grey PNG of ``word`` in black block letters, drawn from a 5x7 font. No library."""
+    margin = 3 * scale
+    rows: list[list[int]] = []
+    width = margin * 2 + len(word) * 6 * scale - scale
+    blank = [255] * width
+    rows += [blank] * margin
+    for line in range(7):
+        pixels = [255] * margin
+        for index, letter in enumerate(word):
+            for bit in _GLYPHS[letter][line]:
+                pixels += [0 if bit == "1" else 255] * scale
+            if index < len(word) - 1:
+                pixels += [255] * scale
+        pixels += [255] * margin
+        rows += [pixels] * scale
+    rows += [blank] * margin
+    raw = b"".join(b"\x00" + bytes(row) for row in rows)
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", width, len(rows), 8, 0, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _check_picture(replies: Sequence[Reply], tools: ToolRegistry) -> str | None:
+    del tools
+    reply = replies[0]
+    if PICTURE_WORD.lower() in reply.text.lower():
+        return None
+    if reply.calls:
+        return f"called {reply.calls[0]['name']} instead of reading the picture"
+    return f"did not read the word: {_short(reply.text)}" if reply.text.strip() else "no answer"
+
+
+PICTURE_CASE = CheckCase(
+    id=PICTURE_CASE_ID,
+    title="reads a picture",
+    prompt="The picture holds one word. Reply with that word only.",
+    check=_check_picture,
+    tools=("read_file",),
+    picture=(base64.b64encode(word_png()).decode("ascii"), "image/png"),
+)
+"""Asked only of a model whose vision fact is true. It counts for neither the verdict nor the
+tool score: it is a fact about pictures, kept apart."""
+
+
+def cases_for(*, vision: bool) -> tuple[CheckCase, ...]:
+    """The cases to run: the tool cases, and the picture case for a model that claims to see."""
+    return (*CASES, PICTURE_CASE) if vision else CASES
+
+
 __all__ = [
     "CASES",
     "MAX_ROUNDS",
+    "PICTURE_CASE",
+    "PICTURE_CASE_ID",
+    "PICTURE_WORD",
     "SMALL_PREDICT",
     "SYSTEM",
     "Check",
     "CheckCase",
     "Reply",
+    "cases_for",
     "invalid",
     "looks_cut",
+    "word_png",
 ]

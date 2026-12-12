@@ -90,6 +90,7 @@ export const BROWSER_METHODS: ReadonlySet<string> = new Set([
   "file.list",
   "file.outlook",
   "file.read",
+  "file.usage",
   "fs.choose_folder",
   "fs.list_dirs",
   "fs.reveal",

@@ -20,7 +20,7 @@ import type { AppInstallSnapshot } from "./app-install.ts";
 import type { PageHostSnapshot } from "./page-host.ts";
 import type { PullsSnapshot } from "./pulls.ts";
 import type { Route } from "./router.ts";
-import type { AuthListResult, FileListResult, CostGetResult, NotificationsValues, RoutingGetResult, McpListResult, SessionSummary, SetupStatusResult, SkillListResult, AgentsListResult } from "@golem/client";
+import type { AuthListResult, FileListResult, CostGetResult, NotificationsValues, RoutingGetResult, FileUsageResult, McpListResult, SessionSummary, SetupStatusResult, SkillListResult, AgentsListResult } from "@golem/client";
 import { isAgentsMissing } from "./agents.ts";
 import { ARTIFACT_PAGE, artifactKey, traceKey, traceSpanKey, type ArtifactReadResult, type TraceGetResult, type TraceSpanResult } from "./trace.ts";
 import { INBOX_POSTS_KEY, ROUTINE_LIST_KEY, routineGetKey, type InboxListResult, type RoutineGetResult, type RoutineListResult } from "./routines.ts";
@@ -344,6 +344,12 @@ export function useCost(enabled = true, sessionId?: string): UseQueryResult<Cost
 export function useRouting(enabled = true): UseQueryResult<RoutingGetResult> {
   const { queries } = usePage();
   return useQuery({ queryKey: [...ROUTING_KEY], queryFn: queries.routing, enabled, staleTime: 0, retry: false, refetchOnWindowFocus: true });
+}
+
+/** The space the kept pictures and files take. Read again whenever Settings opens and the tab is seen: nothing pushes a change. */
+export function useFileUsage(enabled = true): UseQueryResult<FileUsageResult> {
+  const { queries } = usePage();
+  return useQuery({ queryKey: ["file.usage"], queryFn: queries.fileUsage, enabled, staleTime: 0, retry: false, refetchOnWindowFocus: true });
 }
 
 /** How long a finished helper's steps are kept. Read again whenever the tab is seen: a terminal edit pushes nothing. */

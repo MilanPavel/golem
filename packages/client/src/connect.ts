@@ -220,6 +220,7 @@ import type { McpImportApplyParams } from "../../protocol/gen/mcp-import-apply-p
 import type { McpImportApplyResult } from "../../protocol/gen/mcp-import-apply-result.ts";
 import type { McpImportScanResult } from "../../protocol/gen/mcp-import-scan-result.ts";
 import type { FileOutlookResult } from "../../protocol/gen/file-outlook-result.ts";
+import type { FileUsageResult } from "../../protocol/gen/file-usage-result.ts";
 import type { MessageSendResult } from "../../protocol/gen/message-send-result.ts";
 import type { ModelListResult } from "../../protocol/gen/model-list-result.ts";
 import type { HfFilesResult } from "../../protocol/gen/hf-files-result.ts";
@@ -321,6 +322,7 @@ import {
   isFileCommitResult,
   isFileFetchResult,
   isFileOutlookResult,
+  isFileUsageResult,
   isFileReadResult,
   isFsListDirsResult,
   isFsChooseFolderResult,
@@ -729,6 +731,8 @@ export interface GolemClient {
    * `cwd` is the sender's folder for a session that has none yet.
    */
   outlookFiles(sessionId: string, files: readonly string[], cwd?: string): Promise<FileOutlookResult>;
+  /** What the kept pictures and files take on this Mac: `file.usage`. */
+  fileUsage(): Promise<FileUsageResult>;
   /** Files of the session's folder whose path holds `query`, shortest first. */
   listFiles(sessionId: string, query?: string, limit?: number, hidden?: boolean): Promise<FileListResult>;
   /** Commit `paths` of the session folder with the user's own git. Never pushes. */
@@ -2547,6 +2551,14 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       const result = await call("file.outlook", { session_id: sessionId, files, ...(cwd === undefined ? {} : { cwd }) });
       if (!isFileOutlookResult(result)) {
         throw new Error("invalid file.outlook result");
+      }
+      return result;
+    },
+    async fileUsage(): Promise<FileUsageResult> {
+      await ready;
+      const result = await call("file.usage", {});
+      if (!isFileUsageResult(result)) {
+        throw new Error("invalid file.usage result");
       }
       return result;
     },
