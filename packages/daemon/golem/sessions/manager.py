@@ -45,6 +45,7 @@ from golem.graphs.chat import ChatRuntime, Growth
 from golem.graphs.child import ChildLimits, child_thread
 from golem.graphs.context_view import ContextView, view
 from golem.graphs.instructions_prompt import INSTRUCTIONS_SECTION, instructions_text
+from golem.graphs.pictures import picture_tokens
 from golem.graphs.state import SCHEMA_VERSION, AgentState
 from golem.graphs.step_up import Consent, StepAsk, StepRequest, StepUp
 from golem.graphs.tools_node import CWD_KEY, HELPERS_ASK_SOURCE, ChildScope
@@ -1702,7 +1703,7 @@ class SessionManager:
                 raise ModelConfigError(NO_STRONGER)
         if session.route != "pinned":
             routed = await self._route(
-                session, text, room, local_only=local_only, replaces=replaces
+                session, text, room, local_only=local_only, replaces=replaces, fresh=sent
             )
         elif local_only:
             self._refuse_hosted(routed.profile)
@@ -3352,6 +3353,13 @@ class SessionManager:
             files=files,
         )
 
+    async def _pictures(self, session_id: str) -> int:
+        """How many pictures the session holds: the ones a call may send in picture form."""
+        store = self._runtime.files
+        if store is None:
+            return 0
+        return sum(1 for f in await store.list(session_id) if f.mime.startswith("image/"))
+
     async def _bind_files(self, session_id: str, ids: Sequence[str]) -> tuple[FileInfo, ...]:
         """Hold the files ``ids`` for the session, in the order named, and say what they are.
 
@@ -3479,7 +3487,13 @@ class SessionManager:
                 routed, local_only = await self._answered_helper(session, answer, local_only)
             else:
                 routed = await self._route(
-                    session, pending.text, room, answer, local_only, replaces=pending.replaces
+                    session,
+                    pending.text,
+                    room,
+                    answer,
+                    local_only,
+                    replaces=pending.replaces,
+                    fresh=pending.files,
                 )
             self._runtime.router.chat_model(routed.profile, local_only=local_only)
         except _NoLocalFit as exc:
@@ -3726,8 +3740,13 @@ class SessionManager:
         answer: ConsentAnswer | None = None,
         local_only: bool = False,
         replaces: str | None = None,
+        fresh: Sequence[FileInfo] = (),
     ) -> _Routed:
         """The profile this turn runs on, and why. Reads cached facts, never the network.
+
+        A session that holds pictures (``fresh`` are this turn's files, already bound) needs a
+        model that can see: ``has_image`` is set for the pick. When no allowed model can see, the
+        turn is picked again without it and runs in note form; it is never refused for that.
 
         ``replaces`` is the model whose answer the user asked to redo: the pick takes the
         tier above it, for this turn only, and raises ``NO_STRONGER`` when nothing may run.
@@ -3749,7 +3768,6 @@ class SessionManager:
         interactive = not session.origin.startswith("routine:")
         yes = answer in ("session", "once")
         everything = await self._facts_of(session, settings.ladder.model_dump().values())
-        candidates = ladder(settings.ladder, session.model_profile, everything)
         own = next((m for m in everything if session.model_profile in (m.profile, m.ref)), None)
         floor = None if local_only else session.step_floor
         if replaces is not None:
@@ -3757,17 +3775,10 @@ class SessionManager:
             if floor is None:
                 raise ModelConfigError(NO_STRONGER)
         used = await self._records.last_input(session.session_id)
-        prompt = None if used is None else used + len(text) // 4
+        base = None if used is None else used + len(text) // 4
+        pictures = await self._pictures(session.session_id)
+        new = [f for f in fresh if f.mime.startswith("image/")]
         reserve = router.context_settings().reply_reserve
-        traits = Traits(
-            prompt_tokens=prompt,
-            reply_reserve=reserve,
-            needs_tools=True,
-            local_only=local_only or session.route == "local",
-            paid_allowed=yes or (session.paid_ok and settings.paid != "always_ask"),
-            paid_room_usd=None if room is None or yes or (over_ask and interactive) else room.usd,
-            min_tier=floor,
-        )
         why_left = None
         if local_only:
             why_left = "this folder is local only"
@@ -3775,14 +3786,53 @@ class SessionManager:
             why_left = "you chose to stay local"
         elif settings.paid == "never" or not interactive:
             why_left = "paid models are turned off"
+
+        def plan(seeing: bool) -> tuple[Traits, list[ModelFacts], list[ModelFacts]]:
+            """The traits, the candidates and the pool of the pick. ``seeing``: the turn holds
+            pictures that go in as pictures, so the pick needs a model that can see."""
+            found = ladder(settings.ladder, session.model_profile, everything, has_image=seeing)
+            prompt = base
+            if seeing and new:
+                # The newest call has not seen these pictures. The largest rule among the models
+                # that see is used, so the fit check never under-counts.
+                kinds = {router.kind(m.profile) for m in found if m.vision} or {None}
+                added = sum(max(picture_tokens(k, f.width, f.height) for k in kinds) for f in new)
+                prompt = (prompt if prompt is not None else len(text) // 4) + added
+            traits = Traits(
+                prompt_tokens=prompt,
+                reply_reserve=reserve,
+                needs_tools=True,
+                has_image=seeing,
+                local_only=local_only or session.route == "local",
+                paid_allowed=yes or (session.paid_ok and settings.paid != "always_ask"),
+                paid_room_usd=None
+                if room is None or yes or (over_ask and interactive)
+                else room.usd,
+                min_tier=floor,
+            )
+            return traits, found, [m for m in found if m.tier == "local"]
+
+        traits, candidates, locals_ = plan(pictures > 0)
         pool = candidates
         held: list[Rejected] = []
         if why_left is not None:
-            pool = [m for m in candidates if m.tier == "local"]
+            pool = locals_
             held = [Rejected(m.ref, m.tier, why_left) for m in candidates if m.tier != "local"]
         choice = Choice(None, "fallback", "no model facts", ())
         if own is not None:
             choice = pick(session.route, own, pool, traits)
+            if choice.model is None and traits.has_image:
+                # No allowed model can see (none installed, a local-only folder, paid models off):
+                # the turn runs on the normal pick, and each picture goes in as a note.
+                traits, candidates, locals_ = plan(False)
+                pool = candidates
+                held = []
+                if why_left is not None:
+                    pool = locals_
+                    held = [
+                        Rejected(m.ref, m.tier, why_left) for m in candidates if m.tier != "local"
+                    ]
+                choice = pick(session.route, own, pool, traits)
         if held:
             choice = replace(choice, rejected=(*choice.rejected, *held))
         picked = choice.model
@@ -3802,9 +3852,10 @@ class SessionManager:
                     room,
                     choice,
                     text,
-                    prompt,
+                    traits.prompt_tokens,
                     why="You asked for a stronger model.",
                     replaces=replaces,
+                    pictures=pictures if traits.has_image else 0,
                 )
             return _Routed(picked.profile, choice, ask, replaces)
         if picked is not None:
@@ -3815,7 +3866,15 @@ class SessionManager:
             ask = None
             if not yes:
                 ask = self._question(
-                    session, picked.profile, picked.tier, picked.price, room, choice, text, prompt
+                    session,
+                    picked.profile,
+                    picked.tier,
+                    picked.price,
+                    room,
+                    choice,
+                    text,
+                    traits.prompt_tokens,
+                    pictures=pictures if traits.has_image else 0,
                 )
             return _Routed(picked.profile, choice, ask)
         tier = own.tier if own is not None else None
@@ -3845,8 +3904,9 @@ class SessionManager:
                 room,
                 choice,
                 text,
-                prompt,
+                traits.prompt_tokens,
                 fallback=True,
+                pictures=pictures if traits.has_image else 0,
             )
             return _Routed(session.model_profile, fallback, ask)
         return _Routed(session.model_profile, fallback)
@@ -3965,6 +4025,7 @@ class SessionManager:
         why: str | None = None,
         signal: str | None = None,
         replaces: str | None = None,
+        pictures: int = 0,
     ) -> Consent | None:
         """The question to ask before a turn runs on ``profile``, None when none is needed.
 
@@ -4005,6 +4066,9 @@ class SessionManager:
             )
         else:
             why = f"No local model can take this turn: {choice.detail}."
+        if pictures > 0:
+            noun = "picture" if pictures == 1 else "pictures"
+            why = f"{why} This turn sends {pictures} {noun} to it."
         if price is None and self._runtime.price_of is not None:
             price = self._runtime.price_of(profile)
         tokens = len(text) // 4 if prompt is None else prompt

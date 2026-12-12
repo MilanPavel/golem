@@ -195,10 +195,13 @@ def pick(
         return Choice(None, last, _nothing(last), tuple(rejected))
 
     winner = min(left, key=_key)
+    seen = " and can read pictures" if traits.has_image else ""
     consent = winner.tier != "local" and not traits.paid_allowed
     outranked = [m for m in unfit if _key(m) < _key(winner)]
     if privacy and winner.tier == "local":
-        return Choice(winner, "privacy", "this chat stays on this Mac", tuple(rejected), consent)
+        return Choice(
+            winner, "privacy", f"this chat stays on this Mac{seen}", tuple(rejected), consent
+        )
     if outranked:
         first = outranked[0]
         if first in weak:
@@ -207,10 +210,18 @@ def pick(
             detail = f"did not fit in {size_text(first.window)} on {first.ref}"
         else:
             detail = f"{first.ref} {rejected_why(rejected, first.ref)}"
-        return Choice(winner, "fit", detail, tuple(rejected), consent)
+        return Choice(
+            winner,
+            "fit",
+            detail + ("; it can read pictures" if traits.has_image else ""),
+            tuple(rejected),
+            consent,
+        )
     if budget:
-        return Choice(winner, "budget", "the budget is spent", tuple(rejected), consent)
-    return Choice(winner, "cheapest", "the cheapest model that fits", tuple(rejected), consent)
+        return Choice(winner, "budget", f"the budget is spent{seen}", tuple(rejected), consent)
+    return Choice(
+        winner, "cheapest", f"the cheapest model that fits{seen}", tuple(rejected), consent
+    )
 
 
 def rejected_why(rejected: Sequence[Rejected], ref: str) -> str:
@@ -226,19 +237,28 @@ def _nothing(reason: Reason) -> str:
 
 
 def tier_picks(
-    settings: LadderSettings, session_ref: str, all_facts: Sequence[ModelFacts]
+    settings: LadderSettings,
+    session_ref: str,
+    all_facts: Sequence[ModelFacts],
+    *,
+    has_image: bool = False,
 ) -> dict[Tier, ModelFacts | None]:
-    """The model for each tier: the one the ladder names, else the one golem would choose."""
+    """The model for each tier: the one the ladder names, else the one golem would choose.
+
+    With ``has_image`` the choice that golem makes (not a name in the settings) prefers a model
+    that can see, and takes one that cannot only when none can."""
     by_name = {facts.profile: facts for facts in all_facts}
     by_name.update({facts.ref: facts for facts in all_facts})
     session = by_name.get(session_ref)
 
     local = None if settings.local is None else by_name.get(settings.local)
     if settings.local is None:
-        if session is not None and session.tier == "local":
+        if session is not None and session.tier == "local" and (session.vision or not has_image):
             local = session
         else:
             ready = [f for f in all_facts if f.tier == "local" and f.ready]
+            if has_image and any(f.vision for f in ready):
+                ready = [f for f in ready if f.vision]
             local = max(ready, key=lambda f: (f.window or 0, f.ref), default=None)
 
     budget = None if settings.budget is None else by_name.get(settings.budget)
@@ -248,6 +268,8 @@ def tier_picks(
             for f in all_facts
             if f.tier == "budget" and f.ready and f.tools is True and f.blended is not None
         ]
+        if has_image and any(f.vision for f in cheap):
+            cheap = [f for f in cheap if f.vision]
         budget = min(cheap, key=lambda f: (f.blended or 0.0, f.ref), default=None)
 
     frontier = None if settings.frontier is None else by_name.get(settings.frontier)
@@ -257,14 +279,18 @@ def tier_picks(
 
 
 def ladder(
-    settings: LadderSettings, session_ref: str, all_facts: Sequence[ModelFacts]
+    settings: LadderSettings,
+    session_ref: str,
+    all_facts: Sequence[ModelFacts],
+    *,
+    has_image: bool = False,
 ) -> list[ModelFacts]:
     """The candidates for a session: one model per tier. Its own model joins only when its tier
     has no pick."""
     by_name = {facts.profile: facts for facts in all_facts}
     by_name.update({facts.ref: facts for facts in all_facts})
     session = by_name.get(session_ref)
-    picks = tier_picks(settings, session_ref, all_facts)
+    picks = tier_picks(settings, session_ref, all_facts, has_image=has_image)
     found: list[ModelFacts] = (
         [] if session is None or picks[session.tier] is not None else [session]
     )
