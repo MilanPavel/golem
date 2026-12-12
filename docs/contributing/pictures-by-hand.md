@@ -67,7 +67,7 @@ Expected:
 
 - The answer reads the screenshot, as in scenario A.
 - The footer of the answer starts with the model that ran it, `gemma3:12b`, and its reason ends with `can read pictures`. The trace's `Route` block says `Route: auto` with the same reason.
-- A next turn with no picture is not forced to the vision model.
+- Later turns of the same chat, even with no new picture, keep preferring a model that can see, because the chat holds a picture. A new chat does not.
 
 Checks:
 
@@ -86,8 +86,8 @@ Checks:
 
 Expected:
 
-- In scenario A, the model call has a section `Pictures and files in this call`, headed `1 picture or file · <N> tokens`, with a small picture of `files.png`, its name, `picture`, and `<N> tokens`.
-- In scenario B, the same row says `note` and a few tokens.
+- In scenario A, the model call has a section headed `1 picture or file`, then the tokens of the picture, such as `1 picture or file · 1.2K tokens`. Its row has a small picture of `files.png`, its name, the word `picture`, and a count such as `1,180 tokens`. The context panel says `Picture. Sent as a picture.` under the name.
+- In scenario B, the row says `note` and a few tokens, and the context panel says `Picture. Sent as a note: the model cannot see it.`
 - The context chip counts the picture: it is higher after the turn than the same chat without the picture.
 
 Checks:

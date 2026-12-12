@@ -99,7 +99,7 @@ You can put a picture in a message. Paste one into the message box, drop one on 
 - If a picture fails, its chip says `failed · ` and why, with a `Retry` button. Retry it or remove it, then send. Send is never greyed out; when something is wrong, it tells you what.
 - In the chat, your message shows its pictures. Press one to see it large.
 
-**Whether the model can see.** A model that can see gets the picture itself. A model that cannot gets a line in its place, `[A picture was sent: board.png. You cannot see pictures.]`, so it can tell you so instead of guessing. On route `auto`, golem prefers a model that can see when a turn has a picture, and the reason in the answer's footer ends with `can read pictures`. On `pinned`, the chat keeps its model, whether it can see or not.
+**Whether the model can see.** A model that can see gets the picture itself. A model that cannot gets a line in its place, `[A picture was sent: board.png. You cannot see pictures.]`, so it can tell you so instead of guessing. On route `auto`, golem prefers a model that can see once the chat holds a picture, for that turn and the later ones, and the reason in the answer's footer ends with `can read pictures`. On `pinned`, the chat keeps its model, whether it can see or not.
 
 **What a picture costs.** A picture takes room in the model's window, like text. The context chip counts it, and a model call in [the trace](#trace-a-session) lists each picture of the call, with the form the model got (`picture` or `note`) and the tokens it added.
 
