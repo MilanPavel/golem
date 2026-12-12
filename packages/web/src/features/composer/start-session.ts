@@ -20,7 +20,7 @@ export function useStartSession(folder: string | null, model: string | null = nu
   const [folderError, setFolderError] = useState<{ folder: string | null; message: string } | null>(null);
 
   const mutation = useMutation({
-    mutationFn: async ({ text, skill }: { text: string; skill?: { name: string; args: string } }) => {
+    mutationFn: async ({ text, skill, files }: { text: string; skill?: { name: string; args: string }; files?: readonly string[] }) => {
       setFolderError(null);
       let id = created.current?.folder === folder && created.current.model === model && created.current.branch === branchName ? created.current.id : null;
       if (id === null) {
@@ -34,7 +34,7 @@ export function useStartSession(folder: string | null, model: string | null = nu
         }
         created.current = { folder, model, branch: branchName, id };
       }
-      await actions.send(id, text, skill);
+      await actions.send(id, text, skill, files);
       created.current = null;
       // The pick was for this session. The next new one starts from the default again.
       chooseModel(null);
@@ -46,8 +46,8 @@ export function useStartSession(folder: string | null, model: string | null = nu
   const folderMessage = folderError !== null && folderError.folder === folder ? folderError.message : null;
   const failure = mutation.error;
   return {
-    send: (text: string, skill?: { name: string; args: string }) =>
-      mutation.mutateAsync(skill === undefined ? { text } : { text, skill }),
+    send: (text: string, skill?: { name: string; args: string }, files?: readonly string[]) =>
+      mutation.mutateAsync({ text, ...(skill === undefined ? {} : { skill }), ...(files === undefined ? {} : { files }) }),
     pending: mutation.isPending,
     folderError: folderMessage,
     error: failure && folderMessage === null ? sendErrorText(failure) : null,

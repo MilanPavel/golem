@@ -1,7 +1,8 @@
-import { OLLAMA_FAILED, RpcError, type ApprovalChoice, type ConfigGetResult, type ConfigRawGetResult, type ConfigRawResult, type FsListDirsResult, type GitBranchesResult, type GitInfoResult, type FsChooseFolderResult, type McpAddParams, type McpCallResult, type McpImportApplyParams, type McpImportApplyResult, type McpImportScanResult, type McpCatalogResult, type McpListResult, type McpLogsResult, type McpServerConfig, type McpServerDetail, type McpServerLog, type McpLoginDone, type McpTestProgress, type McpTestResult, type GolemClient, type RoutinePreviewCheck, type RuntimeName, type SetupStatusResult, type SkillListResult, type AgentsListResult, type AgentsSaveResult, type AgentsDeleteResult, type TraceGetResult, type TraceSpanResult, type ArtifactReadResult, type ChangesDiffResult, type ChangesDiffTarget, type ChangesListResult, type ChangesRevertResult, type ChangesRevertTarget, type ChangesCommitResult, type ChangesCommitInfoResult, type ChangesSuggestMessageResult, type ModelOptionsGetResult, type ModelOptionsSetResult, type SessionSetOptionsResult, type SkillCreateResult, type SkillReadResult, type SkillWriteResult, type AuthListResult, type FileListResult, type FileReadResult, type CostGetResult, type SessionCompactResult, type ConsentChoice, type RoutingGetResult, type RoutingSetParams, type RoutingSetResult, type NotificationsValues, type NotificationsSetParams, type NotificationsSetResult, type NotifyTestResult, type ChatSetParams, type ChatSetResult, type ChatValues, type ChatPromptResult, type ChatDraftResult, type ChatSuggestionsResult, type ChatSuggestionDismissResult, type AgentLimitsChange } from "@golem/client";
+import { OLLAMA_FAILED, RpcError, type ApprovalChoice, type ConfigGetResult, type ConfigRawGetResult, type ConfigRawResult, type FsListDirsResult, type GitBranchesResult, type GitInfoResult, type FsChooseFolderResult, type McpAddParams, type McpCallResult, type McpImportApplyParams, type McpImportApplyResult, type McpImportScanResult, type McpCatalogResult, type McpListResult, type McpLogsResult, type McpServerConfig, type McpServerDetail, type McpServerLog, type McpLoginDone, type McpTestProgress, type McpTestResult, type GolemClient, type SendOptions, type RoutinePreviewCheck, type RuntimeName, type SetupStatusResult, type SkillListResult, type AgentsListResult, type AgentsSaveResult, type AgentsDeleteResult, type TraceGetResult, type TraceSpanResult, type ArtifactReadResult, type ChangesDiffResult, type ChangesDiffTarget, type ChangesListResult, type ChangesRevertResult, type ChangesRevertTarget, type ChangesCommitResult, type ChangesCommitInfoResult, type ChangesSuggestMessageResult, type ModelOptionsGetResult, type ModelOptionsSetResult, type SessionSetOptionsResult, type SkillCreateResult, type SkillReadResult, type SkillWriteResult, type AuthListResult, type FileListResult, type FileReadResult, type CostGetResult, type SessionCompactResult, type ConsentChoice, type RoutingGetResult, type RoutingSetParams, type RoutingSetResult, type NotificationsValues, type NotificationsSetParams, type NotificationsSetResult, type NotifyTestResult, type ChatSetParams, type ChatSetResult, type ChatValues, type ChatPromptResult, type ChatDraftResult, type ChatSuggestionsResult, type ChatSuggestionDismissResult, type AgentLimitsChange } from "@golem/client";
 import { changeToolFilter, installEventOf, type InstallEvent, type PermissionMode, type CompactAction, type RouteMode, type UseHelpersValue } from "@golem/view";
 import type { QueryClient } from "@tanstack/react-query";
 import { createDrafts, type Drafts } from "./drafts.ts";
+import { createAttachments, type Attachments } from "./attachments.ts";
 import { createNotes, type Notes } from "./notes.ts";
 import { createConnectionStore, type ConnectionStore } from "./connection.ts";
 import { createAppInstall, type AppInstallStore } from "./app-install.ts";
@@ -143,6 +144,7 @@ export type PageClient = Pick<
   | "watchSessions"
   | "createSession"
   | "sendMessage"
+  | "uploadFile"
   | "continueClaude"
   | "renameSession"
   | "forkSession"
@@ -286,7 +288,7 @@ export type PageActions = {
   /** Sets whether a scope's memories may go to a paid model. The list, which carries the settings, is read again. */
   setMemoryPrivacy(scope: MemoryScope, privacy: MemoryPrivacy): Promise<void>;
   /** Sends a message. With `skill`, the daemon fills the skill's body in from `args`. */
-  send(sessionId: string, text: string, skill?: { name: string; args: string }): Promise<void>;
+  send(sessionId: string, text: string, skill?: { name: string; args: string }, files?: readonly string[]): Promise<void>;
   /** Sends `text` again as a new turn on the tier above the last answer. Rejects with the daemon's reason. */
   sendStronger(sessionId: string, text: string): Promise<void>;
   /** Continues a Claude Code session in Claude Code or as a golem chat. Resolves with the session to follow. Rejects with the daemon's reason. */
@@ -729,6 +731,7 @@ export type Page = {
   sessionList: SessionList;
   newSession: NewSessionStore;
   drafts: Drafts;
+  attachments: Attachments;
   notes: Notes;
   pulls: Pulls;
   /** The pairing of a phone this page opened, if any. */
@@ -759,6 +762,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
   const sessionList = createSessionList(client);
   const newSession = createNewSession();
   const drafts = createDrafts();
+  const attachments = createAttachments(client, drafts);
   const notes = createNotes();
   const queryClient = createQueryClient();
   const pulls = createPulls(client, Date.now, () => {
@@ -788,6 +792,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
     sessionList,
     newSession,
     drafts,
+    attachments,
     notes,
     pulls,
     pairing,
@@ -891,9 +896,12 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
         const created = await client.createSession(Object.keys(options).length === 0 ? undefined : options);
         return created.session_id;
       },
-      async send(sessionId, text, skill) {
-        if (skill === undefined) await client.sendMessage(sessionId, text);
-        else await client.sendMessage(sessionId, text, { skill });
+      async send(sessionId, text, skill, files) {
+        const options: SendOptions = {};
+        if (skill !== undefined) options.skill = skill;
+        if (files !== undefined && files.length > 0) options.files = [...files];
+        if (Object.keys(options).length === 0) await client.sendMessage(sessionId, text);
+        else await client.sendMessage(sessionId, text, options);
       },
       async continueClaude(sessionId, text, via, modelProfile) {
         return (await client.continueClaude(sessionId, text, via, modelProfile)).session_id;

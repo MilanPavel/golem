@@ -2,7 +2,7 @@ import { golemState, loadingLine, waitText, withNotes, type PermissionMode, type
 import { useMutation } from "@tanstack/react-query";
 import { useConnection } from "../../store/connection-context.tsx";
 import { actionErrorText, sendErrorText } from "../../store/errors.ts";
-import { useDraft, useDraftPastes, useNotes, usePageActions, useSession } from "../../store/page-context.tsx";
+import { useAttachments, useDraft, useDraftPastes, useNotes, usePageActions, useSession } from "../../store/page-context.tsx";
 import type { SessionView } from "../../store/session-store.ts";
 import { PendingDock } from "./pending-dock.tsx";
 import { DockedChecksQuestion } from "./checks-question.tsx";
@@ -63,31 +63,32 @@ export function SessionDock({ sessionId }: { sessionId: string }) {
   const actions = usePageActions();
   const [text, setText] = useDraft(sessionId);
   const [pastes, setPastes] = useDraftPastes(sessionId);
+  const attach = useAttachments(sessionId);
 
   const cwd = useSession(sessionId, selectCwd);
   const active = useSession(sessionId, selectActiveSkills);
 
   const send = useMutation({
-    mutationFn: ({ text: message, skill }: { text: string; skill?: { name: string; args: string } }) =>
-      actions.send(sessionId, message, skill),
+    mutationFn: ({ text: message, skill, files }: { text: string; skill?: { name: string; args: string }; files?: readonly string[] }) =>
+      actions.send(sessionId, message, skill, files),
   });
   const mentions = useMentions(text.includes("@"));
   const commands = useCommands({
     session: { id: sessionId, active },
     cwd,
     typing: text.startsWith("/"),
-    send: (message, skill) => send.mutateAsync(skill === undefined ? { text: message } : { text: message, skill }),
+    send: (message, skill, files) => send.mutateAsync({ text: message, ...(skill === undefined ? {} : { skill }), ...(files === undefined ? {} : { files }) }),
   });
   const notes = useNotes(sessionId);
   const hasNotes = notes.state.notes.length > 0;
   // A slash command runs as typed; any other text goes out behind the notes. They are dropped only once the send worked.
-  const sendWithNotes = async (raw: string) => {
+  const sendWithNotes = async (raw: string, files?: readonly string[]) => {
     const typed = raw.trimStart();
     if (!hasNotes || (typed.startsWith("/") && !typed.startsWith("//"))) {
-      return commands.run(raw);
+      return commands.run(raw, files);
     }
     const sent = notes.state.notes.map((note) => note.id);
-    const result = await commands.run(withNotes(notes.state, raw));
+    const result = await commands.run(withNotes(notes.state, raw), files);
     if (result === "sent") notes.drop(sent);
     return result;
   };
@@ -153,6 +154,7 @@ export function SessionDock({ sessionId }: { sessionId: string }) {
             pastes={pastes}
             onPastesChange={setPastes}
             history={browserHistory}
+            attach={attach}
             onSend={sendWithNotes}
             sendLabel={hasNotes ? "Send with notes" : "Send"}
             allowEmpty={hasNotes}

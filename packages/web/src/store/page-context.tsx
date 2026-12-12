@@ -14,7 +14,7 @@ import { KEYS_KEY } from "./keys.ts";
 import type { FsListDirsResult, GitInfoResult } from "./dirs.ts";
 import type { GitBranchesResult } from "@golem/client";
 import { MODEL_LIST_ALL_KEY, MODEL_LIST_KEY, SETUP_STATUS_KEY, type ModelListResult } from "./models.ts";
-import { NEW_DRAFT_KEY } from "./drafts.ts";
+import { NEW_DRAFT_KEY, type DraftFile } from "./drafts.ts";
 import type { Page, PageActions } from "./page.ts";
 import type { AppInstallSnapshot } from "./app-install.ts";
 import type { PageHostSnapshot } from "./page-host.ts";
@@ -226,6 +226,36 @@ export function useDraftPastes(key: string): [Pastes, (pastes: Pastes) => void] 
   const pastes = useSyncExternalStore(drafts.subscribe, () => drafts.get(key).pastes);
   const set = useCallback((next: Pastes) => drafts.setPastes(key, next), [drafts, key]);
   return [pastes, set];
+}
+
+/** The pictures of a draft, and what changes them. */
+export type DraftAttachments = {
+  files: readonly DraftFile[];
+  add: (files: readonly File[]) => void;
+  retry: (id: string) => void;
+  remove: (id: string) => void;
+  detach: (ids: readonly string[]) => void;
+  restore: (files: readonly DraftFile[]) => void;
+  release: (files: readonly DraftFile[]) => void;
+  settled: () => Promise<readonly DraftFile[]>;
+};
+
+export function useAttachments(key: string): DraftAttachments {
+  const { drafts, attachments } = usePage();
+  const files = useSyncExternalStore(drafts.subscribe, () => drafts.get(key).files);
+  return useMemo(
+    () => ({
+      files,
+      add: (picked) => attachments.add(key, picked),
+      retry: (id) => attachments.retry(key, id),
+      remove: (id) => attachments.remove(key, id),
+      detach: (ids) => attachments.detach(key, ids),
+      restore: (back) => attachments.restore(key, back),
+      release: (sent) => attachments.release(sent),
+      settled: () => attachments.settled(key),
+    }),
+    [attachments, files, key],
+  );
 }
 
 /** A session's review notes, and what changes them. */
