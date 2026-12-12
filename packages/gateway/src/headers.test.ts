@@ -6,7 +6,7 @@ import { CONTENT_SECURITY_POLICY, withSecurityHeaders } from "./core.ts";
 test("the policy is the one in ADR-028", () => {
   assert.equal(
     CONTENT_SECURITY_POLICY,
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   );
 });
 

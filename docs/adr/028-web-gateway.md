@@ -135,7 +135,7 @@ The daemon reads JSON lines and splits on `\n` ([ADR-003](003-protocol.md)). A b
 
 | Header | Value | Why |
 |---|---|---|
-| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` | No script from anywhere else and no inline script. `'unsafe-inline'` for styles only, because Radix's scroll lock injects a `<style>`. `connect-src 'self'` covers the WebSocket in current browsers |
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` | No script from anywhere else and no inline script. `'unsafe-inline'` for styles only, because Radix's scroll lock injects a `<style>`. `connect-src 'self'` covers the WebSocket in current browsers. `blob:` is allowed for images only: the page builds those URLs itself from bytes the daemon sniffed as a picture, and SVG is never drawn. It is in neither `script-src`, `default-src` nor `connect-src`. The desktop app's own policy (`tauri.conf.json`) allows the same |
 | `X-Content-Type-Options` | `nosniff` | |
 | `Referrer-Policy` | `no-referrer` | |
 | `Cache-Control` | `no-cache` on `index.html`, `public, max-age=31536000, immutable` on hashed assets | After `brew upgrade`, the next load is the new page |
