@@ -3,6 +3,7 @@ export { closeHelper, closeHelperNotOf, closeHelperOf, openHelper, useHelperOpen
 export { ChecksStrip } from "./checks-strip.tsx";
 export { EditCard, EditCards, isEditCard } from "./edit-card.tsx";
 export { DETAIL_KEY, detailStore, readDetail, setDetail, useDetail } from "./detail.ts";
+export { FileThumb } from "./message-files.tsx";
 export { Markdown } from "./markdown-view.tsx";
 export { readThinkingMode, setThinkingMode, thinkingModeStore, THINKING_KEY, THINKING_MODES, useThinkingMode, type ThinkingMode } from "./thinking-shown.ts";
 export {

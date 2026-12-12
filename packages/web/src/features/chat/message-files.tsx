@@ -51,7 +51,7 @@ function FileLine({ file, note }: { file: MessageFile; note: string | null }) {
 }
 
 /** Holds the picture while `shown`, and lets go of it when the row goes away. */
-function usePicture(file: MessageFile, fetchFile: Fetch | null, shown: boolean): PictureState {
+function usePicture(file: Pick<MessageFile, "id" | "mime">,fetchFile: Fetch | null, shown: boolean): PictureState {
   const store = useMemo(() => {
     // At most one hold, while subscribed.
     const holds = new Map<"now", PictureHold>();
@@ -93,6 +93,21 @@ function useSeen(): [React.RefObject<HTMLDivElement | null>, boolean] {
     };
   }, [seen]);
   return [ref, seen];
+}
+
+/**
+ * A very small picture of a file, for a list row. Draws nothing for a file the page does not draw, one
+ * that is gone or not loaded yet, so the row reads the same by its name alone.
+ */
+export function FileThumb({ file }: { file: Pick<MessageFile, "id" | "mime" | "name"> }) {
+  const fetchFile = usePageActionsOrNull()?.fetchFile ?? null;
+  const [ref, seen] = useSeen();
+  const state = usePicture(file, fetchFile, seen && isDrawable(file.mime));
+  return (
+    <div ref={ref} className="size-8 shrink-0 overflow-hidden rounded-sm border border-line bg-sunken">
+      {state.kind === "ready" ? <img src={state.url} alt="" className="size-full object-cover" /> : null}
+    </div>
+  );
 }
 
 function Picture({ file, fetchFile }: { file: MessageFile; fetchFile: Fetch | null }) {

@@ -12,8 +12,10 @@ import {
   formatTokens,
   windowUnknownHint,
   type ContextKey,
+  type InputRow,
   type TraceContext,
 } from "@golem/view";
+import { Fragment } from "react";
 
 /** The class that fills each part of the bar and its swatch. */
 export const PART_COLOR: Record<ContextKey, string> = {
@@ -29,7 +31,7 @@ export const PART_COLOR: Record<ContextKey, string> = {
 const HATCH = { background: "repeating-linear-gradient(135deg, var(--color-line-strong) 0 2px, transparent 2px 4px)" };
 
 /** How full a model call's context window was, and what filled it. */
-export function ContextMeter({ context, provider }: { context: TraceContext; provider: string | null }) {
+export function ContextMeter({ context, provider, inputs = [] }: { context: TraceContext; provider: string | null; inputs?: readonly InputRow[] }) {
   const used = contextUsed(context);
   const size = context.window ?? null;
   const total = Math.max(size ?? 0, used);
@@ -77,12 +79,24 @@ export function ContextMeter({ context, provider }: { context: TraceContext; pro
       )}
       <ul aria-label="What fills the context" className="flex max-w-sm flex-col gap-0.5 text-meta">
         {parts.map((part) => (
-          <li key={part.key} className="flex items-center gap-2">
-            <span aria-hidden="true" className={`size-2 shrink-0 rounded-xs ${PART_COLOR[part.key]}`} />
-            <span className="text-muted">{CONTEXT_LABELS[part.key]}</span>
-            {part.key === "tools" ? <span className="text-faint"> · {(part.items ?? []).length} tools</span> : null}
-            <span className="ml-auto text-ink tabular-nums">{formatTokens(part.tokens)}</span>
-          </li>
+          <Fragment key={part.key}>
+            <li className="flex items-center gap-2">
+              <span aria-hidden="true" className={`size-2 shrink-0 rounded-xs ${PART_COLOR[part.key]}`} />
+              <span className="text-muted">{CONTEXT_LABELS[part.key]}</span>
+              {part.key === "tools" ? <span className="text-faint"> · {(part.items ?? []).length} tools</span> : null}
+              <span className="ml-auto text-ink tabular-nums">{formatTokens(part.tokens)}</span>
+            </li>
+            {part.key === "user"
+              ? inputs.map((input, index) => (
+                  <li key={`${input.file}:${index}`} data-part="picture" className="flex flex-wrap items-baseline gap-x-2 pl-4">
+                    <span aria-hidden="true" className={`size-2 shrink-0 self-center rounded-xs ${PART_COLOR.user}`} />
+                    <span className="min-w-0 truncate text-muted">{input.name}</span>
+                    <span className="ml-auto text-ink tabular-nums">{input.tokens === null ? "" : input.tokens.toLocaleString("en-US")}</span>
+                    <span className="w-full pl-4 text-xs text-faint">{input.detail}</span>
+                  </li>
+                ))
+              : null}
+          </Fragment>
         ))}
         {size === null ? null : (
           <li className="flex items-center gap-2">

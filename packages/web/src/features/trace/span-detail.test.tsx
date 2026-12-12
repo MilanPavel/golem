@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { expect, test } from "vitest";
-import type { TraceSpanResult } from "../../store/trace.ts";
+import type { TraceModelSpan, TraceSpanResult } from "../../store/trace.ts";
 import { APPROVAL_DETAIL, CLEARED_DETAIL, CUT_LIKELY_DETAIL, CUT_MIDDLE_DETAIL, CUT_NO_DETAIL, CUT_YES_DETAIL, FULL_DETAIL, MODEL_DETAIL, NO_PROMPT_DETAIL, NUM_CTX_DETAIL, OLD_DETAIL, SECTIONS_DETAIL, TOOL_DETAIL, UNKNOWN_WINDOW_DETAIL } from "./sample.ts";
 import { SpanDetail } from "./span-detail.tsx";
 import { copyText, jsonOf, metadataRows, modelLine, promptSections, sectionLabel, tabsOf, toolGroups } from "./span-text.ts";
@@ -379,4 +379,60 @@ test("a cut prompt in a planned window says it should not happen", () => {
   const planned = { ...CUT_YES_DETAIL, context: { ...CUT_YES_DETAIL.context!, window_planned: true } };
   show(planned);
   expect(screen.getByRole("note").textContent).toBe("The model server cut this prompt. That should not happen: please report it.");
+});
+
+const FILES = new Map([
+  ["f1", { id: "f1", name: "whiteboard.jpg", mime: "image/jpeg", size: 290_000, width: 1568, height: 1176 }],
+  ["f2", { id: "f2", name: "Screenshot 14.02.png", mime: "image/png", size: 312_000, width: 1568, height: 980 }],
+  ["f3", { id: "f3", name: "invoice-0412.pdf", mime: "application/pdf", size: 88_000 }],
+]);
+
+function withInputs(inputs: NonNullable<TraceModelSpan["inputs"]>): TraceSpanResult {
+  return { ...MODEL_DETAIL, span: { ...MODEL_DETAIL.span, inputs } as TraceSpanResult["span"] };
+}
+
+test("one picture: the context panel lists it with its tokens, and the trace row names its form", () => {
+  render(<SpanDetail result={withInputs([{ file: "f2", form: "picture", tokens: 1180 }])} sessionId="s_1" files={FILES} />);
+  const panel = within(screen.getByRole("list", { name: "What fills the context" }));
+  const row = panel.getByText("Screenshot 14.02.png").closest("li") as HTMLElement;
+  expect(row.textContent).toContain("1,180");
+  expect(row.textContent).toContain("Picture. Sent as a picture.");
+  // It sits right under "Your messages".
+  const labels = panel.getAllByRole("listitem").map((item) => item.textContent ?? "");
+  expect(labels.findIndex((text) => text.includes("Screenshot 14.02.png"))).toBe(labels.findIndex((text) => text.startsWith("Your messages")) + 1);
+  const section = within(screen.getByRole("region", { name: "Pictures and files in this call" }));
+  expect(section.getByText("1 picture or file · 1.2K tokens")).toBeTruthy();
+  expect(section.getByText("picture")).toBeTruthy();
+  expect(section.getByText("1,180 tokens")).toBeTruthy();
+});
+
+test("three files: each form and its tokens, and the heading adds them up", () => {
+  render(
+    <SpanDetail
+      result={withInputs([
+        { file: "f1", form: "description", tokens: 96, by: "gemma3:12b" },
+        { file: "f2", form: "picture", tokens: 1180 },
+        { file: "f3", form: "text", tokens: 300 },
+      ])}
+      sessionId="s_1"
+      files={FILES}
+    />,
+  );
+  const section = within(screen.getByRole("region", { name: "Pictures and files in this call" }));
+  expect(section.getByText("3 pictures and files · 1.6K tokens")).toBeTruthy();
+  const rows = section.getAllByRole("listitem").map((row) => row.textContent);
+  expect(rows).toEqual(["whiteboard.jpgdescription by gemma3:12b96 tokens", "Screenshot 14.02.pngpicture1,180 tokens", "invoice-0412.pdftext300 tokens"]);
+  expect(screen.getByText("Picture. Sent as a description by gemma3:12b.")).toBeTruthy();
+});
+
+test("a call with no files has no picture rows and no section", () => {
+  show(MODEL_DETAIL);
+  expect(screen.queryByRole("region", { name: "Pictures and files in this call" })).toBeNull();
+  expect(document.querySelector("[data-part='picture']")).toBeNull();
+});
+
+test("a file no message names still shows, under a plain word", () => {
+  render(<SpanDetail result={withInputs([{ file: "gone", form: "note", tokens: 20 }])} sessionId="s_1" />);
+  expect(screen.getAllByText("A picture or file").length).toBe(2);
+  expect(screen.getByText("Picture. Sent as a note: the model cannot see it.")).toBeTruthy();
 });

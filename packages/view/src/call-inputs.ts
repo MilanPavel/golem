@@ -1,0 +1,105 @@
+import type { TraceMessage, TraceModelSpan } from "@golem/client";
+
+import { CHARS_PER_TOKEN, formatTokens } from "./context.ts";
+
+/** What one file became in a model call, as the daemon records it. */
+export type CallInputLike = NonNullable<TraceModelSpan["inputs"]>[number];
+
+/** One picture or file of a model call, ready to draw. `tokens` is null when the call did not record it. */
+export type InputRow = {
+  file: string;
+  /** The file's name, or a plain word when no message of the session names it. */
+  name: string;
+  form: CallInputLike["form"] | null;
+  by: string | null;
+  tokens: number | null;
+  /** `Picture. Sent as a picture.`, the line the context panel shows under the name. */
+  detail: string;
+  /** `1,180 tokens`, or an empty string when there is no count. */
+  tokensText: string;
+};
+
+const FALLBACK_NAME = "A picture or file";
+
+/** The line under a file's name: what it is and what the model got. */
+export function inputDetail(form: CallInputLike["form"] | null, by: string | null): string {
+  switch (form) {
+    case "picture":
+      return "Picture. Sent as a picture.";
+    case "description":
+      return by === null ? "Picture. Sent as a description." : `Picture. Sent as a description by ${by}.`;
+    case "text":
+      return "File. Sent as text.";
+    case "note":
+      return "Picture. Sent as a note: the model cannot see it.";
+    case null:
+      return "Size estimated.";
+  }
+}
+
+/** `1,180 tokens`, `1 token`. */
+export function inputTokensText(tokens: number): string {
+  return `${tokens.toLocaleString("en-US")} ${tokens === 1 ? "token" : "tokens"}`;
+}
+
+/** The short word the trace row shows after the name: `picture`, `description by gemma3:12b`, `text`, `note`. */
+export function inputFormText(form: CallInputLike["form"] | null, by: string | null): string {
+  if (form === null) return "estimated";
+  return form === "description" && by !== null ? `description by ${by}` : form;
+}
+
+/**
+ * The pictures and files of one model call, in the order the call got them.
+ *
+ * With the call's own `inputs` each row has the form the model got and the tokens that form added.
+ * Without them (a call that has not ended, or one from an older log) the files of the messages sent
+ * are listed instead, with a share of each message's picture size, and no form.
+ */
+export function inputRows(
+  inputs: readonly CallInputLike[] | null | undefined,
+  messages: readonly Pick<TraceMessage, "files" | "picture_chars">[],
+  names: ReadonlyMap<string, string>,
+): InputRow[] {
+  const nameOf = (id: string): string => names.get(id) ?? FALLBACK_NAME;
+  if (inputs !== undefined && inputs !== null && inputs.length > 0) {
+    return inputs.map((input) => {
+      const by = input.by ?? null;
+      return {
+        file: input.file,
+        name: nameOf(input.file),
+        form: input.form,
+        by,
+        tokens: input.tokens,
+        detail: inputDetail(input.form, by),
+        tokensText: inputTokensText(input.tokens),
+      };
+    });
+  }
+  return messages.flatMap((message) => {
+    const files = message.files ?? [];
+    if (files.length === 0) return [];
+    const each = Math.round((message.picture_chars ?? 0) / files.length / CHARS_PER_TOKEN);
+    return files.map((file) => ({
+      file,
+      name: nameOf(file),
+      form: null,
+      by: null,
+      tokens: each > 0 ? each : null,
+      detail: inputDetail(null, null),
+      tokensText: each > 0 ? `about ${inputTokensText(each)}` : "",
+    }));
+  });
+}
+
+/** The tokens the pictures and files of a call add, or null when none is listed or none has a count. */
+export function inputsTotal(rows: readonly InputRow[]): number | null {
+  const counted = rows.filter((row) => row.tokens !== null);
+  return counted.length === 0 ? null : counted.reduce((sum, row) => sum + (row.tokens ?? 0), 0);
+}
+
+/** `3 pictures and files · 2.4K tokens`, the heading of the list. */
+export function inputsHeading(rows: readonly InputRow[]): string {
+  const total = inputsTotal(rows);
+  const count = rows.length === 1 ? "1 picture or file" : `${rows.length} pictures and files`;
+  return total === null ? count : `${count} · ${formatTokens(total)} tokens`;
+}
