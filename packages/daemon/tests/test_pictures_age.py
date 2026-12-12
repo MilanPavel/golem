@@ -14,9 +14,11 @@ import pytest
 from fakes import ToolCallingChatModel
 from langchain_core.messages import BaseMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
+from test_context_summary import _Summing
 from test_files import png
 
 from golem.config import ContextSettings
+from golem.graphs.adapter import message_text
 from golem.graphs.aging import age_pictures, newest_user_message
 from golem.graphs.chat import ChatRuntime, open_chat
 from golem.graphs.estimate import TokenRatios
@@ -27,8 +29,10 @@ from golem.graphs.pictures import (
     picture_tokens,
     user_message,
 )
+from golem.graphs.summarise import Summariser
 from golem.models.router import ModelRouter
 from golem.models.window import ContextWindow
+from golem.sessions.usage import Usage
 from golem.store.database import Database
 from golem.store.files import FileStore
 from golem.tools.registry import ToolRegistry
@@ -195,14 +199,20 @@ async def store(database: Database, tmp_path: Path) -> FileStore:
 
 
 def _runtime(
-    model: ToolCallingChatModel, store: FileStore, reader: _Reader | None, window: int = 8192
+    model: ToolCallingChatModel,
+    store: FileStore,
+    reader: _Reader | None,
+    window: int = 8192,
+    database: Database | None = None,
 ) -> ChatRuntime:
+    router = ModelRouter(model=model)
     runtime = open_chat(
-        ModelRouter(model=model),
+        router,
         InMemorySaver(),
         tools=ToolRegistry([]),
         window_of=lambda _profile, _overrides: ContextWindow(window=window),
-        context=ContextSettings(reply_reserve=1000),
+        context=ContextSettings(reply_reserve=1000, keep_turns=1),
+        summariser=None if database is None else Summariser(router, usage=Usage(database)),
     )
     runtime.files = store
     runtime.vision_of = lambda _profile: SEES[0]
@@ -297,3 +307,98 @@ async def test_a_model_that_cannot_see_is_not_aged(store: FileStore) -> None:
         forms = _forms(await _turn(runtime, n, await _kept(store, f"p{n}.png"), sees=False))
         assert set(forms.values()) == {"description"}
     assert len(set(reader.calls)) == 3
+
+
+# Aging and the summary in one call.
+
+
+class _Measured(_Summing):
+    """A model that answers summaries, and reports the input tokens a provider would: the text
+    by a quarter of its characters, each picture by its own size."""
+
+    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:
+        result = super()._generate(messages, *args, **kwargs)
+        message = result.generations[0].message
+        usage = getattr(message, "usage_metadata", None)
+        if usage and usage["input_tokens"] == 30:
+            return result  # a summary
+        images = sum(
+            1
+            for m in messages
+            if isinstance(m.content, list)
+            for b in m.content
+            if isinstance(b, dict) and cast(dict[str, Any], b).get("type") == "image"
+        )
+        chars = sum(len(message_text(m)) for m in messages)
+        tokens = chars // 4 + images * FULL
+        message.usage_metadata = {
+            "input_tokens": tokens,
+            "output_tokens": 1,
+            "total_tokens": tokens + 1,
+        }
+        return result
+
+
+def _changed(items: list[dict[str, Any]], action: str) -> list[dict[str, Any]]:
+    return [i for i in items if i["golem"] == "context.changed" and i["action"] == action]
+
+
+async def _pictured_turns(
+    store: FileStore, database: Database, turns: int, filler: int = 0, window: int = 8192
+) -> tuple[_Measured, ChatRuntime, list[FileInfo], list[list[dict[str, Any]]]]:
+    model = _Measured(replies=[f"answer {n} " + "v" * filler for n in range(turns)])
+    runtime = _runtime(model, store, _Reader("A sofa"), window, database)
+    infos: list[FileInfo] = []
+    done: list[list[dict[str, Any]]] = []
+    for n in range(turns):
+        infos.append(await _kept(store, f"p{n}.png"))
+        done.append(await _turn(runtime, n, infos[n]))
+    return model, runtime, infos, done
+
+
+async def test_aging_alone_that_gets_under_the_line_makes_no_summary(
+    store: FileStore, database: Database
+) -> None:
+    model, runtime, infos, done = await _pictured_turns(store, database, 3)
+
+    # Turn 3 is over the line with every picture in full, and one aged picture is enough.
+    assert _forms(done[2])[infos[0].id] == "description"
+    for items in done:
+        assert not _changed(items, "summarised") and not _changed(items, "cleared")
+    assert model.asked == []
+    # The checkpoint still holds the file ids of the aged message, and not its words.
+    values = await runtime.values(SESSION)
+    stored = [
+        m for m in cast("list[BaseMessage]", values["messages"]) if isinstance(m, HumanMessage)
+    ]
+    assert stored[0].additional_kwargs["files"] == [infos[0].id]
+    assert "aged_files" not in stored[0].additional_kwargs
+    assert "A sofa" not in message_text(stored[0])
+
+
+async def test_the_next_call_keeps_the_same_pictures_aged_and_still_no_summary(
+    store: FileStore, database: Database
+) -> None:
+    model, _, infos, done = await _pictured_turns(store, database, 4)
+
+    # The last reply of turn 4 was measured on the aged prompt of turn 3.
+    assert _forms(done[3])[infos[0].id] == "description"
+    assert _forms(done[3])[infos[3].id] == "picture"
+    assert all(not _changed(items, "summarised") for items in done)
+    assert model.asked == []
+
+
+async def test_when_aging_is_not_enough_the_summary_runs_after_it(
+    store: FileStore, database: Database
+) -> None:
+    # Long answers: the text alone passes the line once the old pictures are words.
+    model, _, infos, done = await _pictured_turns(store, database, 8, filler=2600)
+
+    summed = [i for i, items in enumerate(done) if _changed(items, "summarised")]
+    assert summed and model.asked
+    aged = [
+        i for i, items in enumerate(done) if any(f != "picture" for f in _forms(items).values())
+    ]
+    assert aged and aged[0] <= summed[0]
+    # The newest picture is still a picture in the call that summarised.
+    assert _forms(done[summed[0]])[infos[summed[0]].id] == "picture"
