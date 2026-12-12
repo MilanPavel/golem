@@ -625,4 +625,17 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         " PRIMARY KEY (file_id, session_id))",
         "CREATE INDEX file_sessions_session ON file_sessions (session_id)",
     ),
+    (
+        # Readings (step 27.9): the form of a file a model that cannot see takes, written once by
+        # the reader role and kept. ``kind`` is ``description``; ``model`` is the ref of the model
+        # that wrote ``text``. A reading goes with its file.
+        "CREATE TABLE readings ("
+        " file_id TEXT NOT NULL,"
+        " kind TEXT NOT NULL,"
+        " model TEXT NOT NULL,"
+        " text TEXT NOT NULL,"
+        " tokens INTEGER NOT NULL,"
+        " created_at TEXT NOT NULL,"
+        " PRIMARY KEY (file_id, kind))",
+    ),
 )

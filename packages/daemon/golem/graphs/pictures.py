@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import base64
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from math import ceil
 from typing import Literal, cast
@@ -22,6 +22,7 @@ from typing import Literal, cast
 from langchain_core.messages import BaseMessage, HumanMessage
 
 from golem.store.files import FileError, FileStore
+from golem.tools.untrusted import READING_NOTE, wrap
 
 log = logging.getLogger("golem.pictures")
 
@@ -55,6 +56,24 @@ class Input:
     form: Form
     tokens: int
     by: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    """What a reader wrote about a picture: the text, the ref of the model, the token estimate."""
+
+    text: str
+    model: str
+    tokens: int
+
+
+Describe = Callable[[FileRef], Awaitable[Reading | None]]
+"""Gives the description of a picture, or None when there is no reader: the note stays."""
+
+
+def description_line(name: str, text: str) -> str:
+    """A description as the model gets it: untrusted text, marked as one."""
+    return wrap(text, tag="picture_description", note=READING_NOTE, file=name)
 
 
 def note_line(name: str) -> str:
@@ -174,6 +193,7 @@ async def hydrate(
     *,
     vision: bool,
     kind: str | None,
+    describe: Describe | None = None,
 ) -> tuple[list[BaseMessage], list[Input]]:
     """``messages`` as the model takes them, and what each file became.
 
@@ -181,6 +201,9 @@ async def hydrate(
     block and a picture block per file, else the text and one note per picture. A message with no
     files, and the stored list, are untouched. A picture whose bytes cannot be read becomes a
     note that says so.
+
+    A model that cannot see gets the description ``describe`` gives (form ``description``, by the
+    reader), else the note.
     """
     sent: list[BaseMessage] = []
     inputs: list[Input] = []
@@ -204,6 +227,16 @@ async def hydrate(
                 )
                 inputs.append(Input(ref.id, "picture", picture_tokens(kind, ref.width, ref.height)))
                 continue
+            if not vision and describe is not None:
+                read = await describe(ref)
+                if read is not None:
+                    line = description_line(ref.name, read.text)
+                    blocks.append({"type": "text", "text": line})
+                    lines.append(line)
+                    inputs.append(
+                        Input(ref.id, "description", ceil(len(line) / CHARS_PER_TOKEN), read.model)
+                    )
+                    continue
             line = gone_line(ref.name) if vision else note_line(ref.name)
             blocks.append({"type": "text", "text": line})
             lines.append(line)

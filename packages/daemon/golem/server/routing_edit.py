@@ -104,7 +104,7 @@ async def _values(ctx: RequestContext) -> RoutingGetResult:
             local_only=list(routing.local_only),
         ),
         ladder=RoutingLadder(**routing.ladder.model_dump()),
-        roles=RoutingRoles(**routing.roles.model_dump()),
+        roles=RoutingRoles(**routing.roles.model_dump(exclude={"reader"})),
         budget=RoutingBudget(**budget.model_dump()),
         context=RoutingContext(**context.model_dump()),
         picked=await _picked(ctx),

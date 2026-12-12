@@ -40,6 +40,7 @@ from golem.graphs.delegate_prompt import delegate_prompt, prices_of
 from golem.graphs.estimate import TokenRatios
 from golem.graphs.instructions_prompt import instructions_section
 from golem.graphs.prompt import PLAN, SystemPrompt
+from golem.graphs.reader import Reader
 from golem.graphs.summarise import Summariser
 from golem.launchd import LABEL as LAUNCHD_LABEL
 from golem.lock import DaemonAlreadyRunning, DaemonLock
@@ -701,6 +702,17 @@ class DaemonApp:
                 chat.data = data
                 chat.files = files
                 chat.vision_of = lambda profile: _vision_of(router, models, profile)
+                chat.reader = Reader(
+                    router,
+                    files,
+                    models.cached,
+                    models.tier_of_ref,
+                    dispatcher=dispatch,
+                    usage=usage,
+                    price_of=lambda profile: _price_of(router, models, profile),
+                    tier_of=lambda profile: _tier_of(router, models, profile),
+                    paid_ok=budget.paid_ok,
+                )
                 chat.changes = self.state.changes
                 if self._pulls is None:
                     pulls = PullManager(router, ram_gb=models.ram_gb)
