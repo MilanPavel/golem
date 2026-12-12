@@ -6,15 +6,18 @@ give the words.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 from fakes import ToolCallingChatModel
-from langchain_core.messages import BaseMessage, HumanMessage
+from langchain_core.callbacks import CallbackManagerForLLMRun
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.checkpoint.memory import InMemorySaver
-from test_context_summary import _Summing
+from pydantic import Field
 from test_files import png
 
 from golem.config import ContextSettings
@@ -312,16 +315,41 @@ async def test_a_model_that_cannot_see_is_not_aged(store: FileStore) -> None:
 # Aging and the summary in one call.
 
 
-class _Measured(_Summing):
+def _no_asks() -> list[str]:
+    return []
+
+
+class _Measured(ToolCallingChatModel):
     """A model that answers summaries, and reports the input tokens a provider would: the text
     by a quarter of its characters, each picture by its own size."""
 
-    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:
-        result = super()._generate(messages, *args, **kwargs)
-        message = result.generations[0].message
-        usage = getattr(message, "usage_metadata", None)
-        if usage and usage["input_tokens"] == 30:
-            return result  # a summary
+    asked: list[str] = Field(default_factory=_no_asks)
+
+    def with_structured_output(self, schema: Any, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        systems = [message_text(m) for m in messages if isinstance(m, SystemMessage)]
+        if any("Reply with one JSON object" in text for text in systems):
+            self.asked.append("\n".join(message_text(m) for m in messages[:-1]))
+            body = {
+                "request": f"SUMMARY-{len(self.asked)}",
+                "done": ["did things"],
+                "files": [],
+                "facts": [],
+                "open": [],
+            }
+            reply = AIMessage(
+                content=json.dumps(body),
+                usage_metadata={"input_tokens": 30, "output_tokens": 10, "total_tokens": 40},
+            )
+            return ChatResult(generations=[ChatGeneration(message=reply)])
         images = sum(
             1
             for m in messages
@@ -329,14 +357,9 @@ class _Measured(_Summing):
             for b in m.content
             if isinstance(b, dict) and cast(dict[str, Any], b).get("type") == "image"
         )
-        chars = sum(len(message_text(m)) for m in messages)
-        tokens = chars // 4 + images * FULL
-        message.usage_metadata = {
-            "input_tokens": tokens,
-            "output_tokens": 1,
-            "total_tokens": tokens + 1,
-        }
-        return result
+        tokens = sum(len(message_text(m)) for m in messages) // 4 + images * FULL
+        self.usage = {"input_tokens": tokens, "output_tokens": 1, "total_tokens": tokens + 1}
+        return super()._generate(messages, stop, run_manager, **kwargs)
 
 
 def _changed(items: list[dict[str, Any]], action: str) -> list[dict[str, Any]]:
