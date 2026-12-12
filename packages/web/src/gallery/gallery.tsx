@@ -111,6 +111,7 @@ import { LeadRun, ResultView, RunBanner, RunsList, RunsPanel, WorkflowRunView } 
 import { SAMPLE_FILE_CUT, SAMPLE_FILE_READ, SAMPLE_RUN_CANCELLED, SAMPLE_RUN_DONE, SAMPLE_RUN_AGAIN, SAMPLE_RUN_AGAIN_CHANGED, SAMPLE_RUN_FAILED, SAMPLE_RUN_FILE, SAMPLE_RUN_LOOP, SAMPLE_RUN_LOOP_MIDWAY, SAMPLE_RUN_OUTPUTS, SAMPLE_RUN_PARALLEL, SAMPLE_RUN_STREAMING, SAMPLE_RUN_UNKNOWN_TOTAL, SAMPLE_RUN_REVIEW, SAMPLE_RUN_RUNNING, SAMPLE_RESULTS, SAMPLE_RUN_TEXT, SAMPLE_RUN_TOOL_ASK, WORKFLOW_RUN_NOW } from "../features/runs/workflow-sample.ts";
 import { DataGallery } from "./gallery-data.tsx";
 import { RunsPageGallery } from "./gallery-runs-page.tsx";
+import { PicturesGallery } from "./gallery-pictures.tsx";
 import { DataIconsGallery } from "./gallery-data-icons.tsx";
 import { DataQueriesGallery } from "./gallery-data-queries.tsx";
 import { DataResultGallery } from "./gallery-data-result.tsx";
@@ -2775,6 +2776,10 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
 
       <Only id="data-table-view">
         <DataTableViewGallery theme={theme} id={anchor("Data table view")} />
+      </Only>
+
+      <Only id="pictures">
+        <PicturesGallery theme={theme} />
       </Only>
 
       <Only id="runs">

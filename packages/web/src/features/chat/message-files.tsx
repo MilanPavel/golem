@@ -29,7 +29,7 @@ export function fileDetail(file: MessageFile): string {
 export function MessageFiles({ files, forms }: { files: readonly MessageFile[]; forms?: ChatMessage["fileForms"] }) {
   const fetchFile = usePageActionsOrNull()?.fetchFile ?? null;
   return (
-    <ul aria-label="Attached files" className="flex max-w-full list-none flex-col items-end gap-2 p-0">
+    <ul aria-label="Pictures and files" className="flex max-w-full list-none flex-col items-end gap-2 p-0">
       {files.map((file) => (
         <li key={file.id} className="max-w-full">
           {isDrawable(file.mime) ? <Picture file={file} fetchFile={fetchFile} caption={fileCaption(forms?.[file.id])} /> : <FileLine file={file} note={null} caption={fileCaption(forms?.[file.id])} />}
@@ -131,7 +131,7 @@ function Picture({ file, fetchFile, caption }: { file: MessageFile; fetchFile: F
             onClick={() => {
               setOpen(true);
             }}
-            className="block max-w-full cursor-zoom-in overflow-hidden rounded-lg border border-line-strong outline-offset-2 outline-clay focus-visible:outline-2"
+            className="block max-w-full cursor-zoom-in overflow-hidden rounded-xl border border-line-strong bg-sunken outline-offset-2 outline-clay focus-visible:outline-2"
           >
             <img src={state.url} alt={file.name} width={size.width} height={size.height} className="block h-auto max-w-full" style={{ width: size.width }} />
           </button>
@@ -142,7 +142,7 @@ function Picture({ file, fetchFile, caption }: { file: MessageFile; fetchFile: F
           role="img"
           aria-label={`${file.name}, loading`}
           aria-busy="true"
-          className="max-w-full rounded-lg border border-line-strong bg-sunken"
+          className="max-w-full rounded-xl border border-line-strong bg-sunken"
           style={{ width: size.width, height: size.height }}
         />
       )}

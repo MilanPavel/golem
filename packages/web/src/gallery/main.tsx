@@ -16,6 +16,6 @@ if (!rootElement) throw new Error("The page has no #root element.");
 applyTheme(readTheme());
 createRoot(rootElement).render(
   <StrictMode>
-    <Gallery />
+    <Gallery only={new URLSearchParams(location.search).get("only") ?? undefined} />
   </StrictMode>,
 );
