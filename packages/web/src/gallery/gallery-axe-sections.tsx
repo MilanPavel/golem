@@ -56,6 +56,7 @@ export const GALLERY_SECTIONS = [
   "session-title-rename-and-close",
   "empty-screen",
   "dock",
+  "message-box",
   "composer-row",
   "dock-slash-commands",
   "approval",

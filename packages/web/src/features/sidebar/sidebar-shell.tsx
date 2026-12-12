@@ -24,7 +24,8 @@ import { COLLAPSE_BELOW, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_STEP
 import { SessionsFlyout } from "./sessions-flyout.tsx";
 import { SidebarPanel, WaitingChip } from "./sidebar-panel.tsx";
 
-const EDITABLE_RICH = "[contenteditable]:not([contenteditable='false'])";
+// The message box is an editor too, but a plain one: it has no bold to keep the key for.
+const EDITABLE_RICH = "[contenteditable]:not([contenteditable='false']):not(.cm-content)";
 
 /**
  * The rail at the left and the panel of the picked item. From 1100 px the panel sits beside the rail and

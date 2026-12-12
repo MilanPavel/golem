@@ -9,7 +9,7 @@ import {
   type Pastes,
   type SuggestCommand,
 } from "@golem/view";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { DraftFile } from "../../store/drafts.ts";
 import type { DraftFiles } from "../../store/page-context.tsx";
 import { isPicture } from "../../store/picture.ts";
@@ -21,7 +21,7 @@ import { NoticeLine, type CommandNotice } from "./notice-line.tsx";
 import { recall, type History, type Recall } from "./history.ts";
 import { registerComposer } from "./active-composer.ts";
 import { SuggestionList } from "./suggestion-list.tsx";
-import "./composer.css";
+import { MessageBox, type MessageBoxHandle } from "./message-box.tsx";
 
 export const BUSY_HINT = "golem is answering. Press Esc to stop it.";
 export const FILE_FAILED_HINT = "A picture did not upload. Retry it or remove it, then send.";
@@ -84,15 +84,16 @@ function isCommandLine(text: string): boolean {
   return line.startsWith("/") && !line.startsWith("//");
 }
 
-function atEdge(el: HTMLTextAreaElement, edge: "start" | "end", recalling: boolean): boolean {
-  if (el.selectionStart !== el.selectionEnd) {
+function atEdge(box: MessageBoxHandle, value: string, edge: "start" | "end", recalling: boolean): boolean {
+  const { from, to } = box.selection();
+  if (from !== to) {
     return false;
   }
-  const single = !el.value.includes("\n");
+  const single = !value.includes("\n");
   if (edge === "start") {
-    return el.selectionStart === 0 || (recalling && single);
+    return from === 0 || (recalling && single);
   }
-  return el.selectionStart === el.value.length || (recalling && single);
+  return from === value.length || (recalling && single);
 }
 
 /** The message box: a card that turns clay when focused, with the send button inside. */
@@ -125,7 +126,7 @@ export function Composer({
   strip = null,
   pictureNotice = null,
 }: ComposerProps) {
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<MessageBoxHandle>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [fileHint, setFileHint] = useState<string | null>(null);
   const [waitingForFiles, setWaitingForFiles] = useState(false);
@@ -178,15 +179,13 @@ export function Composer({
   }, [autoFocus]);
 
   useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) {
+    const box = field.current;
+    if (!box) {
       return;
     }
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
     if (caret.current !== null) {
-      const at = caret.current === "start" ? 0 : caret.current === "end" ? el.value.length : caret.current;
-      el.setSelectionRange(at, at);
+      const at = caret.current === "start" ? 0 : caret.current === "end" ? text.length : caret.current;
+      box.setCaret(at);
       caret.current = null;
     }
   }, [text]);
@@ -294,11 +293,10 @@ export function Composer({
     }
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+  function onKeyDown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) {
       return;
     }
-    const el = event.currentTarget;
     // ↵ sends and ⇧↵ adds a line, or ⌘↵ sends and ↵ adds a line, as Settings › Chat says.
     const sends = sendKey === "mod" ? event.metaKey || event.ctrlKey : !event.shiftKey;
     if (event.key === "Enter" && (sends || (open && !event.shiftKey))) {
@@ -337,7 +335,7 @@ export function Composer({
     }
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       const older = event.key === "ArrowUp";
-      if (!atEdge(el, older ? "start" : "end", recalled.current !== null)) {
+      if (field.current === null || !atEdge(field.current, text, older ? "start" : "end", recalled.current !== null)) {
         return;
       }
       const step = recall(history.entries(), recalled.current, older ? "older" : "newer", text);
@@ -367,15 +365,19 @@ export function Composer({
     draftFiles.add(dropped);
   }
 
-  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
-    const images = draftFiles === undefined ? [] : pictures(event.clipboardData.files);
+  function onPaste(event: ClipboardEvent): void {
+    const data = event.clipboardData;
+    if (data === null) {
+      return;
+    }
+    const images = draftFiles === undefined ? [] : pictures(data.files);
     if (draftFiles !== undefined && images.length > 0) {
       event.preventDefault();
       setFileHint(null);
       draftFiles.add(images);
       return;
     }
-    const pasted = event.clipboardData.getData("text/plain");
+    const pasted = data.getData("text/plain");
     if (pasted === "") {
       return;
     }
@@ -384,9 +386,8 @@ export function Composer({
       return;
     }
     event.preventDefault();
-    const el = event.currentTarget;
-    const start = el.selectionStart;
-    const next = text.slice(0, start) + result.insert + text.slice(el.selectionEnd);
+    const { from: start, to: end } = field.current?.selection() ?? { from: text.length, to: text.length };
+    const next = text.slice(0, start) + result.insert + text.slice(end);
     caret.current = start + result.insert.length;
     recalling(null);
     onEdit?.();
@@ -433,35 +434,30 @@ export function Composer({
           onDrop={onDrop}
         >
           {draftFiles === undefined ? null : <FileChips files={draftFiles.files} onRemove={draftFiles.remove} onRetry={draftFiles.retry} />}
-          <textarea
+          <MessageBox
             ref={field}
-            name="message"
-            rows={large ? 2 : 1}
             value={text}
             disabled={disabled}
             readOnly={pending}
-            aria-busy={pending ? "true" : undefined}
-            aria-label={label}
-            aria-describedby={describedBy}
-            {...(commands === undefined && mentions === undefined
-              ? {}
-              : {
-                  "aria-autocomplete": "list" as const,
-                  "aria-controls": open ? listId : undefined,
-                  "aria-activedescendant": activeOption,
-                })}
+            label={label}
+            attributes={{
+              "aria-busy": pending ? "true" : undefined,
+              "aria-describedby": describedBy,
+              ...(commands === undefined && mentions === undefined
+                ? {}
+                : {
+                    "aria-autocomplete": "list",
+                    "aria-controls": open ? listId : undefined,
+                    "aria-activedescendant": activeOption,
+                  }),
+            }}
             placeholder={disabledReason ?? placeholder}
-            spellCheck
-            className={cn(
-              // Three lines in a chat (two on a phone), four on the empty screen; it grows to a limit, then scrolls.
-              "composer-input max-h-composer-max w-full resize-none overflow-y-auto border-0 bg-transparent text-base leading-normal text-ink outline-none placeholder:text-faint",
-              large ? "min-h-24" : "min-h-12 sm:min-h-18",
-            )}
-            onChange={(event) => {
+            // Three lines in a chat (two on a phone), four on the empty screen; it grows to a limit, then scrolls.
+            className={cn("w-full text-base leading-normal text-ink", large ? "min-h-24" : "min-h-12 sm:min-h-18")}
+            onChange={(value) => {
               recalling(null);
               setHint(null);
               onEdit?.();
-              const value = event.target.value;
               onTextChange(value);
               const kept = prunePastes(value, pastes);
               if (kept !== pastes) {

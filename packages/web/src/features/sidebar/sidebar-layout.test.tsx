@@ -40,7 +40,7 @@ function windowWidth(initial: number) {
   return (next: number) => {
     px = next;
     act(() => {
-      for (const entry of lists) for (const listener of entry.listeners) listener();
+      for (const entry of lists) for (const listener of entry.listeners) (listener as (event: { type: string }) => void)({ type: "change" });
     });
   };
 }

@@ -2,8 +2,8 @@ import type { Suggestion } from "@golem/view";
 import { Code } from "../../ui/code.tsx";
 
 /**
- * The slash suggestions above the composer: a listbox whose active option the textarea names with
- * `aria-activedescendant`. Focus stays in the textarea, so a press on a row must not take it.
+ * The slash suggestions above the composer: a listbox whose active option the message box names with
+ * `aria-activedescendant`. Focus stays in the message box, so a press on a row must not take it.
  */
 export function SuggestionList({
   id,

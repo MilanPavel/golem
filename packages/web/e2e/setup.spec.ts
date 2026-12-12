@@ -76,7 +76,7 @@ test("a send with no model goes to /welcome?from=send, and Ready comes back to t
 
   await throughToReady(page);
   await page.getByRole("button", { name: "Back to your message" }).click();
-  await expect(composer(page)).toHaveValue("my draft");
+  await expect(composer(page)).toHaveText("my draft");
   expect(model.requests).toHaveLength(0);
   expect(ollama?.pulls).toEqual(["llama3.2:3b"]);
 });

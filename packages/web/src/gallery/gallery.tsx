@@ -3305,6 +3305,23 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
       </section>
       </Only>
 
+      <Only id="message-box">
+      <section className="mt-6" id={anchor("Message box")}>
+        <h3 className="mb-2 font-mono text-xs text-faint">Message box</h3>
+        <div className="grid max-w-xl gap-4 rounded-lg border border-line bg-bg p-4">
+          <div aria-label="Message box, empty" role="group">
+            <DemoComposer />
+          </div>
+          <div aria-label="Message box, three lines" role="group">
+            <DemoComposer initial={"Please read the failing test,\nfind why it fails,\nand fix it."} />
+          </div>
+          <div aria-label="Message box, long text" role="group">
+            <DemoComposer initial={Array.from({ length: 40 }, (_, line) => `Line ${line + 1} of a long message that keeps going.`).join("\n")} />
+          </div>
+        </div>
+      </section>
+      </Only>
+
       <Only id="composer-row">
       <section className="mt-6" id={anchor("Composer row")}>
         <h3 className="mb-2 font-mono text-xs text-faint">Composer row</h3>

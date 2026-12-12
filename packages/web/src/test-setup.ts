@@ -17,4 +17,5 @@ if (typeof Element !== "undefined") {
   proto.releasePointerCapture ??= () => {};
 
   afterEach(cleanup);
+  await import("./test-editor.ts");
 }
