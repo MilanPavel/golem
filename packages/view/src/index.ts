@@ -1549,3 +1549,4 @@ export {
   type SnapshotSourceLike,
   type SnapshotTableLike,
 } from "./data-snapshot.ts";
+export { joinUserCode, parseUserCode, type UserCodeSegment } from "./user-code.ts";
