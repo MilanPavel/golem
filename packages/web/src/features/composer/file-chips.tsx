@@ -27,7 +27,7 @@ function Tile({ file, onRemove, onRetry }: { file: DraftFile; onRemove: () => vo
   const percent = percentOf(file);
   const reason = file.reason ?? "could not upload";
   return (
-    <li data-file={file.status} title={tip(file)} aria-label={failed ? `${file.name}, failed, ${reason}` : file.name} className="flex w-24 flex-none flex-col">
+    <li data-file={file.status} title={tip(file)} aria-label={failed ? `${file.name}, failed, ${reason}` : file.name} className={`flex flex-none flex-col ${failed ? "w-32" : "w-24"}`}>
       <div className={`relative size-24 flex-none overflow-hidden rounded-xl border ${failed ? "border-deny bg-deny-soft" : "border-line-strong bg-sunken"}`}>
         {failed ? (
           <span aria-hidden="true" className="absolute inset-0 grid place-items-center pb-3 text-2xl font-semibold text-deny opacity-75">
@@ -45,9 +45,9 @@ function Tile({ file, onRemove, onRetry }: { file: DraftFile; onRemove: () => vo
           type="button"
           aria-label={`Remove ${file.name}`}
           onClick={onRemove}
-          className={`absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-ink/70 text-bg hover:bg-ink ${ROUND_BUTTON}`}
+          className={`absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-lightbox/75 text-lightbox-ink hover:bg-lightbox ${ROUND_BUTTON}`}
         >
-          <CloseIcon className="size-2.5" />
+          <CloseIcon className="size-3" />
         </button>
         {uploading ? (
           <span
