@@ -141,6 +141,11 @@ def _seed(con: sqlite3.Connection, key: str, user: str, home: Path, tag: str) ->
             (f"f_{session}", session),
         )
         con.execute(
+            "INSERT INTO readings (file_id, kind, model, text, tokens, created_at)"
+            " VALUES (?,?,?,?,?,?)",
+            (f"f_{session}", "description", "ollama/vl", secret, 3, NOW),
+        )
+        con.execute(
             "INSERT INTO file_changes (change_id, session_id, seq, path, before_sha, after_sha,"
             " added, removed, source, ts) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (f"c_{session}", session, 1, f"/x/{secret}", None, own_file, 1, 0, "tool", NOW),

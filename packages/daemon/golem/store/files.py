@@ -92,6 +92,19 @@ class StoredFile:
 
 
 @dataclass(frozen=True)
+class StoredReading:
+    """One row of ``readings``: the form of a file a model that cannot see takes. ``model`` is the
+    ref of the model that wrote ``text``."""
+
+    file_id: str
+    kind: str
+    model: str
+    text: str
+    tokens: int
+    created_at: str
+
+
+@dataclass(frozen=True)
 class Sniffed:
     """What the first bytes say a file is."""
 
@@ -370,6 +383,35 @@ class FileStore:
         except OSError as error:
             raise UnknownFileError(f"the bytes of file {file_id} are gone") from error
 
+    async def reading(self, file_id: str, kind: str = "description") -> StoredReading | None:
+        """The kept reading of ``file_id`` of ``kind``, or None when none was made."""
+        row = await self._database.fetch_one(
+            "SELECT file_id, kind, model, text, tokens, created_at FROM readings"
+            " WHERE file_id = ? AND kind = ?",
+            (file_id, kind),
+        )
+        if row is None:
+            return None
+        return StoredReading(
+            str(row[0]), str(row[1]), str(row[2]), str(row[3]), int(row[4]), str(row[5])
+        )
+
+    async def put_reading(
+        self, file_id: str, kind: str, model: str, text: str, tokens: int
+    ) -> StoredReading | None:
+        """Keep a reading, in place of an older one of the same kind. None when the file is gone."""
+        async with self._lock:
+            if await self.get(file_id) is None:
+                return None
+            made = self._clock().isoformat()
+            async with self._database.transaction() as tx:
+                await tx.execute(
+                    "INSERT OR REPLACE INTO readings (file_id, kind, model, text, tokens,"
+                    " created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (file_id, kind, model, text, tokens, made),
+                )
+        return StoredReading(file_id, kind, model, text, tokens, made)
+
     async def list(self, session_id: str) -> builtins.list[StoredFile]:
         """The files bound to ``session_id``, oldest first."""
         rows = await self._database.fetch_all(
@@ -481,6 +523,7 @@ class FileStore:
                 )
                 if rows:
                     shas.add(str(rows[0][0]))
+                    await tx.execute("DELETE FROM readings WHERE file_id = ?", (file_id,))
                     gone += max(
                         await tx.execute("DELETE FROM files WHERE file_id = ?", (file_id,)), 0
                     )

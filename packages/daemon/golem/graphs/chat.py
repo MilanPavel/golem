@@ -66,6 +66,7 @@ from golem.graphs.fit import Fitted, fit_prompt, num_predict_of, prompt_estimate
 from golem.graphs.memory_stub import stub_local_notes
 from golem.graphs.notes import is_note, note
 from golem.graphs.pictures import (
+    Describe,
     FileRef,
     Input,
     hydrate,
@@ -74,6 +75,7 @@ from golem.graphs.pictures import (
     user_message,
 )
 from golem.graphs.prompt import PINNED_KEY, PromptContext, SystemPrompt
+from golem.graphs.reader import Reader
 from golem.graphs.result_budget import ResultBudget, result_budget
 from golem.graphs.state import AgentState
 from golem.graphs.step_up import NextModel, StepAsk, StepRequest, StepUp
@@ -298,6 +300,8 @@ class ChatRuntime:
         self.vision_of: Callable[[str], bool] | None = None
         """Whether a profile's model can see pictures (its ``vision`` fact). No I/O. None: no model
         can, so a picture is sent as a note."""
+        self.reader: Reader | None = None
+        """Writes the description of a picture for a model that cannot see. None: a note."""
         self.artifacts: Artifacts | None = None
         """Where big output is kept. A helper that gets the diff reads it from here."""
         self.until_pulled: Callable[[str], Awaitable[None]] | None = None
@@ -1114,6 +1118,7 @@ def open_chat(
                 runtime[0].files if runtime else None,
                 vision=vision,
                 kind=router.kind(profile),
+                describe=_describing(runtime[0].reader if runtime else None, state, local_only),
             )
             request: dict[str, object] = {STREAM_KEY: "model.request", "message_id": message_id}
             if picked:
@@ -1188,7 +1193,15 @@ def open_chat(
                         # The fact said the model sees and the provider says it does not: once
                         # more, with a note for each picture.
                         log.warning("%s refused a picture (%s); retrying with notes", profile, exc)
-                        body, picked = await hydrate(sent, None, vision=False, kind=None)
+                        body, picked = await hydrate(
+                            sent,
+                            None,
+                            vision=False,
+                            kind=None,
+                            describe=_describing(
+                                runtime[0].reader if runtime else None, state, local_only
+                            ),
+                        )
                         retried_inputs.extend(picked)
                         return await binder.invoke(profile, chat, body, schemas, call)
 
@@ -2385,6 +2398,17 @@ async def _memory_block(
         return None
     tier = None if tier_of is None or not profile else tier_of(profile)
     return await memory_block(access, Target(local=tier == "local"))
+
+
+def _describing(
+    reader: Reader | None, state: Mapping[str, object], local_only: bool
+) -> Describe | None:
+    """What gives a model that cannot see the description of a picture, or None without a reader."""
+    if reader is None:
+        return None
+    session = state.get("session_id")
+    session_id = session if isinstance(session, str) else None
+    return lambda ref: reader.describe(ref, session_id=session_id, local_only=local_only)
 
 
 def _local_only(config: RunnableConfig) -> bool:

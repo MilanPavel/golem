@@ -331,7 +331,7 @@ class FileSettings(BaseModel):
     max_pixels: int = Field(default=50_000_000, ge=1)
 
 
-Role = Literal["titles", "summarise", "explore"]
+Role = Literal["titles", "summarise", "explore", "reader"]
 """An internal job golem runs with a model of its own choosing."""
 
 
@@ -340,6 +340,9 @@ class RoleSettings(BaseModel):
 
     A value is ``"session"``, a profile name, or a ``provider/model`` ref. ``"session"``
     means the session's own model, or a ready budget model when the session is hosted.
+    ``reader`` writes the description of a picture for a model that cannot see: ``auto`` is the
+    best local vision model that is ready (``golem.models.roles.reader_for``). It is not in the
+    protocol's ``routing.get`` yet.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -347,6 +350,7 @@ class RoleSettings(BaseModel):
     titles: str = Field(default="session", min_length=1)
     summarise: str = Field(default="session", min_length=1)
     explore: str = Field(default="session", min_length=1)
+    reader: str = Field(default="auto", min_length=1)
 
 
 RouteMode = Literal["pinned", "local", "auto"]

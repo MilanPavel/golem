@@ -312,6 +312,9 @@ The model for each internal job. A value is `"session"`, a profile name, or a `p
 | `titles` | `"session"` | The model that names a chat after its first run |
 | `summarise` | `"session"` | The model that summarises |
 | `explore` | `"session"` | The model that explores |
+| `reader` | `"auto"` | The model that describes a picture for a chat model that cannot see. `"auto"` is the best local model that sees and is ready. A local-only folder uses only a local reader. With no reader the chat model gets a note that a picture was sent |
+
+`reader` takes `"auto"`, a profile name, or a `provider/model` ref, and the Settings page does not show it yet. The description is made the first time a model needs it and kept, so a later turn and a restart reuse it. The model gets it marked as outside content, not as your words.
 
 `"session"` on a local chat uses the chat's own model with the chat's own options, so Ollama does not reload it. On a hosted chat it uses the cheapest ready budget model that takes tools, and the chat's own model when there is none. A model that is not ready is never downloaded for a role.
 
