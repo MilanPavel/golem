@@ -17,6 +17,7 @@ import { cn } from "../../ui/cn.ts";
 import { useSendKey } from "../chat/chat-choices.ts";
 import { PlusIcon, SendIcon, StopIcon } from "../../ui/icons.tsx";
 import { FileChips } from "./file-chips.tsx";
+import { NoticeLine, type CommandNotice } from "./notice-line.tsx";
 import { recall, type History, type Recall } from "./history.ts";
 import { registerComposer } from "./active-composer.ts";
 import { SuggestionList } from "./suggestion-list.tsx";
@@ -73,6 +74,8 @@ export type ComposerProps = {
   barRight?: ReactNode;
   /** A strip just above the box, such as the review notes. */
   strip?: ReactNode;
+  /** What will happen to the pictures of the draft, as a line under the box. It never stops a send; an action without a handler sends. */
+  pictureNotice?: CommandNotice | null;
 };
 
 /** A slash command is not held back by a run in progress, but `//` is a message. */
@@ -120,6 +123,7 @@ export function Composer({
   barLeft = null,
   barRight = null,
   strip = null,
+  pictureNotice = null,
 }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [hint, setHint] = useState<string | null>(null);
@@ -526,6 +530,7 @@ export function Composer({
           </div>
         </div>
       </div>
+      {pictureNotice === null ? null : <NoticeLine notice={pictureNotice} onSend={() => void submit()} />}
       {fileHint !== null || waitingForFiles ? (
         <p role="status" className="px-1 text-xs text-muted">
           {waitingForFiles ? "Sending as soon as the pictures are uploaded." : fileHint}

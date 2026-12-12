@@ -51,6 +51,7 @@ METHOD_ACCESS: Final[Mapping[str, Access]] = {
     "file.abort": "device",
     "file.add_path": "local",
     "file.fetch": "device",
+    "file.outlook": "device",
     "session.inspect": "device",
     "changes.list": "browser",
     "changes.diff": "browser",

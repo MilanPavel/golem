@@ -1410,3 +1410,17 @@ test("a call that loads the model with a larger window shows it until the first 
   };
   assert.equal(reduceChat(on, grew).notices[0]?.text, "window grew 32K → 64K · reloaded in 8 s");
 });
+
+test("a model call that carries inputs tells each user message what the model got of its files", () => {
+  const file = { id: "f_1", name: "whiteboard.jpg", mime: "image/jpeg", size: 2048, width: 10, height: 8 };
+  const events = [
+    { seq: 1, session_id: "s", run_id: "r", ts: "t", type: "message.completed", data: { message_id: "u1", role: "user", text: "look", files: [file] } },
+    call("model.call.started", "m1", { profile: "p", model: "qwen3:8b", tier: "local", index: 0 }),
+    call("model.call.completed", "m1", { latency_ms: 5, inputs: [{ file: "f_1", form: "description", by: "gemma3:12b", tokens: 96 }, { file: "f_other", form: "picture", tokens: 1 }] }),
+  ] satisfies ChatEvent[];
+  const live = events.reduce(reduceChat, emptyChat);
+  assert.deepEqual(live.messages[0]?.fileForms, { f_1: { form: "description", by: "gemma3:12b", model: "qwen3:8b" } });
+  // A call without inputs adds nothing.
+  const bare = [events[0], call("model.call.started", "m1", { profile: "p", model: "qwen3:8b", tier: "local", index: 0 }), call("model.call.completed", "m1", { latency_ms: 5 })] as ChatEvent[];
+  assert.equal("fileForms" in (bare.reduce(reduceChat, emptyChat).messages[0] ?? {}), false);
+});

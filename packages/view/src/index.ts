@@ -609,6 +609,7 @@ export {
   type ApprovalAnswer,
   ANSWERED_ELSEWHERE,
   type ChatMessage,
+  type FileForm,
   type ChatNotice,
   type ChatState,
   type DeltaBatcher,
@@ -728,6 +729,7 @@ export {
   type WindowSource,
 } from "./context-actions.ts";
 export {
+  fileCaption,
   inputDetail,
   inputFormText,
   inputRows,

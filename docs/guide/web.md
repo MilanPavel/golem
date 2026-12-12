@@ -103,6 +103,8 @@ You can put a picture in a message. Paste one into the message box, drop one on 
 
 **Words from a screenshot, on a Mac.** When the model cannot see and no model that can see is there to describe the picture, a Mac reads the words in it with its own text recognition. It needs nothing installed, and the picture never leaves your Mac. The model gets only the words, marked as words found in the picture and not a description of it, and the trace shows `text by macos-vision`. A picture with no words stays a note. On Linux and Windows this is skipped, and the note stays.
 
+**What will happen, before you send.** When the model of the next turn cannot see a picture in the draft, a line under the box says so before you press Send. It names the reader model that will describe the picture first (`qwen3:8b can't see pictures. gemma3:12b will describe it first.`), says the picture stays on this Mac in a local-only folder, or says `No model on this Mac can read pictures.` The line offers `Use gemma3:12b for this turn` (this one message runs on that model; the chat keeps its own), `Get a vision model` (opens Settings › Models) and `Send anyway`. Nothing is shown when the model can see, and Send is never held back by the line. After the answer, the caption under the picture in the chat says what the model got: `described by gemma3:12b`, `seen by claude-sonnet-4-5`, or that the model could not read it.
+
 **What a picture costs.** A picture takes room in the model's window, like text. The context chip counts it, and a model call in [the trace](#trace-a-session) lists each picture of the call, with the form the model got (`picture` or `note`) and the tokens it added.
 
 Pictures work in the web UI for now. The terminal and the iPhone app take none yet.

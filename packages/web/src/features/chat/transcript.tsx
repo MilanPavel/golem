@@ -322,7 +322,7 @@ export const UserMessage = memo(function UserMessage({ message }: { message: Cha
               {notice.command}
             </Code>
           ))}
-          {message.files === undefined ? null : <MessageFiles files={message.files} />}
+          {message.files === undefined ? null : <MessageFiles files={message.files} forms={message.fileForms} />}
           {!bubble ? null : (
             <div className="min-w-0 rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat wrap-anywhere whitespace-pre-wrap">
               {message.skill ? (

@@ -200,6 +200,9 @@ export type MessageCall = {
   done: boolean;
 };
 
+/** What the model of the last call got of one file of a user message: the form, who wrote the description, and the model. */
+export type FileForm = { form: "picture" | "description" | "text" | "note"; by: string | null; model: string | null };
+
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
@@ -230,6 +233,8 @@ export type ChatMessage = {
   skill?: SkillCall;
   /** The pictures and files a user message came with, in the order the user named them. Left out when there are none. */
   files?: FileInfo[];
+  /** What the model got of each of `files`, by file id, from the last `model.call.completed` that carried it. Left out until a call has ended. */
+  fileForms?: Record<string, FileForm>;
 };
 
 /**
@@ -742,7 +747,7 @@ function reduceChatEvent(state: ChatState, event: ChatEvent): ChatState {
         costUsd: event.data.cost_usd ?? null,
         done: true,
       };
-      const noted = withCall(state, event.data.message_id, call);
+      const noted = withFileForms(withCall(state, event.data.message_id, call), event.data.inputs, call.model);
       const next = event.data.text_tool_calls === "unread" ? { ...noted, unreadCall: true } : noted;
       if (!replyWasCut(event.data.stop_reason)) {
         return next;
@@ -1031,6 +1036,21 @@ function callOf(state: Pick<ChatState, "calls">, id: string): { call?: MessageCa
 }
 
 /** Keep a call by its reply's id, and put it on the reply when that is already in the list. */
+/** The forms a call gave the files of the messages, kept on those messages for the caption under a picture. */
+function withFileForms(state: ChatState, inputs: readonly { file: string; form: FileForm["form"]; by?: string | null }[] | null | undefined, model: string | null): ChatState {
+  if (inputs == null || inputs.length === 0) return state;
+  const forms = new Map(inputs.map((input) => [input.file, { form: input.form, by: input.by ?? null, model }] as const));
+  if (!state.messages.some((message) => message.files?.some((file) => forms.has(file.id)))) return state;
+  return {
+    ...state,
+    messages: state.messages.map((message) => {
+      const mine = message.files?.filter((file) => forms.has(file.id));
+      if (mine === undefined || mine.length === 0) return message;
+      return { ...message, fileForms: { ...message.fileForms, ...Object.fromEntries(mine.map((file) => [file.id, forms.get(file.id) as FileForm])) } };
+    }),
+  };
+}
+
 function withCall(state: ChatState, id: string, call: MessageCall): ChatState {
   return {
     ...state,

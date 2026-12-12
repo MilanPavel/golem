@@ -64,6 +64,33 @@ test("a picture of the message shows small, with its name and size, from bytes t
   expect(screen.getByText("290 kB")).toBeTruthy();
 });
 
+test("the caption says what the model got: described by the reader, or seen by the model", async () => {
+  const described = board();
+  const seen = { ...board(), name: "Screenshot 14.02.png" };
+  const fake = fakeClient();
+  fake.raw.fetchFile.mockImplementation(bytes);
+  const doc = new EventTarget() as unknown as Document;
+  (doc as { visibilityState: string }).visibilityState = "visible";
+  const page = createPage(fake.client, { frame: fakeFrame(), doc });
+  const message: ChatMessage = {
+    ...user([described, seen]),
+    fileForms: {
+      [described.id]: { form: "description", by: "gemma3:12b", model: "qwen3:8b" },
+      [seen.id]: { form: "text", by: "macos-vision", model: "qwen3:8b" },
+    },
+  };
+  render(
+    <PageProvider page={page}>
+      <TranscriptMessages chat={{ messages: [message], error: null, notice: null }} />
+    </PageProvider>,
+  );
+  await screen.findByRole("img", { name: "whiteboard.jpg" });
+  expect(screen.getByText("described by gemma3:12b")).toBeTruthy();
+  expect(screen.getByText("words read by macos-vision")).toBeTruthy();
+  // The size gives way to the caption.
+  expect(screen.queryByText("290 kB")).toBeNull();
+});
+
 test("a message of only a picture has no empty bubble", async () => {
   setup(bytes, [board()], "");
   await screen.findByRole("img", { name: "whiteboard.jpg" });

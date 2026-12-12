@@ -20,6 +20,7 @@ import { useCommands } from "./use-commands.tsx";
 import { DockView } from "./dock.tsx";
 import { browserHistory } from "./history.ts";
 import { Meter } from "./meter.tsx";
+import { usePictureNotice } from "./picture-notice.ts";
 
 type Run = {
   busy: boolean;
@@ -44,6 +45,8 @@ const selectRun = ({ chat }: SessionView): Run => ({
 });
 
 const selectCwd = (view: SessionView) => view.cwd;
+/** The session's model and route as one word: the outlook of the pictures is asked again when either changes. */
+const selectModelKey = (view: SessionView) => `${view.model?.profile ?? ""}|${view.chat.route.mode}`;
 const selectActiveSkills = (view: SessionView) => view.chat.activeSkills;
 
 const sameRun = (a: Run, b: Run): boolean =>
@@ -68,9 +71,12 @@ export function SessionDock({ sessionId }: { sessionId: string }) {
   const cwd = useSession(sessionId, selectCwd);
   const active = useSession(sessionId, selectActiveSkills);
 
+  const modelKey = useSession(sessionId, selectModelKey);
+  const pictures = usePictureNotice(sessionId, draftFiles.files, cwd, modelKey);
   const send = useMutation({
     mutationFn: ({ text: message, skill, files }: { text: string; skill?: { name: string; args: string }; files?: readonly string[] }) =>
-      actions.send(sessionId, message, skill, files),
+      // A model chosen for the one turn goes with the message that carries the pictures, and is forgotten.
+      actions.send(sessionId, message, skill, files, files === undefined ? undefined : pictures.take()),
   });
   const mentions = useMentions(text.includes("@"));
   const commands = useCommands({
@@ -155,6 +161,7 @@ export function SessionDock({ sessionId }: { sessionId: string }) {
             onPastesChange={setPastes}
             history={browserHistory}
             draftFiles={draftFiles}
+            pictureNotice={pictures.notice}
             onSend={sendWithNotes}
             sendLabel={hasNotes ? "Send with notes" : "Send"}
             allowEmpty={hasNotes}

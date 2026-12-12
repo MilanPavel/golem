@@ -12523,6 +12523,126 @@ public struct FileListResult: Codable {
     }
 }
 
+/// What one file becomes in the next turn. ``form`` is ``picture`` (the model sees it),
+/// ``description`` (the reader model ``by`` writes about it), ``text`` (the words the
+/// system's text
+/// recognition ``by`` finds in it, if it has any; not run to answer), or ``note`` (the model
+/// is
+/// told a file was sent that it cannot read).
+// MARK: - FileOutlookItem
+public struct FileOutlookItem: Codable {
+    public let by: String?
+    public let fileID: String
+    public let form: Form
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case fileID = "file_id"
+        case form = "form"
+        case name = "name"
+    }
+
+    public init(by: String?, fileID: String, form: Form, name: String) {
+        self.by = by
+        self.fileID = fileID
+        self.form = form
+        self.name = name
+    }
+}
+
+/// ``file.outlook``. What the model of the next turn of the session will get of the files in
+/// the draft: a read-only question, no model is loaded or called.
+///
+/// ``files`` are ids ``file.commit`` or ``file.add_path`` gave. ``cwd`` is the sender's
+/// folder, as
+/// in ``message.send``, for a session that has none yet; it decides whether the chat is
+/// local
+/// only. An id that is unknown is left out of the answer.
+// MARK: - FileOutlookParams
+public struct FileOutlookParams: Codable {
+    public let cwd: String?
+    public let files: [String]?
+    public let sessionID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case cwd = "cwd"
+        case files = "files"
+        case sessionID = "session_id"
+    }
+
+    public init(cwd: String?, files: [String]?, sessionID: String) {
+        self.cwd = cwd
+        self.files = files
+        self.sessionID = sessionID
+    }
+}
+
+/// ``model`` is the model the next turn runs on. ``vision`` is a model on this Mac that
+/// can see pictures and may run this turn, when ``model`` cannot; pass it as
+/// ``message.send``
+/// ``model``. ``reader`` is the model that describes pictures for one that cannot see, or
+/// null.
+/// ``local_only`` is true when the folder is local only, and ``folder`` is that folder.
+// MARK: - FileOutlookResult
+public struct FileOutlookResult: Codable {
+    public let files: [FileOutlookResultFile]?
+    public let folder: String?
+    public let localOnly: Bool?
+    public let model: String
+    public let reader: String?
+    public let sees: Bool
+    public let vision: String?
+
+    public enum CodingKeys: String, CodingKey {
+        case files = "files"
+        case folder = "folder"
+        case localOnly = "local_only"
+        case model = "model"
+        case reader = "reader"
+        case sees = "sees"
+        case vision = "vision"
+    }
+
+    public init(files: [FileOutlookResultFile]?, folder: String?, localOnly: Bool?, model: String, reader: String?, sees: Bool, vision: String?) {
+        self.files = files
+        self.folder = folder
+        self.localOnly = localOnly
+        self.model = model
+        self.reader = reader
+        self.sees = sees
+        self.vision = vision
+    }
+}
+
+/// What one file becomes in the next turn. ``form`` is ``picture`` (the model sees it),
+/// ``description`` (the reader model ``by`` writes about it), ``text`` (the words the
+/// system's text
+/// recognition ``by`` finds in it, if it has any; not run to answer), or ``note`` (the model
+/// is
+/// told a file was sent that it cannot read).
+// MARK: - FileOutlookResultFile
+public struct FileOutlookResultFile: Codable {
+    public let by: String?
+    public let fileID: String
+    public let form: Form
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case by = "by"
+        case fileID = "file_id"
+        case form = "form"
+        case name = "name"
+    }
+
+    public init(by: String?, fileID: String, form: Form, name: String) {
+        self.by = by
+        self.fileID = fileID
+        self.form = form
+        self.name = name
+    }
+}
+
 /// ``file.read``. One text file of the session's folder.
 // MARK: - FileReadParams
 public struct FileReadParams: Codable {
@@ -19129,10 +19249,15 @@ public enum MessageDeltaEventType: String, Codable {
 /// each
 /// file to the session. An id that is unknown, or held by another session, is error
 /// ``-32602``.
+///
+/// ``model`` runs this one turn on that model, a profile or ``provider/model`` that runs on
+/// this Mac. The session's model and route stay. It is what ``file.outlook`` offers as the
+/// vision model for a turn with a picture.
 // MARK: - MessageSendParams
 public struct MessageSendParams: Codable {
     public let cwd: String?
     public let files: [String]?
+    public let model: String?
     public let sessionID: String
     public let skill: MessageSendParamsSkillCall?
     public let stronger: Bool?
@@ -19141,15 +19266,17 @@ public struct MessageSendParams: Codable {
     public enum CodingKeys: String, CodingKey {
         case cwd = "cwd"
         case files = "files"
+        case model = "model"
         case sessionID = "session_id"
         case skill = "skill"
         case stronger = "stronger"
         case text = "text"
     }
 
-    public init(cwd: String?, files: [String]?, sessionID: String, skill: MessageSendParamsSkillCall?, stronger: Bool?, text: String) {
+    public init(cwd: String?, files: [String]?, model: String?, sessionID: String, skill: MessageSendParamsSkillCall?, stronger: Bool?, text: String) {
         self.cwd = cwd
         self.files = files
+        self.model = model
         self.sessionID = sessionID
         self.skill = skill
         self.stronger = stronger
