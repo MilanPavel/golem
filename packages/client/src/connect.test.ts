@@ -3324,6 +3324,38 @@ test("uploadFile aborts the upload when a chunk fails, and fetchFile reads the b
   }
 });
 
+test("outlookFiles and a send with a model pass their arguments, and a malformed outlook is rejected", async () => {
+  const seen: [string, Record<string, unknown>][] = [];
+  const results: Record<string, unknown> = {
+    "message.send": { run_id: "r_1" },
+    "file.outlook": { model: "ollama/qwen3:8b", sees: false, reader: "ollama/gemma3:12b", files: [{ file_id: "f_1", name: "a.png", form: "description", by: "ollama/gemma3:12b" }] },
+  };
+  const daemon = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results,
+      onRequest: (_socket, method, params) => {
+        if (method === "file.outlook" || method === "message.send") seen.push([method, params]);
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    const got = await client.outlookFiles("s_1", ["f_1"], "/work");
+    assert.equal(got.model, "ollama/qwen3:8b");
+    await client.sendMessage("s_1", "look", { files: ["f_1"], model: "ollama/gemma3:12b" });
+    assert.deepEqual(seen, [
+      ["file.outlook", { session_id: "s_1", files: ["f_1"], cwd: "/work" }],
+      ["message.send", { session_id: "s_1", text: "look", files: ["f_1"], model: "ollama/gemma3:12b" }],
+    ]);
+    results["file.outlook"] = { sees: true };
+    await assert.rejects(() => client.outlookFiles("s_1", ["f_1"]), /invalid file.outlook result/);
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
 test("readFile and listFiles send their arguments and reject a malformed result", async () => {
   const seen: [string, Record<string, unknown>][] = [];
   const read = { path: "a.txt", text: "hi", truncated: false, lines: 1 };

@@ -490,6 +490,10 @@ class MessageSendParams(BaseModel):
     max_per_message`` of them. ``text`` may be empty when ``files`` is not. The send binds each
     file to the session. An id that is unknown, or held by another session, is error
     ``-32602``.
+
+    ``model`` runs this one turn on that model, a profile or ``provider/model`` that runs on
+    this Mac. The session's model and route stay. It is what ``file.outlook`` offers as the
+    vision model for a turn with a picture.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -500,6 +504,7 @@ class MessageSendParams(BaseModel):
     skill: SkillCall | None = None
     stronger: bool = False
     files: list[str] = Field(default_factory=list[str], max_length=100)
+    model: str | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def _something_to_say(self) -> Self:
@@ -5834,6 +5839,53 @@ class FileAddPathResult(BaseModel):
     file: FileInfo
 
 
+class FileOutlookParams(BaseModel):
+    """``file.outlook``. What the model of the next turn of the session will get of the files in
+    the draft: a read-only question, no model is loaded or called.
+
+    ``files`` are ids ``file.commit`` or ``file.add_path`` gave. ``cwd`` is the sender's folder, as
+    in ``message.send``, for a session that has none yet; it decides whether the chat is local
+    only. An id that is unknown is left out of the answer.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    session_id: str = Field(min_length=1)
+    files: list[str] = Field(default_factory=list[str], max_length=100)
+    cwd: str | None = Field(default=None, min_length=1)
+
+
+class FileOutlookItem(BaseModel):
+    """What one file becomes in the next turn. ``form`` is ``picture`` (the model sees it),
+    ``description`` (the reader model ``by`` writes about it), ``text`` (the words the system's text
+    recognition ``by`` finds in it, if it has any; not run to answer), or ``note`` (the model is
+    told a file was sent that it cannot read)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    file_id: str
+    name: str
+    form: Literal["picture", "description", "text", "note"]
+    by: str | None = None
+
+
+class FileOutlookResult(BaseModel):
+    """``model`` is the model the next turn runs on. ``vision`` is a model on this Mac that
+    can see pictures and may run this turn, when ``model`` cannot; pass it as ``message.send``
+    ``model``. ``reader`` is the model that describes pictures for one that cannot see, or null.
+    ``local_only`` is true when the folder is local only, and ``folder`` is that folder."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    model: str
+    sees: bool
+    reader: str | None = None
+    vision: str | None = None
+    local_only: bool = False
+    folder: str | None = None
+    files: list[FileOutlookItem] = Field(default_factory=list[FileOutlookItem])
+
+
 class FileFetchParams(BaseModel):
     """``file.fetch``. ``length`` bytes (at most 256 KiB) of a kept file, from ``offset``.
 
@@ -9587,6 +9639,9 @@ __all__ = [
     "FileFetchResult",
     "FileListParams",
     "FileListResult",
+    "FileOutlookItem",
+    "FileOutlookParams",
+    "FileOutlookResult",
     "FileReadParams",
     "FileReadResult",
     "FsChooseFolderParams",

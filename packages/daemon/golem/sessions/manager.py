@@ -46,6 +46,7 @@ from golem.graphs.child import ChildLimits, child_thread
 from golem.graphs.context_view import ContextView, view
 from golem.graphs.instructions_prompt import INSTRUCTIONS_SECTION, instructions_text
 from golem.graphs.pictures import picture_tokens
+from golem.graphs.recognizer import MODEL as RECOGNIZER_MODEL
 from golem.graphs.state import SCHEMA_VERSION, AgentState
 from golem.graphs.step_up import Consent, StepAsk, StepRequest, StepUp
 from golem.graphs.tools_node import CWD_KEY, HELPERS_ASK_SOURCE, ChildScope
@@ -479,6 +480,30 @@ def _schemas(text: str | None) -> list[dict[str, object]] | None:
     if not all(isinstance(item, dict) for item in items):
         return None
     return cast(list[dict[str, object]], items)
+
+
+@dataclass(frozen=True, slots=True)
+class OutlookItem:
+    """What one file becomes in the next turn: ``picture``, ``description`` (by ``by``) or
+    ``note``."""
+
+    file_id: str
+    name: str
+    form: Literal["picture", "description", "text", "note"]
+    by: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Outlook:
+    """The answer of :meth:`SessionManager.outlook`."""
+
+    model: str
+    sees: bool
+    reader: str | None
+    vision: str | None
+    local_only: bool
+    folder: str | None
+    files: tuple[OutlookItem, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1630,8 +1655,12 @@ class SessionManager:
         stronger: bool = False,
         read_folders: tuple[str, ...] = (),
         files: Sequence[str] = (),
+        model: str | None = None,
     ) -> str:
         """Start one graph run. Returns ``run_id`` before the model finishes.
+
+        ``model`` runs this one turn on that model, which must run on this Mac. The session's
+        model and route stay.
 
         ``files`` are ids of kept files. The send binds them to the session, and the user message
         carries them. :class:`~golem.store.files.FileError` when one is unknown, held by another
@@ -1665,6 +1694,7 @@ class SessionManager:
                 stronger=stronger,
                 read_folders=read_folders,
                 files=files,
+                model=model,
             )
 
     async def _send(
@@ -1677,6 +1707,7 @@ class SessionManager:
         stronger: bool = False,
         read_folders: tuple[str, ...] = (),
         files: Sequence[str] = (),
+        model: str | None = None,
     ) -> str:
         """Start one run of ``session`` on ``text``, with the manager's lock held."""
         session_id = session.session_id
@@ -1701,7 +1732,10 @@ class SessionManager:
             replaces = await self._last_model(session_id)
             if replaces is None:
                 raise ModelConfigError(NO_STRONGER)
-        if session.route != "pinned":
+        if model is not None:
+            self._ensure_here(model)
+            routed = _Routed(model, None)
+        elif session.route != "pinned":
             routed = await self._route(
                 session, text, room, local_only=local_only, replaces=replaces, fresh=sent
             )
@@ -3353,12 +3387,94 @@ class SessionManager:
             files=files,
         )
 
-    async def _pictures(self, session_id: str) -> int:
-        """How many pictures the session holds: the ones a call may send in picture form."""
+    async def _pictures(self, session_id: str, fresh: Sequence[FileInfo] = ()) -> int:
+        """How many pictures the session holds: the ones a call may send in picture form.
+
+        ``fresh`` are files of a message that is not bound yet (:meth:`outlook`); one the session
+        already holds counts once."""
         store = self._runtime.files
         if store is None:
             return 0
-        return sum(1 for f in await store.list(session_id) if f.mime.startswith("image/"))
+        ids = {f.file_id for f in await store.list(session_id) if f.mime.startswith("image/")}
+        ids.update(f.id for f in fresh if f.mime.startswith("image/"))
+        return len(ids)
+
+    async def outlook(self, session_id: str, ids: Sequence[str], cwd: str | None = None) -> Outlook:
+        """What the next turn of the session would do with the files ``ids``. Read-only: no
+        file is bound, no model is loaded or called, nothing is stored.
+
+        The model is the one :meth:`_send` would take (the same :meth:`_route`, with the files
+        as the fresh ones), and the form of each file is the one :func:`hydrate` gives it: a
+        picture for a model that sees, a description from the reader role, else a note.
+        ``cwd`` is the folder of a session that has none yet.
+
+        Raises :class:`SessionNotFoundError` or :class:`SchemaMismatchError`.
+        """
+        async with self._lock:
+            session = await self._resolve(session_id)
+        store = self._runtime.files
+        found = (
+            [] if store is None else [f for i in dict.fromkeys(ids) if (f := await store.get(i))]
+        )
+        fresh = tuple(
+            FileInfo(
+                id=f.file_id, name=f.name, mime=f.mime, size=f.size, width=f.width, height=f.height
+            )
+            for f in found
+        )
+        folder = session.cwd if session.cwd is not None else cwd
+        local_only = self.local_only(folder)
+        profile = session.model_profile
+        if session.route != "pinned":
+            try:
+                profile = (
+                    await self._route(session, "", None, local_only=local_only, fresh=fresh)
+                ).profile
+            except ModelConfigError:
+                profile = session.model_profile
+        sees = bool(self._runtime.vision_of and self._runtime.vision_of(profile))
+        reader = self._runtime.reader
+        by = None if reader is None else reader.model_for(local_only=local_only)
+        recognizer = self._runtime.recognizer
+        pictures = any(f.mime.startswith("image/") for f in fresh)
+        vision = None
+        if pictures and not sees:
+            vision = await self._vision_for(session, local_only)
+        items: list[OutlookItem] = []
+        for f in fresh:
+            if not f.mime.startswith("image/"):
+                items.append(OutlookItem(f.id, f.name, "note"))
+            elif sees:
+                items.append(OutlookItem(f.id, f.name, "picture"))
+            elif by is not None:
+                items.append(OutlookItem(f.id, f.name, "description", by))
+            elif recognizer is not None and recognizer.available:
+                # Not run here: whether the picture has words is only known once it is read.
+                items.append(OutlookItem(f.id, f.name, "text", RECOGNIZER_MODEL))
+            else:
+                items.append(OutlookItem(f.id, f.name, "note"))
+        return Outlook(
+            profile, sees, by, vision, local_only, folder if local_only else None, tuple(items)
+        )
+
+    async def _vision_for(self, session: _LiveSession, local_only: bool) -> str | None:
+        """A model on this Mac that sees pictures and may run this turn: the pick among the
+        local models that see, by the same rules as a routed turn. None when there is none."""
+        router = self._runtime.router
+        settings = router.routing_settings()
+        everything = await self._facts_of(session, settings.ladder.model_dump().values())
+        own = next((m for m in everything if session.model_profile in (m.profile, m.ref)), None)
+        if own is None:
+            return None
+        seeing = [m for m in everything if m.vision and m.tier == "local" and m.ready]
+        traits = Traits(
+            reply_reserve=router.context_settings().reply_reserve,
+            needs_tools=True,
+            has_image=True,
+            local_only=True,
+        )
+        choice = pick("auto", own, seeing, traits)
+        return None if choice.model is None else choice.model.profile
 
     async def check_files(self, ids: Sequence[str]) -> None:
         """Raises :class:`~golem.store.files.FileError` when ``ids`` could not go with a message
@@ -3737,6 +3853,15 @@ class SessionManager:
         listed = self._runtime.router.routing_settings().local_only
         return is_local_only(cwd, listed, project_local_only(cwd))
 
+    def _ensure_here(self, profile: str) -> None:
+        """Raise a :class:`~golem.models.router.ModelConfigError` unless ``profile`` runs here."""
+        try:
+            self._runtime.router.ensure_local(profile)
+        except ModelConfigError as exc:
+            raise ModelConfigError(
+                f"{profile} is a hosted model; a model chosen for one turn must run on this Mac"
+            ) from exc
+
     def _refuse_hosted(self, profile: str) -> None:
         """Raise a ``local_only`` error when ``profile`` is a hosted model."""
         try:
@@ -3788,7 +3913,7 @@ class SessionManager:
                 raise ModelConfigError(NO_STRONGER)
         used = await self._records.last_input(session.session_id)
         base = None if used is None else used + len(text) // 4
-        pictures = await self._pictures(session.session_id)
+        pictures = await self._pictures(session.session_id, fresh)
         new = [f for f in fresh if f.mime.startswith("image/")]
         reserve = router.context_settings().reply_reserve
         why_left = None

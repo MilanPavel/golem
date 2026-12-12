@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { inputDetail, inputFormText, inputRows, inputsHeading, inputsTotal } from "./call-inputs.ts";
+import { fileCaption, inputDetail, inputFormText, inputRows, inputsHeading, inputsTotal } from "./call-inputs.ts";
 
 const names = new Map([
   ["f1", "whiteboard.jpg"],
@@ -65,4 +65,13 @@ test("without the call's inputs the files of the messages are listed with an est
   );
   assert.equal(rows[0]?.tokensText, "about 500 tokens");
   assert.deepEqual(inputRows(undefined, [{ files: [], picture_chars: 0 }], names), []);
+});
+
+test("the caption under a picture says what the model got", () => {
+  assert.equal(fileCaption(undefined), null);
+  assert.equal(fileCaption({ form: "description", by: "gemma3:12b", model: "qwen3:8b" }), "described by gemma3:12b");
+  assert.equal(fileCaption({ form: "picture", by: null, model: "claude-sonnet-4-5" }), "seen by claude-sonnet-4-5");
+  assert.equal(fileCaption({ form: "note", by: null, model: "qwen3:8b" }), "qwen3:8b could not read it");
+  assert.equal(fileCaption({ form: "text", by: null, model: null }), "read as text");
+  assert.equal(fileCaption({ form: "text", by: "macos-vision", model: "qwen3:8b" }), "words read by macos-vision");
 });

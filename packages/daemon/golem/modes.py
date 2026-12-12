@@ -150,7 +150,15 @@ CLAUDE_CODE_METHODS = frozenset(
 shell, so it refuses them: Claude Code is a local program that runs its own tools."""
 
 FILE_METHODS = frozenset(
-    {"file.begin", "file.chunk", "file.commit", "file.abort", "file.add_path", "file.fetch"}
+    {
+        "file.begin",
+        "file.chunk",
+        "file.commit",
+        "file.abort",
+        "file.add_path",
+        "file.fetch",
+        "file.outlook",
+    }
 )
 """The RPC methods that give golem a file and read it back. A serve golem refuses them for now."""
 

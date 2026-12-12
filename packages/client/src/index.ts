@@ -225,6 +225,7 @@ export type { ChangesDiffResult } from "../../protocol/gen/changes-diff-result.t
 export type { ChangedFile, ChangesListResult } from "../../protocol/gen/changes-list-result.ts";
 export type { ChangesRevertResult, RevertConflict } from "../../protocol/gen/changes-revert-result.ts";
 export type { FileListResult } from "../../protocol/gen/file-list-result.ts";
+export type { FileOutlookResult } from "../../protocol/gen/file-outlook-result.ts";
 export type { FileReadResult } from "../../protocol/gen/file-read-result.ts";
 export type { FileInfo } from "../../protocol/gen/file-info.ts";
 export type { McpToolInfo, McpToolsResult } from "../../protocol/gen/mcp-tools-result.ts";

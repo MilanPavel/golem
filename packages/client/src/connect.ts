@@ -78,7 +78,7 @@ function fromBase64(data: string): Uint8Array {
   return bytes;
 }
 
-export type SendOptions = { cwd?: string; skill?: SkillCall; stronger?: boolean; files?: string[] };
+export type SendOptions = { cwd?: string; skill?: SkillCall; stronger?: boolean; files?: string[]; model?: string };
 import type { DaemonStatus } from "../../protocol/gen/daemon-status.ts";
 import type { McpListResult } from "../../protocol/gen/mcp-list-result.ts";
 import type { McpServer } from "../../protocol/gen/mcp-server.ts";
@@ -219,6 +219,7 @@ import type { ConfigRawResult } from "../../protocol/gen/config-raw-result.ts";
 import type { McpImportApplyParams } from "../../protocol/gen/mcp-import-apply-params.ts";
 import type { McpImportApplyResult } from "../../protocol/gen/mcp-import-apply-result.ts";
 import type { McpImportScanResult } from "../../protocol/gen/mcp-import-scan-result.ts";
+import type { FileOutlookResult } from "../../protocol/gen/file-outlook-result.ts";
 import type { MessageSendResult } from "../../protocol/gen/message-send-result.ts";
 import type { ModelListResult } from "../../protocol/gen/model-list-result.ts";
 import type { HfFilesResult } from "../../protocol/gen/hf-files-result.ts";
@@ -319,6 +320,7 @@ import {
   isFileChunkResult,
   isFileCommitResult,
   isFileFetchResult,
+  isFileOutlookResult,
   isFileReadResult,
   isFsListDirsResult,
   isFsChooseFolderResult,
@@ -721,6 +723,12 @@ export interface GolemClient {
   uploadFile(bytes: Uint8Array, name: string, onProgress?: (sent: number, total: number) => void): Promise<FileInfo>;
   /** The bytes of a kept file, read in chunks (`file.fetch`). */
   fetchFile(fileId: string): Promise<Uint8Array>;
+  /**
+   * What the model of the session's next turn will get of the draft's kept files (`file.outlook`):
+   * a picture, a description by the reader model, or a note. Read-only: no model is loaded or called.
+   * `cwd` is the sender's folder for a session that has none yet.
+   */
+  outlookFiles(sessionId: string, files: readonly string[], cwd?: string): Promise<FileOutlookResult>;
   /** Files of the session's folder whose path holds `query`, shortest first. */
   listFiles(sessionId: string, query?: string, limit?: number, hidden?: boolean): Promise<FileListResult>;
   /** Commit `paths` of the session folder with the user's own git. Never pushes. */
@@ -2189,6 +2197,9 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       if (options?.files !== undefined && options.files.length > 0) {
         params["files"] = options.files;
       }
+      if (options?.model !== undefined) {
+        params["model"] = options.model;
+      }
       const result = await call("message.send", params);
       if (!isMessageSendResult(result)) {
         throw new Error("invalid message.send result");
@@ -2530,6 +2541,14 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         at += piece.length;
       }
       return whole;
+    },
+    async outlookFiles(sessionId: string, files: readonly string[], cwd?: string): Promise<FileOutlookResult> {
+      await ready;
+      const result = await call("file.outlook", { session_id: sessionId, files, ...(cwd === undefined ? {} : { cwd }) });
+      if (!isFileOutlookResult(result)) {
+        throw new Error("invalid file.outlook result");
+      }
+      return result;
     },
     async listFiles(sessionId: string, query?: string, limit?: number, hidden?: boolean): Promise<FileListResult> {
       await ready;

@@ -5,6 +5,7 @@ export type Cwd = string | null;
  * @maxItems 100
  */
 export type Files = string[];
+export type Model = string | null;
 export type SessionId = string;
 export type Args = string;
 export type Name = string;
@@ -32,10 +33,15 @@ export type Text = string;
  * max_per_message`` of them. ``text`` may be empty when ``files`` is not. The send binds each
  * file to the session. An id that is unknown, or held by another session, is error
  * ``-32602``.
+ *
+ * ``model`` runs this one turn on that model, a profile or ``provider/model`` that runs on
+ * this Mac. The session's model and route stay. It is what ``file.outlook`` offers as the
+ * vision model for a turn with a picture.
  */
 export interface MessageSendParams {
   cwd?: Cwd;
   files?: Files;
+  model?: Model;
   session_id: SessionId;
   skill?: SkillCall | null;
   stronger?: Stronger;

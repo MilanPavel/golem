@@ -23,6 +23,7 @@ import type { FileChunkResult } from "../../protocol/gen/file-chunk-result.ts";
 import type { FileCommitResult } from "../../protocol/gen/file-commit-result.ts";
 import type { FileFetchResult } from "../../protocol/gen/file-fetch-result.ts";
 import type { FileInfo } from "../../protocol/gen/file-info.ts";
+import type { FileOutlookResult } from "../../protocol/gen/file-outlook-result.ts";
 import type { DirEntry, FsListDirsResult } from "../../protocol/gen/fs-list-dirs-result.ts";
 import type { FsChooseFolderResult } from "../../protocol/gen/fs-choose-folder-result.ts";
 import type { GitBranchesResult } from "../../protocol/gen/git-branches-result.ts";
@@ -1248,6 +1249,17 @@ export function isFileCommitResult(value: unknown): value is FileCommitResult {
 
 export function isFileFetchResult(value: unknown): value is FileFetchResult {
   return isRecord(value) && typeof value["data"] === "string" && typeof value["eof"] === "boolean";
+}
+
+export function isFileOutlookResult(value: unknown): value is FileOutlookResult {
+  return (
+    isRecord(value) &&
+    typeof value["model"] === "string" &&
+    typeof value["sees"] === "boolean" &&
+    (value["files"] === undefined ||
+      (Array.isArray(value["files"]) &&
+        value["files"].every((item) => isRecord(item) && typeof item["file_id"] === "string" && typeof item["name"] === "string" && typeof item["form"] === "string")))
+  );
 }
 
 export function isFileListResult(value: unknown): value is FileListResult {

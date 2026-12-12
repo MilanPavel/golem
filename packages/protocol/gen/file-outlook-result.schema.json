@@ -1,0 +1,113 @@
+{
+  "$defs": {
+    "FileOutlookItem": {
+      "additionalProperties": false,
+      "description": "What one file becomes in the next turn. ``form`` is ``picture`` (the model sees it),\n``description`` (the reader model ``by`` writes about it), ``text`` (the words the system's text\nrecognition ``by`` finds in it, if it has any; not run to answer), or ``note`` (the model is\ntold a file was sent that it cannot read).",
+      "properties": {
+        "by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "By"
+        },
+        "file_id": {
+          "title": "File Id",
+          "type": "string"
+        },
+        "form": {
+          "enum": [
+            "picture",
+            "description",
+            "text",
+            "note"
+          ],
+          "title": "Form",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_id",
+        "name",
+        "form"
+      ],
+      "title": "FileOutlookItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``model`` is the model the next turn runs on. ``vision`` is a model on this Mac that\ncan see pictures and may run this turn, when ``model`` cannot; pass it as ``message.send``\n``model``. ``reader`` is the model that describes pictures for one that cannot see, or null.\n``local_only`` is true when the folder is local only, and ``folder`` is that folder.",
+  "properties": {
+    "files": {
+      "items": {
+        "$ref": "#/$defs/FileOutlookItem"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "folder": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Folder"
+    },
+    "local_only": {
+      "default": false,
+      "title": "Local Only",
+      "type": "boolean"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "reader": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reader"
+    },
+    "sees": {
+      "title": "Sees",
+      "type": "boolean"
+    },
+    "vision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Vision"
+    }
+  },
+  "required": [
+    "model",
+    "sees"
+  ],
+  "title": "FileOutlookResult",
+  "type": "object"
+}

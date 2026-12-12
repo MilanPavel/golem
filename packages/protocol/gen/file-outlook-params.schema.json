@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "description": "``file.outlook``. What the model of the next turn of the session will get of the files in\nthe draft: a read-only question, no model is loaded or called.\n\n``files`` are ids ``file.commit`` or ``file.add_path`` gave. ``cwd`` is the sender's folder, as\nin ``message.send``, for a session that has none yet; it decides whether the chat is local\nonly. An id that is unknown is left out of the answer.",
+  "properties": {
+    "cwd": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cwd"
+    },
+    "files": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Files",
+      "type": "array"
+    },
+    "session_id": {
+      "minLength": 1,
+      "title": "Session Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id"
+  ],
+  "title": "FileOutlookParams",
+  "type": "object"
+}

@@ -440,6 +440,9 @@ from golem_protocol.commands import (
     FileFetchParams,
     FileListParams,
     FileListResult,
+    FileOutlookItem,
+    FileOutlookParams,
+    FileOutlookResult,
     FileReadParams,
     FileReadResult,
     FsChooseFolderParams,
@@ -934,6 +937,7 @@ async def _message_send(ctx: RequestContext, params: MessageSendParams) -> Messa
             skill=params.skill,
             stronger=params.stronger,
             files=params.files,
+            model=params.model,
         )
     except FileError as exc:
         raise file_failed(exc) from exc
@@ -2738,6 +2742,26 @@ async def _hidden_from_phone(ctx: RequestContext, session_id: str) -> bool:
     return not await _shows_claude(ctx)
 
 
+async def _file_outlook(ctx: RequestContext, params: FileOutlookParams) -> FileOutlookResult:
+    _check_cwd(params.cwd)
+    try:
+        found = await _sessions(ctx).outlook(params.session_id, params.files, params.cwd)
+    except (SessionNotFoundError, SchemaMismatchError) as exc:
+        raise RpcCallError(SESSION_NOT_FOUND, "session not found") from exc
+    return FileOutlookResult(
+        model=found.model,
+        sees=found.sees,
+        reader=found.reader,
+        vision=found.vision,
+        local_only=found.local_only,
+        folder=found.folder,
+        files=[
+            FileOutlookItem(file_id=i.file_id, name=i.name, form=i.form, by=i.by)
+            for i in found.files
+        ],
+    )
+
+
 def _sessions(ctx: RequestContext) -> SessionManager:
     sessions = ctx.state.sessions
     if sessions is None:
@@ -2783,6 +2807,7 @@ def standard_methods() -> dict[str, Method]:
         "file.abort": Method("file.abort", FileAbortParams, True, file_abort),
         "file.add_path": Method("file.add_path", FileAddPathParams, True, file_add_path),
         "file.fetch": Method("file.fetch", FileFetchParams, True, file_fetch),
+        "file.outlook": Method("file.outlook", FileOutlookParams, True, _file_outlook),
         "changes.list": Method("changes.list", ChangesListParams, True, _changes_list),
         "changes.diff": Method("changes.diff", ChangesDiffParams, True, _changes_diff),
         "changes.revert": Method("changes.revert", ChangesRevertParams, True, _changes_revert),

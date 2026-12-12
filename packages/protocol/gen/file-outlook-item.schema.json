@@ -1,0 +1,43 @@
+{
+  "additionalProperties": false,
+  "description": "What one file becomes in the next turn. ``form`` is ``picture`` (the model sees it),\n``description`` (the reader model ``by`` writes about it), ``text`` (the words the system's text\nrecognition ``by`` finds in it, if it has any; not run to answer), or ``note`` (the model is\ntold a file was sent that it cannot read).",
+  "properties": {
+    "by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "By"
+    },
+    "file_id": {
+      "title": "File Id",
+      "type": "string"
+    },
+    "form": {
+      "enum": [
+        "picture",
+        "description",
+        "text",
+        "note"
+      ],
+      "title": "Form",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "file_id",
+    "name",
+    "form"
+  ],
+  "title": "FileOutlookItem",
+  "type": "object"
+}

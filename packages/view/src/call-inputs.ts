@@ -103,3 +103,21 @@ export function inputsHeading(rows: readonly InputRow[]): string {
   const count = rows.length === 1 ? "1 picture or file" : `${rows.length} pictures and files`;
   return total === null ? count : `${count} · ${formatTokens(total)} tokens`;
 }
+
+/**
+ * The words under a picture in the transcript: what the model got of it. `null` while no call has ended,
+ * so the row shows the size instead. A model's name is its short ref as the daemon wrote it.
+ */
+export function fileCaption(form: { form: CallInputLike["form"]; by: string | null; model: string | null } | undefined): string | null {
+  if (form === undefined) return null;
+  switch (form.form) {
+    case "picture":
+      return form.model === null ? "seen by the model" : `seen by ${form.model}`;
+    case "description":
+      return form.by === null ? "described by the reader" : `described by ${form.by}`;
+    case "text":
+      return form.by === null ? "read as text" : `words read by ${form.by}`;
+    case "note":
+      return form.model === null ? "the model could not read it" : `${form.model} could not read it`;
+  }
+}

@@ -1,4 +1,4 @@
-import { bytesText, type ChatMessage } from "@golem/view";
+import { bytesText, fileCaption, type ChatMessage } from "@golem/view";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePageActionsOrNull } from "../../store/page-context.tsx";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../../ui/dialog.tsx";
@@ -26,13 +26,13 @@ export function fileDetail(file: MessageFile): string {
 }
 
 /** The pictures and files of a user message: a small picture for each one the page may draw, a name for the rest. */
-export function MessageFiles({ files }: { files: readonly MessageFile[] }) {
+export function MessageFiles({ files, forms }: { files: readonly MessageFile[]; forms?: ChatMessage["fileForms"] }) {
   const fetchFile = usePageActionsOrNull()?.fetchFile ?? null;
   return (
     <ul aria-label="Attached files" className="flex max-w-full list-none flex-col items-end gap-2 p-0">
       {files.map((file) => (
         <li key={file.id} className="max-w-full">
-          {isDrawable(file.mime) ? <Picture file={file} fetchFile={fetchFile} /> : <FileLine file={file} note={null} />}
+          {isDrawable(file.mime) ? <Picture file={file} fetchFile={fetchFile} caption={fileCaption(forms?.[file.id])} /> : <FileLine file={file} note={null} caption={fileCaption(forms?.[file.id])} />}
         </li>
       ))}
     </ul>
@@ -40,12 +40,13 @@ export function MessageFiles({ files }: { files: readonly MessageFile[] }) {
 }
 
 /** A file's name and size as plain text. A name is untrusted: it is only ever drawn as text. */
-function FileLine({ file, note }: { file: MessageFile; note: string | null }) {
+function FileLine({ file, note, caption = null }: { file: MessageFile; note: string | null; caption?: string | null }) {
   return (
     <p className="flex max-w-full flex-wrap items-baseline justify-end gap-x-1.5 text-meta text-muted">
       <span className="min-w-0 text-ink-soft wrap-anywhere">{file.name}</span>
       <span aria-hidden="true">·</span>
-      <span>{note ?? bytesText(file.size)}</span>
+      {/* What the model got of the file, once a call has ended; until then the size. */}
+      <span>{note ?? caption ?? bytesText(file.size)}</span>
     </p>
   );
 }
@@ -110,13 +111,13 @@ export function FileThumb({ file }: { file: Pick<MessageFile, "id" | "mime" | "n
   );
 }
 
-function Picture({ file, fetchFile }: { file: MessageFile; fetchFile: Fetch | null }) {
+function Picture({ file, fetchFile, caption }: { file: MessageFile; fetchFile: Fetch | null; caption: string | null }) {
   const [ref, seen] = useSeen();
   const state = usePicture(file, fetchFile, seen);
   const [open, setOpen] = useState(false);
   const size = thumbSize(file);
 
-  if (fetchFile === null) return <FileLine file={file} note={null} />;
+  if (fetchFile === null) return <FileLine file={file} note={null} caption={caption} />;
   if (state.kind === "gone") return <FileLine file={file} note="no longer kept" />;
   if (state.kind === "failed") return <FileLine file={file} note="could not be loaded" />;
 
@@ -145,7 +146,7 @@ function Picture({ file, fetchFile }: { file: MessageFile; fetchFile: Fetch | nu
           style={{ width: size.width, height: size.height }}
         />
       )}
-      <FileLine file={file} note={null} />
+      <FileLine file={file} note={null} caption={caption} />
     </div>
   );
 }
