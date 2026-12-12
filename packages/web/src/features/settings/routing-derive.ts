@@ -1,4 +1,4 @@
-import { localSize, namesModel, shortModel, turnCost, type LocalWindow, type RoutingState } from "@golem/view";
+import { autoLine, localSize, namesModel, shortModel, turnCost, type LocalWindow, type RoutingState } from "@golem/view";
 import type { ListedModel, ModelListResult } from "../../store/models.ts";
 import type { RoutingGetResult } from "../../store/routing.ts";
 
@@ -19,6 +19,16 @@ export type TierInfo = {
 /** The models a setting may name: everything but the catalog of models to download. */
 export function usableModels(listing: ModelListResult | null): ListedModel[] {
   return (listing?.models ?? []).filter((model) => model.source !== "catalog");
+}
+
+/** The models the reader may be: ready ones that see pictures. */
+export function visionModels(listing: ModelListResult | null): ListedModel[] {
+  return usableModels(listing).filter((model) => model.status === "ready" && (model.categories ?? []).includes("vision"));
+}
+
+/** What the reader setting says when it is on Auto: the model Auto gives, or that there is none. */
+export function readerAutoText(picked: string | null | undefined): string {
+  return picked === null || picked === undefined ? "Auto · none ready" : autoLine(picked);
 }
 
 export function tierInfo(values: RoutingGetResult, listing: ModelListResult | null, tier: Tier): TierInfo {

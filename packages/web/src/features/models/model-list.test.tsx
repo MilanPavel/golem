@@ -135,3 +135,29 @@ test("a collapsed tail shows the first rows, and Show all N models lists the res
   expect(options()).toHaveLength(all);
   expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
 });
+
+test("a model whose picture check ran says so in its row", () => {
+  const listing = {
+    ...SAMPLE_LISTING,
+    models: SAMPLE_LISTING.models.map((model) =>
+      model.ref === "ollama/gemma4:e4b" ? { ...model, reads_pictures: "checked" as const } : model.ref === "ollama/qwen3:8b" ? { ...model, reads_pictures: "failed" as const } : model,
+    ),
+  };
+  render(
+    <ModelList
+      listing={listing}
+      groups={pickerGroups(listing, "", null)}
+      profile="local"
+      category={null}
+      pulls={SAMPLE_PULLS}
+      query=""
+      onQueryChange={() => undefined}
+      activeId={null}
+      onActiveChange={() => undefined}
+      onActivate={() => undefined}
+      empty={<p>No matching models.</p>}
+    />,
+  );
+  expect(screen.getByText("reads pictures: checked")).toBeTruthy();
+  expect(screen.getByText("reads pictures: failed the check")).toBeTruthy();
+});

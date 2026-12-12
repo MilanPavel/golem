@@ -288,3 +288,32 @@ async def test_the_seed_reaches_the_facts(database: Database, tmp_path: Path) ->
     (found,) = await source.facts([REF])
     assert found.tool_score == 0.6
     await discovery.aclose()
+
+
+async def test_the_picture_check_reaches_the_listing_and_not_the_score(
+    database: Database, tmp_path: Path
+) -> None:
+    scores = Scores(database)
+    await scores.seed_pictures(REF, True)
+    await scores.seed_pictures("ollama/small:1b", False)
+    assert await scores.all() == {}
+    router = ModelRouter(GolemSettings(), keys=MemoryKeyStore())
+    discovery = _discovery(router, Network(_ollama_routes()), tmp_path)
+    discovery.scores = scores
+    listing = await discovery.list()
+    by_ref = {model.ref: model for model in listing.models}
+    assert by_ref[REF].reads_pictures == "checked"
+    assert by_ref["ollama/small:1b"].reads_pictures == "failed"
+    assert by_ref[REF].score is None
+    await discovery.aclose()
+
+
+async def test_a_score_reset_keeps_the_picture_check(database: Database) -> None:
+    later = datetime.now(UTC) + timedelta(seconds=5)
+    scores = Scores(database)
+    await scores.seed(REF, 8, 10)
+    await scores.seed_pictures(REF, True)
+    await Scores(database, now=lambda: later).reset(REF)
+    fresh = Scores(database)
+    assert await fresh.of(REF) is None
+    assert await fresh.pictures() == {REF: True}

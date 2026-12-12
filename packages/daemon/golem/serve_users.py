@@ -73,6 +73,7 @@ SHARED_TABLES: frozenset[str] = frozenset(
         "inbox_posts",
         "library_versions",
         "model_check_seeds",
+        "model_picture_checks",
         "model_score_resets",
         "rule_origins",
         "schema_version",

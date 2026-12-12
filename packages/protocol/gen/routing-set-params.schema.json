@@ -288,6 +288,18 @@
           "default": null,
           "title": "Explore"
         },
+        "reader": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reader"
+        },
         "summarise": {
           "anyOf": [
             {

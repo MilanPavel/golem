@@ -351,6 +351,14 @@ class FileStore:
             created,
         )
 
+    async def usage(self) -> tuple[int, int]:
+        """``(bytes, files)`` kept on disk. The same bytes given twice count once."""
+        row = await self._database.fetch_one(
+            "SELECT COALESCE(SUM(size), 0), COUNT(*) FROM"
+            " (SELECT MAX(size) AS size FROM files GROUP BY sha256)"
+        )
+        return (0, 0) if row is None else (int(row[0]), int(row[1]))
+
     async def _bytes_held(self) -> int:
         row = await self._database.fetch_one(
             "SELECT COALESCE(SUM(size), 0) FROM (SELECT MAX(size) AS size FROM files"

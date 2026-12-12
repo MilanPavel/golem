@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``file.usage``. How much room the kept pictures and files take on this Mac.",
+  "properties": {},
+  "title": "FileUsageParams",
+  "type": "object"
+}

@@ -638,4 +638,12 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         " created_at TEXT NOT NULL,"
         " PRIMARY KEY (file_id, kind))",
     ),
+    (
+        # The picture check (step 27.13): whether a model that claims to see read the word of the
+        # check picture. ``ok`` is 1 or 0. A score reset does not clear it.
+        "CREATE TABLE model_picture_checks ("
+        " ref TEXT PRIMARY KEY,"
+        " ok INTEGER NOT NULL,"
+        " at TEXT NOT NULL)",
+    ),
 )

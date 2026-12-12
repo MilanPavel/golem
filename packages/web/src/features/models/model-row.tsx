@@ -124,7 +124,6 @@ export function ModelRow({ model, providerMissing, current, isDefault, category,
         </div>
         {note === undefined || note === "" ? null : <p className="mt-0.5 text-xs text-muted">{note}</p>}
         {score === "" ? null : <p className="mt-0.5 text-xs text-muted">{score}</p>}
-        {score === "" ? null : <p className="mt-0.5 text-xs text-muted">{score}</p>}
         {why === null ? null : <p className="mt-0.5 text-xs text-muted">{why}</p>}
         {model.status === "pulling" ? <Progress model={model} entry={pull} /> : null}
         {failed === undefined ? null : <p className="mt-0.5 text-xs text-deny">Download failed: {failed}</p>}

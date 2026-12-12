@@ -12,6 +12,7 @@ export type Output = number;
 export type Profiles = string[];
 export type Progress = number | null;
 export type Provider = string;
+export type ReadsPictures = ('checked' | 'failed') | null;
 export type Recommended = boolean;
 export type RecommendedFor = ('general' | 'coding' | 'reasoning' | 'vision' | 'fast' | 'long-context')[];
 export type Ref = string;
@@ -55,7 +56,10 @@ export type Tools = boolean | null;
  * or below ``[routing] budget_max_price``, and ``frontier`` otherwise.
  * ``stale`` means a cached list was shown because the provider did not
  * answer in time. ``speed`` is set for a local model golem has timed. ``score`` is set
- * for a model golem has used on this Mac. ``starred`` is true for a model in the model menu:
+ * for a model golem has used on this Mac. ``reads_pictures`` is set once ``model.check`` has
+ * asked a model that claims to see to read a word from a picture: ``checked`` when it did,
+ * ``failed`` when it did not. It is null before that, and for a model that cannot see.
+ * ``starred`` is true for a model in the model menu:
  * in ``[model_menu] starred``, or, while that key is unset, a curated hosted model or an
  * installed local one.
  * ``in_memory`` and ``pinned`` are set for an oMLX model: loaded now, and kept in memory by
@@ -72,6 +76,7 @@ export interface ListedModel {
   profiles?: Profiles;
   progress?: Progress;
   provider: Provider;
+  reads_pictures?: ReadsPictures;
   recommended?: Recommended;
   recommended_for?: RecommendedFor;
   ref: Ref;

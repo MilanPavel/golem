@@ -3,13 +3,17 @@
 export type Budget = string | null;
 export type Frontier = string | null;
 export type Local = string | null;
+export type Reader = string | null;
 
 /**
  * The model golem would take for each tier when its ``[routing.ladder]`` line is empty,
- * as ``provider/model``, or null when none is ready.
+ * as ``provider/model``, or null when none is ready. ``reader`` is the model that would
+ * describe a picture now, by ``[routing.roles] reader``: the one it names, or the model ``auto``
+ * resolves to. It is null when there is none.
  */
 export interface RoutingPicked {
   budget?: Budget;
   frontier?: Frontier;
   local?: Local;
+  reader?: Reader;
 }

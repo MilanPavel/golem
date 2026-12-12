@@ -12685,6 +12685,32 @@ public struct FileReadResult: Codable {
     }
 }
 
+/// ``file.usage``. How much room the kept pictures and files take on this Mac.
+// MARK: - FileUsageParams
+public struct FileUsageParams: Codable {
+
+    public init() {
+    }
+}
+
+/// ``bytes`` is the disk the kept files use, ``files`` how many there are. The same bytes
+/// kept for two sessions count once.
+// MARK: - FileUsageResult
+public struct FileUsageResult: Codable {
+    public let bytes: Int
+    public let files: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case bytes = "bytes"
+        case files = "files"
+    }
+
+    public init(bytes: Int, files: Int) {
+        self.bytes = bytes
+        self.files = files
+    }
+}
+
 /// The session and message a fork was copied from.
 // MARK: - ForkedFrom
 public struct ForkedFrom: Codable {
@@ -14692,8 +14718,11 @@ public struct KeychainWait: Codable {
 /// or below ``[routing] budget_max_price``, and ``frontier`` otherwise.
 /// ``stale`` means a cached list was shown because the provider did not
 /// answer in time. ``speed`` is set for a local model golem has timed. ``score`` is set
-/// for a model golem has used on this Mac. ``starred`` is true for a model in the model
-/// menu:
+/// for a model golem has used on this Mac. ``reads_pictures`` is set once ``model.check``
+/// has
+/// asked a model that claims to see to read a word from a picture: ``checked`` when it did,
+/// ``failed`` when it did not. It is null before that, and for a model that cannot see.
+/// ``starred`` is true for a model in the model menu:
 /// in ``[model_menu] starred``, or, while that key is unset, a curated hosted model or an
 /// installed local one.
 /// ``in_memory`` and ``pinned`` are set for an oMLX model: loaded now, and kept in memory by
@@ -14710,6 +14739,7 @@ public struct ListedModel: Codable {
     public let profiles: [String]?
     public let progress: Double?
     public let provider: String
+    public let readsPictures: ReadsPictures?
     public let recommended: Bool?
     public let recommendedFor: [Category]?
     public let ref: String
@@ -14736,6 +14766,7 @@ public struct ListedModel: Codable {
         case profiles = "profiles"
         case progress = "progress"
         case provider = "provider"
+        case readsPictures = "reads_pictures"
         case recommended = "recommended"
         case recommendedFor = "recommended_for"
         case ref = "ref"
@@ -14752,7 +14783,7 @@ public struct ListedModel: Codable {
         case tools = "tools"
     }
 
-    public init(categories: [Category]?, ctx: Int?, fit: Fit?, inMemory: Bool?, label: String, pinned: Bool?, price: ListedModelModelPriceInfo?, profiles: [String]?, progress: Double?, provider: String, recommended: Bool?, recommendedFor: [Category]?, ref: String, score: ListedModelModelScoreInfo?, sizeGB: Double?, source: ListedModelSource, speed: ListedModelModelSpeedInfo?, stale: Bool?, starred: Bool?, status: ListedModelStatus, tags: [String]?, thinkValues: [String]?, tier: Tier, tools: Bool?) {
+    public init(categories: [Category]?, ctx: Int?, fit: Fit?, inMemory: Bool?, label: String, pinned: Bool?, price: ListedModelModelPriceInfo?, profiles: [String]?, progress: Double?, provider: String, readsPictures: ReadsPictures?, recommended: Bool?, recommendedFor: [Category]?, ref: String, score: ListedModelModelScoreInfo?, sizeGB: Double?, source: ListedModelSource, speed: ListedModelModelSpeedInfo?, stale: Bool?, starred: Bool?, status: ListedModelStatus, tags: [String]?, thinkValues: [String]?, tier: Tier, tools: Bool?) {
         self.categories = categories
         self.ctx = ctx
         self.fit = fit
@@ -14763,6 +14794,7 @@ public struct ListedModel: Codable {
         self.profiles = profiles
         self.progress = progress
         self.provider = provider
+        self.readsPictures = readsPictures
         self.recommended = recommended
         self.recommendedFor = recommendedFor
         self.ref = ref
@@ -14807,6 +14839,11 @@ public struct ListedModelModelPriceInfo: Codable {
         self.input = input
         self.output = output
     }
+}
+
+public enum ReadsPictures: String, Codable {
+    case checked = "checked"
+    case failed = "failed"
 }
 
 /// How a model did on this Mac, from real use.
@@ -20909,8 +20946,11 @@ public struct ModelListResult: Codable {
 /// or below ``[routing] budget_max_price``, and ``frontier`` otherwise.
 /// ``stale`` means a cached list was shown because the provider did not
 /// answer in time. ``speed`` is set for a local model golem has timed. ``score`` is set
-/// for a model golem has used on this Mac. ``starred`` is true for a model in the model
-/// menu:
+/// for a model golem has used on this Mac. ``reads_pictures`` is set once ``model.check``
+/// has
+/// asked a model that claims to see to read a word from a picture: ``checked`` when it did,
+/// ``failed`` when it did not. It is null before that, and for a model that cannot see.
+/// ``starred`` is true for a model in the model menu:
 /// in ``[model_menu] starred``, or, while that key is unset, a curated hosted model or an
 /// installed local one.
 /// ``in_memory`` and ``pinned`` are set for an oMLX model: loaded now, and kept in memory by
@@ -20927,6 +20967,7 @@ public struct ModelElement: Codable {
     public let profiles: [String]?
     public let progress: Double?
     public let provider: String
+    public let readsPictures: ReadsPictures?
     public let recommended: Bool?
     public let recommendedFor: [Category]?
     public let ref: String
@@ -20953,6 +20994,7 @@ public struct ModelElement: Codable {
         case profiles = "profiles"
         case progress = "progress"
         case provider = "provider"
+        case readsPictures = "reads_pictures"
         case recommended = "recommended"
         case recommendedFor = "recommended_for"
         case ref = "ref"
@@ -20969,7 +21011,7 @@ public struct ModelElement: Codable {
         case tools = "tools"
     }
 
-    public init(categories: [Category]?, ctx: Int?, fit: Fit?, inMemory: Bool?, label: String, pinned: Bool?, price: ModelModelPriceInfo?, profiles: [String]?, progress: Double?, provider: String, recommended: Bool?, recommendedFor: [Category]?, ref: String, score: ModelModelScoreInfo?, sizeGB: Double?, source: ListedModelSource, speed: ModelModelSpeedInfo?, stale: Bool?, starred: Bool?, status: ListedModelStatus, tags: [String]?, thinkValues: [String]?, tier: Tier, tools: Bool?) {
+    public init(categories: [Category]?, ctx: Int?, fit: Fit?, inMemory: Bool?, label: String, pinned: Bool?, price: ModelModelPriceInfo?, profiles: [String]?, progress: Double?, provider: String, readsPictures: ReadsPictures?, recommended: Bool?, recommendedFor: [Category]?, ref: String, score: ModelModelScoreInfo?, sizeGB: Double?, source: ListedModelSource, speed: ModelModelSpeedInfo?, stale: Bool?, starred: Bool?, status: ListedModelStatus, tags: [String]?, thinkValues: [String]?, tier: Tier, tools: Bool?) {
         self.categories = categories
         self.ctx = ctx
         self.fit = fit
@@ -20980,6 +21022,7 @@ public struct ModelElement: Codable {
         self.profiles = profiles
         self.progress = progress
         self.provider = provider
+        self.readsPictures = readsPictures
         self.recommended = recommended
         self.recommendedFor = recommendedFor
         self.ref = ref
@@ -26521,41 +26564,52 @@ public struct PurpleRoutingLadder: Codable {
 }
 
 /// The model golem would take for each tier when its ``[routing.ladder]`` line is empty,
-/// as ``provider/model``, or null when none is ready.
+/// as ``provider/model``, or null when none is ready. ``reader`` is the model that would
+/// describe a picture now, by ``[routing.roles] reader``: the one it names, or the model
+/// ``auto``
+/// resolves to. It is null when there is none.
 // MARK: - PurpleRoutingPicked
 public struct PurpleRoutingPicked: Codable {
     public let budget: String?
     public let frontier: String?
     public let local: String?
+    public let reader: String?
 
     public enum CodingKeys: String, CodingKey {
         case budget = "budget"
         case frontier = "frontier"
         case local = "local"
+        case reader = "reader"
     }
 
-    public init(budget: String?, frontier: String?, local: String?) {
+    public init(budget: String?, frontier: String?, local: String?, reader: String?) {
         self.budget = budget
         self.frontier = frontier
         self.local = local
+        self.reader = reader
     }
 }
 
-/// ``[routing.roles]``. Each is ``session`` or a model name.
+/// ``[routing.roles]``. Each is ``session`` or a model name. ``reader`` is ``auto`` or a
+/// model
+/// name: the model that describes a picture for a model that cannot see.
 // MARK: - PurpleRoutingRoles
 public struct PurpleRoutingRoles: Codable {
     public let explore: String
+    public let reader: String
     public let summarise: String
     public let titles: String
 
     public enum CodingKeys: String, CodingKey {
         case explore = "explore"
+        case reader = "reader"
         case summarise = "summarise"
         case titles = "titles"
     }
 
-    public init(explore: String, summarise: String, titles: String) {
+    public init(explore: String, reader: String, summarise: String, titles: String) {
         self.explore = explore
+        self.reader = reader
         self.summarise = summarise
         self.titles = titles
     }
@@ -26662,23 +26716,29 @@ public struct RoutingPatch: Codable {
 }
 
 /// The model golem would take for each tier when its ``[routing.ladder]`` line is empty,
-/// as ``provider/model``, or null when none is ready.
+/// as ``provider/model``, or null when none is ready. ``reader`` is the model that would
+/// describe a picture now, by ``[routing.roles] reader``: the one it names, or the model
+/// ``auto``
+/// resolves to. It is null when there is none.
 // MARK: - RoutingPicked
 public struct RoutingPicked: Codable {
     public let budget: String?
     public let frontier: String?
     public let local: String?
+    public let reader: String?
 
     public enum CodingKeys: String, CodingKey {
         case budget = "budget"
         case frontier = "frontier"
         case local = "local"
+        case reader = "reader"
     }
 
-    public init(budget: String?, frontier: String?, local: String?) {
+    public init(budget: String?, frontier: String?, local: String?, reader: String?) {
         self.budget = budget
         self.frontier = frontier
         self.local = local
+        self.reader = reader
     }
 }
 
@@ -26686,37 +26746,45 @@ public struct RoutingPicked: Codable {
 // MARK: - RoutingRolesPatch
 public struct RoutingRolesPatch: Codable {
     public let explore: String?
+    public let reader: String?
     public let summarise: String?
     public let titles: String?
 
     public enum CodingKeys: String, CodingKey {
         case explore = "explore"
+        case reader = "reader"
         case summarise = "summarise"
         case titles = "titles"
     }
 
-    public init(explore: String?, summarise: String?, titles: String?) {
+    public init(explore: String?, reader: String?, summarise: String?, titles: String?) {
         self.explore = explore
+        self.reader = reader
         self.summarise = summarise
         self.titles = titles
     }
 }
 
-/// ``[routing.roles]``. Each is ``session`` or a model name.
+/// ``[routing.roles]``. Each is ``session`` or a model name. ``reader`` is ``auto`` or a
+/// model
+/// name: the model that describes a picture for a model that cannot see.
 // MARK: - RoutingRoles
 public struct RoutingRoles: Codable {
     public let explore: String
+    public let reader: String
     public let summarise: String
     public let titles: String
 
     public enum CodingKeys: String, CodingKey {
         case explore = "explore"
+        case reader = "reader"
         case summarise = "summarise"
         case titles = "titles"
     }
 
-    public init(explore: String, summarise: String, titles: String) {
+    public init(explore: String, reader: String, summarise: String, titles: String) {
         self.explore = explore
+        self.reader = reader
         self.summarise = summarise
         self.titles = titles
     }
@@ -26830,17 +26898,20 @@ public struct RoutingLadderPatchClass: Codable {
 // MARK: - RoutingRolesPatchClass
 public struct RoutingRolesPatchClass: Codable {
     public let explore: String?
+    public let reader: String?
     public let summarise: String?
     public let titles: String?
 
     public enum CodingKeys: String, CodingKey {
         case explore = "explore"
+        case reader = "reader"
         case summarise = "summarise"
         case titles = "titles"
     }
 
-    public init(explore: String?, summarise: String?, titles: String?) {
+    public init(explore: String?, reader: String?, summarise: String?, titles: String?) {
         self.explore = explore
+        self.reader = reader
         self.summarise = summarise
         self.titles = titles
     }
@@ -27022,41 +27093,52 @@ public struct FluffyRoutingLadder: Codable {
 }
 
 /// The model golem would take for each tier when its ``[routing.ladder]`` line is empty,
-/// as ``provider/model``, or null when none is ready.
+/// as ``provider/model``, or null when none is ready. ``reader`` is the model that would
+/// describe a picture now, by ``[routing.roles] reader``: the one it names, or the model
+/// ``auto``
+/// resolves to. It is null when there is none.
 // MARK: - FluffyRoutingPicked
 public struct FluffyRoutingPicked: Codable {
     public let budget: String?
     public let frontier: String?
     public let local: String?
+    public let reader: String?
 
     public enum CodingKeys: String, CodingKey {
         case budget = "budget"
         case frontier = "frontier"
         case local = "local"
+        case reader = "reader"
     }
 
-    public init(budget: String?, frontier: String?, local: String?) {
+    public init(budget: String?, frontier: String?, local: String?, reader: String?) {
         self.budget = budget
         self.frontier = frontier
         self.local = local
+        self.reader = reader
     }
 }
 
-/// ``[routing.roles]``. Each is ``session`` or a model name.
+/// ``[routing.roles]``. Each is ``session`` or a model name. ``reader`` is ``auto`` or a
+/// model
+/// name: the model that describes a picture for a model that cannot see.
 // MARK: - FluffyRoutingRoles
 public struct FluffyRoutingRoles: Codable {
     public let explore: String
+    public let reader: String
     public let summarise: String
     public let titles: String
 
     public enum CodingKeys: String, CodingKey {
         case explore = "explore"
+        case reader = "reader"
         case summarise = "summarise"
         case titles = "titles"
     }
 
-    public init(explore: String, summarise: String, titles: String) {
+    public init(explore: String, reader: String, summarise: String, titles: String) {
         self.explore = explore
+        self.reader = reader
         self.summarise = summarise
         self.titles = titles
     }

@@ -24,6 +24,7 @@ import type { FileCommitResult } from "../../protocol/gen/file-commit-result.ts"
 import type { FileFetchResult } from "../../protocol/gen/file-fetch-result.ts";
 import type { FileInfo } from "../../protocol/gen/file-info.ts";
 import type { FileOutlookResult } from "../../protocol/gen/file-outlook-result.ts";
+import type { FileUsageResult } from "../../protocol/gen/file-usage-result.ts";
 import type { DirEntry, FsListDirsResult } from "../../protocol/gen/fs-list-dirs-result.ts";
 import type { FsChooseFolderResult } from "../../protocol/gen/fs-choose-folder-result.ts";
 import type { GitBranchesResult } from "../../protocol/gen/git-branches-result.ts";
@@ -1260,6 +1261,10 @@ export function isFileOutlookResult(value: unknown): value is FileOutlookResult 
       (Array.isArray(value["files"]) &&
         value["files"].every((item) => isRecord(item) && typeof item["file_id"] === "string" && typeof item["name"] === "string" && typeof item["form"] === "string")))
   );
+}
+
+export function isFileUsageResult(value: unknown): value is FileUsageResult {
+  return isRecord(value) && typeof value["bytes"] === "number" && typeof value["files"] === "number";
 }
 
 export function isFileListResult(value: unknown): value is FileListResult {

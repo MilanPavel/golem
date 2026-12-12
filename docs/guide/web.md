@@ -109,6 +109,8 @@ You can put a picture in a message. Paste one into the message box, drop one on 
 
 **Old pictures turn into words.** In a long chat the window can fill with pictures you are no longer looking at. When the prompt reaches the line where golem would start summarising, it first sends the oldest pictures of a model that can see as words instead: the description a reader model wrote, else the words a Mac found in the picture, else a line that names the file and says it is an older picture no longer sent in full. It goes oldest first and stops as soon as the prompt is under the line, and it never touches the pictures of your newest message. Only when that is not enough does golem summarise text. Your chat keeps the pictures; only what the model is sent changes, and the trace shows the form each picture has in each call (`description`, `text` or `note`).
 
+**Who reads, and whether it works.** Settings › Chat › Pictures and files picks the reader model and shows the space the kept files use. `golem models check` asks a model that claims to see to read a word from a small picture; the Models list then says `reads pictures: checked` under that model, or `reads pictures: failed the check` when it did not read the word. The answer is kept; it does not change what golem believes about the model.
+
 Pictures work in the web UI for now. The terminal and the iPhone app take none yet.
 
 ## Code in your message

@@ -20,7 +20,15 @@ from golem.models.check import (
     run_cases,
     verdict_of,
 )
-from golem.models.check_cases import CASES, CheckCase, Reply, looks_cut
+from golem.models.check_cases import (
+    CASES,
+    PICTURE_CASE,
+    CheckCase,
+    Reply,
+    cases_for,
+    looks_cut,
+    word_png,
+)
 from golem.models.router import ModelRouter
 from golem.models.scores import Scores
 from golem.store.database import Database
@@ -481,3 +489,76 @@ async def test_closing_stops_a_running_check(database: Database) -> None:
     await manager.aclose()
     done = json.loads(sent[-1].model_dump_json())["params"]
     assert done["ok"] is False and done["error"] == "cancelled"
+
+
+# The picture case: asked only of a model that claims to see, and kept apart from the tool score.
+
+
+def test_the_picture_case_is_a_real_small_png_and_only_a_seeing_model_gets_it() -> None:
+    data = word_png()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) < 20_000
+    assert PICTURE_CASE.picture is not None and PICTURE_CASE.picture[1] == "image/png"
+    assert cases_for(vision=False) == CASES
+    assert cases_for(vision=True) == (*CASES, PICTURE_CASE)
+    assert PICTURE_CASE.id not in {case.id for case in CASES}
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        ("tulip", True),
+        ("The word is TULIP.", True),
+        ("I cannot see a picture.", False),
+        ("", False),
+    ],
+)
+def test_the_picture_case_passes_when_the_answer_holds_the_word(text: str, ok: bool) -> None:
+    problem = PICTURE_CASE.check([Reply(text)], TOOLS)
+    assert (problem is None) is ok
+
+
+def test_the_picture_case_fails_a_tool_call_instead_of_a_reading() -> None:
+    problem = PICTURE_CASE.check([_calls(_call("read_file", path="x"))], TOOLS)
+    assert problem is not None and "read_file" in problem
+
+
+async def _checked(
+    database: Database, replies: list[str | Calls], *, vision: bool
+) -> tuple[ToolCallingChatModel, dict[str, Any], Scores]:
+    model = _model(replies)
+    router, _ = _router(model)
+    sent: list[BaseModel] = []
+    scores = Scores(database)
+    manager = CheckManager(router, scores, broadcast=sent.append, vision_of=lambda profile: vision)
+    ref, _ = manager.start(REF)
+    return model, await _ended(sent, manager, ref), scores
+
+
+async def test_a_seeing_model_that_reads_the_word_is_marked_checked(database: Database) -> None:
+    model, done, scores = await _checked(database, [*_flat(), "TULIP"], vision=True)
+    assert done["ok"] is True and done["total"] == 10 and done["passed"] == 10
+    assert done["verdict"] == "reliable"
+    assert [case["id"] for case in done["cases"]][-1] == "reads_pictures"
+    assert done["cases"][-1]["outcome"] == "pass"
+    blocks = cast(list[dict[str, Any]], model.seen[-1][1].content)
+    assert blocks[1]["type"] == "image"
+    assert blocks[1]["mime_type"] == "image/png" and "url" not in blocks[1]
+    assert await scores.pictures() == {REF: True}
+    found = await scores.of(REF)
+    assert found is not None and found.tool_score == 1.0
+    assert list(await scores.all()) == [REF]
+
+
+async def test_a_seeing_model_that_does_not_read_the_word_is_marked_failed(
+    database: Database,
+) -> None:
+    _, done, scores = await _checked(database, [*_flat(), "I see a flower."], vision=True)
+    assert done["cases"][-1]["outcome"] == "fail"
+    assert done["total"] == 10 and done["passed"] == 10 and done["verdict"] == "reliable"
+    assert await scores.pictures() == {REF: False}
+
+
+async def test_a_model_that_cannot_see_is_not_asked_the_picture_case(database: Database) -> None:
+    model, done, scores = await _checked(database, _flat(), vision=False)
+    assert len(done["cases"]) == 10 and len(model.seen) == 10
+    assert await scores.pictures() == {}

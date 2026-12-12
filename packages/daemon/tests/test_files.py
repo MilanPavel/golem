@@ -93,6 +93,14 @@ def test_a_truncated_head_is_refused(data: bytes) -> None:
         sniff(BytesIO(data))
 
 
+async def test_usage_counts_the_bytes_and_files_kept_once(store: FileStore) -> None:
+    assert await store.usage() == (0, 0)
+    await store.put("a.png", png())
+    await store.put("b.png", png())
+    await store.put("c.png", png(extra=b"more"))
+    assert await store.usage() == (len(png()) + len(png(extra=b"more")), 2)
+
+
 async def test_the_same_bytes_twice_is_one_file_on_disk(store: FileStore, tmp_path: Path) -> None:
     first = await store.put("a.png", png())
     second = await store.put("b.png", png())

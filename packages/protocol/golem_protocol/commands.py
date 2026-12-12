@@ -1316,7 +1316,10 @@ class ListedModel(BaseModel):
     or below ``[routing] budget_max_price``, and ``frontier`` otherwise.
     ``stale`` means a cached list was shown because the provider did not
     answer in time. ``speed`` is set for a local model golem has timed. ``score`` is set
-    for a model golem has used on this Mac. ``starred`` is true for a model in the model menu:
+    for a model golem has used on this Mac. ``reads_pictures`` is set once ``model.check`` has
+    asked a model that claims to see to read a word from a picture: ``checked`` when it did,
+    ``failed`` when it did not. It is null before that, and for a model that cannot see.
+    ``starred`` is true for a model in the model menu:
     in ``[model_menu] starred``, or, while that key is unset, a curated hosted model or an
     installed local one.
     ``in_memory`` and ``pinned`` are set for an oMLX model: loaded now, and kept in memory by
@@ -1346,6 +1349,7 @@ class ListedModel(BaseModel):
     tier: Literal["local", "budget", "frontier"]
     speed: ModelSpeedInfo | None = None
     score: ModelScoreInfo | None = None
+    reads_pictures: Literal["checked", "failed"] | None = None
     starred: bool = False
     in_memory: bool | None = None
     pinned: bool | None = None
@@ -5522,13 +5526,15 @@ class RoutingLadder(BaseModel):
 
 
 class RoutingRoles(BaseModel):
-    """``[routing.roles]``. Each is ``session`` or a model name."""
+    """``[routing.roles]``. Each is ``session`` or a model name. ``reader`` is ``auto`` or a model
+    name: the model that describes a picture for a model that cannot see."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     titles: str
     summarise: str
     explore: str
+    reader: str
 
 
 class RoutingBudget(BaseModel):
@@ -5558,13 +5564,16 @@ class RoutingContext(BaseModel):
 
 class RoutingPicked(BaseModel):
     """The model golem would take for each tier when its ``[routing.ladder]`` line is empty,
-    as ``provider/model``, or null when none is ready."""
+    as ``provider/model``, or null when none is ready. ``reader`` is the model that would
+    describe a picture now, by ``[routing.roles] reader``: the one it names, or the model ``auto``
+    resolves to. It is null when there is none."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     local: str | None = None
     budget: str | None = None
     frontier: str | None = None
+    reader: str | None = None
 
 
 class RoutingGetResult(BaseModel):
@@ -5610,6 +5619,7 @@ class RoutingRolesPatch(BaseModel):
     titles: str | None = None
     summarise: str | None = None
     explore: str | None = None
+    reader: str | None = None
 
 
 class RoutingBudgetPatch(BaseModel):
@@ -5819,6 +5829,22 @@ class FileAbortResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     aborted: bool
+
+
+class FileUsageParams(BaseModel):
+    """``file.usage``. How much room the kept pictures and files take on this Mac."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class FileUsageResult(BaseModel):
+    """``bytes`` is the disk the kept files use, ``files`` how many there are. The same bytes
+    kept for two sessions count once."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    bytes: int = Field(ge=0)
+    files: int = Field(ge=0)
 
 
 class FileAddPathParams(BaseModel):
@@ -9644,6 +9670,8 @@ __all__ = [
     "FileOutlookResult",
     "FileReadParams",
     "FileReadResult",
+    "FileUsageParams",
+    "FileUsageResult",
     "FsChooseFolderParams",
     "FsChooseFolderResult",
     "FsListDirsParams",

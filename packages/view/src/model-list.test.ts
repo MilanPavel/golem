@@ -228,6 +228,9 @@ test("scoreLabel is one line on how a model did on this Mac", () => {
   assert.equal(scoreLabel(model("ollama/a", { score: { ...score, tool_score: null, runs: 0 } })), "");
   assert.equal(scoreLabel(model("ollama/a")), "");
   assert.equal(scoreLabel(model("ollama/a", { score: null })), "");
+  assert.equal(scoreLabel(model("ollama/a", { reads_pictures: "checked" })), "reads pictures: checked");
+  assert.equal(scoreLabel(model("ollama/a", { reads_pictures: "failed" })), "reads pictures: failed the check");
+  assert.equal(scoreLabel(model("ollama/a", { score, reads_pictures: "checked" })), "tool calls 96% ok · stepped up 2 of 41 runs · reads pictures: checked");
 });
 
 test("the menu keeps the starred models, the default and the current one, and show all keeps everything", () => {

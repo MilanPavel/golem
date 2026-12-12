@@ -141,7 +141,7 @@ On route `auto`, a local model below 50% valid tool calls is left out of calls t
 
 ### Test a model before you trust it
 
-`golem models check <model>` asks a model ten small tool tasks and prints how each went, one line per task, then a verdict. The tasks read a file, search, list a folder, answer without a tool, read two files, write a nested todo list, handle a missing argument, use a tool result, pick the right tool from the whole list, and finish a call under a small reply limit. No tool runs: the results it sees are made up, and nothing is written outside golem's home. Each call is judged by the same check golem applies in a real run. A call the model writes as text that golem can read counts as recovered (`~`).
+`golem models check <model>` asks a model ten small tool tasks and prints how each went, one line per task, then a verdict. The tasks read a file, search, list a folder, answer without a tool, read two files, write a nested todo list, handle a missing argument, use a tool result, pick the right tool from the whole list, and finish a call under a small reply limit. No tool runs: the results it sees are made up, and nothing is written outside golem's home. Each call is judged by the same check golem applies in a real run. A call the model writes as text that golem can read counts as recovered (`~`). A model that claims to see pictures gets an eleventh line, `reads a picture`: a small picture of one word, and the model passes when its answer holds the word. That line is a fact about pictures. It does not count in the verdict or the tool score, and golem keeps it apart (the Models list shows `reads pictures: checked`).
 
 ```
 qwen3:27b on this Mac

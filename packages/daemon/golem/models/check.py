@@ -26,9 +26,11 @@ from golem.graphs.text_calls import recover, recover_json_tail, unwrapped
 from golem.models.check_cases import (
     CASES,
     MAX_ROUNDS,
+    PICTURE_CASE_ID,
     SYSTEM,
     CheckCase,
     Reply,
+    cases_for,
 )
 from golem.models.cost import cost_usd
 from golem.models.dispatcher import Dispatcher, job_slot
@@ -72,12 +74,25 @@ class Report:
     output_tokens: int = 0
 
     @property
+    def tool_cases(self) -> list[CaseResult]:
+        """The cases about tools. The picture case is a fact of its own and is left out."""
+        return [case for case in self.cases if case.id != PICTURE_CASE_ID]
+
+    @property
+    def reads_pictures(self) -> bool | None:
+        """Whether the model read the picture; None when the case was not asked."""
+        for case in self.cases:
+            if case.id == PICTURE_CASE_ID:
+                return case.outcome == "pass"
+        return None
+
+    @property
     def passed(self) -> int:
-        return sum(case.outcome == "pass" for case in self.cases)
+        return sum(case.outcome == "pass" for case in self.tool_cases)
 
     @property
     def recovered(self) -> int:
-        return sum(case.outcome == "recovered" for case in self.cases)
+        return sum(case.outcome == "recovered" for case in self.tool_cases)
 
     @property
     def working(self) -> int:
@@ -136,7 +151,7 @@ async def _one(
     schemas = offered.schemas()
     messages: list[BaseMessage] = [
         SystemMessage(content=SYSTEM),
-        HumanMessage(content=case.prompt),
+        HumanMessage(content=_prompt_of(case)),
         *case.before,
     ]
     replies: list[Reply] = []
@@ -160,6 +175,17 @@ async def _one(
     if any(reply.recovered for reply in replies):
         return "recovered", "written as text, recovered"
     return "pass", None
+
+
+def _prompt_of(case: CheckCase) -> str | list[str | dict[str, object]]:
+    """The prompt, with the case's picture as the same block a chat turn sends."""
+    if case.picture is None:
+        return case.prompt
+    base64, mime = case.picture
+    return [
+        {"type": "text", "text": case.prompt},
+        {"type": "image", "base64": base64, "mime_type": mime},
+    ]
 
 
 def _reply_of(message: AIMessage, schemas: list[dict[str, object]]) -> Reply:
@@ -205,6 +231,7 @@ class CheckManager:
         dispatcher: Dispatcher | None = None,
         local: LocalServers | None = None,
         learn_window: Callable[[str], Awaitable[None]] | None = None,
+        vision_of: Callable[[str], bool] | None = None,
         price_of: Callable[[str], ModelPrice | None] | None = None,
         timeout: float = CASE_TIMEOUT,
         clock: Callable[[], float] = time.monotonic,
@@ -216,6 +243,7 @@ class CheckManager:
         self._dispatcher = dispatcher
         self.local = local
         self._learn_window = learn_window
+        self._vision_of = vision_of
         self._price_of = price_of
         self._timeout = timeout
         self._clock = clock
@@ -269,7 +297,9 @@ class CheckManager:
         error: str | None = None
         try:
             report = await self._check(profile, ref)
-            await self._scores.seed(ref, report.working, len(report.cases))
+            await self._scores.seed(ref, report.working, len(report.tool_cases))
+            if report.reads_pictures is not None:
+                await self._scores.seed_pictures(ref, report.reads_pictures)
         except asyncio.CancelledError:
             error = "cancelled"
         except CheckError as exc:
@@ -307,8 +337,14 @@ class CheckManager:
             await stack.enter_async_context(job_slot(self._dispatcher, line, None, "a model check"))
             if server is not None:
                 await stack.enter_async_context(server.hold())
+            cases = cases_for(vision=self._vision_of is not None and self._vision_of(profile))
             return await run_cases(
-                invoke, self._tools, timeout=self._timeout, on_case=progress, clock=self._clock
+                invoke,
+                self._tools,
+                cases,
+                timeout=self._timeout,
+                on_case=progress,
+                clock=self._clock,
             )
 
     async def _ask(
@@ -363,7 +399,7 @@ class CheckManager:
                 "output": report.output_tokens,
             }
             cost = cost_usd(usage, self._price_of(profile))
-        total = len(report.cases)
+        total = len(report.tool_cases)
         return ModelCheckDone(
             ref=ref,
             ok=error is None,

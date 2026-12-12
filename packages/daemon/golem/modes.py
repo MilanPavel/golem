@@ -158,6 +158,7 @@ FILE_METHODS = frozenset(
         "file.add_path",
         "file.fetch",
         "file.outlook",
+        "file.usage",
     }
 )
 """The RPC methods that give golem a file and read it back. A serve golem refuses them for now."""

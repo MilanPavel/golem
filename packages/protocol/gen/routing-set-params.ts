@@ -15,6 +15,7 @@ export type Budget = string | null;
 export type Frontier = string | null;
 export type Local = string | null;
 export type Explore = string | null;
+export type Reader = string | null;
 export type Summarise = string | null;
 export type Titles = string | null;
 export type BudgetMaxPrice = number | null;
@@ -81,6 +82,7 @@ export interface RoutingLadderPatch {
  */
 export interface RoutingRolesPatch {
   explore?: Explore;
+  reader?: Reader;
   summarise?: Summarise;
   titles?: Titles;
 }

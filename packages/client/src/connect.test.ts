@@ -3324,6 +3324,22 @@ test("uploadFile aborts the upload when a chunk fails, and fetchFile reads the b
   }
 });
 
+test("fileUsage reads file.usage, and a malformed answer is rejected", async () => {
+  const results: Record<string, unknown> = { "file.usage": { bytes: 222_000_000, files: 340 } };
+  const daemon = await listen((socket) => {
+    attach(socket, { answerPing: true, results });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    assert.deepEqual(await client.fileUsage(), { bytes: 222_000_000, files: 340 });
+    results["file.usage"] = { bytes: "many" };
+    await assert.rejects(() => client.fileUsage(), /invalid file.usage result/);
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
 test("outlookFiles and a send with a model pass their arguments, and a malformed outlook is rejected", async () => {
   const seen: [string, Record<string, unknown>][] = [];
   const results: Record<string, unknown> = {

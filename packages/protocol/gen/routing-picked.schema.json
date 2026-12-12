@@ -1,6 +1,6 @@
 {
   "additionalProperties": false,
-  "description": "The model golem would take for each tier when its ``[routing.ladder]`` line is empty,\nas ``provider/model``, or null when none is ready.",
+  "description": "The model golem would take for each tier when its ``[routing.ladder]`` line is empty,\nas ``provider/model``, or null when none is ready. ``reader`` is the model that would\ndescribe a picture now, by ``[routing.roles] reader``: the one it names, or the model ``auto``\nresolves to. It is null when there is none.",
   "properties": {
     "budget": {
       "anyOf": [
@@ -37,6 +37,18 @@
       ],
       "default": null,
       "title": "Local"
+    },
+    "reader": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reader"
     }
   },
   "title": "RoutingPicked",

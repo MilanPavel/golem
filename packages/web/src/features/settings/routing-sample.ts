@@ -14,7 +14,7 @@ export const ROUTING_LISTING: ModelListResult = {
 export const DEFAULT_ROUTING: RoutingGetResult = {
   routing: { mode: "pinned", paid: "ask", budget_max_price: 1.5, local_only: [] },
   ladder: {},
-  roles: { titles: "session", summarise: "session", explore: "session" },
+  roles: { titles: "session", summarise: "session", explore: "session", reader: "auto" },
   budget: { over: "local" },
   context: { window: "auto", keep_alive: "30m", reply_reserve: 4096, clear_at: 0.7, clear_to: 0.4, compact_at: 0.85, keep_results: 4, keep_turns: 4 },
   picked: { local: "ollama/qwen3:8b", budget: "openrouter/qwen/qwen3-235b", frontier: null },
@@ -24,7 +24,7 @@ export const DEFAULT_ROUTING: RoutingGetResult = {
 export const SAMPLE_ROUTING: RoutingGetResult = {
   routing: { mode: "auto", paid: "always_ask", budget_max_price: 2, local_only: ["/Users/me/private", "/Users/me/taxes"] },
   ladder: { local: "ollama/gemma4:e4b", budget: "groq/llama-3.3-70b", frontier: "anthropic/claude-sonnet-4" },
-  roles: { titles: "ollama/qwen3:8b", summarise: "session", explore: "groq/llama-3.3-70b" },
+  roles: { titles: "ollama/qwen3:8b", summarise: "session", explore: "groq/llama-3.3-70b", reader: "auto" },
   budget: { daily_usd: 2, session_usd: 0.5, over: "ask" },
   context: { window: 16384, keep_alive: "30m", reply_reserve: 2048, clear_at: 0.6, clear_to: 0.35, compact_at: 0.8, keep_results: 3, keep_turns: 6 },
   picked: { local: "ollama/qwen3:8b", budget: "openrouter/qwen/qwen3-235b", frontier: null },
