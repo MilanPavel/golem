@@ -87,6 +87,24 @@ In an open session, the branch menu says `This session stays on main.` Each othe
 
 **The branch changed.** If the branch changes under a session, for example when you switch in a terminal, golem adds a note to the chat: `The branch changed from main to feature. Files may differ from what golem read.` The chip follows the new branch.
 
+## Pictures
+
+You can put a picture in a message. Paste one into the message box, drop one on it, or press `+` in the row and choose a file. Each picture shows as a small chip above the text, with its name and its size. You can add several, and the remove button on a chip takes one out.
+
+**The page shrinks it first.** A picture longer than 1,568 pixels on its long side is made smaller in your browser, and golem keeps that smaller picture. It does not keep the original, and what the file carried besides the pixels, such as where a photo was taken, is left behind.
+
+**What golem tells you:**
+
+- While a picture uploads, its chip shows the progress. If you press Send then, golem sends as soon as the pictures are in, and says so under the box.
+- If a picture fails, its chip says `failed · ` and why, with a `Retry` button. Retry it or remove it, then send. Send is never greyed out; when something is wrong, it tells you what.
+- In the chat, your message shows its pictures. Press one to see it large.
+
+**Whether the model can see.** A model that can see gets the picture itself. A model that cannot gets a line in its place, `[A picture was sent: board.png. You cannot see pictures.]`, so it can tell you so instead of guessing. On route `auto`, golem prefers a model that can see when a turn has a picture, and the reason in the answer's footer ends with `can read pictures`. On `pinned`, the chat keeps its model, whether it can see or not.
+
+**What a picture costs.** A picture takes room in the model's window, like text. The context chip counts it, and a model call in [the trace](#trace-a-session) lists each picture of the call, with the form the model got (`picture` or `note`) and the tokens it added.
+
+Pictures work in the web UI for now. The terminal and the iPhone app take none yet.
+
 ## Settings › Chat
 
 Settings › Chat, in the General group, holds the defaults for every new chat. A chat that is already open keeps what it has, and the composer changes one chat. The first line is **Default model**: the model every new chat starts on, with `Change…`, which opens the model dialog. Picking another model in a chat changes only that chat; the default stays. The rest of the page reads as one chat turn, top to bottom, in one column with three numbered stages. A thin line joins the numbers, and a sample message from you sits between the first and second stage. On a narrow window the notes move under what they describe.
