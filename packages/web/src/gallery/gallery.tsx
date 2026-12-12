@@ -1,6 +1,7 @@
 import { helperCardOf, agentRow, signInLine, type SignInLine, checksSummary, COMMANDS, mcpStatusWord, noPastes, pickerGroups, withModelChoices, withSkillChoices, type CheckRun, type ChecksState, type ReviewNote, type TodoItem, type TurnChecks, type TurnCard, type ChatMessage, type ChatState, type RewindPlan, ladderRows, NO_LOCAL_WINDOW, routeRows, spendRows, contextActions, bestActions, windowSourceOf, helperBanner, helperReceipt, type ContextActionsInput, type PermissionMode } from "@golem/view";
 import type { ListedModel } from "@golem/client";
-import { createContext, useContext, useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
+import { EditorView } from "@codemirror/view";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { WorkflowEntryInfo } from "../store/workflows.ts";
 import { Badge } from "../ui/badge.tsx";
 import { Button } from "../ui/button.tsx";
@@ -390,6 +391,19 @@ const GALLERY_COMMANDS = withSkillChoices(
   ],
   { pinnable: ["review", "commit-message"], active: ["review"] },
 );
+
+/** A box whose caret waits at `caretAt`, so a block shows as it does while it is edited. */
+function CaretAt({ caretAt, children }: { caretAt: number; children: ReactNode }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const content = host.current?.querySelector<HTMLElement>(".cm-content");
+    const view = content ? EditorView.findFromDOM(content) : null;
+    view?.dispatch({ selection: { anchor: caretAt } });
+  }, [caretAt]);
+  return <div ref={host}>{children}</div>;
+}
+
+const BLOCK_PY = 'def slugify(name, sep="-"):\n    cleaned = name.strip().lower()\n    return cleaned.replace(" ", sep)';
 
 function DemoComposer({
   size,
@@ -3318,6 +3332,20 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
           </div>
           <div aria-label="Message box, long text" role="group">
             <DemoComposer initial={Array.from({ length: 40 }, (_, line) => `Line ${line + 1} of a long message that keeps going.`).join("\n")} />
+          </div>
+          <div aria-label="Message box, code block, caret outside" role="group">
+            <DemoComposer initial={`Why does this print Hello*World*?\n\`\`\`python\n${BLOCK_PY}\n\`\`\`\nI want no trailing separator.`} />
+          </div>
+          <div aria-label="Message box, code block being edited" role="group">
+            <CaretAt caretAt={70}>
+              <DemoComposer initial={`Why does this print Hello*World*?\n\`\`\`python\n${BLOCK_PY}\n\`\`\`\nI want no trailing separator.`} />
+            </CaretAt>
+          </div>
+          <div aria-label="Message box, text, block and text" role="group">
+            <DemoComposer initial={`Run it like this:\n\`\`\`bash\njust check\n\`\`\`\nthen tell me what fails.\n\`\`\`\nno language\n\`\`\`\nlast line`} />
+          </div>
+          <div aria-label="Message box, long code block" role="group">
+            <DemoComposer initial={`Here is the file:\n\`\`\`ts\n${Array.from({ length: 30 }, (_, line) => `const value${line + 1} = compute(${line + 1});`).join("\n")}\n\`\`\`\nWhy is it slow?`} />
           </div>
         </div>
       </section>

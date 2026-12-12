@@ -2,9 +2,10 @@
    Colours come from tokens only. This is one of the few places plain CSS is allowed (ADR-029). */
 
 .prose,
-.user-code {
+.user-code,
+.message-box {
   /* Shiki's CSS-variables theme reads these. Each token is light-dark() already, so one set serves both themes.
-     The code blocks of your own message (`.user-code`) share them. */
+     The code blocks of your own message (`.user-code`) and of the message box share them. */
   --shiki-foreground: var(--color-ink);
   --shiki-background: transparent;
   --shiki-token-constant: var(--color-wait);

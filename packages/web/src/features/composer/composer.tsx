@@ -21,6 +21,7 @@ import { NoticeLine, type CommandNotice } from "./notice-line.tsx";
 import { recall, type History, type Recall } from "./history.ts";
 import { registerComposer } from "./active-composer.ts";
 import { SuggestionList } from "./suggestion-list.tsx";
+import { codeBlocks, codeFromClipboard, enterBelongsToBlock } from "./code-blocks.ts";
 import { MessageBox, type MessageBoxHandle } from "./message-box.tsx";
 
 export const BUSY_HINT = "golem is answering. Press Esc to stop it.";
@@ -77,6 +78,8 @@ export type ComposerProps = {
   /** What will happen to the pictures of the draft, as a line under the box. It never stops a send; an action without a handler sends. */
   pictureNotice?: CommandNotice | null;
 };
+
+const blockExtensions = [codeBlocks()];
 
 /** A slash command is not held back by a run in progress, but `//` is a message. */
 function isCommandLine(text: string): boolean {
@@ -297,6 +300,10 @@ export function Composer({
     if (event.isComposing || event.keyCode === 229) {
       return;
     }
+    // In a code block ↵ adds a line, and ``` then ↵ starts one; only ⌘↵ sends from there.
+    if (event.key === "Enter" && !open && !event.metaKey && !event.ctrlKey && enterBelongsToBlock(field.current?.view() ?? null)) {
+      return;
+    }
     // ↵ sends and ⇧↵ adds a line, or ⌘↵ sends and ↵ adds a line, as Settings › Chat says.
     const sends = sendKey === "mod" ? event.metaKey || event.ctrlKey : !event.shiftKey;
     if (event.key === "Enter" && (sends || (open && !event.shiftKey))) {
@@ -379,6 +386,10 @@ export function Composer({
     }
     const pasted = data.getData("text/plain");
     if (pasted === "") {
+      return;
+    }
+    // Code from an editor becomes a block in the box, not a token.
+    if (codeFromClipboard(data) !== null) {
       return;
     }
     const result = collapsePaste(pastes, pasted);
@@ -464,6 +475,7 @@ export function Composer({
                 onPastesChange(kept);
               }
             }}
+            extensions={blockExtensions}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />
