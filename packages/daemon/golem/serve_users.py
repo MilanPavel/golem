@@ -77,11 +77,13 @@ SHARED_TABLES: frozenset[str] = frozenset(
         "model_score_resets",
         "rule_origins",
         "schema_version",
+        "session_groups",
         "sqlite_sequence",
     }
 )
 """The tables of ``golem.db`` that hold nothing of a user: the app's keys, your own devices and
-suggestions, and versions."""
+suggestions, the owner's groups of sessions (a name each; ``sessions.group_id`` goes with its
+session row), and versions."""
 
 _CHUNK = 400
 SWEEP_EVERY_SECONDS = 24 * 3600
