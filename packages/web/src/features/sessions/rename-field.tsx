@@ -21,12 +21,15 @@ export function RenameField({
   onSave,
   onEnd,
   className,
+  errorText = (err) => actionErrorText(err, "Could not rename the session."),
 }: {
   initial: string;
   label: string;
   onSave: (title: string) => Promise<void>;
   onEnd: (how: RenameEnd) => void;
   className?: string;
+  /** The words for a refused save. */
+  errorText?: (error: unknown) => string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const ended = useRef(false);
@@ -58,7 +61,7 @@ export function RenameField({
       },
       (err: unknown) => {
         setSaving(false);
-        setError(actionErrorText(err, "Could not rename the session."));
+        setError(errorText(err));
         input.current?.focus();
       },
     );

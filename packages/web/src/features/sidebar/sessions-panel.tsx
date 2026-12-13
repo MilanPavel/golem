@@ -12,6 +12,7 @@ import {
   type HelperSquare,
   type SessionState,
 } from "@golem/view";
+import type { SessionGroup } from "../../store/groups.ts";
 import { cn } from "../../ui/cn.ts";
 import { Code } from "../../ui/code.tsx";
 import { IconButton } from "../../ui/icon-button.tsx";
@@ -30,9 +31,11 @@ import { claudeOf, claudeRowNote, hasClaudeSessions, type SourceFilter } from ".
 import { folderName } from "../sessions/folder.ts";
 import { setSessionsSource, useSessionRows, useSessionsPrefs, type SessionRows, type SessionsPrefs } from "../sessions/sessions-prefs.ts";
 import { FilterChips, FilterMenuButton } from "../sessions/filter-menu.tsx";
-import { activeChips, arrangeSessions, type Chunk, type Section } from "../sessions/sessions-list.ts";
+import { activeChips, arrangeGroups, arrangeSessions, splitByGroup, type Chunk, type Section } from "../sessions/sessions-list.ts";
 import type { ForkRow } from "../sessions/fork-tree.ts";
 import { RenameField } from "../sessions/rename-field.tsx";
+import { startGroupDraft, useGroupDraft } from "../sessions/group-state.ts";
+import { DROP_OVER, GroupDraftHead, GroupSection, GroupsProvider, MoveItems, dragProps, useDropTarget, useGroupsApi, useLiveGroups, type GroupActions } from "./session-groups.tsx";
 import { useSessionActions } from "../sessions/use-session-actions.ts";
 import { timeAgo } from "../sessions/time-ago.ts";
 import { useNow } from "../sessions/use-now.ts";
@@ -201,8 +204,10 @@ function SessionRow({
   const [menuOpen, setMenuOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const chose = useRef(false);
+  const afterClose = useRef<(() => void) | null>(null);
   const name = session.title ?? "Untitled";
   const hasMenu = onRename !== undefined && onAskClose !== undefined;
+  const movable = useGroupsApi() !== null;
   const routine = isRoutineSession(session);
   const claude = claudeOf(session);
   const liveNote = claude === null ? null : claudeRowNote(claude.live);
@@ -210,6 +215,7 @@ function SessionRow({
     <li
       aria-level={row.depth + 1}
       className={cn("group relative", INDENT[row.indent])}
+      {...(movable ? dragProps(session.session_id) : {})}
       onContextMenu={
         hasMenu && !renaming
           ? (event) => {
@@ -329,6 +335,8 @@ function SessionRow({
                 if (chose.current) {
                   chose.current = false;
                   event.preventDefault();
+                  afterClose.current?.();
+                  afterClose.current = null;
                 }
               }}
             >
@@ -342,6 +350,13 @@ function SessionRow({
                   Rename
                 </MenuItem>
               ) : null}
+              <MoveItems
+                session={session}
+                onNewGroup={() => {
+                  chose.current = true;
+                  afterClose.current = () => startGroupDraft(session.session_id);
+                }}
+              />
               <MenuItem
                 onSelect={() => {
                   chose.current = true;
@@ -443,6 +458,25 @@ function SessionSection({
   );
 }
 
+/** The Recents head. A row dropped on it leaves its group. */
+function RecentsHead({ id, folded, onToggle }: { id: string; folded: boolean; onToggle: () => void }) {
+  const drop = useDropTarget(null);
+  return (
+    <div {...drop.props} data-recents-head="" data-drop={drop.over ? "" : undefined} className={cn("rounded-sm", drop.over && DROP_OVER)}>
+      <button
+        type="button"
+        id={id}
+        aria-expanded={!folded}
+        onClick={onToggle}
+        className="flex w-full items-center gap-1 rounded-sm px-2.5 text-left text-xs font-medium text-faint outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2"
+      >
+        Recents
+        <ChevronDownIcon className={cn("size-3 transition-transform", folded && "-rotate-90")} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export type SessionsPanelProps = {
   sessions: readonly SessionSummary[];
   /** The session in view, if any. */
@@ -458,10 +492,13 @@ export type SessionsPanelProps = {
   /** Fix the row shape and the source instead of reading the stored choices (the gallery shows both side by side). */
   rows?: SessionRows;
   prefs?: Partial<SessionsPrefs>;
+  /** The person's groups, in order, and what to do with them. Without both the panel shows no group controls (an older daemon). */
+  groups?: readonly SessionGroup[];
+  groupActions?: GroupActions;
 };
 
 /** The sessions panel's body: a filter with its menu and chips, then Recents, closed sessions left out. */
-export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, onNavigate, actions, helperActions, rows: fixedRows, prefs: fixedPrefs }: SessionsPanelProps) {
+export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, onNavigate, actions, helperActions, rows: fixedRows, prefs: fixedPrefs, groups, groupActions }: SessionsPanelProps) {
   const [closing, setClosing] = useState<SessionSummary | null>(null);
   const [filter, setFilter] = useState("");
   const [folded, setFolded] = useState(false);
@@ -482,17 +519,42 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
   // The source button is there only while Claude Code sessions are; without any, the source filter is off too.
   const anyClaude = useMemo(() => hasClaudeSessions(open), [open]);
   const from: SourceFilter = anyClaude ? source : "all";
-  const hidden = useMemo(() => (from === "golem" ? open.filter((session) => claudeOf(session) !== null).length : 0), [open, from]);
+  const canGroup = groups !== undefined && groupActions !== undefined;
+  const groupList = useMemo(() => (canGroup ? groups : []), [canGroup, groups]);
+  // A Claude Code session in a group shows there, so Recents hides only the ones outside every group.
+  const hidden = useMemo(
+    () => (from === "golem" ? splitByGroup(open, groupList).ungrouped.filter((session) => claudeOf(session) !== null).length : 0),
+    [open, from, groupList],
+  );
   // A helper is not a row of its own (ADR-059), and the filter reads the lead rows only.
   // The lead in view, or the lead of the helper in view, shows its helpers as rows.
   const grouped = useMemo(() => groupHelpers(open, { openId: openHelperId ?? selectedId }), [open, openHelperId, selectedId]);
+  const split = useMemo(() => splitByGroup(grouped.rows, groupList), [grouped, groupList]);
   const { sections, total, shown } = useMemo(
-    () => arrangeSessions(grouped.rows, { ...prefs, source: from, needle: filter, expanded: false }, now),
+    () => arrangeSessions(split.ungrouped, { ...prefs, source: from, needle: filter, expanded: false }, now),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `prefs` is rebuilt each render; its parts are listed.
-    [grouped, prefs.activity, prefs.status, prefs.groupBy, prefs.sortBy, prefs.recents, from, filter, now],
+    [split, prefs.activity, prefs.status, prefs.groupBy, prefs.sortBy, prefs.recents, from, filter, now],
   );
+  const blocks = useMemo(
+    () => arrangeGroups(split.inGroup, groupList, { activity: prefs.activity, status: prefs.status, sortBy: prefs.sortBy, needle: filter }, now),
+    [split, groupList, prefs.activity, prefs.status, prefs.sortBy, filter, now],
+  );
+  const draft = useGroupDraft();
+  const sectionProps = {
+    squares: grouped.squares,
+    helpers: grouped.helpers,
+    nested: grouped.nested,
+    openHelperId,
+    cardActions: helperActions,
+    selectedId,
+    now,
+    rows,
+    onNavigate,
+    onRename: actions?.rename,
+    onAskClose: actions ? askClose : undefined,
+  };
   const changed = activeChips(prefs, anyClaude).length > 0;
-  return (
+  const panel = (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="relative flex items-center gap-1">
         <Input
@@ -511,45 +573,34 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
           }}
           className="py-1.5 pr-14"
         />
-        <FilterMenuButton prefs={prefs} anyClaude={anyClaude} changed={changed} />
+        <FilterMenuButton prefs={prefs} anyClaude={anyClaude} changed={changed} canGroup={canGroup} />
       </div>
       <FilterChips prefs={prefs} anyClaude={anyClaude} />
       <div ref={list} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-0.5 outline-none">
-        {sections.length === 0 ? (
+        {canGroup && (blocks.length > 0 || draft !== null) ? (
+          <div className="flex flex-col gap-3.5">
+            <GroupDraftHead />
+            {blocks.map((block) => (
+              <GroupSection key={block.group.id} group={block.group} count={block.shown} empty={block.all === 0}>
+                {(headId) => <SessionSection label={null} labelledBy={headId} chunks={block.chunks} {...sectionProps} />}
+              </GroupSection>
+            ))}
+          </div>
+        ) : null}
+        {sections.length === 0 && !canGroup ? (
           <p className="px-2.5 py-2 text-sm text-muted">{open.length === 0 ? "No sessions yet." : "No sessions match."}</p>
         ) : (
           <div className="flex flex-col gap-1.5">
-            <button
-              type="button"
-              id={recentsId}
-              aria-expanded={!folded}
-              onClick={() => setFolded(!folded)}
-              className="flex w-full items-center gap-1 rounded-sm px-2.5 text-left text-xs font-medium text-faint outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2"
-            >
-              Recents
-              <ChevronDownIcon className={cn("size-3 transition-transform", folded && "-rotate-90")} aria-hidden="true" />
-            </button>
-            {folded ? null : (
+            <RecentsHead id={recentsId} folded={folded} onToggle={() => setFolded(!folded)} />
+            {folded ? null : sections.length === 0 ? (
+              <p className="px-2.5 py-1 text-sm text-muted">
+                {open.length === 0 ? "No sessions yet." : split.ungrouped.length === 0 && filter === "" ? "Everything is in a group." : "No sessions match."}
+              </p>
+            ) : (
               <>
                 <div className="flex flex-col gap-3.5">
                   {sections.map((section: Section) => (
-                    <SessionSection
-                      key={section.key}
-                      label={section.label}
-                      labelledBy={recentsId}
-                      chunks={section.chunks}
-                      squares={grouped.squares}
-                      helpers={grouped.helpers}
-                      nested={grouped.nested}
-                      openHelperId={openHelperId}
-                      cardActions={helperActions}
-                      selectedId={selectedId}
-                      now={now}
-                      rows={rows}
-                      onNavigate={onNavigate}
-                      onRename={actions?.rename}
-                      onAskClose={actions ? askClose : undefined}
-                    />
+                    <SessionSection key={section.key} label={section.label} labelledBy={recentsId} chunks={section.chunks} {...sectionProps} />
                   ))}
                 </div>
                 {total > shown ? (
@@ -596,6 +647,11 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
       </div>
     </div>
   );
+  return (
+    <GroupsProvider groups={groups} actions={groupActions}>
+      {panel}
+    </GroupsProvider>
+  );
 }
 
 /** The sessions panel on the live page. It refreshes its "2m" labels once a minute. */
@@ -607,6 +663,7 @@ export function LiveSessionsPanel() {
   const { rename, close } = useSessionActions();
   const actions = useMemo(() => ({ rename, close }), [rename, close]);
   const page = usePageActions();
+  const live = useLiveGroups();
   const openHelperId = useHelperOpen()?.helperId ?? null;
   const helperActions = useMemo<HelperCardActions>(
     () => ({
@@ -629,6 +686,8 @@ export function LiveSessionsPanel() {
       onNavigate={navigate}
       actions={actions}
       helperActions={helperActions}
+      groups={live.groups}
+      groupActions={live.actions}
     />
   );
 }

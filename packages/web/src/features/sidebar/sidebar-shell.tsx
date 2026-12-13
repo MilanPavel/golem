@@ -1,17 +1,18 @@
 import { setupProblem } from "@golem/view";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useConnection } from "../../store/connection-context.tsx";
-import { useNavigate, useRoute, useSessionList, useSetupStatus } from "../../store/page-context.tsx";
+import { useGroups, useNavigate, useRoute, useSessionList, useSetupStatus } from "../../store/page-context.tsx";
 import { useInbox } from "../../store/inbox.ts";
 import { settingsPath } from "../../store/router.ts";
 import { IconButton } from "../../ui/icon-button.tsx";
-import { PlusIcon } from "../../ui/icons.tsx";
+import { FolderPlusIcon, PlusIcon } from "../../ui/icons.tsx";
 import { hasMod } from "../../ui/platform.ts";
 import { ResizeHandle } from "../../ui/resize-handle.tsx";
 import { ConnectionStrip } from "../connection/index.ts";
 import { NewSessionModelDialog, PullStatus } from "../models/index.ts";
 import { openPalette } from "../palette/index.ts";
 import { overallState } from "../sessions/index.ts";
+import { startGroupDraft } from "../sessions/group-state.ts";
 import { useLayoutMode } from "./layout-mode.ts";
 import { MENU_BUTTON_ATTR } from "./menu-button.tsx";
 import { useSettingsBack } from "../settings/index.ts";
@@ -37,6 +38,7 @@ const EDITABLE_RICH = "[contenteditable]:not([contenteditable='false']):not(.cm-
  */
 export function SidebarShell() {
   const sessions = useSessionList();
+  const groupsAvailable = useGroups().available;
   const route = useRoute();
   const navigate = useNavigate();
   const connection = useConnection();
@@ -159,9 +161,16 @@ export function SidebarShell() {
       chip={item === "sessions" && waiting > 0 ? <WaitingChip count={waiting} onOpen={() => pick("inbox")} /> : null}
       action={
         item === "sessions" ? (
-          <IconButton label="Start new session" className="size-7" onClick={() => navigate("/")}>
-            <PlusIcon />
-          </IconButton>
+          <>
+            {groupsAvailable ? (
+              <IconButton label="New group" className="size-7" onClick={() => startGroupDraft()}>
+                <FolderPlusIcon />
+              </IconButton>
+            ) : null}
+            <IconButton label="Start new session" className="size-7" onClick={() => navigate("/")}>
+              <PlusIcon />
+            </IconButton>
+          </>
         ) : null
       }
       onHide={() => {

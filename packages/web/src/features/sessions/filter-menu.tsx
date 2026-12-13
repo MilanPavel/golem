@@ -1,6 +1,7 @@
+import { useRef } from "react";
 import { cn } from "../../ui/cn.ts";
-import { ChevronDownIcon, ChevronRightIcon, CloseIcon, FilterIcon } from "../../ui/icons.tsx";
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "../../ui/menu.tsx";
+import { ChevronDownIcon, ChevronRightIcon, CloseIcon, FilterIcon, FolderPlusIcon } from "../../ui/icons.tsx";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "../../ui/menu.tsx";
 import { ProviderIcon } from "../../ui/provider-icons.tsx";
 import type { SourceFilter } from "./claude-session.ts";
 import {
@@ -23,6 +24,7 @@ import {
   type SortBy,
   type StatusFilter,
 } from "./sessions-prefs.ts";
+import { startGroupDraft } from "./group-state.ts";
 import { activeChips } from "./sessions-list.ts";
 
 export const SOURCE_WORDS: Record<SourceFilter, string> = { all: "Everywhere", golem: "golem", "claude-code": "Claude Code" };
@@ -76,7 +78,9 @@ export function FilterSub<T extends string>({
 export const SOURCES: readonly SourceFilter[] = ["golem", "claude-code", "all"];
 
 /** Inside the filter field: one menu for the source, the time, the status, the groups and the order. A dot shows when a choice is not the default. */
-export function FilterMenuButton({ prefs, anyClaude, changed }: { prefs: SessionsPrefs; anyClaude: boolean; changed: boolean }) {
+export function FilterMenuButton({ prefs, anyClaude, changed, canGroup = false }: { prefs: SessionsPrefs; anyClaude: boolean; changed: boolean; canGroup?: boolean }) {
+  // New group puts focus in its name field, so the menu does not take it back.
+  const chose = useRef(false);
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -94,7 +98,16 @@ export function FilterMenuButton({ prefs, anyClaude, changed }: { prefs: Session
           {changed ? <span aria-hidden="true" data-testid="filter-dot" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-clay" /> : null}
         </button>
       </MenuTrigger>
-      <MenuContent align="end">
+      <MenuContent
+        align="end"
+        onCloseAutoFocus={(event) => {
+          if (chose.current) {
+            chose.current = false;
+            event.preventDefault();
+            startGroupDraft();
+          }
+        }}
+      >
         {anyClaude ? <FilterSub label="Source" value={prefs.source} words={SOURCE_WORDS} values={SOURCES} onChange={setSessionsSource} /> : null}
         <FilterSub label="Last activity" value={prefs.activity} words={ACTIVITY_WORDS} values={ACTIVITIES} onChange={setSessionsActivity} />
         <FilterSub label="Status" value={prefs.status} words={STATUS_WORDS} values={STATUSES} onChange={setSessionsStatus} />
@@ -102,6 +115,19 @@ export function FilterMenuButton({ prefs, anyClaude, changed }: { prefs: Session
         <FilterSub label="Group by" value={prefs.groupBy} words={GROUP_WORDS} values={GROUP_BYS} onChange={setSessionsGroupBy} />
         <FilterSub label="Sort by" value={prefs.sortBy} words={SORT_WORDS} values={SORT_BYS} onChange={setSessionsSortBy} />
         <FilterSub label="Show in Recents" value={prefs.recents} words={RECENTS_WORDS} values={RECENTS_COUNTS} onChange={setSessionsRecents} />
+        {canGroup ? (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              onSelect={() => {
+                chose.current = true;
+              }}
+            >
+              <FolderPlusIcon className="size-3.5 text-muted" aria-hidden="true" />
+              New group
+            </MenuItem>
+          </>
+        ) : null}
       </MenuContent>
     </Menu>
   );

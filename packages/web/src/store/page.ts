@@ -26,6 +26,7 @@ import { createPulls, type Pulls } from "./pulls.ts";
 import { createQueryClient, keepQueriesHonest } from "./query.ts";
 import { createRouter, type Router } from "./router.ts";
 import { createSessionList, type SessionList } from "./session-list.ts";
+import { createGroupList, type GroupList, type SessionGroup } from "./groups.ts";
 import type { Frame, SessionStore } from "./session-store.ts";
 import { createSessions, type Sessions } from "./sessions.ts";
 import { createSetupStart, type SetupStart } from "./setup-start.ts";
@@ -148,6 +149,12 @@ export type PageClient = Pick<
   | "addFilePath"
   | "continueClaude"
   | "renameSession"
+  | "listGroups"
+  | "createGroup"
+  | "renameGroup"
+  | "deleteGroup"
+  | "moveSession"
+  | "onGroupsChanged"
   | "forkSession"
   | "closeSession"
   | "cancelRun"
@@ -367,6 +374,13 @@ export type PageActions = {
   revert(sessionId: string, target: ChangesRevertTarget, force?: boolean): Promise<ChangesRevertResult>;
   /** Sets the title. What the page shows afterwards comes from the daemon's summary. */
   rename(sessionId: string, title: string): Promise<void>;
+  /** Makes a group at the end. Rejects with an `RpcError` whose `data.reason` says why a name was refused. */
+  createGroup(name: string): Promise<SessionGroup>;
+  renameGroup(groupId: string, name: string): Promise<void>;
+  /** Its sessions go back to Recents. */
+  deleteGroup(groupId: string): Promise<void>;
+  /** Puts a session in a group, or in none with a null `groupId`. The summary and `group.changed` bring back the state. */
+  moveSession(sessionId: string, groupId: string | null): Promise<void>;
   /** Forks at a message, or at the last one without `atMessageId`. Resolves with the new session's id. */
   fork(sessionId: string, atMessageId?: string): Promise<string>;
   close(sessionId: string): Promise<void>;
@@ -744,6 +758,8 @@ export type Page = {
   appInstall: AppInstallStore;
   sessions: Sessions;
   sessionList: SessionList;
+  /** The person's groups of sessions. */
+  groupList: GroupList;
   newSession: NewSessionStore;
   drafts: Drafts;
   draftFiles: DraftFilesStore;
@@ -775,6 +791,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
   const appInstall = options.appInstall ?? createAppInstall();
   const sessions = createSessions(client, options.frame);
   const sessionList = createSessionList(client);
+  const groupList = createGroupList(client);
   const newSession = createNewSession();
   const drafts = createDrafts();
   const draftFiles = createDraftFiles(client, drafts);
@@ -805,6 +822,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
     appInstall,
     sessions,
     sessionList,
+    groupList,
     newSession,
     drafts,
     draftFiles,
@@ -1068,6 +1086,12 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       async rename(sessionId, title) {
         await client.renameSession(sessionId, title);
       },
+      createGroup: (name) => client.createGroup(name),
+      async renameGroup(groupId, name) {
+        await client.renameGroup(groupId, name);
+      },
+      deleteGroup: (groupId) => client.deleteGroup(groupId),
+      moveSession: (sessionId, groupId) => client.moveSession(sessionId, groupId),
       async fork(sessionId, atMessageId) {
         const forked = atMessageId === undefined ? await client.forkSession(sessionId) : await client.forkSession(sessionId, atMessageId);
         return forked.session_id;
@@ -1715,6 +1739,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
         linked = up;
       });
       sessionList.start();
+      groupList.start();
       pulls.start();
       pairing.start();
       stopQueries = keepQueriesHonest(client, queryClient);
@@ -1728,6 +1753,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       stopHost?.();
       stopHost = undefined;
       sessionList.stop();
+      groupList.stop();
       pulls.stop();
       pairing.stop();
       sessions.stop();

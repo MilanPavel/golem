@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { SessionSummary } from "../../store/session-list.ts";
-import { activeChips, arrangeSessions, filterSessions, recentsLimit, sortSessions, type ListQuery } from "./sessions-list.ts";
+import { activeChips, arrangeGroups, arrangeSessions, splitByGroup, filterSessions, recentsLimit, sortSessions, type ListQuery } from "./sessions-list.ts";
 import { DEFAULT_PREFS } from "./sessions-prefs.ts";
 
 const NOW = new Date(2026, 10, 17, 12, 0).getTime();
@@ -116,4 +116,43 @@ test("activeChips: none for the defaults, one for each other choice, and no sour
   ]);
   expect(activeChips(prefs, false).map((chip) => chip.key)).not.toContain("source");
   expect(activeChips({ ...DEFAULT_PREFS, recents: "all" }, true)[0]!.label).toBe("All in Recents");
+});
+
+const G1 = { id: "g1", name: "Work", position: 0 };
+const G2 = { id: "g2", name: "Ideas", position: 1 };
+const GROUPED = [s("a", "Beta", 0, { group_id: "g1" }), s("b", "alpha", 2, { group_id: "g1" }), s("c", "Gamma", 10), claude("x", 1), s("e", "Gone", 3, { group_id: "g_old" })];
+
+test("splitByGroup: a session in a group leaves the rest, an unknown group sends it back", () => {
+  const { inGroup, ungrouped } = splitByGroup(GROUPED, [G1, G2]);
+  expect(ids(inGroup.get("g1") ?? [])).toEqual(["a", "b"]);
+  expect(inGroup.get("g2")).toEqual([]);
+  expect(ids(ungrouped)).toEqual(["c", "x", "e"]);
+});
+
+test("splitByGroup: with no groups every session is ungrouped", () => {
+  expect(ids(splitByGroup(GROUPED, []).ungrouped)).toEqual(ids(GROUPED));
+});
+
+test("arrangeGroups: groups keep their order, sessions sort, an empty group stays", () => {
+  const { inGroup } = splitByGroup(GROUPED, [G1, G2]);
+  const blocks = arrangeGroups(inGroup, [G1, G2], query(), NOW);
+  expect(blocks.map((block) => block.group.id)).toEqual(["g1", "g2"]);
+  expect(blocks[0]?.chunks.map((chunk) => chunk.root.session_id)).toEqual(["a", "b"]);
+  expect(blocks[1]).toMatchObject({ shown: 0, all: 0 });
+  expect(arrangeGroups(inGroup, [G1, G2], query({ sortBy: "name" }), NOW)[0]?.chunks.map((chunk) => chunk.root.session_id)).toEqual(["b", "a"]);
+});
+
+test("arrangeGroups: the text and the filters apply inside, and a group with no match hides", () => {
+  const { inGroup } = splitByGroup(GROUPED, [G1, G2]);
+  const typed = arrangeGroups(inGroup, [G1, G2], query({ needle: "alp" }), NOW);
+  expect(typed.map((block) => [block.group.id, block.shown])).toEqual([["g1", 1]]);
+  const recent = arrangeGroups(inGroup, [G1, G2], query({ activity: "1d" }), NOW);
+  expect(recent.map((block) => [block.group.id, block.shown])).toEqual([["g1", 1]]);
+});
+
+test("arrangeGroups: the source filter and the Recents limit do not reach into a group", () => {
+  const withClaude = [claude("x", 1), s("a", "Beta", 0)].map((item) => ({ ...item, group_id: "g1" }));
+  const { inGroup } = splitByGroup(withClaude, [G1]);
+  const blocks = arrangeGroups(inGroup, [G1], query({ source: "golem", recents: "5" }), NOW);
+  expect(blocks[0]?.chunks.map((chunk) => chunk.root.session_id)).toEqual(["a", "x"]);
 });

@@ -12,6 +12,8 @@ import { Link } from "../../ui/link.tsx";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "../../ui/menu.tsx";
 import { SourceIcon } from "../../ui/source-icon.tsx";
 import { claudeOf, claudeRowNote, hasClaudeSessions, type SourceFilter } from "./claude-session.ts";
+import { MoveItems, useLiveGroups, GroupsProvider } from "../sidebar/session-groups.tsx";
+import { startGroupDraft } from "./group-state.ts";
 import { CloseSessionDialog } from "./close-dialog.tsx";
 import { FilterChips, FilterMenuRow } from "./filter-menu.tsx";
 import { folderName } from "./folder.ts";
@@ -60,6 +62,7 @@ function Row({
   const [menuOpen, setMenuOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const chose = useRef(false);
+  const afterClose = useRef<(() => void) | null>(null);
   const name = session.title ?? "Untitled";
   const claude = claudeOf(session);
   const liveNote = claude === null ? null : claudeRowNote(claude.live);
@@ -153,6 +156,8 @@ function Row({
                 if (chose.current) {
                   chose.current = false;
                   event.preventDefault();
+                  afterClose.current?.();
+                  afterClose.current = null;
                 }
               }}
             >
@@ -166,6 +171,13 @@ function Row({
                   Rename
                 </MenuItem>
               ) : null}
+              <MoveItems
+                session={session}
+                onNewGroup={() => {
+                  chose.current = true;
+                  afterClose.current = () => startGroupDraft(session.session_id);
+                }}
+              />
               <MenuItem
                 onSelect={() => {
                   chose.current = true;
@@ -331,5 +343,10 @@ export function AllSessionsScreen() {
   const now = useNow();
   const { rename, close } = useSessionActions();
   const actions = useMemo(() => ({ rename, close }), [rename, close]);
-  return <AllSessionsView sessions={sessions} now={now} onNavigate={navigate} actions={actions} />;
+  const live = useLiveGroups();
+  return (
+    <GroupsProvider groups={live.groups} actions={live.actions}>
+      <AllSessionsView sessions={sessions} now={now} onNavigate={navigate} actions={actions} />
+    </GroupsProvider>
+  );
 }

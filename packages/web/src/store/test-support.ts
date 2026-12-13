@@ -1,4 +1,4 @@
-import { ASK_CANCELLED, OLLAMA_FAILED, RpcError, SESSION_BUSY, type ChatEvent, type ConnectionState, type OllamaInstallUpdate, type RuntimeInstallUpdate, type McpServerLog, type McpLoginDone, type ModelServerStatus, type MemoryChanged, type ProvidersChanged, type DevicePairChanged, type PullUpdate, type EvalUpdate, type SessionSummary, type WorkflowNotice, type WorkflowProposeProgressEvent, type DataChanged } from "@golem/client";
+import { ASK_CANCELLED, OLLAMA_FAILED, RpcError, SESSION_BUSY, type ChatEvent, type ConnectionState, type OllamaInstallUpdate, type RuntimeInstallUpdate, type McpServerLog, type McpLoginDone, type ModelServerStatus, type MemoryChanged, type ProvidersChanged, type DevicePairChanged, type PullUpdate, type EvalUpdate, type SessionSummary, type WorkflowNotice, type WorkflowProposeProgressEvent, type DataChanged, type GroupsChanged } from "@golem/client";
 import { vi } from "vitest";
 import type { ModelListResult } from "./models.ts";
 import type { PageClient } from "./page.ts";
@@ -90,6 +90,7 @@ export function fakeClient() {
   const workflows = listeners<WorkflowNotice>();
   const asks = listeners<WorkflowProposeProgressEvent>();
   const data = listeners<DataChanged>();
+  const groups = listeners<GroupsChanged>();
   const mcp = listeners<unknown>();
   const mcpLog = listeners<McpServerLog>();
   const mcpLogin = listeners<McpLoginDone>();
@@ -247,6 +248,12 @@ export function fakeClient() {
     detachSession: vi.fn<PageClient["detachSession"]>(async () => undefined),
     watchSessions: vi.fn(async () => undefined),
     createSession: vi.fn<PageClient["createSession"]>(async () => ({ session_id: "s_new" })),
+    listGroups: vi.fn<PageClient["listGroups"]>(async () => ({ groups: [] })),
+    createGroup: vi.fn<PageClient["createGroup"]>(async (name) => ({ id: "g_new", name, position: 0 })),
+    renameGroup: vi.fn<PageClient["renameGroup"]>(async (id, name) => ({ id, name, position: 0 })),
+    deleteGroup: vi.fn<PageClient["deleteGroup"]>(async () => undefined),
+    moveSession: vi.fn<PageClient["moveSession"]>(async () => undefined),
+    onGroupsChanged: groups.on,
     renameSession: vi.fn<PageClient["renameSession"]>(async (_id, title) => ({ title }) as never),
     forkSession: vi.fn<PageClient["forkSession"]>(async () => ({ session_id: "s_fork" }) as never),
     closeSession: vi.fn<PageClient["closeSession"]>(async () => ({}) as never),
@@ -399,6 +406,7 @@ export function fakeClient() {
     emitEvent: event.emit,
     emitAskProgress: asks.emit,
     emitSummary: summaries.emit,
+    emitGroups: groups.emit,
     emitMemory: memory.emit,
     emitProviders: providers.emit,
     emitDevices: () => {

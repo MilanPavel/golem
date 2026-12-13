@@ -246,13 +246,13 @@ test("a refused close shows its message in the dialog and keeps it open", async 
 const sidebar = () => screen.getByRole("complementary", { name: "Sessions" });
 const rowMenu = (name: string) => within(sidebar()).getByRole("button", { name: `Actions for ${name}` });
 
-test("each sidebar row has an actions button in the tab order, with Rename and Close", async () => {
+test("each sidebar row has an actions button in the tab order, with Rename, Move to group and Close", async () => {
   const user = userEvent.setup();
   await open();
   const button = rowMenu("Other work");
   expect(button.tabIndex).toBe(0);
   await user.click(button);
-  expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Rename", "Close"]);
+  expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Rename", "Move to group", "Close"]);
 });
 
 test("Rename in the sidebar edits the row's title and saves with Enter", async () => {

@@ -209,6 +209,11 @@ import type { TraceSpanResult } from "../../protocol/gen/trace-span-result.ts";
 import type { SessionInspectResult } from "../../protocol/gen/session-inspect-result.ts";
 import type { SessionListResult, SessionSummary } from "../../protocol/gen/session-list-result.ts";
 import type { SessionRenameResult } from "../../protocol/gen/session-rename-result.ts";
+import type { GroupsChanged } from "../../protocol/gen/groups-changed.ts";
+import type { SessionGroup } from "../../protocol/gen/session-group.ts";
+import type { GroupListResult } from "../../protocol/gen/group-list-result.ts";
+import type { GroupCreateResult } from "../../protocol/gen/group-create-result.ts";
+import type { GroupRenameResult } from "../../protocol/gen/group-rename-result.ts";
 
 // Every event type of the protocol. `guards.test.ts` checks it against the generated schema,
 // because an event that is not here is dropped before any screen sees it.
@@ -808,6 +813,26 @@ export function isMemoryChanged(value: unknown): value is MemoryChanged {
     typeof value["scope"] === "string" &&
     MEMORY_SCOPES.includes(value["scope"])
   );
+}
+
+export function isSessionGroup(value: unknown): value is SessionGroup {
+  return isRecord(value) && typeof value["id"] === "string" && typeof value["name"] === "string" && typeof value["position"] === "number";
+}
+
+export function isGroupListResult(value: unknown): value is GroupListResult {
+  return isRecord(value) && Array.isArray(value["groups"]) && value["groups"].every(isSessionGroup);
+}
+
+export function isGroupsChanged(value: unknown): value is GroupsChanged {
+  return isGroupListResult(value);
+}
+
+export function isGroupCreateResult(value: unknown): value is GroupCreateResult {
+  return isRecord(value) && isSessionGroup(value["group"]);
+}
+
+export function isGroupRenameResult(value: unknown): value is GroupRenameResult {
+  return isRecord(value) && isSessionGroup(value["group"]);
 }
 
 export function isProvidersChanged(value: unknown): value is ProvidersChanged {

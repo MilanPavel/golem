@@ -8,7 +8,7 @@ import { Button } from "../../ui/button.tsx";
 import { InspectIcon, LockIcon, PanelIcon } from "../../ui/icons.tsx";
 import { SourceIcon } from "../../ui/source-icon.tsx";
 import { PixelGolem } from "../../ui/pixel-golem.tsx";
-import { useChangedFiles, useNavigate, useRememberOpenedFolder, useRoute, useSession, useSessionList } from "../../store/page-context.tsx";
+import { useChangedFiles, useGroups, useNavigate, useRememberOpenedFolder, useRoute, useSession, useSessionList } from "../../store/page-context.tsx";
 import { inspectPath, sessionPath } from "../../store/router.ts";
 import { hasMod, modShortcut } from "../../ui/platform.ts";
 import type { SessionModel, SessionView } from "../../store/session-store.ts";
@@ -176,6 +176,7 @@ export function SessionFrame({ id, children }: { id: string; children: ReactNode
   const header = useSession(id, selectHeader, sameHeader);
   const summary = useSessionList().find((session) => session.session_id === id);
   const claude = claudeOf(summary);
+  const groupName = useGroups().groups.find((group) => group.id === summary?.group_id)?.name ?? null;
   const isClaude = claude !== null;
   const remember = useRememberOpenedFolder();
   const todos = useSession(id, selectTodos);
@@ -285,6 +286,11 @@ export function SessionFrame({ id, children }: { id: string; children: ReactNode
           title={
             <>
               <SessionTitle title={title || null} canFork={atMessage !== null} readOnly={claude !== null} actions={titleActions} />
+              {groupName === null ? null : (
+                <span data-testid="group-pill" title="The group this session is in" className="inline-flex shrink-0 items-center rounded-full bg-line px-2 py-px text-row-meta text-muted">
+                  {groupName}
+                </span>
+              )}
               {!isClaude ? null : (
                 <Badge title="This session belongs to Claude Code. golem only shows it.">
                   <SourceIcon source="claude-code" />
