@@ -3591,6 +3591,10 @@ class RoutineConfig(BaseModel):
     enabled: bool = True
     notify_finished: bool | None = None
     notify_failed: bool | None = None
+    files: list[str] = Field(default_factory=list[str])
+    """Paths of files on this Mac a ``prompt`` routine starts with, read at each run the way
+    ``file.add_path`` reads one (``~`` and a path relative to the routine's folder work). One
+    that is gone or refused becomes a plain note in the first message; the run still starts."""
 
 
 class RoutineRunSummary(BaseModel):
@@ -8080,9 +8084,18 @@ class WorkflowStartParams(BaseModel):
     traceparent: str | None = Field(default=None, min_length=1, max_length=256)
     """An app's W3C ``traceparent``. It is stored with the run and shown as ``traceparent`` of
     the run's info."""
+    images: list[str] = Field(default_factory=list[str])
+    """Pictures the run starts with, each the base64 of the bytes (the payload of a ``data:``
+    URL). Only with ``name``. The daemon decodes and checks them as ``serve.chat.run`` does (PNG,
+    JPEG, GIF or WebP by the first bytes; the file and per-user limits) before it makes the run,
+    keeps them bound to the run's session, and every agent step of the run gets them with its
+    brief. A bad one is refused with ``reason`` ``image`` and a ``code`` and ``limit``. A start
+    that replays an earlier run keeps nothing."""
 
     @model_validator(mode="after")
     def _one_way(self) -> Self:
+        if self.images and self.name is None:
+            raise ValueError("images go with name")
         if (self.from_run is None) != (self.from_key is None):
             raise ValueError("from_run and from_key go together")
         if self.from_run is None and self.id is None and self.name is None:

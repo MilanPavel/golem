@@ -1169,6 +1169,29 @@ components:
           additionalProperties:
             type: string
             maxLength: 512
+        pictures:
+          type: array
+          description: |
+            Pictures the run starts with: `image_url` parts as in a chat message, each a `data:` URL
+            with base64 (PNG, JPEG, GIF or WebP; golem never fetches a web address). They are checked
+            before the run is made, with the limits and problems of chat pictures (`400`, `413`,
+            `503`), and a refused one makes nothing. They are kept for the user, bound to the run's
+            session, and every agent step of the run gets them with its first message. A request that
+            replays an `Idempotency-Key` keeps nothing more.
+          items:
+            type: object
+            required: [type, image_url]
+            properties:
+              type:
+                type: string
+                enum: [image_url]
+              image_url:
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
+                    description: A `data:image/png;base64,...` URL.
 
     WebhookEventType:
       type: string

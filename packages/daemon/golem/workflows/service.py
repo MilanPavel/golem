@@ -795,6 +795,7 @@ class WorkflowService:
         traceparent: str | None = None,
         app_key_id: str | None = None,
         slot: Slot | None = None,
+        keep_files: Callable[[str], Awaitable[None]] | None = None,
     ) -> tuple[str, str | None]:
         """Write a run and launch it. Returns ``(run id, session id)``; the session id is None
         until a step needs a session, so it is usually None here.
@@ -808,7 +809,11 @@ class WorkflowService:
 
         ``slot`` is the place the caller took for the run among the runs at once
         (:meth:`~golem.serve_limits.ServeLimits.reserve`). It is given back when the run's task
-        ends, or here when the run is not made. ``app_key_id`` is the key that started it."""
+        ends, or here when the run is not made. ``app_key_id`` is the key that started it.
+
+        ``keep_files`` keeps the run's input files: it is given the run's session id (made now,
+        before the run launches) and binds the files to it. When it fails the run is marked
+        failed, never launched, and the error passes on."""
         try:
             return await self._start(
                 entry,
@@ -822,6 +827,7 @@ class WorkflowService:
                 traceparent,
                 app_key_id,
                 slot,
+                keep_files,
             )
         except BaseException:
             if slot is not None:
@@ -841,6 +847,7 @@ class WorkflowService:
         traceparent: str | None,
         app_key_id: str | None,
         slot: Slot | None,
+        keep_files: Callable[[str], Awaitable[None]] | None = None,
     ) -> tuple[str, str | None]:
         data = await asyncio.to_thread(entry.path.read_bytes)
         digest = hashlib.sha256(data).hexdigest()
@@ -867,6 +874,15 @@ class WorkflowService:
         )
         if again is not None:
             await self.runs.copy_steps(run_id, again[2])
+        if keep_files is not None:
+            session_id = await self.session_of(run_id)
+            try:
+                if session_id is None:
+                    raise StartError("this daemon makes no session to keep the run's files in")
+                await keep_files(session_id)
+            except BaseException as exc:
+                await self.engine.mark_failed(run_id, f"the run's files were not kept: {exc}")
+                raise
         self.launch(run_id, slot)
         record = await self.runs.get_run(run_id)
         return run_id, None if record is None else record.session_id

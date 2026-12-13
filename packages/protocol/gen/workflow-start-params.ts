@@ -4,6 +4,7 @@ export type FromKey = string | null;
 export type FromRun = string | null;
 export type Id = string | null;
 export type IdempotencyKey = string | null;
+export type Images = string[];
 export type Model = string | null;
 export type Name = string | null;
 export type Only = boolean;
@@ -34,6 +35,7 @@ export interface WorkflowStartParams {
   from_run?: FromRun;
   id?: Id;
   idempotency_key?: IdempotencyKey;
+  images?: Images;
   inputs?: Inputs;
   metadata?: Metadata;
   model?: Model;

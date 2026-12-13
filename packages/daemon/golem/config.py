@@ -1251,7 +1251,8 @@ class RoutineSettings(BaseModel):
     session, and ``post`` says when the result goes to the Inbox. ``missed`` says what happens
     to a firing that came due while the daemon was down or the Mac asleep:
     ``skip`` drops it, ``run_once`` fires it once, late. ``notify_finished`` and
-    ``notify_failed`` override the notification settings for this routine.
+    ``notify_failed`` override the notification settings for this routine. ``files`` are paths of
+    files on this Mac that a prompt routine starts with, read again at each run.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -1275,6 +1276,7 @@ class RoutineSettings(BaseModel):
     enabled: bool = True
     notify_finished: bool | None = None
     notify_failed: bool | None = None
+    files: list[str] = Field(default_factory=list[str], max_length=20)
 
     @field_validator("schedule")
     @classmethod
@@ -1297,6 +1299,8 @@ class RoutineSettings(BaseModel):
             raise ValueError("inputs belong to a routine that starts a workflow")
         if self.query is None and self.post is not None:
             raise ValueError("post belongs to a routine that runs a query")
+        if self.files and self.prompt is None:
+            raise ValueError("files belong to a routine that starts with a prompt")
         if self.workflow is not None:
             for name in ("folder", "model", "mcp"):
                 if getattr(self, name):

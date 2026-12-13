@@ -660,7 +660,7 @@ class DaemonApp:
                 sessions.devices = devices
                 routines = RoutineScheduler(
                     runs=self.state.routine_runs,
-                    launcher=SessionLauncher(sessions, mcp),
+                    launcher=SessionLauncher(sessions, mcp, self.state.files),
                     user_file=self.paths.config_file,
                     broadcast=self._broadcast,
                     now=lambda: self.state.clock(),
