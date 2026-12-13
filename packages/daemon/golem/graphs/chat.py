@@ -1554,6 +1554,7 @@ def open_chat(
         tier_of,
         lambda: router.agent_settings().use_helpers,
         lambda: runtime[0].data if runtime else None,
+        lambda: runtime[0].files if runtime else None,
     )
 
     async def tools_and_fill(state: AgentState, config: RunnableConfig) -> Mapping[str, object]:

@@ -14,7 +14,7 @@ from typing import TypedDict
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
 from golem.graphs.adapter import message_text
-from golem.graphs.pictures import picture_chars
+from golem.graphs.pictures import FILES_KEY, INFO_KEY, picture_chars
 
 
 class ContextView(TypedDict, total=False):
@@ -47,7 +47,9 @@ def stub(message: ToolMessage) -> ToolMessage:
     if message.status == "error":
         return message.model_copy()
     note = stub_text(message.name, len(message_text(message)))
-    return message.model_copy(update={"content": note})
+    # A cleared result drops its picture too: with the ids gone, nothing is hydrated for it.
+    kept = {k: v for k, v in message.additional_kwargs.items() if k not in (FILES_KEY, INFO_KEY)}
+    return message.model_copy(update={"content": note, "additional_kwargs": kept})
 
 
 def safe_boundary(messages: Sequence[BaseMessage], index: int) -> int:

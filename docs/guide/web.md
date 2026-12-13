@@ -113,6 +113,8 @@ You can put a picture in a message. Paste one into the message box, drop one on 
 
 **Who reads, and whether it works.** Settings › Chat › Pictures and files picks the reader model and shows the space the kept files use. `golem models check` asks a model that claims to see to read a word from a small picture; the Models list then says `reads pictures: checked` under that model, or `reads pictures: failed the check` when it did not read the word. The answer is kept; it does not change what golem believes about the model.
 
+**A picture in your project folder.** The model can look at one too. When it reads a PNG, JPEG, GIF or WebP file with `read_file`, golem keeps a copy like any other picture (the same bytes read twice are kept once, and the same size limits apply) and the model gets the picture in the tool's result, in the shape its provider takes: inside the result for Anthropic, and for the others as the next message, since their tool results hold text only. A model that cannot see gets the description, the words or the note, as for your own pictures. A picture over the size limit comes back as a plain note, not an error. The file is found by its bytes, not its name, so a text file called `a.png` is read as text. The folder and approval rules of `read_file` do not change. The trace lists the picture with its form, and like your pictures it turns into words when it is old and the window is tight.
+
 Pictures work in the web UI for now. The terminal and the iPhone app take none yet.
 
 ## Code in your message
