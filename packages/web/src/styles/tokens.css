@@ -8,31 +8,31 @@
   --radius-*: initial;
   --shadow-*: initial;
 
-  --color-bg: light-dark(#F3F2EF, #15120F);
-  --color-surface: light-dark(#FBFAF8, #1D1915);
-  --color-sunken: light-dark(#EAE8E3, #110E0C);
-  --color-ink: light-dark(#1D1A17, #EEE7DF);
-  --color-ink-soft: light-dark(#2B2724, #E2DAD1);
-  --color-muted: light-dark(#57524C, #B5ACA2);
-  --color-faint: light-dark(#6C665F, #8F877E);
-  --color-line: light-dark(#DEDAD3, #2C2621);
-  --color-line-strong: light-dark(#C9C3BA, #3B332C);
+  --color-bg: light-dark(#F3F2EF, #2A2725);
+  --color-surface: light-dark(#FBFAF8, #34302D);
+  --color-sunken: light-dark(#EAE8E3, #22201E);
+  --color-ink: light-dark(#1D1A17, #EFE9E2);
+  --color-ink-soft: light-dark(#2B2724, #DFD8D0);
+  --color-muted: light-dark(#57524C, #C6BEB5);
+  --color-faint: light-dark(#6C665F, #A39B93);
+  --color-line: light-dark(#DEDAD3, #423D39);
+  --color-line-strong: light-dark(#C9C3BA, #544E48);
   --color-clay: light-dark(#C4783A, #D08549);
   --color-clay-ink: light-dark(#94501E, #E6A06A);
-  --color-clay-soft: light-dark(#F1E2D4, #2E2118);
+  --color-clay-soft: light-dark(#F1E2D4, #45352A);
   --color-claude: light-dark(#D97757, #D97757);
-  --color-slip: light-dark(#ECE3D8, #2A221B);
+  --color-slip: light-dark(#ECE3D8, #3D332B);
   --color-golem-body: light-dark(#9C6B3C, #A8733F);
   --color-golem-eye: light-dark(#2A1408, #0E0704);
   --color-golem-eye-lit: light-dark(#FFFFFF, #FFF8EE);
   --color-allow: light-dark(#3F7342, #86B57F);
-  --color-allow-soft: light-dark(#DFEBDD, #1F2B1E);
+  --color-allow-soft: light-dark(#DFEBDD, #2B3A2A);
   --color-deny: light-dark(#A8402F, #E58474);
-  --color-deny-soft: light-dark(#F4DED9, #33201C);
+  --color-deny-soft: light-dark(#F4DED9, #45302B);
   --color-wait: light-dark(#8A600E, #E2B655);
-  --color-wait-soft: light-dark(#F3E7C9, #30271A);
+  --color-wait-soft: light-dark(#F3E7C9, #403522);
   --color-on-clay: light-dark(#2A1408, #0E0704);
-  --color-code-bg: light-dark(#EFEDE9, #191512);
+  --color-code-bg: light-dark(#EFEDE9, #302C29);
   /* The large view of a picture: dark in both themes, so the picture sits on a quiet ground. */
   --color-lightbox: light-dark(#0A0806, #0A0806);
   --color-lightbox-ink: light-dark(#EEE7DF, #EEE7DF);
@@ -46,7 +46,7 @@
   --color-ctx-replies: light-dark(#95752F, #D9B45E);
   --color-ctx-results: light-dark(#8A5A86, #B98BB4);
   --color-ctx-summary: light-dark(#3F8A8A, #6FB5B5);
-  --color-ctx-summary-soft: light-dark(#D8EBEA, #182A2A);
+  --color-ctx-summary-soft: light-dark(#D8EBEA, #263939);
   /* Hugging Face logo: brand colours, the same in both themes (the yellow face reads on light and dark). */
   --color-hf-yellow: light-dark(#FFD21E, #FFD21E);
   --color-hf-orange: light-dark(#FF9D0B, #FF9D0B);
