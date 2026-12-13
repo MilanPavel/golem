@@ -89,7 +89,9 @@ In an open session, the branch menu says `This session stays on main.` Each othe
 
 ## Pictures
 
-You can put a picture in a message. Paste one into the message box, drop one on it, or press `+` in the row and choose a file. Each picture shows as a square tile above the text, 96 pixels wide, with the picture filling it. The name and the size are in the tooltip, not on the tile. You can add several, and the row scrolls sideways when there are many. The ✕ in the corner of a tile takes it out.
+You can put a picture in a message. Paste one into the message box, drop one on it, or press `+` in the row, then **Add pictures or files** (`⌘U`, or `Ctrl+U` off a Mac; it also works while you are typing in the box), and choose a file. Each picture shows as a square tile above the text, 96 pixels wide, with the picture filling it. The name and the size are in the tooltip, not on the tile. You can add several, and the row scrolls sideways when there are many. The ✕ in the corner of a tile takes it out.
+
+**The + menu.** The `+` opens a small menu above the button. **Add pictures or files** opens the picker. **Skills** lists up to five of your skills; pick one and `/skill run name ` is written at the start of the box, so you can add its arguments, and **All skills…** opens Settings › Skills. **Sources** lists up to five data sources; pick one and `@name ` is written where the caret is, and **Manage sources…** opens the Data page. A list with nothing in it says `No skills yet` or `No sources yet`. **Commands…** writes `/` and opens the command list. Use the arrow keys to move, `Enter` to pick, `→` to open a list and `←` to close it; `Esc` closes the menu and puts you back in the box. Pasting and dropping still work as before.
 
 **The page shrinks it first.** A picture longer than 1,568 pixels on its long side is made smaller in your browser, and golem keeps that smaller picture. It does not keep the original, and what the file carried besides the pixels, such as where a photo was taken, is left behind.
 

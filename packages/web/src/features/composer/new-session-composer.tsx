@@ -6,6 +6,7 @@ import { browserHistory } from "./history.ts";
 import { NoticeLine } from "./notice-line.tsx";
 import { NEW_DRAFT_KEY, type useStartSession } from "./start-session.ts";
 import { useMentions } from "./use-mentions.ts";
+import { usePlusMenu } from "./use-plus-menu.ts";
 import { useCommands } from "./use-commands.tsx";
 
 /** The large composer of the empty screen, with `barLeft` (the model, the folder and the branch) in its row, and `note` under it. Its draft is kept under "new". */
@@ -16,6 +17,7 @@ export function NewSessionComposer({ start, barLeft, note }: { start: ReturnType
   const draftFiles = useDraftFiles(NEW_DRAFT_KEY);
   const [folder] = useNewSessionFolder();
   const mentions = useMentions(text.includes("@"));
+  const plusMenu = usePlusMenu(folder);
   const commands = useCommands({ session: null, cwd: folder, typing: text.startsWith("/"), send: start.send });
   const error = commands.error ?? start.error;
   return (
@@ -35,6 +37,7 @@ export function NewSessionComposer({ start, barLeft, note }: { start: ReturnType
         onSend={commands.run}
         commands={commands.registry}
         mentions={mentions}
+        plusMenu={plusMenu}
         onEdit={commands.clear}
         clear="on-success"
         pending={start.pending}
