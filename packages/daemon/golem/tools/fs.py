@@ -18,6 +18,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from golem.store.files import FileError, sniff
 from golem.tools.paths import (
     Readable,
     in_secret_dir,
@@ -98,7 +99,54 @@ class GrepArgs(BaseModel):
 
 
 async def _read_file(args: ReadFileArgs, ctx: ToolContext) -> ToolResult:
-    return await asyncio.to_thread(read_file, readable(ctx), args)
+    where = readable(ctx)
+    path = await asyncio.to_thread(_picture_path, where, args)
+    if path is None:
+        return await asyncio.to_thread(read_file, where, args)
+    return await _read_picture(path, args.path, ctx)
+
+
+def _picture_path(where: Readable, args: ReadFileArgs) -> Path | None:
+    """The resolved path when the file is a picture by its bytes (the name does not matter),
+    else None. The path rules apply first: a path out of bounds raises as for any read."""
+    path = where.resolve(args.path)
+    try:
+        if not path.is_file():
+            return None
+        with path.open("rb") as source:
+            sniff(source)
+    except (OSError, FileError):
+        return None
+    return path
+
+
+async def _read_picture(path: Path, shown: str, ctx: ToolContext) -> ToolResult:
+    """Keep the picture in the file store, bound to the session, and name it in the result.
+
+    A picture the store will not take (over a ``[files]`` limit) is a plain note, not an error."""
+    if ctx.files is None:
+        return ToolResult(
+            output=f"{shown} is a picture, and pictures cannot be read in this session.",
+            summary="picture not read",
+        )
+    try:
+        stored = await ctx.files.put_path(path, ctx.session_id)
+    except FileError as exc:
+        return ToolResult(
+            output=f"{shown} is a picture that was not read: {exc.reason}",
+            summary="picture not read",
+        )
+    except OSError as exc:
+        raise ToolError(f"cannot read {shown}: {exc.strerror or exc}") from exc
+    size = f"{stored.width}x{stored.height}" if stored.width and stored.height else stored.mime
+    return ToolResult(
+        output=(
+            f"Read the picture {shown} ({stored.mime}, {size}, {stored.size} bytes), "
+            f"file {stored.file_id}."
+        ),
+        summary=f"picture {size}",
+        files=(stored,),
+    )
 
 
 async def _list_dir(args: ListDirArgs, ctx: ToolContext) -> ToolResult:
@@ -370,7 +418,8 @@ READ_FILE = Tool(
     name="read_file",
     description=(
         "Read a text file in the project folder, or in the folder of a skill this "
-        "session ran. Lines come numbered. "
+        "session ran. Lines come numbered. A PNG, JPEG, GIF or WebP picture comes back as a "
+        "picture (as words, for a model that cannot see). "
         f"Reads up to {DEFAULT_READ_LINES} lines from offset."
     ),
     args=ReadFileArgs,

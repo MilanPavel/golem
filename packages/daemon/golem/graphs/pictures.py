@@ -19,10 +19,16 @@ from dataclasses import dataclass
 from math import ceil
 from typing import Literal, cast
 
-from langchain_core.messages import BaseMessage, HumanMessage
+from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 
 from golem.store.files import FileError, FileStore
-from golem.tools.untrusted import READING_NOTE, TEXT_NOTE, wrap
+from golem.tools.untrusted import (
+    READING_NOTE,
+    TEXT_NOTE,
+    TOOL_READING_NOTE,
+    TOOL_TEXT_NOTE,
+    wrap,
+)
 
 log = logging.getLogger("golem.pictures")
 
@@ -46,6 +52,8 @@ class FileRef:
     mime: str = ""
     width: int | None = None
     height: int | None = None
+    tool: bool = False
+    """True for a picture a tool result carried (``read_file``), not one the user sent."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,19 +81,38 @@ Describe = Callable[[FileRef], Awaitable[Reading | None]]
 """Gives the description of a picture, or None when there is no reader: the note stays."""
 
 
-def description_line(name: str, text: str) -> str:
+def description_line(name: str, text: str, *, tool: bool = False) -> str:
     """A description as the model gets it: untrusted text, marked as one."""
-    return wrap(text, tag="picture_description", note=READING_NOTE, file=name)
+    note = TOOL_READING_NOTE if tool else READING_NOTE
+    return wrap(text, tag="picture_description", note=note, file=name)
 
 
-def text_line(name: str, text: str) -> str:
+def text_line(name: str, text: str, *, tool: bool = False) -> str:
     """The words a text recogniser found in a picture, untrusted, and said to be only the words."""
-    return wrap(text, tag="picture_text", note=TEXT_NOTE, file=name)
+    return wrap(text, tag="picture_text", note=TOOL_TEXT_NOTE if tool else TEXT_NOTE, file=name)
 
 
 def note_line(name: str) -> str:
     """The line a model that cannot see gets in place of a picture."""
     return f"[A picture was sent: {name}. You cannot see pictures.]"
+
+
+def tool_note_line(name: str) -> str:
+    """The line a model that cannot see gets in place of a picture a tool read."""
+    return f"[A tool read a picture from a file: {name}. You cannot see pictures.]"
+
+
+def tool_gone_line(name: str) -> str:
+    """The line when the bytes of a picture a tool read cannot be read at the call."""
+    return f"[A tool read a picture from a file: {name}. It is no longer available.]"
+
+
+def tool_aged_line(name: str) -> str:
+    """The line for an older picture a tool read that is no longer sent in full."""
+    return (
+        f"[A tool read a picture from a file: {name}. "
+        "It is an older picture, no longer sent in full.]"
+    )
 
 
 def gone_line(name: str) -> str:
@@ -129,7 +156,7 @@ def aged_inputs(message: BaseMessage) -> list[Input]:
 
 def refs_of(message: BaseMessage) -> list[FileRef]:
     """The files a user message came with. Empty for any other message."""
-    if not isinstance(message, HumanMessage):
+    if not isinstance(message, HumanMessage | ToolMessage):
         return []
     ids = message.additional_kwargs.get(FILES_KEY)
     if not isinstance(ids, list) or not ids:
@@ -157,26 +184,30 @@ def refs_of(message: BaseMessage) -> list[FileRef]:
                 mime if isinstance(mime, str) else "",
                 width if isinstance(width, int) else None,
                 height if isinstance(height, int) else None,
+                isinstance(message, ToolMessage),
             )
         )
     return refs
+
+
+def file_kwargs(files: Sequence[FileRef]) -> dict[str, object]:
+    """The ``additional_kwargs`` that name ``files`` on a stored message: ids, names, sizes."""
+    if not files:
+        return {}
+    return {
+        FILES_KEY: [f.id for f in files],
+        INFO_KEY: [
+            {"id": f.id, "name": f.name, "mime": f.mime, "width": f.width, "height": f.height}
+            for f in files
+        ],
+    }
 
 
 def user_message(text: str, message_id: str, files: Sequence[FileRef]) -> HumanMessage:
     """The stored user message: the text, and ids and names for the files. No bytes."""
     if not files:
         return HumanMessage(content=text, id=message_id)
-    return HumanMessage(
-        content=text,
-        id=message_id,
-        additional_kwargs={
-            FILES_KEY: [f.id for f in files],
-            INFO_KEY: [
-                {"id": f.id, "name": f.name, "mime": f.mime, "width": f.width, "height": f.height}
-                for f in files
-            ],
-        },
-    )
+    return HumanMessage(content=text, id=message_id, additional_kwargs=file_kwargs(files))
 
 
 def picture_tokens(kind: str | None, width: int | None, height: int | None) -> int:
@@ -249,11 +280,23 @@ async def hydrate(
     """
     sent: list[BaseMessage] = []
     inputs: list[Input] = []
+    later: list[HumanMessage] = []
+    # Pictures of tool results that go in a user message after the run of results.
     for message in messages:
+        if later and not isinstance(message, ToolMessage):
+            sent.extend(later)
+            later.clear()
         inputs.extend(aged_inputs(message))
         refs = refs_of(message)
         if not refs:
             sent.append(message)
+            continue
+        if isinstance(message, ToolMessage):
+            sent.append(
+                await _tool_result(
+                    message, refs, store, inputs, later, vision, kind, describe, recognize
+                )
+            )
             continue
         text = message.text
         blocks: list[dict[str, object]] = [{"type": "text", "text": text}] if text else []
@@ -282,7 +325,79 @@ async def hydrate(
         else:
             content = "\n".join(lines)
         sent.append(message.model_copy(update={"content": content}))
+    sent.extend(later)
     return sent, inputs
+
+
+TOOL_RESULT_PICTURES = frozenset({"anthropic"})
+"""The provider kinds whose API takes a picture inside a tool result. Anthropic does. OpenAI
+chat completions, Ollama and the other compatible APIs take text only in a tool message, and
+nothing says Google's adapter does, so for those the result stays text and the picture follows
+in a user message (``tests/test_read_picture.py`` pins both shapes)."""
+
+
+def image_block(data: bytes, ref: FileRef) -> dict[str, object]:
+    """The langchain-core standard image block for ``data``."""
+    return {
+        "type": "image",
+        "base64": base64.b64encode(data).decode("ascii"),
+        "mime_type": ref.mime or "image/png",
+    }
+
+
+async def _tool_result(
+    message: ToolMessage,
+    refs: Sequence[FileRef],
+    store: FileStore | None,
+    inputs: list[Input],
+    later: list[HumanMessage],
+    vision: bool,
+    kind: str | None,
+    describe: Describe | None,
+    recognize: Describe | None,
+) -> ToolMessage:
+    """A tool result that read pictures, as the model takes it.
+
+    A model that sees gets the picture in the result (Anthropic), or text in the result and the
+    picture in the user message that follows the run of results (every other provider: no
+    message comes between a call and its result, so the call order stays valid). A model that
+    cannot see gets the description, else the words, else a note, after the result text."""
+    lines: list[str] = [message.text] if message.text else []
+    seen: list[tuple[FileRef, bytes]] = []
+    for ref in refs:
+        data = await _bytes(store, ref) if vision else None
+        if data is not None:
+            seen.append((ref, data))
+            inputs.append(Input(ref.id, "picture", picture_tokens(kind, ref.width, ref.height)))
+            continue
+        if vision:
+            line, made = await text_form(ref, None, None, gone_line)
+        else:
+            line, made = await text_form(ref, describe, recognize, note_line)
+        lines.append(line)
+        inputs.append(made)
+    text = "\n".join(lines)
+    if not seen:
+        return message.model_copy(update={"content": text})
+    if kind in TOOL_RESULT_PICTURES:
+        blocks: list[dict[str, object]] = [{"type": "text", "text": text}]
+        blocks.extend(image_block(data, ref) for ref, data in seen)
+        return message.model_copy(update={"content": [*blocks]})
+    names = ", ".join(ref.name for ref, _ in seen)
+    follow: list[dict[str, object]] = [
+        {"type": "text", "text": f"[The picture from the {message.name or 'tool'} result: {names}]"}
+    ]
+    follow.extend(image_block(data, ref) for ref, data in seen)
+    later.append(HumanMessage(content=[*follow]))
+    return message.model_copy(update={"content": text})
+
+
+_TOOL_FALLBACKS: dict[Callable[[str], str], Callable[[str], str]] = {
+    note_line: tool_note_line,
+    gone_line: tool_gone_line,
+    aged_line: tool_aged_line,
+}
+"""The wording for a picture a tool read, for each line that says a picture "was sent"."""
 
 
 async def text_form(
@@ -293,15 +408,17 @@ async def text_form(
 ) -> tuple[str, Input]:
     """What a picture is in words: the description the reader gives (form ``description``), else
     the words ``recognize`` finds (form ``text``), else ``fallback(name)`` (form ``note``)."""
+    if ref.tool:
+        fallback = _TOOL_FALLBACKS.get(fallback, fallback)
     if describe is not None:
         read = await describe(ref)
         if read is not None:
-            line = description_line(ref.name, read.text)
+            line = description_line(ref.name, read.text, tool=ref.tool)
             return line, Input(ref.id, "description", ceil(len(line) / CHARS_PER_TOKEN), read.model)
     if recognize is not None:
         found = await recognize(ref)
         if found is not None:
-            line = text_line(ref.name, found.text)
+            line = text_line(ref.name, found.text, tool=ref.tool)
             return line, Input(ref.id, "text", ceil(len(line) / CHARS_PER_TOKEN), found.model)
     line = fallback(ref.name)
     return line, Input(ref.id, "note", ceil(len(line) / CHARS_PER_TOKEN))

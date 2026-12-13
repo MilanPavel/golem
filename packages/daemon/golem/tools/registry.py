@@ -21,6 +21,7 @@ from golem.data.sources import DataAccess
 from golem.memory.privacy import Target
 from golem.memory.service import MemoryAccess
 from golem.skills.registry import SkillView
+from golem.store.files import FileStore, StoredFile
 
 MAX_OUTPUT_CHARS = 5_000_000
 """What one call may return, at most. Output this big goes to an artifact, not the model."""
@@ -105,6 +106,8 @@ class ToolContext:
     """The model of this call, for the privacy check of ``recall``."""
     data: DataAccess | None = None
     """The data sources of the session's folder, for the ``data_*`` tools. None: not available."""
+    files: FileStore | None = None
+    """The file store, for ``read_file`` on a picture. None: a picture is not kept."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,6 +199,8 @@ class ToolResult:
     shown: str | None = None
     rows_withheld: bool = False
     table: TableRead | None = None
+    files: tuple[StoredFile, ...] = ()
+    """Pictures the call read and kept in the file store. The result message carries their ids."""
 
 
 @dataclass(frozen=True, slots=True)

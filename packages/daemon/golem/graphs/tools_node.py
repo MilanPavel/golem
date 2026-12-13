@@ -55,6 +55,7 @@ from golem.graphs.adapter import (
 )
 from golem.graphs.child import ChildLimits
 from golem.graphs.notes import is_note
+from golem.graphs.pictures import FileRef, file_kwargs
 from golem.graphs.result_budget import DEFAULT_BUDGET, ResultBudget
 from golem.graphs.state import AgentState
 from golem.memory.privacy import Target
@@ -64,6 +65,7 @@ from golem.permissions.engine import Allowance, session_allows
 from golem.permissions.policy import Policy, describe, explain
 from golem.sessions.helper_estimate import EstimateCard
 from golem.skills.registry import SkillRegistry
+from golem.store.files import FileStore, StoredFile
 from golem.tools.delegate import (
     DelegateArgs,
     HelperOutcome,
@@ -308,6 +310,7 @@ def tools_node(
     tier_of: Callable[[str], Tier | None] | None = None,
     helpers_setting: Callable[[], str] = lambda: "when_needed",
     data: Callable[[], DataSources | None] = lambda: None,
+    files: Callable[[], FileStore | None] = lambda: None,
 ) -> Callable[[AgentState, RunnableConfig], Awaitable[dict[str, object]]]:
     async def tools(state: AgentState, config: RunnableConfig) -> dict[str, object]:
         last = state["messages"][-1]
@@ -341,6 +344,7 @@ def tools_node(
             memory=None if child_of(config) is not None else _memory_for(state, config, tier_of),
             memory_target=_target(state, tier_of),
             data=None if (sources := data()) is None else sources.access(root),
+            files=files(),
         )
         allowed = _allowed(config)
         mode = _mode(config)
@@ -544,6 +548,7 @@ def tools_node(
                     data=result.data,
                     helpers=helper_counts.get(call_id),
                     helper_agents=helper_agents.get(call_id),
+                    files=result.files,
                 )
             )
             changed = {k: v for k, v in (result.update or {}).items() if k in STATE_KEYS}
@@ -791,8 +796,12 @@ def _result(
     data: DataRead | None = None,
     helpers: int | None = None,
     helper_agents: list[str] | None = None,
+    files: Sequence[StoredFile] = (),
 ) -> ToolMessage:
     extra: dict[str, object] = {} if error is None else {ERROR_KEY: error}
+    extra.update(
+        file_kwargs([FileRef(f.file_id, f.name, f.mime, f.width, f.height) for f in files])
+    )
     if memory_ids is not None:
         extra[MEMORY_IDS_KEY] = list(memory_ids)
     if data is not None:

@@ -8,7 +8,8 @@ This module is the one place that decides which pictures a call sends in full. T
 
 - Only a model that sees has pictures to age.
 - The pictures of the newest user message are never aged, and neither are the ids in ``keep``
-  (the hook for "Look again").
+  (the hook for "Look again"). A picture a tool result carried (``read_file``) ages like a user's
+  one, once a newer user message exists; the results of the turn the model is in stay in full.
 - Oldest first. A picture whose words would cost as much as the picture is left as it is.
 - The decision reads the stored history and nothing else: no reply's token count, no earlier
   call. The same history gives the same pictures, and a longer one gives the same ones and more,
@@ -104,8 +105,11 @@ async def age_pictures(
     newest = newest_user_message(history)
     changed: dict[str, BaseMessage] = {}
     saved = 0
+    current = False
     for message in history:
-        if message is newest or not message.id:
+        if message is newest:
+            current = True
+        if current or not message.id:
             continue
         gone: list[tuple[FileRef, str, Input]] = []
         for ref in refs_of(message):
