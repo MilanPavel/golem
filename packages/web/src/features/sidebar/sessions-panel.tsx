@@ -230,7 +230,7 @@ function SessionRow({
           {row.forked ? <ForkMark row={row} /> : null}
           <span className="flex min-w-0 flex-1 flex-col">
             <span className={cn("flex min-w-0 items-center gap-1.5", hasMenu && "pr-6")}>
-              <span className={cn("min-w-0 truncate", !session.title && "text-faint")}>{name}</span>
+              <span className={cn("min-w-0 truncate text-row", !session.title && "text-faint")}>{name}</span>
               {routine ? (
                 <>
                   <ClockIcon className="size-3 shrink-0 text-faint" />
@@ -245,16 +245,16 @@ function SessionRow({
             </span>
             <span className="flex items-center gap-2">
               {session.cwd ? (
-                <span title={session.cwd} className="flex min-w-0 items-center gap-1 text-meta text-faint">
+                <span title={session.cwd} className="flex min-w-0 items-center gap-1 text-row-meta text-faint">
                   <FolderIcon className="size-3 shrink-0 text-faint" aria-hidden="true" />
                   <Code tone="muted" className="truncate">{folderName(session.cwd)}</Code>
                 </span>
               ) : null}
               {liveNote === null ? null : (
-                <span className={cn("shrink-0 text-meta", claude?.live === "waiting" ? "text-wait" : "text-faint")}>{`· ${liveNote}`}</span>
+                <span className={cn("shrink-0 text-row-meta", claude?.live === "waiting" ? "text-wait" : "text-faint")}>{`· ${liveNote}`}</span>
               )}
               <HelperSquares squares={squares} />
-              <time dateTime={session.updated_at} className="ml-auto shrink-0 text-meta text-faint">
+              <time dateTime={session.updated_at} className="ml-auto shrink-0 text-row-meta text-faint">
                 {timeAgo(session.updated_at, now)}
               </time>
             </span>

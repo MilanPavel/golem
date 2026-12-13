@@ -56,7 +56,7 @@
   /* Type scale: one voice. Geist for words, Geist Mono only for literals (through <Code>, <Path>, <Kbd>).
      title: a page title (24 px). heading: a section heading (14 px). label: a nav item or row label (14 px).
      body: running text (14 px). meta: a sub line, hint or count (13 px). code: a literal in mono (12.5 px). */
-  --text-panel: 1.0625rem;
+  --text-panel: 0.90625rem;
   --text-panel--line-height: 1.3;
   --text-title: 1.5rem;
   --text-title--line-height: 1.25;
@@ -71,9 +71,15 @@
   --text-code: 0.78125rem;
   --text-code--line-height: 1.5;
 
-  /* A user message in the chat: 15 px. */
-  --text-chat: 0.9375rem;
+  /* A user message in the chat: 14.5 px at Small (the default). The text size step changes it, see below. */
+  --text-chat: 0.90625rem;
   --text-chat--line-height: 1.5;
+
+  /* A session row in the sessions panel: title 13.5 px, meta line 12 px at Small. */
+  --text-row: 0.84375rem;
+  --text-row--line-height: 1.4;
+  --text-row-meta: 0.75rem;
+  --text-row-meta--line-height: 1.4;
 
   --font-ui: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-prose: "Literata Variable", Georgia, serif;
@@ -227,6 +233,34 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* The text size step: `<html data-text-size>` (Settings › Appearance, step 28.5 sets it); the gallery sets it on a wrapper. Small is the default and has no attribute.
+   Only the chat and the session rows follow it: your message, the reply, the row title and meta, the panel title.
+   --prose-scale multiplies the reply sizes, so a font that looks smaller can be corrected later. */
+:root {
+  --prose-scale: 1;
+  --text-reply: 0.9375rem;
+  --text-reply-h1: 1.25rem;
+  --text-reply-h2: 1.0625rem;
+  --text-reply-h3: 0.96875rem;
+}
+[data-text-size="m"] {
+  --text-chat: 0.9375rem;
+  --text-reply: 1rem;
+  --text-reply-h1: 1.34375rem;
+  --text-reply-h2: 1.125rem;
+  --text-reply-h3: 1.03125rem;
+}
+[data-text-size="l"] {
+  --text-chat: 1rem;
+  --text-panel: 0.9375rem;
+  --text-row: 0.875rem;
+  --text-row-meta: 0.78125rem;
+  --text-reply: 1.0625rem;
+  --text-reply-h1: 1.4375rem;
+  --text-reply-h2: 1.21875rem;
+  --text-reply-h3: 1.09375rem;
 }
 
 @layer base {
