@@ -988,7 +988,9 @@ class ServeLimits(BaseModel):
     kept by the gateway. ``runs_at_once`` is per user and ``runs_at_once_total`` for the whole
     deployment, counted over runs and chat turns that are executing (a run that waits for a
     review does not count). ``user_usd_per_day`` and ``key_usd_per_day`` are money per UTC day;
-    unset means no limit. Personal mode ignores the section.
+    unset means no limit. ``max_body_mb`` is the largest request body, ``user_files`` and
+    ``user_file_mb`` the pictures (count and size) kept for one user. Personal mode ignores the
+    section.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -999,6 +1001,13 @@ class ServeLimits(BaseModel):
     streams_at_once: int = Field(default=64, gt=0)
     user_usd_per_day: float | None = Field(default=None, gt=0)
     key_usd_per_day: float | None = Field(default=None, gt=0)
+    max_body_mb: float = Field(default=25, gt=0, le=1024)
+    """The largest request body of the HTTP API, in MB (pictures in a chat message are in it).
+    The gateway reads it from the file; the daemon takes lines that long from the gateway."""
+    user_files: int = Field(default=200, gt=0)
+    """The most pictures kept for one user (the ones sent to the chat API)."""
+    user_file_mb: float = Field(default=500, gt=0)
+    """The most bytes of pictures kept for one user, in MB."""
 
 
 WEBHOOK_EVENTS = ("run.completed", "run.failed", "run.canceled", "run.input_required")

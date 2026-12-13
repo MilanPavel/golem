@@ -227,6 +227,16 @@ function serveKeyLimits(env: NodeJS.ProcessEnv): { requestsPerMinute?: number; s
   }
 }
 
+/** `max_body_mb` of `[serve.limits]` as bytes, or undefined for the default. The daemon reads the same key for the length of a line. */
+function serveMaxBodyBytes(env: NodeJS.ProcessEnv): number | undefined {
+  try {
+    const mb = parseKeyLimits(readFileSync(appConfigPath(env), "utf8")).maxBodyMb;
+    return mb === null ? undefined : Math.floor(mb * 1024 * 1024);
+  } catch {
+    return undefined;
+  }
+}
+
 /** One JSON object per line on stdout: `ts`, `level`, `msg`, and the event's own fields. */
 export function logLine(event: ServeLogEvent, now: () => Date = () => new Date()): string {
   return JSON.stringify({ ts: now().toISOString(), process: "gateway", ...event });
@@ -364,6 +374,7 @@ export async function runServe(daemon: DaemonCommand, env: NodeJS.ProcessEnv = p
   }
   try {
     const keyLimits = serveKeyLimits(env);
+    const maxBody = serveMaxBodyBytes(env);
     const appDaemon = unixAppDaemon(socketPath);
     const metrics = serveMetricsOn(env)
       ? {
@@ -384,7 +395,7 @@ export async function runServe(daemon: DaemonCommand, env: NodeJS.ProcessEnv = p
       host: listen.host,
       port: listen.port,
       ready: daemonReadiness(socketPath),
-      routes: [v1Routes({ daemon: appDaemon, limits: keyLimits })],
+      routes: [v1Routes({ daemon: appDaemon, limits: keyLimits, ...(maxBody === undefined ? {} : { maxBodyBytes: maxBody }) })],
       ...(metrics === undefined ? {} : { metrics }),
       log,
     });

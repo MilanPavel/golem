@@ -83,9 +83,9 @@ export class KeyLimits {
   }
 }
 
-/** The `[serve.limits]` table of a config.toml: the two counts the gateway keeps, each null when not set there. */
-export function parseKeyLimits(toml: string): { requestsPerMinute: number | null; streamsAtOnce: number | null } {
-  const found = { requestsPerMinute: null as number | null, streamsAtOnce: null as number | null };
+/** The `[serve.limits]` table of a config.toml: what the gateway keeps (the two counts and the body size in MB), each null when not set there. */
+export function parseKeyLimits(toml: string): { requestsPerMinute: number | null; streamsAtOnce: number | null; maxBodyMb: number | null } {
+  const found = { requestsPerMinute: null as number | null, streamsAtOnce: null as number | null, maxBodyMb: null as number | null };
   let inLimits = false;
   for (const raw of toml.split("\n")) {
     const line = raw.replace(/#.*$/, "").trim();
@@ -95,6 +95,12 @@ export function parseKeyLimits(toml: string): { requestsPerMinute: number | null
       continue;
     }
     if (!inLimits) continue;
+    const body = /^max_body_mb\s*=\s*(\d+(?:\.\d+)?)$/.exec(line);
+    if (body !== null) {
+      const mb = Number(body[1]);
+      if (mb > 0 && mb <= 1024) found.maxBodyMb = mb;
+      continue;
+    }
     const match = /^(requests_per_minute|streams_at_once)\s*=\s*(\d+)$/.exec(line);
     if (match === null) continue;
     const n = Number(match[2]);

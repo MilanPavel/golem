@@ -213,6 +213,98 @@ test("a client that hangs up cancels the call to the daemon", async () => {
   expect(g.aborted).toBe(true);
 });
 
+const PIXEL = "iVBORw0KGgo=";
+const dataUrl = (b64: string, mime = "image/png"): string => `data:${mime};base64,${b64}`;
+const withPicture = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ ...REQUEST, ...extra, messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: dataUrl(PIXEL) } }] }] });
+
+test("text and picture parts go to the daemon as text and base64, detail ignored", async () => {
+  const f = fake(async () => OK);
+  const res = await post(start(f.daemon), {
+    ...REQUEST,
+    messages: [{ role: "user", content: [{ type: "text", text: "what is this?" }, { type: "image_url", image_url: { url: dataUrl(PIXEL), detail: "high" } }, { type: "image_url", image_url: { url: dataUrl("R0lGODlh", "image/gif") } }] }],
+  });
+  expect(res.status).toBe(200);
+  expect(f.calls[0]!.params["messages"]).toEqual([{ role: "user", text: "what is this?", images: [PIXEL, "R0lGODlh"] }]);
+});
+
+test("a plain string content is sent as before, with no images field", async () => {
+  const f = fake(async () => OK);
+  await post(start(f.daemon), REQUEST);
+  expect(f.calls[0]!.params["messages"]).toEqual([{ role: "user", text: "hi" }]);
+});
+
+test("a picture of an earlier turn is a place in the text, only the last message sends pictures", async () => {
+  const f = fake(async () => OK);
+  await post(start(f.daemon), {
+    ...REQUEST,
+    messages: [
+      { role: "user", content: [{ type: "text", text: "look: " }, { type: "image_url", image_url: { url: dataUrl(PIXEL) } }] },
+      { role: "assistant", content: "A cat." },
+      { role: "user", content: [{ type: "image_url", image_url: { url: dataUrl(PIXEL) } }] },
+    ],
+  });
+  expect(f.calls[0]!.params["messages"]).toEqual([
+    { role: "user", text: "look: [a picture was sent here]" },
+    { role: "assistant", text: "A cat." },
+    { role: "user", text: "", images: [PIXEL] },
+  ]);
+});
+
+test("a streamed chat with a picture works the same", async () => {
+  const f = fake(async (notify) => {
+    notify(...delta("Hi"));
+    return OK;
+  });
+  const res = await post(start(f.daemon), withPicture({ stream: true }));
+  expect(res.status).toBe(200);
+  expect(await res.text()).toContain("[DONE]");
+  expect(f.calls[0]!.params["messages"]).toEqual([{ role: "user", text: "", images: [PIXEL] }]);
+});
+
+test("a remote picture address is never passed to the daemon", async () => {
+  const f = fake(async () => OK);
+  const res = await post(start(f.daemon), { ...REQUEST, messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "http://10.0.0.1/cat.png" } }] }] });
+  expect(res.status).toBe(400);
+  expect(f.calls).toEqual([]);
+});
+
+// What the daemon says of a picture, as the API answers it: code, words, limit, status, problem code, limit shown.
+const IMAGE_REFUSALS: [string, string, string | null, number, string, string | undefined][] = [
+  ["invalid", "picture 1 is not valid base64", null, 400, "invalid_request", undefined],
+  ["invalid", "the file is 30 MB, over the limit of 20 MB for one file (max_file_mb)", "max_file_mb", 400, "invalid_request", "max_file_mb"],
+  ["too_many", "a message may name 10 files at most and this one names 11 (max_per_message)", "max_per_message", 413, "payload_too_large", "max_per_message"],
+  ["quota", "this user keeps 200 pictures (user_files)", "user_files", 413, "payload_too_large", "user_files"],
+  ["full", "the file store is full", "max_total_gb", 503, "not_ready", undefined],
+];
+
+for (const [code, message, limit, status, problemCode, shown] of IMAGE_REFUSALS) {
+  test(`the daemon's ${code} picture refusal is ${status} ${problemCode}`, async () => {
+    const f = fake(async () => {
+      throw new RpcError(-32602, message, { reason: "image", code, limit });
+    });
+    const res = await post(start(f.daemon), withPicture());
+    expect(res.status).toBe(status);
+    const problem = (await res.json()) as Record<string, unknown>;
+    expect(problem["code"]).toBe(problemCode);
+    if (status !== 503) expect(problem["detail"]).toBe(message);
+    expect(problem["limit"]).toBe(shown);
+  });
+}
+
+test("the body limit is a setting: a large request of pictures passes by default and is 413 over a small limit", async () => {
+  const f = fake(async () => OK);
+  const big = { ...REQUEST, messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: dataUrl("A".repeat(2 * 1024 * 1024)) } }] }] };
+  // The old default of 1 MB would refuse this one.
+  expect((await post(start(f.daemon), big)).status).toBe(200);
+  const small = startServeListener({ host: "127.0.0.1", port: 0, ready: async () => ({ ok: true }), routes: [v1Routes({ daemon: f.daemon, maxBodyBytes: 1024 * 1024 })] });
+  listeners.push(small);
+  const res = await post(`http://127.0.0.1:${small.port}`, big);
+  expect(res.status).toBe(413);
+  const problem = (await res.json()) as Record<string, unknown>;
+  expect(problem["code"]).toBe("payload_too_large");
+  expect(String(problem["detail"])).toContain("max_body_mb");
+});
+
 // Every refusal: the status, the code, and the field named in the detail.
 const REFUSALS: [string, Record<string, unknown>, number, string, string][] = [
   ["no user", { model: "coach", messages: [{ role: "user", content: "hi" }] }, 400, "user_required", "safety_identifier"],
@@ -223,7 +315,12 @@ const REFUSALS: [string, Record<string, unknown>, number, string, string][] = [
   ["function_call", { ...REQUEST, function_call: "auto" }, 400, "tools_not_supported", "function_call"],
   ["tool_calls in history", { ...REQUEST, messages: [{ role: "assistant", content: "", tool_calls: [{ id: "1" }] }, { role: "user", content: "hi" }] }, 400, "tools_not_supported", "messages[0].tool_calls"],
   ["tool role", { ...REQUEST, messages: [{ role: "tool", content: "x" }, { role: "user", content: "hi" }] }, 400, "unsupported_parameter", "messages[0].role"],
-  ["image part", { ...REQUEST, messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "x" } }] }] }, 400, "unsupported_parameter", "messages[0].content[0]"],
+  ["remote picture", { ...REQUEST, messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "https://example.com/cat.png" } }] }] }, 400, "unsupported_parameter", "never fetches"],
+  ["picture that is a plain address", { ...REQUEST, messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "x" } }] }] }, 400, "invalid_request", "data: URL"],
+  ["picture without base64", { ...REQUEST, messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png,abc" } }] }] }, 400, "invalid_request", "base64"],
+  ["picture of nothing", { ...REQUEST, messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64," } }] }] }, 400, "invalid_request", "no picture"],
+  ["picture without url", { ...REQUEST, messages: [{ role: "user", content: [{ type: "image_url", image_url: {} }] }] }, 400, "invalid_request", "image_url.url"],
+  ["picture from the assistant", { ...REQUEST, messages: [{ role: "assistant", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }] }, { role: "user", content: "hi" }] }, 400, "invalid_request", "only a user message"],
   ["audio part", { ...REQUEST, messages: [{ role: "user", content: [{ type: "input_audio", input_audio: {} }] }] }, 400, "unsupported_parameter", "messages[0].content[0]"],
   ["n", { ...REQUEST, n: 2 }, 400, "unsupported_parameter", "`n`"],
   ["logprobs", { ...REQUEST, logprobs: true }, 400, "unsupported_parameter", "logprobs"],

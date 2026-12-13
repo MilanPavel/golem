@@ -5,6 +5,7 @@ export type MaxTokens = number | null;
  * @minItems 1
  */
 export type Messages = [ServeChatMessage, ...ServeChatMessage[]];
+export type Images = string[];
 export type Role = 'system' | 'user' | 'assistant';
 export type Text = string;
 export type Model = string;
@@ -37,12 +38,14 @@ export interface ServeChatRunParams {
   traceparent?: Traceparent;
 }
 /**
- * One message of a ``serve.chat.run`` history. Text only.
+ * One message of a ``serve.chat.run`` history: its text, and on the last user message the
+ * pictures the caller sent.
  *
  * This interface was referenced by `ServeChatRunParams`'s JSON-Schema
  * via the `definition` "ServeChatMessage".
  */
 export interface ServeChatMessage {
+  images?: Images;
   role: Role;
   text: Text;
 }

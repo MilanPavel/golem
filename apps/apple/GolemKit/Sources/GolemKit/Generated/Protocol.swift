@@ -29855,18 +29855,22 @@ public struct RuntimeInstallResult: Codable {
     }
 }
 
-/// One message of a ``serve.chat.run`` history. Text only.
+/// One message of a ``serve.chat.run`` history: its text, and on the last user message the
+/// pictures the caller sent.
 // MARK: - ServeChatMessage
 public struct ServeChatMessage: Codable {
+    public let images: [String]?
     public let role: ServeChatMessageRole
     public let text: String
 
     public enum CodingKeys: String, CodingKey {
+        case images = "images"
         case role = "role"
         case text = "text"
     }
 
-    public init(role: ServeChatMessageRole, text: String) {
+    public init(images: [String]?, role: ServeChatMessageRole, text: String) {
+        self.images = images
         self.role = role
         self.text = text
     }
@@ -29927,18 +29931,22 @@ public struct ServeChatRunParams: Codable {
     }
 }
 
-/// One message of a ``serve.chat.run`` history. Text only.
+/// One message of a ``serve.chat.run`` history: its text, and on the last user message the
+/// pictures the caller sent.
 // MARK: - MessageElement
 public struct MessageElement: Codable {
+    public let images: [String]?
     public let role: ServeChatMessageRole
     public let text: String
 
     public enum CodingKeys: String, CodingKey {
+        case images = "images"
         case role = "role"
         case text = "text"
     }
 
-    public init(role: ServeChatMessageRole, text: String) {
+    public init(images: [String]?, role: ServeChatMessageRole, text: String) {
+        self.images = images
         self.role = role
         self.text = text
     }

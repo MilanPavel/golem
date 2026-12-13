@@ -17,6 +17,7 @@ from typing import Literal
 
 from golem.models.router import CALL_OPTION, STOP_OPTION, ModelConfigError
 from golem.serve_limits import LimitRefused
+from golem.server import serve_pictures
 from golem.server.agents_edit import agent_infos
 from golem.server.dispatcher import (
     INTERNAL_ERROR,
@@ -220,6 +221,7 @@ async def _chat_turn(ctx: RequestContext, params: ServeChatRunParams) -> ServeCh
         )
     info, agent = found
     turns, text, extra = _history(params)
+    pictures = await serve_pictures.check(ctx, principal, params.messages[-1].images)
     options = _call_options(ctx, params, agent.limits.max_tokens)
     origin = f"app:{ctx.connection.app}"
     try:
@@ -243,7 +245,8 @@ async def _chat_turn(ctx: RequestContext, params: ServeChatRunParams) -> ServeCh
     try:
         await sessions.attach(session_id, 0, turn, principal)
         try:
-            run_id = await sessions.send(session_id, text)
+            files = await serve_pictures.keep(ctx, session_id, pictures)
+            run_id = await sessions.send(session_id, text, files=files)
         except ModelConfigError as exc:
             raise RpcCallError(MODEL_NOT_CONFIGURED, str(exc)) from exc
         except SessionBusyError as exc:

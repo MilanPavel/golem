@@ -176,7 +176,39 @@ curl "$GOLEM/v1/chat/completions" \
 
 A `traceparent` header on the request is stored with the session and shown by its trace. The call is stateless: each request starts a short session of that user, seeded with `messages`, and runs the last one, which must be a `user` message. The agent keeps its own instructions, and a `system` message of yours is added to them. Add `"stream": true` for server-sent chunks that end with `data: [DONE]`; they carry the assistant's text only, and a client that hangs up cancels the turn.
 
-Supported: `model`, `messages` (text only), `stream`, `stream_options.include_usage`, `metadata`, `safety_identifier` and `user`. `temperature`, `top_p`, `max_tokens` (or `max_completion_tokens`) and `stop` (up to 4 strings) are applied to the model call. The agent's own `max-tokens` is a ceiling: the smaller one wins, and `finish_reason` is `length` when the limit cut the answer. A setting the model of the agent cannot take (for example `top_p` together with `temperature` on a Claude model, or `temperature` on an OpenAI reasoning model) is refused with `400` and `unsupported_parameter`, naming the field. The two checks golem makes itself are these: a Claude model takes `temperature` or `top_p`, not both, and an OpenAI reasoning model takes none of `temperature`, `top_p` and `stop`. A provider may refuse more. When it answers `400` and names one of the four settings, that is `unsupported_parameter` too, with the field. `tools`, `functions`, image and audio parts, `n` above 1 and a `response_format` other than text are refused with `400` and the field's name: the client does not run tools in version 1. Fields golem does not know are ignored.
+Supported: `model`, `messages` (text and pictures, see [Pictures](#pictures)), `stream`, `stream_options.include_usage`, `metadata`, `safety_identifier` and `user`. `temperature`, `top_p`, `max_tokens` (or `max_completion_tokens`) and `stop` (up to 4 strings) are applied to the model call. The agent's own `max-tokens` is a ceiling: the smaller one wins, and `finish_reason` is `length` when the limit cut the answer. A setting the model of the agent cannot take (for example `top_p` together with `temperature` on a Claude model, or `temperature` on an OpenAI reasoning model) is refused with `400` and `unsupported_parameter`, naming the field. The two checks golem makes itself are these: a Claude model takes `temperature` or `top_p`, not both, and an OpenAI reasoning model takes none of `temperature`, `top_p` and `stop`. A provider may refuse more. When it answers `400` and names one of the four settings, that is `unsupported_parameter` too, with the field. `tools`, `functions`, audio parts, `n` above 1 and a `response_format` other than text are refused with `400` and the field's name: the client does not run tools in version 1. Fields golem does not know are ignored.
+
+### Pictures
+
+A user message may carry pictures, as OpenAI does: `content` is a list of parts, and a picture is an `image_url` part whose `url` is a `data:` URL. A plain string `content` works as before.
+
+```sh
+curl "$GOLEM/v1/chat/completions" \
+  -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "support", "safety_identifier": "u_8f2c", "messages": [{"role": "user", "content": [
+        {"type": "text", "text": "What is on this picture?"},
+        {"type": "image_url", "image_url": {"url": "data:image/gif;base64,R0lGODlhAQABAAAAADs="}}
+      ]}]}'
+```
+
+- Only `data:` URLs with base64. golem never fetches a web address: an `http` or `https` URL is refused with `400` and `unsupported_parameter`. Read the picture yourself and send it.
+- PNG, JPEG, GIF and WebP. golem reads the first bytes of the picture and ignores the type in the URL. `detail` is accepted and ignored.
+- Each picture is kept for that user and bound to the chat's session, so it goes away with the session, or with `DELETE /v1/users/:user`. A model that can see gets the picture; one that cannot gets a short description of it (or a note that a picture was sent), as in the app. Usage counts what the model call used, in the same shape.
+- Only the pictures of the last message are looked at. A picture in an earlier message of the history stays as the words "[a picture was sent here]". `stream` works the same with pictures.
+- The body may be up to `max_body_mb` (25 MB by default), and the pictures are sent as base64, a third larger than the file.
+
+| Problem | Status | `code` | `limit` |
+|---|---|---|---|
+| A web address, not a `data:` URL | 400 | `unsupported_parameter` | |
+| Not base64, empty, or bytes that are not a picture | 400 | `invalid_request` | |
+| One picture is over the size of one file (20 MB), or has too many pixels (50 million) | 400 | `invalid_request` | `max_file_mb`, `max_pixels` |
+| More pictures in one message than allowed (10) | 413 | `payload_too_large` | `max_per_message` |
+| This user keeps more than 200 pictures, or 500 MB of them | 413 | `payload_too_large` | `user_files`, `user_file_mb` |
+| The body is over `max_body_mb` | 413 | `payload_too_large` | |
+| golem has no room left for pictures (`[files] max_total_gb`) | 503 | `not_ready` | |
+
+The size of one file, the count per message and the pixels are the `[files]` settings; `max_body_mb`, `user_files` and `user_file_mb` are in `[serve.limits]` ([settings](../guide/settings.md#serve-limits)). The detail of the problem says in plain words what is wrong.
 
 ## Errors
 
@@ -211,7 +243,7 @@ The `code` values are fixed. New ones are only added.
 | `user_required` | 400 | A runs call with no `user`, or a chat request with no `safety_identifier` or `user`. |
 | `tools_not_supported` | 400 | The request has `tools` or the like. |
 | `unsupported_parameter` | 400 | A chat field that version 1 does not do. |
-| `payload_too_large` | 413 | The body is too big. |
+| `payload_too_large` | 413 | The body is too big, or a message names too many pictures, or a user keeps too many. See [Pictures](#pictures). |
 | `unsupported_media_type` | 415 | The body is not JSON. |
 | `events_expired` | 410 | The events asked for are no longer kept. `first_seq` is the first one that is. Connect again with no position. |
 | `rate_limited` | 429 | A limit is reached. See `Retry-After`. |
