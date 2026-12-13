@@ -36,3 +36,56 @@
 .message-box .cm-placeholder {
   color: var(--color-faint);
 }
+
+/* Fenced code in the box: the same family as the block of a sent message (user-code.tsx). Lines of a
+   block share one ground; the first and last round it. Only padding and borders give a line its
+   height, never margins, so the editor measures it right. */
+.message-box .cm-codeblock {
+  padding: 0 0.875rem;
+  border-inline: 1px solid var(--color-line);
+  background: var(--color-code-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  line-height: 1.55;
+}
+
+.message-box .cm-codeblock-first {
+  border-top: 1px solid var(--color-line);
+  border-top-left-radius: var(--radius-md);
+  border-top-right-radius: var(--radius-md);
+}
+
+.message-box .cm-codeblock-last {
+  border-bottom: 1px solid var(--color-line);
+  border-bottom-left-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+}
+
+/* The fence lines, shown while you edit the block. */
+.message-box .cm-codeblock-fence {
+  color: var(--color-faint);
+}
+
+/* The fence lines at rest: the opening one holds the language, the closing one is a margin. */
+.message-box .cm-codeblock-folded {
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  line-height: 1.5rem;
+  color: var(--color-muted);
+}
+
+.message-box .cm-codeblock-first.cm-codeblock-folded {
+  padding-bottom: 0;
+}
+
+.message-box .cm-codeblock-first.cm-codeblock-bare {
+  line-height: 0.5rem;
+}
+
+.message-box .cm-codeblock-last.cm-codeblock-folded {
+  line-height: 0.5rem;
+}
+
+.message-box .cm-codeblock-label {
+  color: var(--color-faint);
+}
