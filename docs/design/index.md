@@ -34,9 +34,19 @@ It borrows the calm, centred reading column and generous input from Claude's cha
 |---|---|---|
 | Interface | Geist | 14 px / 1.5, 500 for buttons and titles, 600 for the shem's question |
 | Wordmark | Geist | 17 px, 600, letter spacing −0.03 em, lowercase `golem` |
-| Golem's answers | Literata (optical sizes) | 16.5 px / 1.6, 380 (16 px on a phone), in `ink-soft`; headings 500 at 19 px; code in answers 13 px / 1.55 |
+| Golem's answers | Literata (optical sizes) | 15 px / 1.6 at Small, 380, in `ink-soft`; headings 600 at 20 / 17 / 15.5 px; code in answers 13 px / 1.55 |
 | Headings on full screens | Literata | 26 px, 400 |
 | Code, tools, labels, times | Geist Mono | 11 to 13.5 px |
+
+**Text size.** The chat has three steps, set by `<html data-text-size="m">` or `"l"`; Small is the default and has no attribute. Only the chat and the session rows change; menus and Settings keep their size. `--prose-scale` (default 1) multiplies the reply sizes, to correct a font that looks smaller.
+
+| Text | Small | Medium | Large |
+|---|---|---|---|
+| Reply text | 15 | 16 | 17 |
+| Reply h1 / h2 / h3 (weight 600) | 20 / 17 / 15.5 | 21.5 / 18 / 16.5 | 23 / 19.5 / 17.5 |
+| Your message (`--text-chat`) | 14.5 | 15 | 16 |
+| Session row title / meta (`--text-row`, `--text-row-meta`) | 13.5 / 12 | 13.5 / 12 | 14 / 12.5 |
+| Panel title (`--text-panel`) | 14.5 | 14.5 | 15 |
 
 The fonts are self-hosted and subset ([ADR-029](../adr/029-web-stack.md)). Silkscreen, a pixel face, was a wordmark choice to compare, and is not shipped.
 
@@ -222,7 +232,7 @@ These rules came from the 10.17 redesign. A turn should read like an answer, not
 - The unsandboxed shell and any path outside the project always ask.
 - A rule you write still wins, and a deny always wins.
 
-**Type of the answer.** Golem's answers use Literata at 16.5 px / 1.6 and weight 380, in a 38 rem column, in `ink-soft`. Code is Geist Mono at 13 px. Your message is 15 px, so it is never smaller than the reply.
+**Type of the answer.** Golem's answers use Literata at 15 px / 1.6 and weight 380, in a 38 rem column, in `ink-soft`. Code is Geist Mono at 13 px. Your message is 14.5 px, so it is never much smaller than the reply. The same size on a phone: nothing grows on a narrow screen.
 
 **The trace is an inspector.**
 - Chat has no Chat/Trace tabs. The trace opens in a resizable panel on the right, from:

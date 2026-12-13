@@ -118,6 +118,7 @@ import { RunsPageGallery } from "./gallery-runs-page.tsx";
 import { PicturesGallery } from "./gallery-pictures.tsx";
 import { DictationGallery } from "./gallery-dictation.tsx";
 import { PastedGallery } from "./gallery-pasted.tsx";
+import { TypeScaleGallery } from "./gallery-type-scale.tsx";
 import { DataIconsGallery } from "./gallery-data-icons.tsx";
 import { DataQueriesGallery } from "./gallery-data-queries.tsx";
 import { DataResultGallery } from "./gallery-data-result.tsx";
@@ -2841,6 +2842,10 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
 
       <Only id="pasted-text">
         <PastedGallery theme={theme} />
+      </Only>
+
+      <Only id="type-scale">
+        <TypeScaleGallery theme={theme} />
       </Only>
 
       <Only id="dictation">
