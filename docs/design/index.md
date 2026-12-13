@@ -48,26 +48,26 @@ These become `packages/web/src/styles/tokens.css` in step 10.6. The names say wh
 
 | Token | slip | kiln | Used for |
 |---|---|---|---|
-| `bg` | `#F3F2EF` | `#15120F` | The page, the diff |
-| `surface` | `#FBFAF8` | `#1D1915` | Cards, the composer, the drawer |
-| `sunken` | `#EAE8E3` | `#110E0C` | The rail, the panel, hunk headers |
-| `ink` | `#1D1A17` | `#EEE7DF` | Text, the primary button |
-| `ink-soft` | `#2B2724` | `#E2DAD1` | Golem's answers, a little softer than `ink` |
-| `muted` | `#57524C` | `#B5ACA2` | Secondary text |
-| `faint` | `#6C665F` | `#8F877E` | Times, labels, folder names. Not on `slip` |
-| `line` | `#DEDAD3` | `#2C2621` | Borders |
-| `line-strong` | `#C9C3BA` | `#3B332C` | Control borders, empty boxes |
+| `bg` | `#F3F2EF` | `#2A2725` | The page, the diff |
+| `surface` | `#FBFAF8` | `#34302D` | Cards, the composer, the drawer |
+| `sunken` | `#EAE8E3` | `#22201E` | The rail, the panel, hunk headers |
+| `ink` | `#1D1A17` | `#EFE9E2` | Text, the primary button |
+| `ink-soft` | `#2B2724` | `#DFD8D0` | Golem's answers, a little softer than `ink` |
+| `muted` | `#57524C` | `#C6BEB5` | Secondary text |
+| `faint` | `#6C665F` | `#A39B93` | Times, labels, folder names. Not on `slip` |
+| `line` | `#DEDAD3` | `#423D39` | Borders |
+| `line-strong` | `#C9C3BA` | `#544E48` | Control borders, empty boxes |
 | `clay` | `#C4783A` | `#D08549` | The accent as a fill: send, seal, cursor, eyes |
 | `clay-ink` | `#94501E` | `#E6A06A` | The accent as text: `/commands`, the tool chip |
-| `clay-soft` | `#F1E2D4` | `#2E2118` | The current todo, the tool chip's ground |
+| `clay-soft` | `#F1E2D4` | `#45352A` | The current todo, the tool chip's ground |
 | `claude` | `#D97757` | `#D97757` | Claude's mark, for a session from Claude Code |
-| `slip` | `#ECE3D8` | `#2A221B` | Your messages |
+| `slip` | `#ECE3D8` | `#3D332B` | Your messages |
 | `golem-body` | `#9C6B3C` | `#A8733F` | The figure |
 | `golem-eye` | `#2A1408` | `#0E0704` | The figure's eyes at rest |
-| `allow` / `allow-soft` | `#3F7342` / `#DFEBDD` | `#86B57F` / `#1F2B1E` | Allowed, added lines, done |
-| `deny` / `deny-soft` | `#A8402F` / `#F4DED9` | `#E58474` / `#33201C` | Denied, removed lines, failed |
-| `wait` / `wait-soft` | `#8A600E` / `#F3E7C9` | `#E2B655` / `#30271A` | Waiting for you |
-| `code-bg` | `#EFEDE9` | `#191512` | Code blocks, tool output |
+| `allow` / `allow-soft` | `#3F7342` / `#DFEBDD` | `#86B57F` / `#2B3A2A` | Allowed, added lines, done |
+| `deny` / `deny-soft` | `#A8402F` / `#F4DED9` | `#E58474` / `#45302B` | Denied, removed lines, failed |
+| `wait` / `wait-soft` | `#8A600E` / `#F3E7C9` | `#E2B655` / `#403522` | Waiting for you |
+| `code-bg` | `#EFEDE9` | `#302C29` | Code blocks, tool output |
 | `ctx-system` | `#6B7A8F` | `#8E9DB3` | System prompt part of the context meter |
 | `ctx-tools` | `#AE6B34` | `#D08549` | Tool definitions part |
 | `ctx-user` | `#59855C` | `#8DB88A` | Your messages part |
@@ -82,14 +82,14 @@ Checked with the WCAG 2.2 formula. 4.5:1 for text, 3:1 for fills and focus rings
 
 | Pair | slip | kiln |
 |---|---|---|
-| `ink` on `bg` / `surface` / `sunken` / `slip` | 15.5 / 16.6 / 14.2 / 13.7 | 15.2 / 14.3 / 15.7 / 12.8 |
-| `ink-soft` on `bg` / `surface` / `sunken` / `slip` | 13.2 / 14.2 / 12.1 / 11.7 | 13.5 / 12.6 / 13.9 / 11.3 |
-| `muted` on `bg` / `sunken` / `slip` | 6.9 / 6.3 / 6.1 | 8.3 / 7.8 / 7.0 |
-| `faint` on `bg` / `sunken` / `surface` | 5.1 / 4.6 / 5.4 | 5.3 / 4.9 / 5.4 |
-| `clay-ink` on `bg` / `surface` | 5.5 / 5.9 | 8.5 / 8.0 |
-| `allow`, `deny`, `wait` on `surface` | 5.4, 5.9, 5.35 | 7.4, 6.6, 9.2 |
-| `wait` on `bg` / `sunken` | 4.99 / 4.56 | 9.8 / 10.1 |
-| `clay` on `bg` (a fill, and the focus ring) | 3.1 | 6.3 |
+| `ink` on `bg` / `surface` / `sunken` / `slip` | 15.5 / 16.6 / 14.2 / 13.7 | 12.3 / 10.8 / 13.5 / 10.2 |
+| `ink-soft` on `bg` / `surface` / `sunken` / `slip` | 13.2 / 14.2 / 12.1 / 11.7 | 10.5 / 9.3 / 11.5 / 8.7 |
+| `muted` on `bg` / `sunken` / `slip` | 6.9 / 6.3 / 6.1 | 8.1 / 8.8 / 6.7 |
+| `faint` on `bg` / `sunken` / `surface` | 5.1 / 4.6 / 5.4 | 5.4 / 5.9 / 4.8 |
+| `clay-ink` on `bg` / `surface` | 5.5 / 5.9 | 6.8 / 6.0 |
+| `allow`, `deny`, `wait` on `surface` | 5.4, 5.9, 5.35 | 5.6, 4.9, 6.9 |
+| `wait` on `bg` / `sunken` | 4.99 / 4.56 | 7.8 / 8.5 |
+| `clay` on `bg` (a fill, and the focus ring) | 3.1 | 5.0 |
 
 `wait` was darkened from `#96690F` so the waiting label passes on `bg` as well.
 

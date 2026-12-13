@@ -51,9 +51,9 @@ Golem's look is a short list of named values. `src/styles/tokens.css` is the onl
 @theme {
   --color-*: initial;          /* no Tailwind colours */
   --font-*: initial;
-  --color-bg: light-dark(#F3F2EF, #15120F);   /* slip, then kiln */
-  --color-surface: light-dark(#FBFAF8, #1D1915);
-  --color-ink: light-dark(#1D1A17, #EEE7DF);
+  --color-bg: light-dark(#F3F2EF, #2A2725);   /* slip, then kiln */
+  --color-surface: light-dark(#FBFAF8, #34302D);
+  --color-ink: light-dark(#1D1A17, #EFE9E2);
   --color-clay: light-dark(#C4783A, #D08549);
   --color-allow: light-dark(#3F7342, #86B57F);
   /* … */

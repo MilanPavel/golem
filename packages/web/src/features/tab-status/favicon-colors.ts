@@ -8,6 +8,6 @@ export const FAVICON_COLORS = {
   clay: ["#C4783A", "#D08549"],
   wait: ["#8A600E", "#E2B655"],
   deny: ["#A8402F", "#E58474"],
-  "line-strong": ["#C9C3BA", "#3B332C"],
-  faint: ["#6C665F", "#8F877E"],
+  "line-strong": ["#C9C3BA", "#544E48"],
+  faint: ["#6C665F", "#A39B93"],
 } as const satisfies Record<string, readonly [string, string]>;
