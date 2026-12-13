@@ -137,6 +137,7 @@ def summarize(
         step=shown,
         trimmed_at=session.trimmed_at,
         branch=branch,
+        group_id=session.group_id,
         external=_external(
             session, time.time() if now is None else now, activity.waiting and at_work
         ),

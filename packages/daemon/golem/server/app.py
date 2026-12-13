@@ -137,6 +137,7 @@ from golem.store.database import Database, DatabaseTooNewError
 from golem.store.devices import DeviceStore
 from golem.store.events import EventLog
 from golem.store.files import FileStore
+from golem.store.groups import SessionGroups
 from golem.store.inbox_posts import InboxPosts
 from golem.store.records import RunRecords, SessionRecords
 from golem.store.routine_runs import RoutineRuns
@@ -472,6 +473,7 @@ class DaemonApp:
                     )
                     return list(loaded.chat.instructions)
 
+                self.state.groups = SessionGroups(database)
                 self.state.suggestions = ChatSuggestions(
                     drafts, SuggestionStore(database), chat_lines, lambda: state.memory
                 )

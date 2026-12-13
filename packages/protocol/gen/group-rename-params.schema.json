@@ -1,0 +1,23 @@
+{
+  "additionalProperties": false,
+  "description": "``group.rename``. The same name rules as ``group.create``. An unknown group is\n``-32602`` with ``reason`` ``group_not_found``.",
+  "properties": {
+    "group_id": {
+      "minLength": 1,
+      "title": "Group Id",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "group_id",
+    "name"
+  ],
+  "title": "GroupRenameParams",
+  "type": "object"
+}

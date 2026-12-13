@@ -1,0 +1,75 @@
+{
+  "$defs": {
+    "GroupsChanged": {
+      "additionalProperties": false,
+      "description": "The groups after a change: the whole list, in order.",
+      "properties": {
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/SessionGroup"
+          },
+          "title": "Groups",
+          "type": "array"
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "title": "GroupsChanged",
+      "type": "object"
+    },
+    "SessionGroup": {
+      "additionalProperties": false,
+      "description": "A group of sessions the person made. ``position`` orders the groups, first is 0.",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "position": {
+          "minimum": 0,
+          "title": "Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "position"
+      ],
+      "title": "SessionGroup",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Server → every connection: the groups of sessions changed (made, renamed, or deleted).\nIt carries the whole list. Not stored. A session's own group is in its ``session.summary``.",
+  "properties": {
+    "jsonrpc": {
+      "const": "2.0",
+      "default": "2.0",
+      "title": "Jsonrpc",
+      "type": "string"
+    },
+    "method": {
+      "const": "group.changed",
+      "default": "group.changed",
+      "title": "Method",
+      "type": "string"
+    },
+    "params": {
+      "$ref": "#/$defs/GroupsChanged"
+    }
+  },
+  "required": [
+    "params"
+  ],
+  "title": "GroupsChangedNotification",
+  "type": "object"
+}

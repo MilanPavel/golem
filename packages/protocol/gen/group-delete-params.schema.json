@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "``group.delete``. Its sessions are in no group afterwards.",
+  "properties": {
+    "group_id": {
+      "minLength": 1,
+      "title": "Group Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "group_id"
+  ],
+  "title": "GroupDeleteParams",
+  "type": "object"
+}

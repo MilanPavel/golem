@@ -14,6 +14,7 @@ export type SourceId = string;
 export type Tool = 'claude-code';
 export type TranscriptPath = string;
 export type ForkedFrom = string | null;
+export type GroupId = string | null;
 export type HelpersRunning = number | null;
 export type HelpersWaiting = number | null;
 export type LastSeq = number;
@@ -145,6 +146,8 @@ export interface SessionSummaryNotification {
  * ``branch`` is the branch checked out in the session's ``cwd``. Null outside a repo, when
  * the head is detached, and for a session with no folder. It follows the folder, so it can
  * change without an event. An older daemon leaves it out.
+ * ``group_id`` is the group the person put the session in (``session.move``), null for none.
+ * An older daemon leaves it out.
  *
  * This interface was referenced by `SessionSummaryNotification`'s JSON-Schema
  * via the `definition` "SessionSummary".
@@ -156,6 +159,7 @@ export interface SessionSummary {
   cwd?: Cwd;
   external?: ExternalSession | null;
   forked_from?: ForkedFrom;
+  group_id?: GroupId;
   helpers_running?: HelpersRunning;
   helpers_waiting?: HelpersWaiting;
   last_seq: LastSeq;

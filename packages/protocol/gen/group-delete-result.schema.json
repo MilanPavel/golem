@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "No payload.",
+  "properties": {},
+  "title": "GroupDeleteResult",
+  "type": "object"
+}

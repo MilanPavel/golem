@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "``group.list``. Every group, in order.",
+  "properties": {},
+  "title": "GroupListParams",
+  "type": "object"
+}

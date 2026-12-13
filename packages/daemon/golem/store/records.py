@@ -21,6 +21,7 @@ _ACTIVITY = (
     " s.plan_first, s.paid_ok,"
     " s.forked_from_session_id, s.origin, s.principal,"
     " s.parent_session_id, s.parent_call_id, s.helper_index, s.agent, s.trimmed_at,"
+    " s.group_id,"
     " (SELECT c.source_id FROM claude_sources c WHERE c.session_id = s.session_id)"
     " AS claude_source_id,"
     " (SELECT c.transcript_path FROM claude_sources c WHERE c.session_id = s.session_id)"
@@ -115,6 +116,8 @@ class SessionRecord:
     it (seconds since the epoch)."""
     claude_via: str | None = None
     """For a mirrored Claude Code session: the last Continue choice, None before the first."""
+    group_id: str | None = None
+    """The group the person put the session in, None for none."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -566,6 +569,7 @@ def _session(row: sqlite3.Row) -> SessionRecord:
         claude_path=row["claude_path"] if "claude_path" in columns else None,
         claude_mtime=row["claude_mtime"] if "claude_mtime" in columns else None,
         claude_via=row["claude_via"] if "claude_via" in columns else None,
+        group_id=row["group_id"] if "group_id" in columns else None,
     )
 
 

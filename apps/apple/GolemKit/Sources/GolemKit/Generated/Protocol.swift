@@ -13066,6 +13066,262 @@ public struct GitWorktree: Codable {
     }
 }
 
+/// ``group.create``. The name is trimmed and 1 to 60 characters. Two groups never share a
+/// name, compared without case. A blank, long, or taken name is ``-32602``.
+// MARK: - GroupCreateParams
+public struct GroupCreateParams: Codable {
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case name = "name"
+    }
+
+    public init(name: String) {
+        self.name = name
+    }
+}
+
+// MARK: - GroupCreateResult
+public struct GroupCreateResult: Codable {
+    public let group: GroupCreateResultGroup
+
+    public enum CodingKeys: String, CodingKey {
+        case group = "group"
+    }
+
+    public init(group: GroupCreateResultGroup) {
+        self.group = group
+    }
+}
+
+/// A group of sessions the person made. ``position`` orders the groups, first is 0.
+// MARK: - GroupCreateResultGroup
+public struct GroupCreateResultGroup: Codable {
+    public let id: String
+    public let name: String
+    public let position: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case name = "name"
+        case position = "position"
+    }
+
+    public init(id: String, name: String, position: Int) {
+        self.id = id
+        self.name = name
+        self.position = position
+    }
+}
+
+/// ``group.delete``. Its sessions are in no group afterwards.
+// MARK: - GroupDeleteParams
+public struct GroupDeleteParams: Codable {
+    public let groupID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case groupID = "group_id"
+    }
+
+    public init(groupID: String) {
+        self.groupID = groupID
+    }
+}
+
+/// No payload.
+// MARK: - GroupDeleteResult
+public struct GroupDeleteResult: Codable {
+
+    public init() {
+    }
+}
+
+/// ``group.list``. Every group, in order.
+// MARK: - GroupListParams
+public struct GroupListParams: Codable {
+
+    public init() {
+    }
+}
+
+// MARK: - GroupListResult
+public struct GroupListResult: Codable {
+    public let groups: [GroupListResultGroup]
+
+    public enum CodingKeys: String, CodingKey {
+        case groups = "groups"
+    }
+
+    public init(groups: [GroupListResultGroup]) {
+        self.groups = groups
+    }
+}
+
+/// A group of sessions the person made. ``position`` orders the groups, first is 0.
+// MARK: - GroupListResultGroup
+public struct GroupListResultGroup: Codable {
+    public let id: String
+    public let name: String
+    public let position: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case name = "name"
+        case position = "position"
+    }
+
+    public init(id: String, name: String, position: Int) {
+        self.id = id
+        self.name = name
+        self.position = position
+    }
+}
+
+/// ``group.rename``. The same name rules as ``group.create``. An unknown group is
+/// ``-32602`` with ``reason`` ``group_not_found``.
+// MARK: - GroupRenameParams
+public struct GroupRenameParams: Codable {
+    public let groupID: String
+    public let name: String
+
+    public enum CodingKeys: String, CodingKey {
+        case groupID = "group_id"
+        case name = "name"
+    }
+
+    public init(groupID: String, name: String) {
+        self.groupID = groupID
+        self.name = name
+    }
+}
+
+// MARK: - GroupRenameResult
+public struct GroupRenameResult: Codable {
+    public let group: GroupRenameResultGroup
+
+    public enum CodingKeys: String, CodingKey {
+        case group = "group"
+    }
+
+    public init(group: GroupRenameResultGroup) {
+        self.group = group
+    }
+}
+
+/// A group of sessions the person made. ``position`` orders the groups, first is 0.
+// MARK: - GroupRenameResultGroup
+public struct GroupRenameResultGroup: Codable {
+    public let id: String
+    public let name: String
+    public let position: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case name = "name"
+        case position = "position"
+    }
+
+    public init(id: String, name: String, position: Int) {
+        self.id = id
+        self.name = name
+        self.position = position
+    }
+}
+
+/// Server → every connection: the groups of sessions changed (made, renamed, or deleted).
+/// It carries the whole list. Not stored. A session's own group is in its
+/// ``session.summary``.
+// MARK: - GroupsChangedNotification
+public struct GroupsChangedNotification: Codable {
+    public let jsonrpc: Jsonrpc?
+    public let method: GroupsChangedNotificationMethod?
+    public let params: GroupsChangedNotificationParams
+
+    public enum CodingKeys: String, CodingKey {
+        case jsonrpc = "jsonrpc"
+        case method = "method"
+        case params = "params"
+    }
+
+    public init(jsonrpc: Jsonrpc?, method: GroupsChangedNotificationMethod?, params: GroupsChangedNotificationParams) {
+        self.jsonrpc = jsonrpc
+        self.method = method
+        self.params = params
+    }
+}
+
+public enum GroupsChangedNotificationMethod: String, Codable {
+    case groupChanged = "group.changed"
+}
+
+/// The groups after a change: the whole list, in order.
+// MARK: - GroupsChangedNotificationParams
+public struct GroupsChangedNotificationParams: Codable {
+    public let groups: [ParamsGroup]
+
+    public enum CodingKeys: String, CodingKey {
+        case groups = "groups"
+    }
+
+    public init(groups: [ParamsGroup]) {
+        self.groups = groups
+    }
+}
+
+/// A group of sessions the person made. ``position`` orders the groups, first is 0.
+// MARK: - ParamsGroup
+public struct ParamsGroup: Codable {
+    public let id: String
+    public let name: String
+    public let position: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case name = "name"
+        case position = "position"
+    }
+
+    public init(id: String, name: String, position: Int) {
+        self.id = id
+        self.name = name
+        self.position = position
+    }
+}
+
+/// The groups after a change: the whole list, in order.
+// MARK: - GroupsChanged
+public struct GroupsChanged: Codable {
+    public let groups: [GroupsChangedGroup]
+
+    public enum CodingKeys: String, CodingKey {
+        case groups = "groups"
+    }
+
+    public init(groups: [GroupsChangedGroup]) {
+        self.groups = groups
+    }
+}
+
+/// A group of sessions the person made. ``position`` orders the groups, first is 0.
+// MARK: - GroupsChangedGroup
+public struct GroupsChangedGroup: Codable {
+    public let id: String
+    public let name: String
+    public let position: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case name = "name"
+        case position = "position"
+    }
+
+    public init(id: String, name: String, position: Int) {
+        self.id = id
+        self.name = name
+        self.position = position
+    }
+}
+
 /// First command on a connection. Negotiates the protocol version.
 // MARK: - HelloParams
 public struct HelloParams: Codable {
@@ -31358,6 +31614,26 @@ public struct SessionForkResult: Codable {
     }
 }
 
+/// A group of sessions the person made. ``position`` orders the groups, first is 0.
+// MARK: - SessionGroup
+public struct SessionGroup: Codable {
+    public let id: String
+    public let name: String
+    public let position: Int
+
+    public enum CodingKeys: String, CodingKey {
+        case id = "id"
+        case name = "name"
+        case position = "position"
+    }
+
+    public init(id: String, name: String, position: Int) {
+        self.id = id
+        self.name = name
+        self.position = position
+    }
+}
+
 /// ``session.inspect``. Read the checkpoint for one session. Does not call the model.
 // MARK: - SessionInspectParams
 public struct SessionInspectParams: Codable {
@@ -31551,6 +31827,9 @@ public struct SessionListResult: Codable {
 /// ``branch`` is the branch checked out in the session's ``cwd``. Null outside a repo, when
 /// the head is detached, and for a session with no folder. It follows the folder, so it can
 /// change without an event. An older daemon leaves it out.
+/// ``group_id`` is the group the person put the session in (``session.move``), null for
+/// none.
+/// An older daemon leaves it out.
 // MARK: - SessionElement
 public struct SessionElement: Codable {
     public let agent: String?
@@ -31559,6 +31838,7 @@ public struct SessionElement: Codable {
     public let cwd: String?
     public let external: SessionExternalSession?
     public let forkedFrom: String?
+    public let groupID: String?
     public let helpersRunning: Int?
     public let helpersWaiting: Int?
     public let lastSeq: Int
@@ -31586,6 +31866,7 @@ public struct SessionElement: Codable {
         case cwd = "cwd"
         case external = "external"
         case forkedFrom = "forked_from"
+        case groupID = "group_id"
         case helpersRunning = "helpers_running"
         case helpersWaiting = "helpers_waiting"
         case lastSeq = "last_seq"
@@ -31607,13 +31888,14 @@ public struct SessionElement: Codable {
         case waitReason = "wait_reason"
     }
 
-    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, external: SessionExternalSession?, forkedFrom: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: SessionPendingItem?, pendingItems: [SessionPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
+    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, external: SessionExternalSession?, forkedFrom: String?, groupID: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: SessionPendingItem?, pendingItems: [SessionPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
         self.agent = agent
         self.branch = branch
         self.createdAt = createdAt
         self.cwd = cwd
         self.external = external
         self.forkedFrom = forkedFrom
+        self.groupID = groupID
         self.helpersRunning = helpersRunning
         self.helpersWaiting = helpersWaiting
         self.lastSeq = lastSeq
@@ -31934,6 +32216,32 @@ public struct SessionModeChangedEventData: Codable {
 
 public enum SessionModeChangedEventType: String, Codable {
     case sessionModeChanged = "session.mode.changed"
+}
+
+/// ``session.move``. Put a session in a group, or in none with ``group_id`` null. Watchers
+/// get the session's new summary. A Claude Code session may be moved too.
+// MARK: - SessionMoveParams
+public struct SessionMoveParams: Codable {
+    public let groupID: String?
+    public let sessionID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case groupID = "group_id"
+        case sessionID = "session_id"
+    }
+
+    public init(groupID: String?, sessionID: String) {
+        self.groupID = groupID
+        self.sessionID = sessionID
+    }
+}
+
+/// No payload.
+// MARK: - SessionMoveResult
+public struct SessionMoveResult: Codable {
+
+    public init() {
+    }
 }
 
 /// The session that started this one, and the ``delegate`` call that did it.
@@ -32449,6 +32757,9 @@ public enum SessionSummaryNotificationMethod: String, Codable {
 /// ``branch`` is the branch checked out in the session's ``cwd``. Null outside a repo, when
 /// the head is detached, and for a session with no folder. It follows the folder, so it can
 /// change without an event. An older daemon leaves it out.
+/// ``group_id`` is the group the person put the session in (``session.move``), null for
+/// none.
+/// An older daemon leaves it out.
 // MARK: - SessionSummaryNotificationParams
 public struct SessionSummaryNotificationParams: Codable {
     public let agent: String?
@@ -32457,6 +32768,7 @@ public struct SessionSummaryNotificationParams: Codable {
     public let cwd: String?
     public let external: ParamsExternalSession?
     public let forkedFrom: String?
+    public let groupID: String?
     public let helpersRunning: Int?
     public let helpersWaiting: Int?
     public let lastSeq: Int
@@ -32484,6 +32796,7 @@ public struct SessionSummaryNotificationParams: Codable {
         case cwd = "cwd"
         case external = "external"
         case forkedFrom = "forked_from"
+        case groupID = "group_id"
         case helpersRunning = "helpers_running"
         case helpersWaiting = "helpers_waiting"
         case lastSeq = "last_seq"
@@ -32505,13 +32818,14 @@ public struct SessionSummaryNotificationParams: Codable {
         case waitReason = "wait_reason"
     }
 
-    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, external: ParamsExternalSession?, forkedFrom: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: ParamsPendingItem?, pendingItems: [ParamsPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
+    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, external: ParamsExternalSession?, forkedFrom: String?, groupID: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: ParamsPendingItem?, pendingItems: [ParamsPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
         self.agent = agent
         self.branch = branch
         self.createdAt = createdAt
         self.cwd = cwd
         self.external = external
         self.forkedFrom = forkedFrom
+        self.groupID = groupID
         self.helpersRunning = helpersRunning
         self.helpersWaiting = helpersWaiting
         self.lastSeq = lastSeq
@@ -32799,6 +33113,9 @@ public struct FluffyPendingHelper: Codable {
 /// ``branch`` is the branch checked out in the session's ``cwd``. Null outside a repo, when
 /// the head is detached, and for a session with no folder. It follows the folder, so it can
 /// change without an event. An older daemon leaves it out.
+/// ``group_id`` is the group the person put the session in (``session.move``), null for
+/// none.
+/// An older daemon leaves it out.
 // MARK: - SessionSummary
 public struct SessionSummary: Codable {
     public let agent: String?
@@ -32807,6 +33124,7 @@ public struct SessionSummary: Codable {
     public let cwd: String?
     public let external: SessionSummaryExternalSession?
     public let forkedFrom: String?
+    public let groupID: String?
     public let helpersRunning: Int?
     public let helpersWaiting: Int?
     public let lastSeq: Int
@@ -32834,6 +33152,7 @@ public struct SessionSummary: Codable {
         case cwd = "cwd"
         case external = "external"
         case forkedFrom = "forked_from"
+        case groupID = "group_id"
         case helpersRunning = "helpers_running"
         case helpersWaiting = "helpers_waiting"
         case lastSeq = "last_seq"
@@ -32855,13 +33174,14 @@ public struct SessionSummary: Codable {
         case waitReason = "wait_reason"
     }
 
-    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, external: SessionSummaryExternalSession?, forkedFrom: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: SessionSummaryPendingItem?, pendingItems: [SessionSummaryPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
+    public init(agent: String?, branch: String?, createdAt: String, cwd: String?, external: SessionSummaryExternalSession?, forkedFrom: String?, groupID: String?, helpersRunning: Int?, helpersWaiting: Int?, lastSeq: Int, localOnly: Bool?, modelProfile: String, origin: String?, parentSessionID: String?, pending: SessionSummaryPendingItem?, pendingItems: [SessionSummaryPendingItem]?, planFirst: Bool?, route: RouteEnum?, sessionID: String, status: SessionStatus, step: String?, title: String?, trimmedAt: String?, updatedAt: String, waitLine: String?, waitReason: Reason?) {
         self.agent = agent
         self.branch = branch
         self.createdAt = createdAt
         self.cwd = cwd
         self.external = external
         self.forkedFrom = forkedFrom
+        self.groupID = groupID
         self.helpersRunning = helpersRunning
         self.helpersWaiting = helpersWaiting
         self.lastSeq = lastSeq

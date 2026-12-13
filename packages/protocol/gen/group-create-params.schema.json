@@ -1,0 +1,17 @@
+{
+  "additionalProperties": false,
+  "description": "``group.create``. The name is trimmed and 1 to 60 characters. Two groups never share a\nname, compared without case. A blank, long, or taken name is ``-32602``.",
+  "properties": {
+    "name": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "GroupCreateParams",
+  "type": "object"
+}

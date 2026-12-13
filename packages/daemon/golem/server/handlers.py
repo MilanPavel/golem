@@ -192,6 +192,13 @@ from golem.server.file_rpc import (
     file_usage,
     info_of,
 )
+from golem.server.groups import (
+    group_create,
+    group_delete,
+    group_list,
+    group_rename,
+    session_move,
+)
 from golem.server.inbox import inbox_done, inbox_list
 from golem.server.mcp_catalog import mcp_catalog, runtime_install, runtime_install_cancel
 from golem.server.mcp_edit import (
@@ -459,6 +466,10 @@ from golem_protocol.commands import (
     GitBranchesResult,
     GitInfoParams,
     GitInfoResult,
+    GroupCreateParams,
+    GroupDeleteParams,
+    GroupListParams,
+    GroupRenameParams,
     HelloParams,
     HelloResult,
     HelperApplyParams,
@@ -621,6 +632,7 @@ from golem_protocol.commands import (
     SessionInspectResult,
     SessionListParams,
     SessionListResult,
+    SessionMoveParams,
     SessionRenameParams,
     SessionRenameResult,
     SessionRevokeParams,
@@ -2802,6 +2814,11 @@ def standard_methods() -> dict[str, Method]:
         "session.fork": Method("session.fork", SessionForkParams, True, _session_fork),
         "session.close": Method("session.close", SessionCloseParams, True, _session_close),
         "session.rename": Method("session.rename", SessionRenameParams, True, _session_rename),
+        "session.move": Method("session.move", SessionMoveParams, True, session_move),
+        "group.list": Method("group.list", GroupListParams, True, group_list),
+        "group.create": Method("group.create", GroupCreateParams, True, group_create),
+        "group.rename": Method("group.rename", GroupRenameParams, True, group_rename),
+        "group.delete": Method("group.delete", GroupDeleteParams, True, group_delete),
         "message.send": Method("message.send", MessageSendParams, True, _message_send),
         "approval.respond": Method(
             "approval.respond", ApprovalRespondParams, True, _approval_respond
