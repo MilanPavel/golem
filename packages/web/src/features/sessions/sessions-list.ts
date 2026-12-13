@@ -1,4 +1,5 @@
 import { groupByTime, sessionState } from "@golem/view";
+import type { SessionGroup } from "../../store/groups.ts";
 import type { SessionSummary } from "../../store/session-list.ts";
 import { matchesSource, type SourceFilter } from "./claude-session.ts";
 import { forkRows, type ForkRow } from "./fork-tree.ts";
@@ -137,6 +138,54 @@ export function arrangeSessions(sessions: readonly SessionSummary[], query: List
   const limit = recentsLimit(query.recents);
   const cut = limit === null || query.expanded || query.needle.trim() !== "" ? chunks : chunks.slice(0, limit);
   return { sections: sectionsOf(cut, query.groupBy, query.sortBy, now), total: chunks.length, shown: cut.length };
+}
+
+/** A group of the person's with the sessions in it that pass the filters. */
+export type GroupBlock = {
+  group: SessionGroup;
+  chunks: Chunk[];
+  /** The sessions (roots) in the group that pass the filters. */
+  shown: number;
+  /** The open sessions in the group, before any filter. Zero is an empty group. */
+  all: number;
+};
+
+/** The sessions in a group, as the daemon says (`group_id`), and the rest, which go to Recents. A group the list does not know sends its sessions to Recents. */
+export function splitByGroup(
+  sessions: readonly SessionSummary[],
+  groups: readonly SessionGroup[],
+): { inGroup: ReadonlyMap<string, SessionSummary[]>; ungrouped: SessionSummary[] } {
+  const inGroup = new Map<string, SessionSummary[]>(groups.map((group) => [group.id, []]));
+  const ungrouped: SessionSummary[] = [];
+  for (const session of sessions) {
+    const list = session.group_id == null ? undefined : inGroup.get(session.group_id);
+    if (list) list.push(session);
+    else ungrouped.push(session);
+  }
+  return { inGroup, ungrouped };
+}
+
+/**
+ * The person's groups in their order, each with its sessions. The menu's last activity and status and the
+ * text in the field apply inside a group; the source does not (a Claude Code session in a group shows there
+ * even when Recents hides it), and the Recents limit does not. While anything narrows the list, a group with
+ * nothing left is dropped. An empty group stays when nothing narrows it.
+ */
+export function arrangeGroups(
+  inGroup: ReadonlyMap<string, readonly SessionSummary[]>,
+  groups: readonly SessionGroup[],
+  query: Pick<ListQuery, "activity" | "status" | "sortBy" | "needle">,
+  now: number,
+): GroupBlock[] {
+  const narrowing = query.needle.trim() !== "" || query.activity !== DEFAULT_PREFS.activity || query.status !== DEFAULT_PREFS.status;
+  const blocks: GroupBlock[] = [];
+  for (const group of groups) {
+    const members = inGroup.get(group.id) ?? [];
+    const chunks = chunksOf(sortSessions(filterSessions(members, { ...query, source: "all" }, now), query.sortBy));
+    if (narrowing && chunks.length === 0) continue;
+    blocks.push({ group, chunks, shown: chunks.length, all: members.length });
+  }
+  return blocks;
 }
 
 /** A choice that is not the default, as a chip: the menu key to put back, and the words. */

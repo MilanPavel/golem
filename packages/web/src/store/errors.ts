@@ -75,3 +75,19 @@ export function helperConflictPath(error: unknown): string | null {
   const path = error.data?.["path"];
   return typeof path === "string" ? path : "";
 }
+
+/** The daemon's reasons for a refused group name, in plain words. */
+const GROUP_NAME_WORDS: Record<string, string> = {
+  name_blank: "Give the group a name.",
+  name_too_long: "Use 60 letters or fewer.",
+  name_taken: "You already have a group with that name.",
+  group_not_found: "That group is gone.",
+};
+
+export function groupErrorText(error: unknown, fallback: string): string {
+  if (error instanceof RpcError) {
+    const reason = error.data?.["reason"];
+    if (typeof reason === "string" && GROUP_NAME_WORDS[reason] !== undefined) return GROUP_NAME_WORDS[reason];
+  }
+  return error instanceof Error && error.message !== "" ? error.message : fallback;
+}

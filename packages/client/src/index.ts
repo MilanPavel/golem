@@ -82,6 +82,9 @@ export type { DeviceRevokeResult } from "../../protocol/gen/device-revoke-result
 export type { DeviceRule } from "../../protocol/gen/device-rule.ts";
 export type { PairingDevice } from "../../protocol/gen/pairing-device.ts";
 export type { MemoryChanged } from "../../protocol/gen/memory-changed.ts";
+export type { GroupsChanged } from "../../protocol/gen/groups-changed.ts";
+export type { SessionGroup } from "../../protocol/gen/session-group.ts";
+export type { GroupListResult } from "../../protocol/gen/group-list-result.ts";
 export type { ProvidersChanged } from "../../protocol/gen/providers-changed.ts";
 export type { DataAddParams } from "../../protocol/gen/data-add-params.ts";
 export type { DataAddResult } from "../../protocol/gen/data-add-result.ts";

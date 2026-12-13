@@ -7,7 +7,8 @@ import type { ConnectionSnapshot } from "../../store/connection.ts";
 import { ConnectionProvider } from "../../store/connection-context.tsx";
 import { createPage } from "../../store/page.ts";
 import { PageProvider } from "../../store/page-context.tsx";
-import { fakeClient, fakeFrame, summary } from "../../store/test-support.ts";
+import { fakeClient, fakeFrame, rpcError, summary } from "../../store/test-support.ts";
+import { endGroupDraft } from "../sessions/group-state.ts";
 import { ConnectionStrip } from "../connection/index.ts";
 import { closePalette } from "../palette/index.ts";
 import { PANELS } from "./panels.tsx";
@@ -306,4 +307,40 @@ test("/sessions opens the All sessions page in the main area, beside the panel",
   expect(screen.getByRole("heading", { name: "All sessions" })).toBeTruthy();
   expect(screen.getByRole("textbox", { name: "Search sessions" })).toBeTruthy();
   expect(panel()?.getAttribute("aria-label")).toBe("Sessions");
+});
+
+function mountStarted(fake: ReturnType<typeof fakeClient>) {
+  const page = createPage(fake.client, { frame: fakeFrame(), doc: new EventTarget() as unknown as Document });
+  page.start();
+  const source = { subscribe: () => () => {}, getSnapshot: () => CONNECTED };
+  const view = render(
+    <PageProvider page={page}>
+      <ConnectionProvider source={source}>
+        <App />
+      </ConnectionProvider>
+    </PageProvider>,
+  );
+  return { ...view, page };
+}
+
+test("the groups from the daemon show in the panel, and the header has New group", async () => {
+  const fake = fakeClient();
+  fake.raw.listGroups.mockResolvedValue({ groups: [{ id: "g1", name: "Work", position: 0 }] });
+  const { page } = mountStarted(fake);
+  act(() => fake.emitSummary({ ...summary("s1", "2026-11-01T10:00:00Z"), title: "Fix it", group_id: "g1" }));
+  expect(await screen.findByRole("button", { name: /^Work/ })).toBeTruthy();
+  await userEvent.click(within(panel()!).getByRole("button", { name: "New group" }));
+  expect(await screen.findByRole("textbox", { name: "New group name" })).toBeTruthy();
+  endGroupDraft();
+  page.stop();
+});
+
+test("an older daemon without groups: no New group in the header", async () => {
+  const fake = fakeClient();
+  fake.raw.listGroups.mockRejectedValue(rpcError(-32601, "method not found"));
+  const { page } = mountStarted(fake);
+  act(() => fake.emitSummary({ ...summary("s1", "2026-11-01T10:00:00Z"), title: "Fix it" }));
+  expect(await screen.findByText("Fix it")).toBeTruthy();
+  expect(within(panel()!).queryByRole("button", { name: "New group" })).toBeNull();
+  page.stop();
 });

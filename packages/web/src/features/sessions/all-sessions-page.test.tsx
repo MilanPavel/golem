@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { SessionSummary } from "../../store/session-list.ts";
+import { GroupsProvider } from "../sidebar/session-groups.tsx";
 import { AllSessionsView, PAGE_SIZE } from "./all-sessions-page.tsx";
 import {
   readSessionsActivity,
@@ -203,4 +204,25 @@ test("the row menu renames and closes", async () => {
 test("it has no accessibility violations", async () => {
   const { container } = setup();
   expect((await axe.run(container, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })).violations).toEqual([]);
+});
+
+test("with groups, the row menu moves a session to a group and takes it out", async () => {
+  const user = userEvent.setup();
+  const groupActions = { create: vi.fn(), rename: vi.fn(), remove: vi.fn(), move: vi.fn(async () => undefined) };
+  const grouped = SESSIONS.map((item) => (item.session_id === "c" ? { ...item, group_id: "g1" } : item));
+  render(
+    <GroupsProvider groups={[{ id: "g1", name: "Work", position: 0 }]} actions={groupActions}>
+      <AllSessionsView sessions={grouped} now={NOW} onNavigate={vi.fn()} actions={{ rename: vi.fn(async () => undefined), close: vi.fn(async () => undefined) }} />
+    </GroupsProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Actions for Fix the socket" }));
+  screen.getByRole("menuitem", { name: "Move to group" }).focus();
+  await user.keyboard("{ArrowRight}");
+  const work = await screen.findByRole("menuitemradio", { name: "Work" });
+  work.focus();
+  await user.keyboard("{Enter}");
+  expect(groupActions.move).toHaveBeenCalledWith("a", "g1");
+  await user.click(screen.getByRole("button", { name: "Actions for Older idea" }));
+  await user.click(screen.getByRole("menuitem", { name: "Remove from group" }));
+  expect(groupActions.move).toHaveBeenCalledWith("c", null);
 });

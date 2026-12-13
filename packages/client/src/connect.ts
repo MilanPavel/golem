@@ -301,6 +301,9 @@ import type { TraceGetResult } from "../../protocol/gen/trace-get-result.ts";
 import type { TraceSpanResult } from "../../protocol/gen/trace-span-result.ts";
 import type { SessionListResult, SessionSummary } from "../../protocol/gen/session-list-result.ts";
 import type { SessionRenameResult } from "../../protocol/gen/session-rename-result.ts";
+import type { GroupsChanged } from "../../protocol/gen/groups-changed.ts";
+import type { SessionGroup } from "../../protocol/gen/session-group.ts";
+import type { GroupListResult } from "../../protocol/gen/group-list-result.ts";
 import { PROTOCOL_MAJOR, PROTOCOL_MINOR } from "../../protocol/gen/version.ts";
 import { Attachments } from "./attachments.ts";
 import { backoffDelayMs } from "./backoff.ts";
@@ -393,6 +396,10 @@ import {
   isDeviceRenameResult,
   isDeviceRevokeResult,
   isDataChanged,
+  isGroupCreateResult,
+  isGroupListResult,
+  isGroupRenameResult,
+  isGroupsChanged,
   isDataCancelResult,
   isDataExportResult,
   isDataDownloadCancelResult,
@@ -646,6 +653,18 @@ export interface GolemClient {
   forkSession(sessionId: string, atMessageId?: string): Promise<SessionForkResult>;
   /** Set the title by hand. Resolves with the title as stored: one line, at most 60 characters. */
   renameSession(sessionId: string, title: string): Promise<SessionRenameResult>;
+  /** `group.list`: the person's groups of sessions, in order. Rejects with an `RpcError` of code -32601 on a daemon without groups. */
+  listGroups(): Promise<GroupListResult>;
+  /** `group.create`: a group at the end. Rejects with code -32602 and `data.reason` name_blank, name_too_long or name_taken. */
+  createGroup(name: string): Promise<SessionGroup>;
+  /** `group.rename`: same reasons as `createGroup`, and group_not_found. */
+  renameGroup(groupId: string, name: string): Promise<SessionGroup>;
+  /** `group.delete`: its sessions go back to Recents. */
+  deleteGroup(groupId: string): Promise<void>;
+  /** `session.move`: put a session in a group, or in none with a null `groupId`. */
+  moveSession(sessionId: string, groupId: string | null): Promise<void>;
+  /** `group.changed`: the whole list of groups, after any change to it. */
+  onGroupsChanged(listener: (change: GroupsChanged) => void): () => void;
   /** `cwd` gives a session without a project folder this one. A session with a folder keeps its own. */
   /** With `skill`, the daemon runs that skill once and `text` is the line as typed. */
   sendMessage(sessionId: string, text: string, options?: SendOptions): Promise<MessageSendResult>;
@@ -1303,6 +1322,7 @@ export function connectGolem(options: ConnectOptions): GolemClient {
   const routineListeners = new Set<(kind: "changed" | "fired" | "finished") => void>();
   const memoryListeners = new Set<(change: MemoryChanged) => void>();
   const providersListeners = new Set<(change: ProvidersChanged) => void>();
+  const groupsListeners = new Set<(change: GroupsChanged) => void>();
   const dataListeners = new Set<(change: DataChanged) => void>();
   const pairListeners = new Set<(change: DevicePairChanged) => void>();
   const deviceListeners = new Set<() => void>();
@@ -1852,6 +1872,20 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       }
       return;
     }
+    if (isRecord(message) && message["method"] === "group.changed") {
+      const params = message["params"];
+      record({ direction: "in", kind: "group.changed", detail: "", json: line });
+      if (isGroupsChanged(params)) {
+        for (const listener of groupsListeners) {
+          try {
+            listener(params);
+          } catch {
+            // A listener must not tear the socket down.
+          }
+        }
+      }
+      return;
+    }
     if (isRecord(message) && message["method"] === "providers.changed") {
       const params = message["params"];
       record({ direction: "in", kind: "providers.changed", detail: isProvidersChanged(params) ? params.provider : "", json: line });
@@ -2222,6 +2256,44 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         throw new Error("invalid session.rename result");
       }
       return result;
+    },
+    async listGroups(): Promise<GroupListResult> {
+      await ready;
+      const result = await call("group.list", {});
+      if (!isGroupListResult(result)) {
+        throw new Error("invalid group.list result");
+      }
+      return result;
+    },
+    async createGroup(name: string): Promise<SessionGroup> {
+      await ready;
+      const result = await call("group.create", { name });
+      if (!isGroupCreateResult(result)) {
+        throw new Error("invalid group.create result");
+      }
+      return result.group;
+    },
+    async renameGroup(groupId: string, name: string): Promise<SessionGroup> {
+      await ready;
+      const result = await call("group.rename", { group_id: groupId, name });
+      if (!isGroupRenameResult(result)) {
+        throw new Error("invalid group.rename result");
+      }
+      return result.group;
+    },
+    async deleteGroup(groupId: string): Promise<void> {
+      await ready;
+      await call("group.delete", { group_id: groupId });
+    },
+    async moveSession(sessionId: string, groupId: string | null): Promise<void> {
+      await ready;
+      await call("session.move", { session_id: sessionId, group_id: groupId });
+    },
+    onGroupsChanged(listener: (change: GroupsChanged) => void): () => void {
+      groupsListeners.add(listener);
+      return () => {
+        groupsListeners.delete(listener);
+      };
     },
     async sendMessage(sessionId: string, text: string, options?: SendOptions): Promise<MessageSendResult> {
       await ready;

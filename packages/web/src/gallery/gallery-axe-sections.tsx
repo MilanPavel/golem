@@ -17,6 +17,7 @@ export const GALLERY_SECTIONS = [
   "sessions-list-rows",
   "sessions-filter",
   "all-sessions",
+  "sessions-groups",
   "helpers-in-the-list",
   "helper-card",
   "routines",

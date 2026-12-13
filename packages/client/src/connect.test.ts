@@ -756,6 +756,60 @@ test("renameSession sends the title and reads the stored one", async () => {
   }
 });
 
+test("group calls send their params, and group.changed reaches onGroupsChanged unless it is malformed", async () => {
+  const group = { id: "g1", name: "Work", position: 0 };
+  const sent: Array<[string, Record<string, unknown>]> = [];
+  const server = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: {
+        "group.list": { groups: [group] },
+        "group.create": { group },
+        "group.rename": { group: { ...group, name: "Job" } },
+        "group.delete": {},
+        "session.move": {},
+      },
+      onHello: (current) => {
+        write(current, { jsonrpc: "2.0", method: "group.changed", params: { groups: "no" } });
+        write(current, { jsonrpc: "2.0", method: "group.changed", params: { groups: [group] } });
+      },
+      onRequest: (_socket, method, params) => {
+        sent.push([method, params]);
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: server.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  const seen: string[] = [];
+  const stop = client.onGroupsChanged((change) => {
+    seen.push(change.groups.map((item) => item.name).join(","));
+  });
+  try {
+    assert.deepEqual(await client.listGroups(), { groups: [group] });
+    assert.deepEqual(await client.createGroup("Work"), group);
+    assert.equal((await client.renameGroup("g1", "Job")).name, "Job");
+    await client.deleteGroup("g1");
+    await client.moveSession("s1", null);
+    assert.deepEqual(
+      sent.filter(([method]) => method.startsWith("group.") || method === "session.move"),
+      [
+        ["group.list", {}],
+        ["group.create", { name: "Work" }],
+        ["group.rename", { group_id: "g1", name: "Job" }],
+        ["group.delete", { group_id: "g1" }],
+        ["session.move", { session_id: "s1", group_id: null }],
+      ],
+    );
+    for (let tries = 0; tries < 50 && seen.length < 1; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.deepEqual(seen, ["Work"]);
+  } finally {
+    stop();
+    client.close();
+    await server.close();
+  }
+});
+
 test("setKey sends the key to the daemon and never to the wire log", async () => {
   const sent: Record<string, unknown>[] = [];
   const server = await listen((socket) => {

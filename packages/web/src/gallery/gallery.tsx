@@ -2477,6 +2477,47 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
       </section>
       </Only>
 
+      <Only id="sessions-groups">
+      <section className="mt-6" id={anchor("Sessions groups")}>
+        <h3 className="mb-2 font-mono text-xs text-faint">Sessions groups</h3>
+        <div className="flex flex-wrap gap-4">
+          {(
+            [
+              ["two groups, one empty", ["b", "q", "a"], { recents: "5" }],
+              ["a Claude Code session in a group, Recents shows golem only", ["x1", "b"], {}],
+            ] as const
+          ).map(([label, members, prefs]) => (
+            <figure key={label} className="m-0 flex flex-col gap-1">
+              <figcaption className="font-mono text-xs text-faint">{label}</figcaption>
+              <div className="h-96 w-67 overflow-hidden rounded-lg border border-line">
+                <SidebarPanel title="Sessions" label={`Sessions, ${label}, ${theme}`} onHide={() => {}}>
+                  <SessionsPanel
+                    sessions={[...SESSIONS, ...CLAUDE_ROWS].map((item) => (members.some((id) => id === item.session_id) ? { ...item, group_id: "g-work" } : item))}
+                    selectedId="b"
+                    now={NOW}
+                    onNavigate={() => {}}
+                    actions={{ rename: () => Promise.resolve(), close: () => Promise.resolve() }}
+                    rows="one"
+                    prefs={{ groupBy: "none", source: "golem", ...prefs }}
+                    groups={[
+                      { id: "g-work", name: "Golem web UI", position: 0 },
+                      { id: "g-ideas", name: "Ideas", position: 1 },
+                    ]}
+                    groupActions={{
+                      create: (name) => Promise.resolve({ id: "g-new", name, position: 2 }),
+                      rename: () => Promise.resolve(),
+                      remove: () => Promise.resolve(),
+                      move: () => Promise.resolve(),
+                    }}
+                  />
+                </SidebarPanel>
+              </div>
+            </figure>
+          ))}
+        </div>
+      </section>
+      </Only>
+
       <Only id="helpers-in-the-list">
       <section className="mt-6" id={anchor("Helpers in the list")}>
         <h3 className="mb-2 font-mono text-xs text-faint">Helpers in the list</h3>

@@ -21,6 +21,7 @@ import type { PageHostSnapshot } from "./page-host.ts";
 import type { PullsSnapshot } from "./pulls.ts";
 import type { Route } from "./router.ts";
 import type { AuthListResult, FileListResult, CostGetResult, NotificationsValues, RoutingGetResult, FileUsageResult, McpListResult, SessionSummary, SetupStatusResult, SkillListResult, AgentsListResult } from "@golem/client";
+import type { GroupsState } from "./groups.ts";
 import { isAgentsMissing } from "./agents.ts";
 import { ARTIFACT_PAGE, artifactKey, traceKey, traceSpanKey, type ArtifactReadResult, type TraceGetResult, type TraceSpanResult } from "./trace.ts";
 import { INBOX_POSTS_KEY, ROUTINE_LIST_KEY, routineGetKey, type InboxListResult, type RoutineGetResult, type RoutineListResult } from "./routines.ts";
@@ -91,6 +92,12 @@ export function useAppInstall(): { snapshot: AppInstallSnapshot; install: () => 
 export function useSessionList(): readonly SessionSummary[] {
   const { sessionList } = usePage();
   return useSyncExternalStore(sessionList.subscribe, sessionList.getSnapshot);
+}
+
+/** The person's groups, or `available: false` on a daemon without them. */
+export function useGroups(): GroupsState {
+  const { groupList } = usePage();
+  return useSyncExternalStore(groupList.subscribe, groupList.getSnapshot);
 }
 
 /** True once the daemon's first session list is in: until then an empty list says nothing. */
