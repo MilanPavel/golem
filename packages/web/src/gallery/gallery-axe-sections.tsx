@@ -15,6 +15,7 @@ export const GALLERY_SECTIONS = [
   "connection-screens",
   "sessions-panel",
   "sessions-list-rows",
+  "sessions-filter",
   "helpers-in-the-list",
   "helper-card",
   "routines",

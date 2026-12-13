@@ -1,5 +1,5 @@
 import { RpcError, SESSION_NOT_FOUND } from "@golem/client";
-import { setSessionRows } from "./features/sessions/sessions-prefs.ts";
+import { setSessionRows, setSessionsGroupBy } from "./features/sessions/sessions-prefs.ts";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -42,6 +42,7 @@ function seed(fake: ReturnType<typeof fakeClient>) {
 }
 
 afterEach(() => {
+  setSessionsGroupBy("none");
   history.replaceState(null, "", "/");
 });
 
@@ -53,10 +54,13 @@ test("the empty screen: golem, the line, the folder chip, and no accessibility v
   expect((await axe.run(container, noContrast)).violations).toEqual([]);
 });
 
-test("the sidebar groups sessions by time, hides closed ones, and shows the folder as a label", () => {
+test("the sidebar groups sessions by time when asked, hides closed ones, and shows the folder as a label", () => {
+  setSessionsGroupBy("time");
   const { fake } = setup("/");
   seed(fake);
-  const lists = within(screen.getByRole("complementary", { name: "Sessions" })).getAllByRole("list");
+  const lists = within(screen.getByRole("complementary", { name: "Sessions" }))
+    .getAllByRole("list")
+    .filter((list) => list.hasAttribute("aria-labelledby"));
   // The seeded sessions are all long past, so they sit in one group.
   expect(lists.map((list) => document.getElementById(list.getAttribute("aria-labelledby")!)?.textContent)).toEqual(["Earlier"]);
   expect(screen.queryByText("Hidden")).toBeNull();

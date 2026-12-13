@@ -2433,7 +2433,39 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
                     onNavigate={() => {}}
                     actions={{ rename: () => Promise.resolve(), close: () => Promise.resolve() }}
                     rows={rows}
-                    source={source}
+                    prefs={{ source, recents: "all" }}
+                  />
+                </SidebarPanel>
+              </div>
+            </figure>
+          ))}
+        </div>
+      </section>
+      </Only>
+
+      <Only id="sessions-filter">
+      <section className="mt-6" id={anchor("Sessions filter")}>
+        <h3 className="mb-2 font-mono text-xs text-faint">Sessions filter</h3>
+        <div className="flex flex-wrap gap-4">
+          {(
+            [
+              ["Recents of 5, View all", { recents: "5" }],
+              ["7 days, by folder, by name", { activity: "7d", groupBy: "folder", sortBy: "name", recents: "all" }],
+              ["waiting for you, by time", { status: "waiting", groupBy: "time", source: "all", recents: "all" }],
+            ] as const
+          ).map(([label, prefs]) => (
+            <figure key={label} className="m-0 flex flex-col gap-1">
+              <figcaption className="font-mono text-xs text-faint">{label}</figcaption>
+              <div className="h-96 w-67 overflow-hidden rounded-lg border border-line">
+                <SidebarPanel title="Sessions" label={`Sessions, ${label}, ${theme}`} onHide={() => {}}>
+                  <SessionsPanel
+                    sessions={[...SESSIONS, ...CLAUDE_ROWS]}
+                    selectedId="b"
+                    now={NOW}
+                    onNavigate={() => {}}
+                    actions={{ rename: () => Promise.resolve(), close: () => Promise.resolve() }}
+                    rows="one"
+                    prefs={prefs}
                   />
                 </SidebarPanel>
               </div>

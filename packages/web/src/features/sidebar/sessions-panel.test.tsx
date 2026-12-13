@@ -4,13 +4,51 @@ import axe from "axe-core";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { SessionSummary } from "../../store/session-list.ts";
 import { SessionsPanel } from "./sessions-panel.tsx";
-import { ROWS_KEY, SOURCE_KEY, readSessionRows, readSessionsSource, setSessionRows, setSessionsSource } from "../sessions/sessions-prefs.ts";
+import {
+  ROWS_KEY,
+  SOURCE_KEY,
+  readSessionRows,
+  readSessionsActivity,
+  readSessionsGroupBy,
+  readSessionsRecents,
+  readSessionsSortBy,
+  readSessionsStatus,
+  readSessionsSource,
+  setSessionRows,
+  setSessionsActivity,
+  setSessionsGroupBy,
+  setSessionsRecents,
+  setSessionsSortBy,
+  setSessionsSource,
+  setSessionsStatus,
+} from "../sessions/sessions-prefs.ts";
 
 // The older tests read the two-line row and the whole list; the new ones at the end set their own choices.
 beforeEach(() => {
   setSessionRows("two");
   setSessionsSource("all");
+  setSessionsActivity("all");
+  setSessionsStatus("all");
+  setSessionsSortBy("activity");
+  setSessionsGroupBy("time");
+  setSessionsRecents("all");
 });
+
+/** Open the filter menu, then a submenu, and choose one of its radios with the keys (the pointer path of a submenu is flaky in jsdom). */
+async function choose(user: ReturnType<typeof userEvent.setup>, submenu: RegExp, radio: string | RegExp) {
+  await user.click(screen.getByRole("button", { name: "Filter options" }));
+  screen.getByRole("menuitem", { name: submenu }).focus();
+  await user.keyboard("{ArrowRight}");
+  const item = await screen.findByRole("menuitemradio", { name: radio });
+  item.focus();
+  await user.keyboard("{Enter}");
+}
+
+function setDefaultChoices() {
+  setSessionsGroupBy("none");
+  setSessionsRecents("8");
+  setSessionsSource("golem");
+}
 
 const NOW = new Date(2026, 10, 17, 12, 0).getTime();
 const at = (days: number, hour = 11) => new Date(2026, 10, 17 - days, hour, 0).toISOString();
@@ -41,7 +79,7 @@ function setup(
 }
 
 const headings = (container: HTMLElement) =>
-  [...container.querySelectorAll("ul")].map((list) => document.getElementById(list.getAttribute("aria-labelledby")!)?.textContent);
+  [...container.querySelectorAll("ul[aria-labelledby]")].map((list) => document.getElementById(list.getAttribute("aria-labelledby")!)?.textContent);
 
 test("groups come in order with their headings, and closed sessions are left out", () => {
   const { container } = setup();
@@ -99,6 +137,7 @@ test("no match and no sessions say so", async () => {
 });
 
 test("the time is on the folder line and stays visible on hover and focus; the button is not beside it", async () => {
+  setDefaultChoices();
   const user = userEvent.setup();
   setup();
   const row = screen.getByRole("link", { name: /Fix the socket/ }).closest("li")!;
@@ -114,10 +153,8 @@ test("the time is on the folder line and stays visible on hover and focus; the b
   // The title keeps room for the button only; the button shows on hover and focus.
   expect(button.className).toContain("group-hover:opacity-100");
   await user.hover(row);
-  // The filter, the row's link, then its button.
-  await user.tab();
-  await user.tab();
-  await user.tab();
+  // The filter, its menu button, the Recents head, the row's link, then its button.
+  for (let i = 0; i < 5; i++) await user.tab();
   expect(document.activeElement).toBe(button);
   expect(time.className).not.toContain("opacity-0");
 });
@@ -330,15 +367,15 @@ test("a Claude Code session sits in the time groups with Claude's mark, its stat
 test("the source filter shows only with Claude Code sessions, and narrows the rows", async () => {
   const user = userEvent.setup();
   const { unmount } = setup();
-  expect(screen.queryByRole("button", { name: /Show sessions from/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Filter options" }));
+  expect(screen.queryByRole("menuitem", { name: /Source/ })).toBeNull();
+  await user.keyboard("{Escape}");
   unmount();
   setup([SESSIONS[0]!, claude("c1", "Timeline bug", "idle")]);
-  await user.click(screen.getByRole("button", { name: "Show sessions from: Everywhere" }));
-  await user.click(screen.getByRole("menuitemradio", { name: "Claude Code" }));
-  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([expect.stringContaining("Timeline bug")]);
-  await user.click(screen.getByRole("button", { name: "Show sessions from: Claude Code" }));
-  await user.click(screen.getByRole("menuitemradio", { name: "golem" }));
-  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([expect.stringContaining("Fix the socket")]);
+  await choose(user, /Source/, "Claude Code");
+  expect((await screen.findAllByRole("link")).map((link) => link.textContent)).toEqual([expect.stringContaining("Timeline bug")]);
+  await choose(user, /Source/, "golem");
+  expect((await screen.findAllByRole("link")).map((link) => link.textContent)).toEqual([expect.stringContaining("Fix the socket")]);
 });
 
 test("a Claude Code row's menu has Close but no Rename", async () => {
@@ -369,30 +406,33 @@ test("the source defaults to golem, and is read from storage", () => {
 });
 
 test("with golem chosen, Claude Code sessions are hidden, a quiet line counts them, and Show brings them back", async () => {
+  setDefaultChoices();
   const user = userEvent.setup();
   setSessionsSource("golem");
   setup([SESSIONS[0]!, claude("c1", "Timeline bug", "idle"), claude("c2", "Other", "idle")]);
   expect(screen.queryByText("Timeline bug")).toBeNull();
   expect(screen.getByText(/2 Claude Code sessions hidden/)).toBeTruthy();
-  expect(screen.queryByTestId("source-dot")).toBeNull();
+  expect(screen.queryByTestId("filter-dot")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Show" }));
   expect(screen.getByText("Timeline bug")).toBeTruthy();
   expect(screen.queryByText(/hidden/)).toBeNull();
-  expect(screen.getByTestId("source-dot")).toBeTruthy();
+  expect(screen.getByTestId("filter-dot")).toBeTruthy();
   expect(localStorage.getItem(SOURCE_KEY)).toBe("all");
 });
 
 test("with golem chosen and no Claude Code sessions there is no hidden line and no dot", () => {
+  setDefaultChoices();
   setSessionsSource("golem");
   setup();
   expect(screen.queryByText(/hidden/)).toBeNull();
-  expect(screen.queryByTestId("source-dot")).toBeNull();
+  expect(screen.queryByTestId("filter-dot")).toBeNull();
 });
 
 test("the filter button has no dot while golem is chosen", () => {
+  setDefaultChoices();
   setSessionsSource("golem");
   setup([SESSIONS[0]!, claude("c1", "Timeline bug", "idle")]);
-  expect(screen.queryByTestId("source-dot")).toBeNull();
+  expect(screen.queryByTestId("filter-dot")).toBeNull();
   expect(screen.getByText("1 Claude Code session hidden", { exact: false })).toBeTruthy();
 });
 
@@ -419,4 +459,135 @@ test("two lines: the folder sits under the title", () => {
   setSessionRows("two");
   setup();
   expect(within(screen.getByRole("link", { name: /Fix the socket/ })).getByText("golem")).toBeTruthy();
+});
+
+const MANY = Array.from({ length: 12 }, (_, index) => session(`m${index}`, `Session ${String(index).padStart(2, "0")}`, index % 2 === 0 ? "/w/golem" : "/w/notes", at(0, 11 - Math.floor(index / 2))));
+
+test("the defaults: a flat Recents of 8 newest, View all with the count, no dot and no chips", () => {
+  setDefaultChoices();
+  const { container } = setup(MANY, undefined, "none");
+  expect(headings(container)).toEqual(["Recents"]);
+  expect(screen.getAllByRole("link")).toHaveLength(8);
+  expect(screen.getByRole("button", { name: /View all/ }).textContent).toBe("View all· 12");
+  expect(screen.queryByTestId("filter-dot")).toBeNull();
+  expect(screen.queryByRole("list", { name: "Active filters" })).toBeNull();
+});
+
+test("View all shows the whole list in place, and Show fewer goes back", async () => {
+  const user = userEvent.setup();
+  setDefaultChoices();
+  setup(MANY, undefined, "none");
+  await user.click(screen.getByRole("button", { name: /View all/ }));
+  expect(screen.getAllByRole("link")).toHaveLength(12);
+  await user.click(screen.getByRole("button", { name: "Show fewer" }));
+  expect(screen.getAllByRole("link")).toHaveLength(8);
+});
+
+test("typing searches every session that passes the menu, not only the ones in Recents", async () => {
+  const user = userEvent.setup();
+  setDefaultChoices();
+  setup(MANY, undefined, "none");
+  expect(screen.queryByText("Session 11")).toBeNull();
+  await user.type(screen.getByRole("textbox", { name: "Filter sessions" }), "session 0");
+  expect(screen.getAllByRole("link")).toHaveLength(10);
+  expect(screen.queryByRole("button", { name: /View all/ })).toBeNull();
+});
+
+test("the Recents head folds and unfolds its list", async () => {
+  const user = userEvent.setup();
+  setDefaultChoices();
+  setup(MANY, undefined, "none");
+  const head = screen.getByRole("button", { name: "Recents" });
+  expect(head.getAttribute("aria-expanded")).toBe("true");
+  await user.click(head);
+  expect(head.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryAllByRole("link")).toHaveLength(0);
+  await user.click(head);
+  expect(screen.getAllByRole("link")).toHaveLength(8);
+});
+
+test("the menu has its submenus, each showing the choice that holds", async () => {
+  const user = userEvent.setup();
+  setDefaultChoices();
+  setup([SESSIONS[0]!, claude("c1", "Timeline bug", "idle")]);
+  await user.click(screen.getByRole("button", { name: "Filter options" }));
+  const names = screen.getAllByRole("menuitem").map((item) => item.textContent);
+  expect(names).toEqual(["Sourcegolem", "Last activityAll", "StatusAll", "Group byNone", "Sort byLast activity", "Show in Recents8"]);
+});
+
+test("a choice in the menu is kept, shows a dot and a chip, and the chip's × puts it back", async () => {
+  const user = userEvent.setup();
+  setDefaultChoices();
+  setup(MANY, undefined, "none");
+  await choose(user, /Group by/, "Folder");
+  expect(localStorage.getItem("golem.sessions.group-by")).toBe("folder");
+  expect(screen.getByTestId("filter-dot")).toBeTruthy();
+  const chips = within(await screen.findByRole("list", { name: "Active filters" }));
+  expect(chips.getByText("By folder")).toBeTruthy();
+  expect(screen.getAllByRole("list").some((list) => document.getElementById(list.getAttribute("aria-labelledby") ?? "")?.textContent === "golem")).toBe(true);
+  await user.click(chips.getByRole("button", { name: "Clear By folder" }));
+  expect(localStorage.getItem("golem.sessions.group-by")).toBe("none");
+  expect(screen.queryByTestId("filter-dot")).toBeNull();
+  expect(screen.queryByRole("list", { name: "Active filters" })).toBeNull();
+});
+
+test("Show in Recents, Last activity and Status narrow the list", async () => {
+  const user = userEvent.setup();
+  setDefaultChoices();
+  const sessions = [
+    session("o", "Old", "/w", at(20)),
+    session("r", "Running", "/w", at(0, 10), { status: "running" }),
+    session("w", "Waiting", "/w", at(0, 9), { status: "waiting" }),
+    session("i", "Idle", "/w", at(0, 8)),
+  ];
+  setup(sessions, undefined, "none");
+  await choose(user, /Show in Recents/, "5");
+  expect(localStorage.getItem("golem.sessions.recents")).toBe("5");
+  await choose(user, /^Last activity/, "7d");
+  expect(screen.queryByText("Old")).toBeNull();
+  await choose(user, /Status/, "Waiting for you");
+  expect((await screen.findAllByRole("link")).map((link) => link.textContent)).toEqual([expect.stringContaining("Waiting")]);
+  await choose(user, /Status/, "Working");
+  expect((await screen.findAllByRole("link")).map((link) => link.textContent)).toEqual([expect.stringContaining("Running")]);
+});
+
+test("Escape closes the menu and focus returns to its button", async () => {
+  const user = userEvent.setup();
+  setDefaultChoices();
+  setup(MANY, undefined, "none");
+  const button = screen.getByRole("button", { name: "Filter options" });
+  await user.click(button);
+  expect(screen.getByRole("menu")).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(document.activeElement).toBe(button);
+});
+
+test("Sort by Name orders the rows by title", async () => {
+  const user = userEvent.setup();
+  setDefaultChoices();
+  setup([session("a", "Zulu", "/w", at(0, 11)), session("b", "Alpha", "/w", at(0, 9))], undefined, "none");
+  expect(screen.getAllByRole("link").map((link) => /Zulu|Alpha/.exec(link.textContent ?? "")?.[0])).toEqual(["Zulu", "Alpha"]);
+  await choose(user, /Sort by/, "Name");
+  expect((await screen.findAllByRole("link")).map((link) => /Zulu|Alpha/.exec(link.textContent ?? "")?.[0])).toEqual(["Alpha", "Zulu"]);
+});
+
+test("the hidden line follows the source choice, and Show sets it to Everywhere with a chip", async () => {
+  const user = userEvent.setup();
+  setDefaultChoices();
+  setSessionsSource("golem");
+  setup([SESSIONS[0]!, claude("c1", "Timeline bug", "idle")]);
+  expect(screen.getByText(/1 Claude Code session hidden/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Show" }));
+  expect(within(screen.getByRole("list", { name: "Active filters" })).getByText("Everywhere")).toBeTruthy();
+  expect(screen.queryByText(/hidden/)).toBeNull();
+});
+
+test("the new choices default as the phase says, and are read from storage", () => {
+  for (const key of ["activity", "status", "group-by", "sort-by", "recents"]) localStorage.removeItem(`golem.sessions.${key}`);
+  expect([readSessionsActivity(), readSessionsStatus(), readSessionsGroupBy(), readSessionsSortBy(), readSessionsRecents()]).toEqual(["all", "all", "none", "activity", "8"]);
+  localStorage.setItem("golem.sessions.activity", "7d");
+  localStorage.setItem("golem.sessions.recents", "20");
+  localStorage.setItem("golem.sessions.group-by", "nonsense");
+  expect([readSessionsActivity(), readSessionsRecents(), readSessionsGroupBy()]).toEqual(["7d", "20", "none"]);
 });
