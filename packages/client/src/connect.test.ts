@@ -3372,6 +3372,34 @@ test("outlookFiles and a send with a model pass their arguments, and a malformed
   }
 });
 
+test("addFilePath sends file.add_path with the path and the session, and a malformed result is rejected", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const results: Record<string, unknown> = {
+    "file.add_path": { file: { id: "f_1", name: "a.png", mime: "image/png", size: 10, width: 2, height: 2 } },
+  };
+  const daemon = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results,
+      onRequest: (_socket, method, params) => {
+        if (method === "file.add_path") seen.push(params);
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    const got = await client.addFilePath("/work/a.png", "s_1");
+    assert.equal(got.id, "f_1");
+    await client.addFilePath("/work/a.png");
+    assert.deepEqual(seen, [{ path: "/work/a.png", session_id: "s_1" }, { path: "/work/a.png" }]);
+    results["file.add_path"] = { nope: 1 };
+    await assert.rejects(() => client.addFilePath("/work/a.png"), /invalid file.add_path result/);
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
 test("lookAgain sends file.look with the session and the file", async () => {
   const seen: [string, Record<string, unknown>][] = [];
   const daemon = await listen((socket) => {
