@@ -22,6 +22,14 @@ export type DraftFilesStore = {
   settled(key: string): Promise<readonly DraftFile[]>;
 };
 
+/** Lines of a small file that is text; null for a big one, or one with a zero byte in it. */
+export function countLines(data: Uint8Array): number | null {
+  if (data.length === 0 || data.length >= 1_000_000 || data.includes(0)) return null;
+  let lines = 1;
+  for (const byte of data) if (byte === 10) lines += 1;
+  return data[data.length - 1] === 10 ? lines - 1 : lines;
+}
+
 type Prepare = (file: File) => Promise<Prepared>;
 
 /** The pictures of the drafts: they upload while the person types, and the upload goes on when they leave the page of the draft. */
@@ -60,7 +68,7 @@ export function createDraftFiles(client: Pick<PageClient, "uploadFile">, drafts:
   async function start(key: string, file: File): Promise<void> {
     counter += 1;
     const id = `f${counter}`;
-    const chip: DraftFile = { id, name: file.name === "" ? (isPicture(file) ? "image" : "file") : file.name, size: file.size, dimensions: null, status: "uploading", sent: 0, total: file.size, fileId: null, reason: null, preview: null };
+    const chip: DraftFile = { id, name: file.name === "" ? (isPicture(file) ? "image" : "file") : file.name, size: file.size, dimensions: null, status: "uploading", sent: 0, total: file.size, fileId: null, reason: null, preview: null, isFile: !isPicture(file) };
     if (files(key).length >= MAX_FILES) {
       drafts.setFiles(key, [...files(key), { ...chip, status: "failed", reason: `at most ${MAX_FILES} files in one message` }]);
       return;
@@ -77,7 +85,7 @@ export function createDraftFiles(client: Pick<PageClient, "uploadFile">, drafts:
       }
       if (!files(key).some((item) => item.id === id)) return;
       bytes.set(id, { name: chip.name, data });
-      change(key, id, { size: data.length, total: data.length });
+      change(key, id, { size: data.length, total: data.length, lines: countLines(data) });
       await upload(key, id);
       return;
     }

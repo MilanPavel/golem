@@ -1,6 +1,7 @@
 import { bytesText, fileCaption, type ChatMessage } from "@golem/view";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePageActionsOrNull } from "../../store/page-context.tsx";
+import { FileMark, MiddleName, fileKind } from "../../ui/file-kind.tsx";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../../ui/dialog.tsx";
 import { isDrawable, pictures, type PictureHold, type PictureState } from "./picture-cache.ts";
 
@@ -63,9 +64,11 @@ function captionOf(file: MessageFile, form: MessageFileForm | undefined): string
 export function MessageFiles({ files, forms }: { files: readonly MessageFile[]; forms?: ChatMessage["fileForms"] }) {
   const fetchFile = usePageActionsOrNull()?.fetchFile ?? null;
   const look = useContext(LookAgainContext);
+  // Pictures first, then the other files; each group keeps the order it was sent in.
+  const ordered = [...files.filter((file) => isDrawable(file.mime)), ...files.filter((file) => !isDrawable(file.mime))];
   return (
     <ul aria-label="Pictures and files" className="flex max-w-full list-none flex-col items-end gap-2 p-0">
-      {files.map((file) => {
+      {ordered.map((file) => {
         const form = forms?.[file.id];
         const aged = form?.aged === true && look !== null;
         const asked = aged && look.asked.get(file.id) === form;
@@ -73,7 +76,7 @@ export function MessageFiles({ files, forms }: { files: readonly MessageFile[]; 
         const action = aged && !asked && form !== undefined ? <LookButton fileId={file.id} form={form} look={look} /> : null;
         return (
           <li key={file.id} className="max-w-full">
-            {isDrawable(file.mime) ? <Picture file={file} fetchFile={fetchFile} caption={caption} action={action} /> : <FileLine file={file} note={null} caption={caption} />}
+            {isDrawable(file.mime) ? <Picture file={file} fetchFile={fetchFile} caption={caption} action={action} /> : <FileRow file={file} caption={caption} action={action} />}
           </li>
         );
       })}
@@ -106,6 +109,31 @@ function LookButton({ fileId, form, look }: { fileId: string; form: MessageFileF
       </button>
       {state === "failed" ? <span className="text-meta text-muted">could not ask golem, try again</span> : null}
     </span>
+  );
+}
+
+/** "Rust code · 1 KB": the kind and the size of a sent file. The protocol carries no lines or pages, so none are said. */
+export function fileRowDetail(file: MessageFile): string {
+  return `${fileKind(file.name).kind} · ${bytesText(file.size)}`;
+}
+
+/** A sent file that is not a picture: a compact card with its kind mark, name, kind and size, and what the model got of it. */
+function FileRow({ file, caption, action }: { file: MessageFile; caption: string | null; action: ReactNode }) {
+  const detail = fileRowDetail(file);
+  return (
+    <div role="group" aria-label={`${file.name}, ${detail}`} title={file.name} className="flex w-72 max-w-full items-center gap-3 rounded-xl border border-line-strong bg-surface px-3 py-2">
+      <FileMark name={file.name} />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <MiddleName name={file.name} className="text-sm text-ink" />
+        <span className="truncate text-meta text-muted">{detail}</span>
+        {caption === null && action === null ? null : (
+          <span className="flex flex-wrap items-baseline gap-x-1.5 text-meta text-muted">
+            {caption === null ? null : <span>{caption}</span>}
+            {action}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 

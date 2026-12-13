@@ -14,6 +14,16 @@ test("the gallery's Pictures section draws the tile rows and the picture of the 
   expect(three.getByText("larger than 20 MB")).toBeTruthy();
   expect(within(screen.getByRole("region", { name: "Many tiles, the row scrolls, slip" })).getAllByRole("listitem")).toHaveLength(9);
   expect(screen.getByRole("region", { name: "Picture in the transcript, slip" })).toBeTruthy();
+  const kinds = within(screen.getByRole("region", { name: "Code, log and table files, slip" }));
+  expect(kinds.getByRole("listitem", { name: "server.log, log · 48 KB · 1,204 lines" })).toBeTruthy();
+  const states = within(screen.getByRole("region", { name: "A file uploading, one failed, one with a long name, slip" }));
+  expect(states.getByRole("progressbar", { name: "Uploading analysis.py" })).toBeTruthy();
+  expect(states.getByRole("button", { name: "Retry" })).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Pictures and files in one row, it scrolls, slip" })).getAllByRole("listitem")).toHaveLength(5);
+  const rows = within(screen.getByRole("region", { name: "Files in the transcript, slip" }));
+  expect(rows.getAllByRole("group")).toHaveLength(5);
+  expect(rows.getByText("no longer available")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Pictures and files together in the transcript, slip" })).getAllByRole("listitem")).toHaveLength(3);
   const aged = within(screen.getByRole("region", { name: "Older picture sent as words, slip" }));
   expect(aged.getByText("sent as words now")).toBeTruthy();
   expect(aged.getByRole("button", { name: "Look again" })).toBeTruthy();
