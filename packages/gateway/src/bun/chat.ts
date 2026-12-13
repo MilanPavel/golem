@@ -17,6 +17,8 @@ const INVALID_PARAMS = -32602;
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   text: string;
+  /** The base64 of each picture of the message (the payload of its `data:` URLs). Only the last message may have any. */
+  images: string[];
 }
 
 export interface ChatRequest {
@@ -54,6 +56,19 @@ const unset = (v: unknown): boolean => v === undefined || v === null;
 // Same shape as the daemon's `Principal`: 1 to 128 characters, none of them a control character.
 const PRINCIPAL = /^[^\x00-\x1f\x7f]{1,128}$/u;
 
+/** The base64 of a `data:` URL part (`{url, detail}`; `detail` is ignored), or the refusal. Remote URLs are never fetched. */
+function dataUrlPayload(value: unknown, field: string): string | Parsed {
+  if (!isObject(value) || typeof value["url"] !== "string") return bad(`\`${field}.url\` must be a string`);
+  const url = value["url"];
+  if (/^https?:/i.test(url)) return unsupported(`${field}.url`, "golem never fetches a picture from a web address; send the picture itself as a data: URL");
+  const match = /^data:([^,]*),(.*)$/is.exec(url);
+  if (match === null) return bad(`\`${field}.url\` must be a data: URL (data:image/png;base64,...)`);
+  if (!/;\s*base64$/i.test(match[1] ?? "")) return bad(`\`${field}.url\` must be base64 encoded (data:image/png;base64,...)`);
+  const payload = (match[2] ?? "").trim();
+  if (payload === "") return bad(`\`${field}.url\` has no picture in it`);
+  return payload;
+}
+
 /** Check a request body against the supported subset. Fields that are not listed are ignored. */
 export function parseChatRequest(body: unknown): Parsed {
   if (!isObject(body)) return bad("the body must be a JSON object");
@@ -83,18 +98,29 @@ export function parseChatRequest(body: unknown): Parsed {
     }
     const content = entry["content"];
     let text: string;
+    const images: string[] = [];
     if (typeof content === "string") text = content;
     else if (Array.isArray(content)) {
       const parts: string[] = [];
       for (const [j, part] of content.entries()) {
-        if (!isObject(part) || typeof part["type"] !== "string") return bad(`\`${at}.content[${j}]\` must be a content part`);
-        if (part["type"] !== "text") return unsupported(`${at}.content[${j}]`, `a \`${part["type"]}\` part is not supported, only text`);
-        if (typeof part["text"] !== "string") return bad(`\`${at}.content[${j}].text\` must be a string`);
+        const where = `${at}.content[${j}]`;
+        if (!isObject(part) || typeof part["type"] !== "string") return bad(`\`${where}\` must be a content part`);
+        if (part["type"] === "image_url") {
+          if (role !== "user") return bad(`\`${where}\`: only a user message may carry a picture`);
+          const found = dataUrlPayload(part["image_url"], `${where}.image_url`);
+          if (typeof found !== "string") return found;
+          // A picture of an earlier turn stays a place in the text: the call is stateless, so the history is only words.
+          if (i === raw.length - 1) images.push(found);
+          else parts.push("[a picture was sent here]");
+          continue;
+        }
+        if (part["type"] !== "text") return unsupported(where, `a \`${part["type"]}\` part is not supported, only text and image_url`);
+        if (typeof part["text"] !== "string") return bad(`\`${where}.text\` must be a string`);
         parts.push(part["text"]);
       }
       text = parts.join("");
-    } else return bad(`\`${at}.content\` must be a string or a list of text parts`);
-    messages.push({ role, text });
+    } else return bad(`\`${at}.content\` must be a string or a list of content parts`);
+    messages.push({ role, text, images });
   }
   if (messages[messages.length - 1]?.role !== "user") return bad("the last message must have role `user`");
 
@@ -175,6 +201,15 @@ export function refusalOf(error: unknown): Refusal {
       const field = isObject(error.data) && typeof error.data["field"] === "string" ? error.data["field"] : "a parameter";
       return { status: 400, code: "unsupported_parameter", title: "Unsupported parameter", detail: `\`${field}\`: the model of this agent cannot take it` };
     }
+    if (error.code === INVALID_PARAMS && reason === "image") {
+      // The daemon's words for a picture are plain and fixed in form: what is wrong and which setting it hit.
+      const code = isObject(error.data) ? error.data["code"] : undefined;
+      const limit = isObject(error.data) && typeof error.data["limit"] === "string" ? error.data["limit"] : undefined;
+      const extra = limit === undefined ? {} : { extra: { limit } };
+      if (code === "too_many" || code === "quota") return { status: 413, code: "payload_too_large", title: "Too many pictures", detail: error.message, ...extra };
+      if (code === "full") return { status: 503, code: "not_ready", title: "Not ready", detail: "golem has no room to keep more pictures", retryAfter: 60 };
+      return { status: 400, code: "invalid_request", title: "Invalid picture", detail: error.message, ...extra };
+    }
     if (error.code === INVALID_PARAMS && reason === "last_not_user") return { status: 400, code: "invalid_request", title: "Invalid request", detail: "the last message must have role `user`" };
     if (error.code === MODEL_NOT_CONFIGURED || reason === "run_failed" || reason === "cancelled") {
       return { status: 502, code: "upstream_error", title: "The model did not answer", detail: "the model of the agent failed or is not set up" };
@@ -206,7 +241,7 @@ export function chatCompletions(): V1Handler {
     const chat = parsed.request;
     if (daemon.stream === undefined) return failure({ status: 503, code: "not_ready", title: "Not ready", detail: "the daemon does not answer" }, ctx.requestId);
 
-    const params: Record<string, unknown> = { model: chat.model, principal: chat.principal, messages: chat.messages.map((m) => ({ role: m.role, text: m.text })) };
+    const params: Record<string, unknown> = { model: chat.model, principal: chat.principal, messages: chat.messages.map((m) => ({ role: m.role, text: m.text, ...(m.images.length > 0 ? { images: m.images } : {}) })) };
     if (ctx.traceparent !== null) params["traceparent"] = ctx.traceparent;
     if (chat.temperature !== undefined) params["temperature"] = chat.temperature;
     if (chat.topP !== undefined) params["top_p"] = chat.topP;

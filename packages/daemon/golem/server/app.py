@@ -1178,16 +1178,25 @@ class DaemonApp:
             await self._server.wait_closed()
         self._unlink_socket()
 
+    def _line_limit(self) -> int:
+        """The longest line a client may send. A serve golem takes a whole request body of
+        ``[serve.limits] max_body_mb`` in one line, with a megabyte over for the rest."""
+        if self.caps.name != "serve":
+            return MAX_LINE_BYTES
+        limits = load_settings(home=self.paths.home, project_dir=self.paths.home).serve.limits
+        return max(MAX_LINE_BYTES, int(limits.max_body_mb * 1024 * 1024) + MAX_LINE_BYTES)
+
     async def _listen(self) -> asyncio.Server:
+        limit = self._line_limit()
         if self.paths.endpoint.kind == "tcp":
-            return await tcp.listen(self.paths.socket_path, self._on_client, limit=MAX_LINE_BYTES)
+            return await tcp.listen(self.paths.socket_path, self._on_client, limit=limit)
         # umask is process-global. Hold it only across the bind.
         previous = os.umask(0o177)
         try:
             return await asyncio.start_unix_server(
                 self._on_client,
                 path=os.fspath(self.paths.socket_path),
-                limit=MAX_LINE_BYTES,
+                limit=limit,
             )
         finally:
             os.umask(previous)

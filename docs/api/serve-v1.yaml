@@ -406,8 +406,8 @@ paths:
         `safety_identifier` wins. It is 1 to 128 characters, none of them a control character.
         A request with neither is refused with code `user_required`.
 
-        Supported: `model`, `messages` (roles `system`, `user` and `assistant`; text content as
-        a string or as `text` parts), `stream`, `stream_options.include_usage`, `metadata`,
+        Supported: `model`, `messages` (roles `system`, `user` and `assistant`; content as a
+        string or as `text` and `image_url` parts), `stream`, `stream_options.include_usage`, `metadata`,
         `safety_identifier` and `user`.
 
         Applied to the model call: `temperature`, `top_p`, `max_tokens` (or `max_completion_tokens`;
@@ -422,12 +422,21 @@ paths:
         Refused with `400`: `tools`, `tool_choice`, `functions`, `function_call` and
         `parallel_tool_calls`, and `tool_calls` or `function_call` inside a message (code
         `tools_not_supported`: the client does not run tools in version 1); messages with role
-        `tool` or `function`; image, audio and file parts; `n` other than 1; `logprobs`,
+        `tool` or `function`; audio and file parts; `n` other than 1; `logprobs`,
         `top_logprobs`; `response_format` other than `text`; `modalities` other than `["text"]`,
         `audio`, `prediction` (code `unsupported_parameter`). The detail names the field, such
         as `messages[2].content[0]`. A field that is not listed anywhere in this document is
         ignored, as OpenAI's own servers do for the fields of newer versions, so a client keeps
         working when its SDK is newer than golem.
+
+        Pictures: a user message may hold `image_url` parts whose `url` is a `data:` URL with
+        base64 (PNG, JPEG, GIF or WebP; golem reads the bytes and ignores the declared type).
+        `detail` is accepted and ignored. A web address (`http` or `https`) is refused with `400`
+        and code `unsupported_parameter`: golem never fetches one. Bad base64, bytes that are not
+        a picture, or a picture over the size of one file is `400` and code `invalid_request`;
+        more pictures than one message may name, or more than one user may keep, is `413` and
+        code `payload_too_large` with `limit` naming the setting. Only the pictures of the last
+        message are looked at; a picture in an earlier message is left out of the history.
 
         `usage` comes from the tokens the session recorded for the turn. `finish_reason` is
         `length` when the model stopped on its output limit, else `stop`.
@@ -1712,6 +1721,23 @@ components:
           enum: [text]
         text:
           type: string
+    ChatMessageImagePart:
+      type: object
+      required: [type, image_url]
+      properties:
+        type:
+          type: string
+          enum: [image_url]
+        image_url:
+          type: object
+          required: [url]
+          properties:
+            url:
+              type: string
+              description: A `data:` URL with base64, such as `data:image/png;base64,iVBOR...`.
+            detail:
+              type: string
+              description: Accepted and ignored.
     ChatMessage:
       type: object
       required: [role, content]
@@ -1724,7 +1750,9 @@ components:
             - type: string
             - type: array
               items:
-                $ref: "#/components/schemas/ChatMessageTextPart"
+                oneOf:
+                  - $ref: "#/components/schemas/ChatMessageTextPart"
+                  - $ref: "#/components/schemas/ChatMessageImagePart"
         name:
           type: string
     ChatCompletionRequest:

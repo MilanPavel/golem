@@ -73,6 +73,10 @@ class ServeLimits:
         self._by_user: dict[str, int] = {}
         self._total = 0
 
+    def settings(self) -> ServeLimitsSettings:
+        """The settings now in force."""
+        return self._settings()
+
     # Runs at once
 
     def reserve(self, principal: str) -> Slot:

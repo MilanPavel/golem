@@ -511,6 +511,17 @@ class FileStore:
         )
         return (0, 0) if row is None else (int(row[0]), int(row[1]))
 
+    async def held_by(self, principal: str) -> tuple[int, int]:
+        """``(bytes, files)`` kept for the sessions of app user ``principal``. A file counts once
+        for each row, so the same picture sent twice counts twice."""
+        row = await self._database.fetch_one(
+            "SELECT COALESCE(SUM(size), 0), COUNT(*) FROM files WHERE file_id IN"
+            " (SELECT fs.file_id FROM file_sessions fs JOIN sessions s"
+            " ON s.session_id = fs.session_id WHERE s.principal = ?)",
+            (principal,),
+        )
+        return (0, 0) if row is None else (int(row[0]), int(row[1]))
+
     async def _bytes_held(self) -> int:
         row = await self._database.fetch_one(
             "SELECT COALESCE(SUM(size), 0) FROM (SELECT MAX(size) AS size FROM files"

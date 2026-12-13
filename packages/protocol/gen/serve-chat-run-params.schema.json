@@ -2,8 +2,15 @@
   "$defs": {
     "ServeChatMessage": {
       "additionalProperties": false,
-      "description": "One message of a ``serve.chat.run`` history. Text only.",
+      "description": "One message of a ``serve.chat.run`` history: its text, and on the last user message the\npictures the caller sent.",
       "properties": {
+        "images": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Images",
+          "type": "array"
+        },
         "role": {
           "enum": [
             "system",

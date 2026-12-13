@@ -66,7 +66,7 @@ export type V1Handler = (request: V1Request) => Response | Promise<Response>;
 
 export interface V1Options {
   daemon: AppDaemon;
-  /** Largest body, in bytes. Default 1 MB. */
+  /** Largest body, in bytes. Default 25 MB (`[serve.limits] max_body_mb`). */
   maxBodyBytes?: number;
   /** How long a good key stays good without asking the daemon again. Default 30 s. */
   cacheMs?: number;
@@ -79,7 +79,8 @@ export interface V1Options {
   routes?: Readonly<Record<string, V1Handler>>;
 }
 
-export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
+/** 25 MB, the default of `[serve.limits] max_body_mb`: room for a few pictures. */
+export const DEFAULT_MAX_BODY_BYTES = 25 * 1024 * 1024;
 export const DEFAULT_KEY_CACHE_MS = 30_000;
 const CACHE_LIMIT = 1024;
 
@@ -256,7 +257,7 @@ export function v1Routes(opts: V1Options): ServeRoute {
         return fail(415, "unsupported_media_type", "Unsupported media type", "send the body as application/json", ctx);
       }
       const text = await readLimited(req, maxBody);
-      if (text === null) return fail(413, "payload_too_large", "Payload too large", `the body is larger than ${maxBody} bytes`, ctx);
+      if (text === null) return fail(413, "payload_too_large", "Payload too large", `the body is larger than ${maxBody} bytes (${Math.round((maxBody / (1024 * 1024)) * 10) / 10} MB); the limit is max_body_mb in [serve.limits]`, ctx);
       try {
         body = JSON.parse(text);
       } catch {

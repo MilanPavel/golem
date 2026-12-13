@@ -440,6 +440,9 @@ What one key and one user of the app may use ([Serve API](../api/serve.md#limits
 | `runs_at_once_total` | `32` | The same, for the whole deployment. Must not be below `runs_at_once` |
 | `user_usd_per_day` | none | Most one user may cost in a UTC day. Unset means no limit. Must not be above `key_usd_per_day` |
 | `key_usd_per_day` | none | Most everything started through one key may cost in a UTC day. Unset means no limit |
+| `max_body_mb` | `25` | The largest request body of the HTTP API, in MB, over `0` and up to 1024. Pictures sent to the chat API are in it as base64. The gateway reads it from this file, and the daemon takes a line that long from the gateway, so restart golem after a change. A bigger body is `413 payload_too_large` ([Pictures](../api/serve.md#pictures)) |
+| `user_files` | `200` | Most pictures golem keeps for one user (sent to the chat API). Over it is `413` with `limit` `user_files`. Kept by the daemon |
+| `user_file_mb` | `500` | Most MB of pictures golem keeps for one user. Over it is `413` with `limit` `user_file_mb`. Kept by the daemon |
 
 ### `[serve.webhooks]`
 

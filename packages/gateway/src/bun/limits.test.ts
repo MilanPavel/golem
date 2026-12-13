@@ -105,9 +105,17 @@ test("a 429 response carries Retry-After and the limit in the problem", async ()
 
 test("[serve.limits] gives the two counts the gateway keeps and nothing from other tables", () => {
   const toml = ['default_model = "x"', "[serve]", "requests_per_minute = 5", "[serve.limits]", "requests_per_minute = 120 # a minute", "runs_at_once = 3", "streams_at_once = 8", "[other]", "streams_at_once = 1"].join("\n");
-  expect(parseKeyLimits(toml)).toEqual({ requestsPerMinute: 120, streamsAtOnce: 8 });
-  expect(parseKeyLimits("[serve]\nask = \"deny\"\n")).toEqual({ requestsPerMinute: null, streamsAtOnce: null });
+  expect(parseKeyLimits(toml)).toEqual({ requestsPerMinute: 120, streamsAtOnce: 8, maxBodyMb: null });
+  expect(parseKeyLimits("[serve]\nask = \"deny\"\n")).toEqual({ requestsPerMinute: null, streamsAtOnce: null, maxBodyMb: null });
   expect(parseKeyLimits("[serve.limits]\nrequests_per_minute = 0\n").requestsPerMinute).toBeNull();
+});
+
+test("[serve.limits] max_body_mb is read as a number of MB, and a wrong one is left unset", () => {
+  expect(parseKeyLimits("[serve.limits]\nmax_body_mb = 40\n").maxBodyMb).toBe(40);
+  expect(parseKeyLimits("[serve.limits]\nmax_body_mb = 2.5 # small\n").maxBodyMb).toBe(2.5);
+  expect(parseKeyLimits("[serve.limits]\nmax_body_mb = 0\n").maxBodyMb).toBeNull();
+  expect(parseKeyLimits("[serve.limits]\nmax_body_mb = 5000\n").maxBodyMb).toBeNull();
+  expect(parseKeyLimits("[serve]\nmax_body_mb = 40\n").maxBodyMb).toBeNull();
 });
 
 test("a stream is given back when its body ends, fails or is cancelled", async () => {

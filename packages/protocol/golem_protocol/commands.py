@@ -3005,12 +3005,19 @@ class ServeKeyCheckResult(BaseModel):
 
 
 class ServeChatMessage(BaseModel):
-    """One message of a ``serve.chat.run`` history. Text only."""
+    """One message of a ``serve.chat.run`` history: its text, and on the last user message the
+    pictures the caller sent."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     role: Literal["system", "user", "assistant"]
     text: str
+    images: list[str] = Field(default_factory=list)
+    """Pictures of the message, each the base64 of the bytes (the payload of a ``data:`` URL). Only
+    the last message, which must be a user message, may carry them. The daemon decodes each one,
+    reads its first bytes (PNG, JPEG, GIF or WebP, never the declared type), keeps it in the file
+    store bound to the new session and puts its id on the message. A bad one is refused with
+    ``reason`` ``image`` and a ``limit`` or ``code`` (see ``serve.chat.run``)."""
 
 
 class ServeChatRunParams(BaseModel):
