@@ -139,7 +139,7 @@ export function ClaudeCodeView({ settings, hooks, note, error, onChange, onHooks
   const installed = hooks?.installed === true;
   return (
     <div className="flex max-w-column flex-col">
-      <p className="text-sm text-muted">Sessions from Claude Code, the coding agent you run in a terminal, show in Sessions with its mark.</p>
+      <p className="text-sm text-muted">Sessions from Claude Code, the coding agent you run in a terminal, show in Sessions with its mark, once you choose to show them.</p>
       {note === null ? null : (
         <p role="status" className="mt-2 text-xs text-faint">
           {note}
@@ -160,7 +160,7 @@ export function ClaudeCodeView({ settings, hooks, note, error, onChange, onHooks
           labelId="claude-show"
           control={<Switch labelledBy="claude-show" checked={settings.show_sessions} onToggle={() => onChange({ show_sessions: !settings.show_sessions })} />}
         >
-          Read the transcripts on this Mac. golem never changes them.
+          Read the transcripts on this Mac. golem never changes them. The list hides them until you choose to show them.
         </Row>
         <Row
           label="Live status and questions"

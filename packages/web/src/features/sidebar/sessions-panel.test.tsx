@@ -1,9 +1,16 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import type { SessionSummary } from "../../store/session-list.ts";
 import { SessionsPanel } from "./sessions-panel.tsx";
+import { ROWS_KEY, SOURCE_KEY, readSessionRows, readSessionsSource, setSessionRows, setSessionsSource } from "../sessions/sessions-prefs.ts";
+
+// The older tests read the two-line row and the whole list; the new ones at the end set their own choices.
+beforeEach(() => {
+  setSessionRows("two");
+  setSessionsSource("all");
+});
 
 const NOW = new Date(2026, 10, 17, 12, 0).getTime();
 const at = (days: number, hour = 11) => new Date(2026, 10, 17 - days, hour, 0).toISOString();
@@ -340,4 +347,76 @@ test("a Claude Code row's menu has Close but no Rename", async () => {
   await user.click(screen.getByRole("button", { name: "Actions for Timeline bug" }));
   expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
   expect(screen.getByRole("menuitem", { name: "Close" })).toBeTruthy();
+});
+
+test("the source defaults to golem, and is read from storage", () => {
+  localStorage.removeItem(SOURCE_KEY);
+  expect(readSessionsSource()).toBe("golem");
+  localStorage.setItem(SOURCE_KEY, "claude-code");
+  expect(readSessionsSource()).toBe("claude-code");
+  localStorage.setItem(SOURCE_KEY, "nonsense");
+  expect(readSessionsSource()).toBe("golem");
+  localStorage.removeItem(ROWS_KEY);
+  expect(readSessionRows()).toBe("one");
+  localStorage.setItem(ROWS_KEY, "two");
+  expect(readSessionRows()).toBe("two");
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new Error("blocked");
+  });
+  expect(readSessionsSource()).toBe("golem");
+  expect(readSessionRows()).toBe("one");
+  vi.restoreAllMocks();
+});
+
+test("with golem chosen, Claude Code sessions are hidden, a quiet line counts them, and Show brings them back", async () => {
+  const user = userEvent.setup();
+  setSessionsSource("golem");
+  setup([SESSIONS[0]!, claude("c1", "Timeline bug", "idle"), claude("c2", "Other", "idle")]);
+  expect(screen.queryByText("Timeline bug")).toBeNull();
+  expect(screen.getByText(/2 Claude Code sessions hidden/)).toBeTruthy();
+  expect(screen.queryByTestId("source-dot")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Show" }));
+  expect(screen.getByText("Timeline bug")).toBeTruthy();
+  expect(screen.queryByText(/hidden/)).toBeNull();
+  expect(screen.getByTestId("source-dot")).toBeTruthy();
+  expect(localStorage.getItem(SOURCE_KEY)).toBe("all");
+});
+
+test("with golem chosen and no Claude Code sessions there is no hidden line and no dot", () => {
+  setSessionsSource("golem");
+  setup();
+  expect(screen.queryByText(/hidden/)).toBeNull();
+  expect(screen.queryByTestId("source-dot")).toBeNull();
+});
+
+test("the filter button has no dot while golem is chosen", () => {
+  setSessionsSource("golem");
+  setup([SESSIONS[0]!, claude("c1", "Timeline bug", "idle")]);
+  expect(screen.queryByTestId("source-dot")).toBeNull();
+  expect(screen.getByText("1 Claude Code session hidden", { exact: false })).toBeTruthy();
+});
+
+test("one line: the title and the time, no folder line, no lead for an idle golem session, the folder in the tooltip", () => {
+  setSessionRows("one");
+  setup([
+    SESSIONS[0]!,
+    session("r", "Running one", "/Users/you/notes", at(0), { status: "running" }),
+    claude("c1", "Timeline bug", "working"),
+  ]);
+  const idle = screen.getByRole("link", { name: /Fix the socket/ });
+  expect(idle.getAttribute("title")).toBe("Fix the socket · golem");
+  expect(idle.querySelector("[data-testid='folder-name'], code")).toBeNull();
+  expect(idle.querySelector("span.rounded-full")).toBeNull();
+  expect(idle.querySelector("time")!.textContent).toBe("1h");
+  expect(screen.getByRole("link", { name: /Running one/ }).querySelector("span.rounded-full")).not.toBeNull();
+  const mark = screen.getByRole("link", { name: /Timeline bug/ });
+  expect(within(mark).getByText("Claude Code, working")).toBeTruthy();
+  expect(within(mark).getByText("· in Terminal")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Actions for Fix the socket" })).toBeTruthy();
+});
+
+test("two lines: the folder sits under the title", () => {
+  setSessionRows("two");
+  setup();
+  expect(within(screen.getByRole("link", { name: /Fix the socket/ })).getByText("golem")).toBeTruthy();
 });
