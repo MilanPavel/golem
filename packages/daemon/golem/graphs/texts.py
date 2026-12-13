@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from math import ceil
 
 from golem.graphs.tables import TABLE, is_tiny, read_table, table_line
-from golem.store.files import FileError, FileStore, decode_text
+from golem.store.files import FileError, FileStore, decode_text, sound_mime
 from golem.tools.untrusted import FILE_NOTE, wrap
 
 log = logging.getLogger("golem.files")
@@ -125,6 +125,10 @@ async def text_input(
 ) -> tuple[str, str, int, str | None]:
     """``(line, form, tokens, by)`` for the text file ``file_id``: see the module doc. ``by`` is
     the reason of a note (``PAGES``, ``NOT_TEXT`` or ``GONE``) and None for a file sent as text."""
+    if sound_mime(name) is not None:
+        from golem.graphs.sounds import sound_input  # a sound file is read by golem.graphs.sounds
+
+        return await sound_input(store, file_id, name, pager)
     data = None
     if store is not None:
         try:
@@ -139,7 +143,7 @@ async def text_input(
     form, by = text_form(name, text)
     if form == "text":
         return _made(inline_line(name, text), "text", None)
-    artifact_id = await _artifact(store, file_id, text[:PAGED_CHARS], pager)
+    artifact_id = await artifact_for(store, file_id, text[:PAGED_CHARS], pager)
     cut = PAGED_CHARS if len(text) > PAGED_CHARS else None
     table = read_table(name, text) if by == TABLE else None
     if table is not None:
@@ -160,7 +164,7 @@ def _made(line: str, form: str, by: str | None) -> tuple[str, str, int, str | No
     return line, form, ceil(len(line) / CHARS_PER_TOKEN), by
 
 
-async def _artifact(
+async def artifact_for(
     store: FileStore | None, file_id: str, text: str, pager: Pager | None
 ) -> str | None:
     if store is None or pager is None:
@@ -183,7 +187,9 @@ __all__ = [
     "PAGED_CHARS",
     "PAGES",
     "Pager",
+    "artifact_for",
     "big_line",
+    "head_of",
     "inline_line",
     "is_picture",
     "sent_chars",

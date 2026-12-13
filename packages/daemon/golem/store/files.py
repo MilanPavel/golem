@@ -255,6 +255,32 @@ def decode_text(data: bytes) -> str | None:
     return None if "\x00" in text else text
 
 
+SOUND_MIMES = {
+    "mp3": "audio/mpeg",
+    "wav": "audio/wav",
+    "m4a": "audio/mp4",
+    "aac": "audio/aac",
+    "ogg": "audio/ogg",
+    "oga": "audio/ogg",
+    "opus": "audio/opus",
+    "flac": "audio/flac",
+    "webm": "audio/webm",
+    "weba": "audio/webm",
+    "amr": "audio/amr",
+    "aif": "audio/aiff",
+    "aiff": "audio/aiff",
+    "caf": "audio/x-caf",
+}
+"""Sound extensions golem keeps, and the mime each gets (#2520)."""
+
+
+def sound_mime(name: str) -> str | None:
+    """The mime of a file named ``name`` that says it is a sound, else None."""
+    lower = name.lower()
+    ext = lower.rsplit(".", 1)[-1] if "." in lower else ""
+    return SOUND_MIMES.get(ext)
+
+
 def text_mime(name: str) -> str | None:
     """The mime of a file named ``name`` that says it is text, else None."""
     lower = name.lower()
@@ -384,6 +410,11 @@ class FileStore:
         self._lock = asyncio.Lock()
         """One change of rows and bytes at a time, so a put never races a removal."""
         self._task: asyncio.Task[None] | None = None
+
+    @property
+    def settings(self) -> FileSettings:
+        """The ``[files]`` settings as they are now."""
+        return self._settings()
 
     # Writing
 
@@ -811,6 +842,9 @@ _PICTURE_HEADS = (b"\x89PNG", b"\xff\xd8\xff", b"RIFF", b"GIF8")
 def _classify_path(path: Path, name: str) -> Sniffed:
     """A picture by its head, else a text file: by its bytes, or by its name when it claims to be
     text and does not decode."""
+    sound = sound_mime(name)
+    if sound is not None:
+        return Sniffed(sound, None, None)
     with path.open("rb") as handle:
         head = handle.read(16)
         if head.startswith(_PICTURE_HEADS):
@@ -825,7 +859,7 @@ def _classify_path(path: Path, name: str) -> Sniffed:
     if claimed is not None:
         return Sniffed(claimed, None, None)
     raise UnsupportedFileError(
-        "golem reads pictures (PNG, JPEG, WebP, GIF) and text files; this is neither"
+        "golem reads pictures (PNG, JPEG, WebP, GIF), sound and text files; this is none of them"
     )
 
 

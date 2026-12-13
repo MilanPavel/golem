@@ -332,6 +332,30 @@ test("a text file says why it went as a note", () => {
   expect(screen.getByText("no longer available")).toBeTruthy();
 });
 
+test("a sound file says it was read as a transcript, or how to make golem able to read it", () => {
+  const files = [
+    { id: "s1", name: "memo.m4a", mime: "audio/mp4", size: 90_000 },
+    { id: "s2", name: "talk.flac", mime: "audio/flac", size: 90_000 },
+    { id: "s3", name: "long.wav", mime: "audio/wav", size: 90_000 },
+    { id: "s4", name: "odd.ogg", mime: "audio/ogg", size: 90_000 },
+  ];
+  const forms = {
+    s1: { form: "text" as const, by: "transcript", model: null },
+    s2: { form: "note" as const, by: "no-speech-tool", model: null },
+    s3: { form: "note" as const, by: "transcript-pages", model: null },
+    s4: { form: "note" as const, by: "no-ffmpeg", model: null },
+  };
+  render(<MessageFiles files={files} forms={forms} />);
+  const within = (name: RegExp, text: string) => expect(screen.getByRole("group", { name }).textContent).toContain(text);
+  within(/^memo\.m4a/, "transcript by whisper");
+  within(/^memo\.m4a/, "sound");
+  expect(screen.getByRole("group", { name: /^memo\.m4a/ }).querySelector("[data-mark]")?.textContent).toBe("M4A");
+  within(/^talk\.flac/, "install whisper.cpp to read sound files");
+  within(/^long\.wav/, "reads the rest in pages");
+  within(/^odd\.ogg/, "install ffmpeg");
+  expect(document.body.textContent).not.toMatch(/attach/i);
+});
+
 test("a sent file is a row with its kind mark, name, kind and size, and a name for assistive tech", () => {
   render(<MessageFiles files={[{ id: "r1", name: "main.rs", mime: "text/plain", size: 1_240 }]} forms={{ r1: { form: "text", by: null, model: null } }} />);
   const row = screen.getByRole("group", { name: "main.rs, Rust code · 1.2 kB" });

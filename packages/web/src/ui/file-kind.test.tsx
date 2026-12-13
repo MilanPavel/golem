@@ -30,3 +30,9 @@ test("a short name is not cut, a long one keeps its extension in view", () => {
   expect(container.querySelector(".flex-none")?.textContent).toBe("ort.json");
   expect(container.querySelector(".sr-only")?.textContent).toBe("a-name-that-is-much-too-long-to-fit.report.json");
 });
+
+test("sound files have a mark and the kind sound", () => {
+  expect(fileKind("memo.m4a")).toEqual({ mark: "M4A", kind: "sound" });
+  expect(fileKind("talk.FLAC")).toEqual({ mark: "FLAC", kind: "sound" });
+  expect(fileKind("a.webm")).toEqual({ mark: "WEBM", kind: "sound" });
+});
