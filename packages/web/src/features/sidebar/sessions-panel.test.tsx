@@ -467,20 +467,22 @@ test("the defaults: a flat Recents of 8 newest, View all with the count, no dot 
   setDefaultChoices();
   const { container } = setup(MANY, undefined, "none");
   expect(headings(container)).toEqual(["Recents"]);
-  expect(screen.getAllByRole("link")).toHaveLength(8);
-  expect(screen.getByRole("button", { name: /View all/ }).textContent).toBe("View all· 12");
+  // The 8 rows and the View all link.
+  expect(screen.getAllByRole("link")).toHaveLength(9);
+  expect(screen.getByRole("link", { name: /View all/ }).textContent).toBe("View all· 12");
+  expect(screen.getByRole("link", { name: /View all/ }).getAttribute("href")).toBe("/sessions");
   expect(screen.queryByTestId("filter-dot")).toBeNull();
   expect(screen.queryByRole("list", { name: "Active filters" })).toBeNull();
 });
 
-test("View all shows the whole list in place, and Show fewer goes back", async () => {
+test("View all opens the All sessions page, and the list does not grow in place", async () => {
   const user = userEvent.setup();
   setDefaultChoices();
-  setup(MANY, undefined, "none");
-  await user.click(screen.getByRole("button", { name: /View all/ }));
-  expect(screen.getAllByRole("link")).toHaveLength(12);
-  await user.click(screen.getByRole("button", { name: "Show fewer" }));
-  expect(screen.getAllByRole("link")).toHaveLength(8);
+  const { onNavigate } = setup(MANY, undefined, "none");
+  await user.click(screen.getByRole("link", { name: /View all/ }));
+  expect(onNavigate).toHaveBeenCalledWith("/sessions");
+  expect(screen.getAllByRole("link")).toHaveLength(9);
+  expect(screen.queryByRole("button", { name: "Show fewer" })).toBeNull();
 });
 
 test("typing searches every session that passes the menu, not only the ones in Recents", async () => {
@@ -490,7 +492,7 @@ test("typing searches every session that passes the menu, not only the ones in R
   expect(screen.queryByText("Session 11")).toBeNull();
   await user.type(screen.getByRole("textbox", { name: "Filter sessions" }), "session 0");
   expect(screen.getAllByRole("link")).toHaveLength(10);
-  expect(screen.queryByRole("button", { name: /View all/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /View all/ })).toBeNull();
 });
 
 test("the Recents head folds and unfolds its list", async () => {
@@ -503,7 +505,7 @@ test("the Recents head folds and unfolds its list", async () => {
   expect(head.getAttribute("aria-expanded")).toBe("false");
   expect(screen.queryAllByRole("link")).toHaveLength(0);
   await user.click(head);
-  expect(screen.getAllByRole("link")).toHaveLength(8);
+  expect(screen.getAllByRole("link")).toHaveLength(9);
 });
 
 test("the menu has its submenus, each showing the choice that holds", async () => {

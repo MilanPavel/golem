@@ -1,7 +1,7 @@
 import { COMMANDS, planPaletteLabel } from "@golem/view";
 import { useEffect, useRef } from "react";
 import { useNavigate, useRoute, useSessionSlice } from "../../store/page-context.tsx";
-import { settingsPath, tracePath } from "../../store/router.ts";
+import { allSessionsPath, settingsPath, tracePath } from "../../store/router.ts";
 import { hasMod } from "../../ui/platform.ts";
 import { requestNewSkill } from "../settings/index.ts";
 import { activeComposer, useHasComposer } from "../composer/index.ts";
@@ -71,7 +71,8 @@ export function PaletteHost() {
     const target = returnTo.current;
     switch (row.kind) {
       case "page":
-        if (row.page === "settings") then.current = () => navigate(settingsPath());
+        if (row.page === "sessions") then.current = () => navigate(allSessionsPath());
+        else if (row.page === "settings") then.current = () => navigate(settingsPath());
         else if (row.page === "skills") then.current = () => navigate(settingsPath("skills"));
         else if (row.page === "new-skill") {
           then.current = () => {

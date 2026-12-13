@@ -6,6 +6,7 @@ export type Route =
   | { name: "session"; id: string; inspect: Inspect | null; /** Set when the session is a helper, opened as a chat: the lead it came from. */ lead?: string }
   | { name: "trace"; id: string; span: string | null }
   | { name: "settings"; section: string }
+  | { name: "sessions" }
   | { name: "routines" }
   | { name: "routine-new"; starter: string | null; workflow: string | null }
   | { name: "routine"; routine: string; folder: string | null }
@@ -57,6 +58,7 @@ export type Router = StoreSource<Route> & {
  * `/settings/:section` (lowercase letters and dashes) the settings page, anything else is not found.
  * The router does not know which sections exist; the page says so for a name it does not list.
  * `/s/:id/trace` is a session's trace, and `?span=` in `search` names the selected span.
+ * `/sessions` is the All sessions page.
  * `/routines` is the routines page with none picked, `/routines/:routine` one routine (name decoded, no further `/`),
  * and `?folder=` in `search` names the project of a project routine. `/routines?new` is the form for a new routine,
  * `?new=<starter>` fills it from a starter, and `&workflow=<id>` from a workflow (its id, decoded).
@@ -75,6 +77,9 @@ export function parseRoute(pathname: string, search = ""): Route {
     const asked = params.get("step");
     const step = WELCOME_STEPS.find((each) => each === asked) ?? "engine";
     return { name: "welcome", step, from: params.get("from") === "send" ? "send" : null };
+  }
+  if (pathname === "/sessions") {
+    return { name: "sessions" };
   }
   if (pathname === "/settings") {
     return { name: "settings", section: DEFAULT_SETTINGS_SECTION };
@@ -197,6 +202,11 @@ export function inspectPath(id: string, span?: string | null): string {
 export function tracePath(id: string, span?: string | null): string {
   const base = `${sessionPath(id)}/trace`;
   return span === undefined || span === null ? base : `${base}?span=${encodeURIComponent(span)}`;
+}
+
+/** The path of the All sessions page. */
+export function allSessionsPath(): string {
+  return "/sessions";
 }
 
 /** The path of a settings section. The default section is `/settings`. */

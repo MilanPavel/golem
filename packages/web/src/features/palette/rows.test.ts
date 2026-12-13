@@ -40,3 +40,8 @@ test("text that fits nothing is one Message row, also when it starts with a slas
   expect(paletteRows(COMMANDS, "  hello there ")).toEqual([{ id: "message", group: "Message", kind: "message", text: "hello there" }]);
   expect(paletteRows(COMMANDS, "/nope")).toMatchObject([{ kind: "message", text: "/nope" }]);
 });
+
+test("the All sessions page has a row in the View group", () => {
+  expect(names("all sessions")).toContain("All sessions");
+  expect(paletteRows(COMMANDS, "all sessions").find((row) => row.kind === "page" && row.page === "sessions")?.group).toBe("View");
+});

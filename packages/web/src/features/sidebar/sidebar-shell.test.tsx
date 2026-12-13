@@ -299,3 +299,11 @@ test("on Settings the mod key with B leaves Settings and opens the panel", async
   expect(location.pathname).toBe("/");
   expect(panel()).not.toBeNull();
 });
+
+test("/sessions opens the All sessions page in the main area, beside the panel", () => {
+  history.replaceState(null, "", "/sessions");
+  mount();
+  expect(screen.getByRole("heading", { name: "All sessions" })).toBeTruthy();
+  expect(screen.getByRole("textbox", { name: "Search sessions" })).toBeTruthy();
+  expect(panel()?.getAttribute("aria-label")).toBe("Sessions");
+});

@@ -17,7 +17,7 @@ export const COMMAND_KEYS: Readonly<Record<string, string>> = { "/help": "?" };
 export type PaletteRow = SearchListItem &
   (
     | { kind: "command"; command: Command; key: string | null }
-    | { kind: "page"; page: "keys" | "settings" | "trace" | "skills" | "new-skill"; name: string; description: string; key: string | null }
+    | { kind: "page"; page: "keys" | "settings" | "sessions" | "trace" | "skills" | "new-skill"; name: string; description: string; key: string | null }
     | { kind: "message"; text: string }
   );
 
@@ -25,6 +25,7 @@ const KEYS = { name: "Keys", description: "The keys this page uses.", key: "?" }
 const TRACE = { name: "Trace", description: "Model calls, context, tools, and timings of this session", key: null };
 const SKILLS = { name: "Skills…", description: "Every skill golem finds, and what each may do.", key: null };
 const NEW_SKILL = { name: "New skill…", description: "Make a skill of your own, or one for this project.", key: null };
+const ALL_SESSIONS = { name: "All sessions", description: "Every session on one page, with search and filters.", key: null };
 const SETTINGS = { name: "Settings", description: "Setup, appearance, and the rest of the settings.", key: null };
 
 /** How well the query fits a name, or null for no fit: 0 when the name starts with it, 1 when the text holds it. */
@@ -57,6 +58,8 @@ export function paletteRows(commands: readonly Command[], query: string, hasSess
       if (trace !== null) {
         found.push({ row: { id: "page:trace", group: title, kind: "page", page: "trace", ...TRACE }, rank: trace });
       }
+      const all = rank(ALL_SESSIONS.name, "", ALL_SESSIONS.description, needle);
+      if (all !== null) found.push({ row: { id: "page:sessions", group: title, kind: "page", page: "sessions", ...ALL_SESSIONS }, rank: all });
       const settings = rank(SETTINGS.name, "", SETTINGS.description, needle);
       if (settings !== null) {
         found.push({ row: { id: "page:settings", group: title, kind: "page", page: "settings", ...SETTINGS }, rank: settings });
