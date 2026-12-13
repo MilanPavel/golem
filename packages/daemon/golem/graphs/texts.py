@@ -8,6 +8,8 @@ the edge with the rest of :func:`golem.graphs.pictures.hydrate`:
 - Big: not in the turn. A note with the name, the size, the line count and the first lines, and
   the id of an artifact the model reads in pages with ``read_artifact``, as it reads any long tool
   result. Form ``note``.
+- A csv or tsv (see :mod:`golem.graphs.tables`) that is not tiny: a note with its size, rows,
+  columns, column names and first rows, and the same pages. Form ``note``, ``by`` ``table``.
 - Not valid text although it said so, or its bytes are gone: a note that says it could not be
   read as text. Form ``note``.
 
@@ -22,6 +24,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from math import ceil
 
+from golem.graphs.tables import TABLE, is_tiny, read_table, table_line
 from golem.store.files import FileError, FileStore, decode_text
 from golem.tools.untrusted import FILE_NOTE, wrap
 
@@ -133,12 +136,24 @@ async def text_input(
     text = decode_text(data)
     if text is None:
         return _made(unreadable_line(name), "note", NOT_TEXT)
-    if len(text) <= INLINE_CHARS:
+    form, by = text_form(name, text)
+    if form == "text":
         return _made(inline_line(name, text), "text", None)
     artifact_id = await _artifact(store, file_id, text[:PAGED_CHARS], pager)
-    lines = len(text.splitlines())
     cut = PAGED_CHARS if len(text) > PAGED_CHARS else None
+    table = read_table(name, text) if by == TABLE else None
+    if table is not None:
+        return _made(table_line(name, len(data), table, artifact_id, cut), "note", TABLE)
+    lines = len(text.splitlines())
     return _made(big_line(name, len(data), lines, head_of(text), artifact_id, cut), "note", PAGES)
+
+
+def text_form(name: str, text: str) -> tuple[str, str | None]:
+    """``(form, by)`` that :func:`text_input` gives the file ``name`` whose text is ``text``."""
+    table = read_table(name, text)
+    if table is not None:
+        return ("text", None) if is_tiny(text, table) else ("note", TABLE)
+    return ("note", PAGES) if len(text) > INLINE_CHARS else ("text", None)
 
 
 def _made(line: str, form: str, by: str | None) -> tuple[str, str, int, str | None]:
@@ -172,5 +187,6 @@ __all__ = [
     "inline_line",
     "is_picture",
     "sent_chars",
+    "text_form",
     "text_input",
 ]

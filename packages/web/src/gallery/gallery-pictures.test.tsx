@@ -16,6 +16,9 @@ test("the gallery's Pictures section draws the tile rows and the picture of the 
   expect(screen.getByRole("region", { name: "Picture in the transcript, slip" })).toBeTruthy();
   const kinds = within(screen.getByRole("region", { name: "Code, log and table files, slip" }));
   expect(kinds.getByRole("listitem", { name: "server.log, log · 48 KB · 1,204 lines" })).toBeTruthy();
+  expect(kinds.getAllByRole("button", { name: "Add as a data source" })).toHaveLength(1);
+  const table = within(screen.getByRole("region", { name: "A table, with Add as a data source, slip" }));
+  expect(table.getByRole("button", { name: "Add as a data source" })).toBeTruthy();
   const states = within(screen.getByRole("region", { name: "A file uploading, one failed, one with a long name, slip" }));
   expect(states.getByRole("progressbar", { name: "Uploading analysis.py" })).toBeTruthy();
   expect(states.getByRole("button", { name: "Retry" })).toBeTruthy();
@@ -23,6 +26,9 @@ test("the gallery's Pictures section draws the tile rows and the picture of the 
   const rows = within(screen.getByRole("region", { name: "Files in the transcript, slip" }));
   expect(rows.getAllByRole("group")).toHaveLength(5);
   expect(rows.getByText("no longer available")).toBeTruthy();
+  expect(rows.getByText("the model got the columns and the first 20 rows; it reads the rest in pages")).toBeTruthy();
+  expect(within(rows.getByRole("group", { name: /^rows\.csv/ })).getByRole("button", { name: "Add as a data source" })).toBeTruthy();
+  expect(rows.getAllByRole("button", { name: "Add as a data source" })).toHaveLength(1);
   expect(within(screen.getByRole("region", { name: "Pictures and files together in the transcript, slip" })).getAllByRole("listitem")).toHaveLength(3);
   const aged = within(screen.getByRole("region", { name: "Older picture sent as words, slip" }));
   expect(aged.getByText("sent as words now")).toBeTruthy();

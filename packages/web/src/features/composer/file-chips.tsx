@@ -1,6 +1,7 @@
 import type { DraftFile } from "../../store/drafts.ts";
 import { FileMark, MiddleName, fileKind } from "../../ui/file-kind.tsx";
 import { CloseIcon } from "../../ui/icons.tsx";
+import { AddFileAsSource } from "../data/add-file-as-source.tsx";
 
 /** "290 KB", "1.2 MB". */
 export function sizeText(bytes: number): string {
@@ -51,6 +52,7 @@ function Tile({ file, onRemove, onRetry }: { file: DraftFile; onRemove: () => vo
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="pr-5"><MiddleName name={file.name} className="text-sm text-ink" /></span>
               <span className="truncate text-xs text-muted">{failed ? "failed" : fileDetail(file)}</span>
+              {failed || uploading ? null : <span className="text-xs"><AddFileAsSource name={file.name} /></span>}
             </span>
           </div>
         ) : failed ? (

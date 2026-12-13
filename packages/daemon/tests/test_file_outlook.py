@@ -350,3 +350,29 @@ async def test_text_files_are_text_for_a_model_that_cannot_see_and_notes_when_bi
     finally:
         await client.close()
         await stop_daemon(app, task)
+
+
+async def test_a_table_is_whole_when_tiny_and_its_head_when_not(short_home: Path) -> None:
+    router = _router()
+    app, task, client, sid, _ = await _start(
+        short_home, router, _facts(LOCAL, "local", 32000, vision=False)
+    )
+    try:
+        _wire(app, _listed(LOCAL, vision=False))
+        await _pin(client, sid)
+        tiny = await _upload(client, "tiny.csv", b"id,name\n1,Ada\n")
+        rows = "".join(f"{n}\tperson {n}\n" for n in range(500))
+        long = await _upload(client, "long.tsv", ("id\tname\n" + rows).encode())
+        odd = await _upload(client, "odd.csv", b"just words\n" * 5000)
+        reply = await client.call(
+            "file.outlook", {"session_id": sid, "files": [tiny["id"], long["id"], odd["id"]]}
+        )
+        got = cast(dict[str, Any], rpc_result(reply))
+        assert [(f["name"], f["form"], f["by"]) for f in got["files"]] == [
+            ("tiny.csv", "text", None),
+            ("long.tsv", "note", "table"),
+            ("odd.csv", "note", "pages"),
+        ]
+    finally:
+        await client.close()
+        await stop_daemon(app, task)

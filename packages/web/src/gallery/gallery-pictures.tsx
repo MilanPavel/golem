@@ -1,6 +1,8 @@
 import type { ChatMessage } from "@golem/view";
 import { QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { AddDialog, nameFromLocation } from "../features/data/add-dialog.tsx";
+import { SourceOfferContext, type SourceOffer } from "../features/data/add-file-as-source.tsx";
 import { FileChips } from "../features/composer/file-chips.tsx";
 import { LookAgainContext, MessageFiles, type LookAgain } from "../features/chat/message-files.tsx";
 import type { DraftFile } from "../store/drafts.ts";
@@ -46,7 +48,7 @@ const TEXT_FILES_SENT: NonNullable<ChatMessage["files"]> = [
 const TEXT_FORMS: NonNullable<ChatMessage["fileForms"]> = {
   [TEXT_ID]: { form: "text", by: null, model: null },
   [BIG_ID]: { form: "note", by: "pages", model: null },
-  file_gallery_csv: { form: "note", by: "not-text", model: null },
+  file_gallery_csv: { form: "note", by: "table", model: null },
   file_gallery_gone: { form: "note", by: "gone", model: null },
 };
 
@@ -78,6 +80,24 @@ function useStubPage(): Page {
 
 const noop = () => undefined;
 
+/** The gallery has no daemon: the offer opens the real dialog, whose Add says there is no daemon. */
+const OFFER: SourceOffer = {
+  go: noop,
+  Dialog: ({ open, fileName, onClose, onAdded }) => (
+    <AddDialog
+      open={open}
+      folder={null}
+      initial={{ kind: "files", step: "where", name: nameFromLocation(fileName) }}
+      pathNote={`golem keeps its own copy of ${fileName}, which a source cannot read in place. Type where the file is on this computer.`}
+      onInspect={() => Promise.reject(new Error("The gallery has no daemon."))}
+      onAdd={() => Promise.reject(new Error("The gallery has no daemon."))}
+      onAdded={onAdded}
+      onCancel={onClose}
+      onOpenMcp={noop}
+    />
+  ),
+};
+
 /** The picture tiles of the message box, and the picture in the transcript. */
 export function PicturesGallery({ theme }: { theme: string }) {
   const page = useStubPage();
@@ -85,11 +105,13 @@ export function PicturesGallery({ theme }: { theme: string }) {
     ["One tile", ONE],
     ["A ready, an uploading and a failed tile", THREE],
     ["Code, log and table files", TEXT_FILES],
+    ["A table, with Add as a data source", [file("t4", "bank-2025.csv", 9_800, { lines: 310 })]],
     ["A file uploading, one failed, one with a long name", FILE_STATES],
     ["Pictures and files in one row, it scrolls", MIXED],
     ["Many tiles, the row scrolls", MANY],
   ] as const;
   return (
+    <SourceOfferContext.Provider value={OFFER}>
     <section className="mt-6" id={`${theme === "kiln" ? "kiln-" : ""}pictures`}>
       <h3 className="mb-2 font-mono text-xs text-faint">Pictures</h3>
       <div className="flex max-w-xl flex-col gap-4">
@@ -142,5 +164,6 @@ export function PicturesGallery({ theme }: { theme: string }) {
         ))}
       </div>
     </section>
+    </SourceOfferContext.Provider>
   );
 }

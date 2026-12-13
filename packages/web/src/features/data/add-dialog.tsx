@@ -87,6 +87,8 @@ export type AddFormProps = {
   /** The gallery shows the form on the page, outside a dialog: the title is then a plain heading. */
   inline?: boolean;
   initial?: AddFormInitial;
+  /** Said under the Path box of a file source, e.g. which file the person is adding and why its path is asked. */
+  pathNote?: string;
 };
 
 /** A name for a source from where it is: `~/Documents/bank/*.csv` is `bank`, `postgres://u@h/shop_dev` is `shop_dev`. */
@@ -177,7 +179,7 @@ function UrlFound({ check }: { check: UrlCheck }) {
 }
 
 /** The three steps of Add a source: what kind, where it is, who may see rows. Nothing is saved until Add source. */
-export function AddForm({ folder, onInspect, onInspectDatabase, onCheckUrl, onInstallExtension, onAdd, onAdded, onCancel, onOpenMcp, inline = false, initial }: AddFormProps) {
+export function AddForm({ folder, onInspect, onInspectDatabase, onCheckUrl, onInstallExtension, onAdd, onAdded, onCancel, onOpenMcp, inline = false, initial, pathNote }: AddFormProps) {
   const ids = useId();
   const [step, setStep] = useState<AddStep>(initial?.step ?? "kind");
   const [kind, setKind] = useState<AddKind>(initial?.kind ?? "files");
@@ -423,7 +425,7 @@ export function AddForm({ folder, onInspect, onInspectDatabase, onCheckUrl, onIn
               )}
             </>
           ) : (
-            <Field label={kind === "url" ? "Address" : "Path"} htmlFor={`${ids}-path`} note={kind === "files" ? `A folder, a file, or a pattern such as ${FILES_PATH_EXAMPLE}` : "A CSV, Parquet or JSON file on the web, or a .gz or .zip of one. Check reads only the headers. Nothing is downloaded until the last step."}>
+            <Field label={kind === "url" ? "Address" : "Path"} htmlFor={`${ids}-path`} note={kind === "files" ? `${pathNote === undefined ? "" : `${pathNote} `}A folder, a file, or a pattern such as ${FILES_PATH_EXAMPLE}` : "A CSV, Parquet or JSON file on the web, or a .gz or .zip of one. Check reads only the headers. Nothing is downloaded until the last step."}>
               <Input
                 id={`${ids}-path`}
                 value={kind === "url" ? url : path}
@@ -559,7 +561,7 @@ export function AddForm({ folder, onInspect, onInspectDatabase, onCheckUrl, onIn
   );
 }
 
-export type AddDialogProps = Omit<AddFormProps, "initial" | "inline"> & { open: boolean };
+export type AddDialogProps = Omit<AddFormProps, "inline"> & { open: boolean };
 
 /** The Add a source dialog. It forgets what was typed when it closes. */
 export function AddDialog({ open, ...form }: AddDialogProps) {
