@@ -100,8 +100,8 @@ export function PlusMenu({
       <MenuTrigger asChild>
         <button
           type="button"
-          aria-label="Add a picture"
-          title="Add a picture or file"
+          aria-label="Add to your message"
+          title="Add to your message"
           disabled={disabled}
           className="ml-1 grid size-8 flex-none place-items-center rounded-lg text-muted outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2 disabled:pointer-events-none data-[state=open]:bg-sunken data-[state=open]:text-ink"
         >
