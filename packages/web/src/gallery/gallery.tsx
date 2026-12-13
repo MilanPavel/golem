@@ -271,6 +271,19 @@ function fakeSession(
   return origin === undefined ? forked : { ...forked, origin };
 }
 
+/** Claude Code sessions for the list: one working in a terminal, one that needs you, one idle. */
+const CLAUDE_ROWS: SessionSummary[] = (
+  [
+    ["x1", "Timeline bug in the transcript reader", "working", 3],
+    ["x2", "Release notes", "waiting", 12],
+    ["x3", "Rename the helper script", "idle", 40],
+  ] as const
+).map(([id, title, live, minutes]) => ({
+  ...fakeSession(id, title, "/Users/you/repos/golem", "idle", minutes),
+  origin: "claude-code",
+  external: { tool: "claude-code", source_id: `src-${id}`, transcript_path: `/x/${id}.jsonl`, cwd: "/Users/you/repos/golem", live, read_only: true, last_via: null },
+}));
+
 const SESSIONS: SessionSummary[] = [
   fakeSession("a", "UTF-8 split in the socket client", "/Users/you/repos/golem", "waiting", 0),
   fakeSession("b", "ADR-028: the web gateway", "/Users/you/repos/golem", "running", 2),
@@ -2394,6 +2407,38 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               <SessionsPanel sessions={[]} selectedId={null} now={NOW} onNavigate={() => {}} />
             </SidebarPanel>
           </div>
+        </div>
+      </section>
+      </Only>
+
+      <Only id="sessions-list-rows">
+      <section className="mt-6" id={anchor("Sessions list rows")}>
+        <h3 className="mb-2 font-mono text-xs text-faint">Sessions list rows</h3>
+        <div className="flex flex-wrap gap-4">
+          {(
+            [
+              ["one line, golem only", "one", "golem"],
+              ["one line, everywhere", "one", "all"],
+              ["two lines, everywhere", "two", "all"],
+            ] as const
+          ).map(([label, rows, source]) => (
+            <figure key={label} className="m-0 flex flex-col gap-1">
+              <figcaption className="font-mono text-xs text-faint">{label}</figcaption>
+              <div className="h-96 w-67 overflow-hidden rounded-lg border border-line">
+                <SidebarPanel title="Sessions" label={`Sessions, ${label}, ${theme}`} onHide={() => {}}>
+                  <SessionsPanel
+                    sessions={[...SESSIONS, ...CLAUDE_ROWS]}
+                    selectedId="b"
+                    now={NOW}
+                    onNavigate={() => {}}
+                    actions={{ rename: () => Promise.resolve(), close: () => Promise.resolve() }}
+                    rows={rows}
+                    source={source}
+                  />
+                </SidebarPanel>
+              </div>
+            </figure>
+          ))}
         </div>
       </section>
       </Only>

@@ -30,6 +30,7 @@ import { sessionPath } from "../../store/router.ts";
 import { CloseSessionDialog } from "../sessions/close-dialog.tsx";
 import { claudeOf, claudeRowNote, hasClaudeSessions, matchesSource, type SourceFilter } from "../sessions/claude-session.ts";
 import { folderName } from "../sessions/folder.ts";
+import { setSessionsSource, useSessionRows, useSessionsSource, type SessionRows } from "../sessions/sessions-prefs.ts";
 import { forkRows, type ForkRow } from "../sessions/fork-tree.ts";
 import { RenameField } from "../sessions/rename-field.tsx";
 import { useSessionActions } from "../sessions/use-session-actions.ts";
@@ -45,9 +46,9 @@ const DOT: Record<SessionState, string> = {
 };
 
 /** The row's lead: Claude's mark with its state corner for a Claude Code session, else the status square. */
-function SessionLead({ session }: { session: SessionSummary }) {
+function SessionLead({ session, rows }: { session: SessionSummary; rows: SessionRows }) {
   const claude = claudeOf(session);
-  if (claude === null) return <SessionDot session={session} />;
+  if (claude === null) return <SessionDot session={session} rows={rows} />;
   return (
     <span className="inline-flex w-3.5 shrink-0 justify-center">
       <SourceIcon source="claude-code" state={claude.live} />
@@ -55,9 +56,22 @@ function SessionLead({ session }: { session: SessionSummary }) {
   );
 }
 
-function SessionDot({ session }: { session: SessionSummary }) {
+function SessionDot({ session, rows }: { session: SessionSummary; rows: SessionRows }) {
   const state = sessionState(session);
   const words = queuedWords(session, "web");
+  if (rows === "one") {
+    // One line: an idle session has no mark; a working or waiting one has a small dot.
+    return (
+      <>
+        {state === "idle" ? null : (
+          <span className="inline-flex w-2 shrink-0 justify-center" title={words ?? undefined}>
+            <span aria-hidden="true" className={cn("size-2 rounded-full", DOT[state])} />
+          </span>
+        )}
+        <span className="sr-only">{words === null ? state : `${state}, ${words}`}</span>
+      </>
+    );
+  }
   return (
     <span className="inline-flex w-3.5 shrink-0 justify-center" title={words ?? undefined}>
       <span aria-hidden="true" className={cn("size-2 rounded-xs", DOT[state])} />
@@ -164,11 +178,13 @@ function SessionRow({
   cardActions,
   selected,
   now,
+  rows,
   onNavigate,
   onRename,
   onAskClose,
 }: {
   row: ForkRow;
+  rows: SessionRows;
   squares: readonly HelperSquare[];
   /** The summaries of its helpers that are not done, for the card. */
   helpers: readonly HelperCardSession[];
@@ -205,7 +221,7 @@ function SessionRow({
     >
       {renaming && onRename ? (
         <div className="flex items-center gap-2 px-2.5 py-1">
-          <SessionLead session={session} />
+          <SessionLead session={session} rows={rows} />
           <RenameField
             initial={session.title ?? ""}
             label={`Rename ${name}`}
@@ -221,57 +237,88 @@ function SessionRow({
           href={href}
           onNavigate={onNavigate}
           aria-current={selected ? "page" : undefined}
+          title={rows === "one" ? [name, session.cwd ? folderName(session.cwd) : null].filter(Boolean).join(" · ") : undefined}
           className={cn(
-            "flex items-center gap-2 rounded-md py-1.5 pr-2 pl-2.5 text-muted outline-offset-2 outline-clay hover:bg-line hover:text-ink focus-visible:outline-2",
+            "flex items-center gap-2 rounded-md pr-2 pl-2.5 text-muted outline-offset-2 outline-clay hover:bg-line hover:text-ink focus-visible:outline-2",
+            rows === "one" ? "py-1" : "py-1.5",
             selected && "bg-surface text-ink ring-1 ring-line ring-inset",
           )}
         >
-          <SessionLead session={session} />
+          <SessionLead session={session} rows={rows} />
           {row.forked ? <ForkMark row={row} /> : null}
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className={cn("flex min-w-0 items-center gap-1.5", hasMenu && "pr-6")}>
-              <span className={cn("min-w-0 truncate text-row", !session.title && "text-faint")}>{name}</span>
-              {routine ? (
-                <>
-                  <ClockIcon className="size-3 shrink-0 text-faint" />
-                  <span className="sr-only">started by a routine</span>
-                </>
-              ) : null}
-              {row.forked ? (
-                <span aria-hidden="true" data-testid="fork-tag" className="shrink-0 rounded-xs border border-line-strong px-1 text-xs text-faint">
-                  fork
-                </span>
-              ) : null}
-            </span>
-            <span className="flex items-center gap-2">
-              {session.cwd ? (
-                <span title={session.cwd} className="flex min-w-0 items-center gap-1 text-row-meta text-faint">
-                  <FolderIcon className="size-3 shrink-0 text-faint" aria-hidden="true" />
-                  <Code tone="muted" className="truncate">{folderName(session.cwd)}</Code>
-                </span>
-              ) : null}
-              {liveNote === null ? null : (
-                <span className={cn("shrink-0 text-row-meta", claude?.live === "waiting" ? "text-wait" : "text-faint")}>{`· ${liveNote}`}</span>
-              )}
-              <HelperSquares squares={squares} />
-              <time dateTime={session.updated_at} className="ml-auto shrink-0 text-row-meta text-faint">
+          {rows === "one" ? (
+            <>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className={cn("min-w-0 truncate text-row", !session.title && "text-faint")}>{name}</span>
+                {routine ? (
+                  <>
+                    <ClockIcon className="size-3 shrink-0 text-faint" />
+                    <span className="sr-only">started by a routine</span>
+                  </>
+                ) : null}
+                {row.forked ? (
+                  <span aria-hidden="true" data-testid="fork-tag" className="shrink-0 rounded-xs border border-line-strong px-1 text-xs text-faint">
+                    fork
+                  </span>
+                ) : null}
+                {liveNote === null ? null : (
+                  <span className={cn("shrink-0 text-row-meta", claude?.live === "waiting" ? "text-wait" : "text-faint")}>{`· ${liveNote}`}</span>
+                )}
+                <HelperSquares squares={squares} />
+              </span>
+              <time
+                dateTime={session.updated_at}
+                className={cn("shrink-0 text-row-meta text-faint", hasMenu && "group-focus-within:invisible group-hover:invisible")}
+              >
                 {timeAgo(session.updated_at, now)}
               </time>
+            </>
+          ) : (
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className={cn("flex min-w-0 items-center gap-1.5", hasMenu && "pr-6")}>
+                <span className={cn("min-w-0 truncate text-row", !session.title && "text-faint")}>{name}</span>
+                {routine ? (
+                  <>
+                    <ClockIcon className="size-3 shrink-0 text-faint" />
+                    <span className="sr-only">started by a routine</span>
+                  </>
+                ) : null}
+                {row.forked ? (
+                  <span aria-hidden="true" data-testid="fork-tag" className="shrink-0 rounded-xs border border-line-strong px-1 text-xs text-faint">
+                    fork
+                  </span>
+                ) : null}
+              </span>
+              <span className="flex items-center gap-2">
+                {session.cwd ? (
+                  <span title={session.cwd} className="flex min-w-0 items-center gap-1 text-row-meta text-faint">
+                    <FolderIcon className="size-3 shrink-0 text-faint" aria-hidden="true" />
+                    <Code tone="muted" className="truncate">{folderName(session.cwd)}</Code>
+                  </span>
+                ) : null}
+                {liveNote === null ? null : (
+                  <span className={cn("shrink-0 text-row-meta", claude?.live === "waiting" ? "text-wait" : "text-faint")}>{`· ${liveNote}`}</span>
+                )}
+                <HelperSquares squares={squares} />
+                <time dateTime={session.updated_at} className="ml-auto shrink-0 text-row-meta text-faint">
+                  {timeAgo(session.updated_at, now)}
+                </time>
+              </span>
             </span>
-          </span>
+          )}
         </Link>
       )}
       {renaming || !hasMenu ? null : (
         // The menu button sits at the right end of the title line, outside the link. The title
         // keeps its width free (pr-6), so nothing moves when the button shows.
-        <span className="absolute top-1 right-1.5">
+        <span className={cn("absolute right-1.5", rows === "one" ? "top-1/2 -translate-y-1/2" : "top-1")}>
           <Menu open={menuOpen} onOpenChange={setMenuOpen}>
             <MenuTrigger asChild>
               <IconButton
                 ref={trigger}
                 label={`Actions for ${name}`}
                 tooltip="More actions"
-                className="size-6 opacity-0 hover:bg-line-strong group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+                className={cn("size-6 opacity-0 hover:bg-line-strong group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100")}
               >
                 <MoreIcon />
               </IconButton>
@@ -329,10 +376,12 @@ function TimeGroupSection({
   selectedId,
   openHelperId,
   now,
+  rows,
   onNavigate,
   onRename,
   onAskClose,
 }: {
+  rows: SessionRows;
   label: string;
   chunks: Chunk[];
   squares: ReadonlyMap<string, readonly HelperSquare[]>;
@@ -368,6 +417,7 @@ function TimeGroupSection({
                 cardActions={cardActions}
                 selected={id === selectedId && openHelperId === null}
                 now={now}
+                rows={rows}
                 onNavigate={onNavigate}
                 onRename={onRename}
                 onAskClose={onAskClose}
@@ -424,10 +474,11 @@ function SourceFilterButton({ value, onChange }: { value: SourceFilter; onChange
           title="Show sessions from"
           className={cn(
             "absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5 rounded-sm px-1.5 py-1 text-muted outline-offset-2 outline-clay hover:bg-line hover:text-ink focus-visible:outline-2 data-[state=open]:bg-line",
-            value !== "all" && "text-ink",
+            value !== "golem" && "text-ink",
           )}
         >
           {value === "claude-code" ? <SourceIcon source="claude-code" /> : <FilterIcon className="size-3.5" />}
+          {value === "golem" ? null : <span aria-hidden="true" data-testid="source-dot" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-clay" />}
           <ChevronDownIcon className="size-3" />
         </button>
       </MenuTrigger>
@@ -459,13 +510,19 @@ export type SessionsPanelProps = {
   actions?: SidebarActions;
   /** Open, Stop and the answer buttons of the helper card. Without it a lead shows its squares and no card. */
   helperActions?: HelperCardActions;
+  /** Fix the row shape and the source instead of reading the stored choices (the gallery shows both side by side). */
+  rows?: SessionRows;
+  source?: SourceFilter;
 };
 
 /** The sessions panel's body: a filter, then sessions by time, closed ones left out. */
-export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, onNavigate, actions, helperActions }: SessionsPanelProps) {
+export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, onNavigate, actions, helperActions, rows: fixedRows, source: fixedSource }: SessionsPanelProps) {
   const [closing, setClosing] = useState<SessionSummary | null>(null);
   const [filter, setFilter] = useState("");
-  const [source, setSource] = useState<SourceFilter>("all");
+  const storedSource = useSessionsSource();
+  const storedRows = useSessionRows();
+  const source = fixedSource ?? storedSource;
+  const rows = fixedRows ?? storedRows;
   // Where focus goes when the dialog shuts: the row's menu button, or the list once the row is gone.
   const closeTrigger = useRef<HTMLButtonElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -477,6 +534,7 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
   // The source button is there only while Claude Code sessions are; without any, the source filter is off too.
   const anyClaude = useMemo(() => hasClaudeSessions(open), [open]);
   const from: SourceFilter = anyClaude ? source : "all";
+  const hidden = useMemo(() => (from === "golem" ? open.filter((session) => claudeOf(session) !== null).length : 0), [open, from]);
   // A helper is not a row of its own (ADR-059), and the filter reads the lead rows only.
   // The lead in view, or the lead of the helper in view, shows its helpers as rows.
   const grouped = useMemo(() => groupHelpers(open, { openId: openHelperId ?? selectedId }), [open, openHelperId, selectedId]);
@@ -512,7 +570,7 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
           }}
           className={cn("py-1.5", anyClaude && "pr-14")}
         />
-        {anyClaude ? <SourceFilterButton value={source} onChange={setSource} /> : null}
+        {anyClaude ? <SourceFilterButton value={source} onChange={setSessionsSource} /> : null}
       </div>
       <div ref={list} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-0.5 outline-none">
         {groups.length === 0 ? (
@@ -530,12 +588,25 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
               cardActions={helperActions}
               selectedId={selectedId}
               now={now}
+              rows={rows}
               onNavigate={onNavigate}
               onRename={actions?.rename}
               onAskClose={actions ? askClose : undefined}
             />
           ))
         )}
+        {hidden > 0 ? (
+          <p className="px-2.5 text-meta text-faint">
+            {`${hidden} Claude Code ${hidden === 1 ? "session" : "sessions"} hidden `}
+            <button
+              type="button"
+              onClick={() => setSessionsSource("all")}
+              className="rounded-xs text-muted underline underline-offset-2 outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2"
+            >
+              Show
+            </button>
+          </p>
+        ) : null}
         {actions ? (
           <CloseSessionDialog
             open={closing !== null}
