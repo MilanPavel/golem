@@ -1,4 +1,5 @@
 import { RpcError, SESSION_NOT_FOUND } from "@golem/client";
+import { setSessionRows } from "./features/sessions/sessions-prefs.ts";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -60,9 +61,22 @@ test("the sidebar groups sessions by time, hides closed ones, and shows the fold
   expect(lists.map((list) => document.getElementById(list.getAttribute("aria-labelledby")!)?.textContent)).toEqual(["Earlier"]);
   expect(screen.queryByText("Hidden")).toBeNull();
   expect(within(lists[0]!).getAllByRole("link")).toHaveLength(3);
-  expect(screen.getByText("notes").parentElement?.getAttribute("title")).toBe("/Users/you/notes");
+  // One line (the default): no folder line, the folder is in the row's tooltip.
+  expect(screen.queryByText("notes")).toBeNull();
+  expect(within(lists[0]!).getAllByRole("link").some((link) => link.getAttribute("title")?.endsWith(" · notes"))).toBe(true);
   expect(screen.getByText("Untitled")).toBeTruthy();
   expect(screen.getByText("waiting", { selector: ".sr-only" })).toBeTruthy();
+});
+
+test("with two lines chosen, the folder shows as a label under the title", () => {
+  setSessionRows("two");
+  try {
+    const { fake } = setup("/");
+    seed(fake);
+    expect(screen.getByText("notes").parentElement?.getAttribute("title")).toBe("/Users/you/notes");
+  } finally {
+    setSessionRows("one");
+  }
 });
 
 test("the rail's golem is drawn in the state of the sessions", () => {
