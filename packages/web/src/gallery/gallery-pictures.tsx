@@ -20,7 +20,23 @@ const THREE = [
   draft("b", { name: "screenshot-2.png", status: "uploading", sent: 40, total: 100 }),
   draft("c", { name: "photo-large-final-version.png", status: "failed", reason: "larger than 20 MB", preview: null }),
 ];
+const TEXT_FILES = [
+  draft("t1", { name: "server.log", size: 48_200, dimensions: null, preview: null }),
+  draft("t2", { name: "main.rs", size: 1_240, dimensions: null, preview: null }),
+  draft("t3", { name: "archive.zip", size: 3_100, dimensions: null, preview: null, status: "failed", reason: "golem reads pictures and text files; this is neither" }),
+];
 const MANY = Array.from({ length: 9 }, (_, index) => draft(`m${index}`, { name: `picture-${index + 1}.png` }));
+
+const TEXT_ID = "file_gallery_text";
+const BIG_ID = "file_gallery_big";
+const TEXT_FILES_SENT: NonNullable<ChatMessage["files"]> = [
+  { id: TEXT_ID, name: "main.rs", mime: "text/plain", size: 1_240 },
+  { id: BIG_ID, name: "server.log", mime: "text/plain", size: 480_200 },
+];
+const TEXT_FORMS: NonNullable<ChatMessage["fileForms"]> = {
+  [TEXT_ID]: { form: "text", by: null, model: null },
+  [BIG_ID]: { form: "note", by: "pages", model: null },
+};
 
 const FILE_ID = "file_gallery_1";
 const FILES: NonNullable<ChatMessage["files"]> = [{ id: FILE_ID, name: "image.png", mime: "image/png", size: 290_000, width: 1568, height: 1176 }];
@@ -56,6 +72,7 @@ export function PicturesGallery({ theme }: { theme: string }) {
   const boxes = [
     ["One tile", ONE],
     ["A ready, an uploading and a failed tile", THREE],
+    ["Text and code files, one failed", TEXT_FILES],
     ["Many tiles, the row scrolls", MANY],
   ] as const;
   return (
@@ -73,6 +90,14 @@ export function PicturesGallery({ theme }: { theme: string }) {
             <article aria-label="You" className="flex flex-col items-end gap-1">
               <MessageFiles files={FILES} />
               <div className="min-w-0 rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat">What is on the picture?</div>
+            </article>
+          </PageProvider>
+        </div>
+        <div role="region" aria-label={`Files in the transcript, ${theme}`} className="rounded-lg border border-line bg-bg p-4">
+          <PageProvider page={page}>
+            <article aria-label="You" className="flex flex-col items-end gap-1">
+              <MessageFiles files={TEXT_FILES_SENT} forms={TEXT_FORMS} />
+              <div className="min-w-0 rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat">Why does it crash?</div>
             </article>
           </PageProvider>
         </div>

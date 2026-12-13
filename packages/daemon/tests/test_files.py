@@ -119,8 +119,8 @@ async def test_the_same_bytes_twice_is_one_file_on_disk(store: FileStore, tmp_pa
 async def test_the_kind_comes_from_the_bytes_not_the_name(store: FileStore) -> None:
     found = await store.put("holiday.txt", jpeg())
     assert found.mime == "image/jpeg"
-    with pytest.raises(UnsupportedFileError, match="PNG, JPEG, WebP and GIF"):
-        await store.put("cat.png", b"this is text, not a picture")
+    with pytest.raises(UnsupportedFileError, match=r"pictures .* and text files"):
+        await store.put("cat.png", b"\x00\x01\x02 binary, not a picture")
     with pytest.raises(UnsupportedFileError, match="empty"):
         await store.put("empty.png", b"")
 

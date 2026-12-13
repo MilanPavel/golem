@@ -12,7 +12,6 @@ import {
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { DraftFile } from "../../store/drafts.ts";
 import type { DraftFiles } from "../../store/page-context.tsx";
-import { isPicture } from "../../store/picture.ts";
 import { cn } from "../../ui/cn.ts";
 import { useSendKey } from "../chat/chat-choices.ts";
 import { PlusIcon, SendIcon, StopIcon } from "../../ui/icons.tsx";
@@ -358,8 +357,9 @@ export function Composer({
     }
   }
 
+  /** Every file picked, dropped or pasted: a picture is shrunk, a text or code file goes as it is, and the daemon says why when it cannot read one. */
   function pictures(list: FileList | null | undefined): File[] {
-    return list === null || list === undefined ? [] : [...list].filter(isPicture);
+    return list === null || list === undefined ? [] : [...list];
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>): void {
@@ -485,7 +485,6 @@ export function Composer({
                 <input
                   ref={picker}
                   type="file"
-                  accept="image/*"
                   multiple
                   hidden
                   aria-label="Choose pictures"
@@ -501,7 +500,7 @@ export function Composer({
                 <button
                   type="button"
                   aria-label="Add a picture"
-                  title="Add a picture"
+                  title="Add a picture or file"
                   disabled={disabled}
                   onClick={() => picker.current?.click()}
                   className="ml-1 grid size-8 flex-none place-items-center rounded-lg text-muted outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2 disabled:pointer-events-none"

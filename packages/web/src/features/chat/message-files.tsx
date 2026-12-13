@@ -46,6 +46,19 @@ export function useLookAgain(send: (fileId: string) => Promise<void>): LookAgain
   return useMemo(() => ({ ask, asked }), [ask, asked]);
 }
 
+/** Why a text file went as a note, as the daemon says it in `by`. */
+const NOTE_WHY: Record<string, string> = {
+  pages: "too long to send whole; the model reads it in pages",
+  "not-text": "could not be read as text",
+  gone: "no longer available",
+};
+
+/** What the model got of a file. A text file that went as a note says why; the picture words do not fit it. */
+function captionOf(file: MessageFile, form: MessageFileForm | undefined): string | null {
+  if (form?.form === "note" && !file.mime.startsWith("image/") && form.aged !== true) return NOTE_WHY[form.by ?? ""] ?? "the model got a note, not the text";
+  return fileCaption(form);
+}
+
 /** The pictures and files of a user message: a small picture for each one the page may draw, a name for the rest. */
 export function MessageFiles({ files, forms }: { files: readonly MessageFile[]; forms?: ChatMessage["fileForms"] }) {
   const fetchFile = usePageActionsOrNull()?.fetchFile ?? null;
@@ -56,7 +69,7 @@ export function MessageFiles({ files, forms }: { files: readonly MessageFile[]; 
         const form = forms?.[file.id];
         const aged = form?.aged === true && look !== null;
         const asked = aged && look.asked.get(file.id) === form;
-        const caption = asked ? "will be sent in full with your next message" : fileCaption(form);
+        const caption = asked ? "will be sent in full with your next message" : captionOf(file, form);
         const action = aged && !asked && form !== undefined ? <LookButton fileId={file.id} form={form} look={look} /> : null;
         return (
           <li key={file.id} className="max-w-full">

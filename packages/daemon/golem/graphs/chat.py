@@ -84,6 +84,7 @@ from golem.graphs.step_up import NextModel, StepAsk, StepRequest, StepUp
 from golem.graphs.struggle import Struggle, detect
 from golem.graphs.summarise import Summariser
 from golem.graphs.text_calls import recover, recover_json_tail, unwrapped
+from golem.graphs.texts import Pager
 from golem.graphs.tools_node import (
     ALLOWED_KEY,
     ASKED_KEY,
@@ -1175,6 +1176,7 @@ def open_chat(
                 kind=router.kind(profile),
                 describe=_describing(runtime[0].reader if runtime else None, state, local_only),
                 recognize=runtime[0].recognizer.read if runtime and runtime[0].recognizer else None,
+                pager=_pager(runtime[0].artifacts if runtime else None, state),
             )
             request: dict[str, object] = {STREAM_KEY: "model.request", "message_id": message_id}
             if picked:
@@ -1251,7 +1253,7 @@ def open_chat(
                         log.warning("%s refused a picture (%s); retrying with notes", profile, exc)
                         body, picked = await hydrate(
                             sent,
-                            None,
+                            runtime[0].files if runtime else None,
                             vision=False,
                             kind=None,
                             describe=_describing(
@@ -1262,6 +1264,7 @@ def open_chat(
                                 if runtime and runtime[0].recognizer
                                 else None
                             ),
+                            pager=_pager(runtime[0].artifacts if runtime else None, state),
                         )
                         retried_inputs.extend(picked)
                         return await binder.invoke(profile, chat, body, schemas, call)
@@ -2474,6 +2477,14 @@ def _describing(
     return lambda ref: reader.describe(ref, session_id=session_id, local_only=local_only)
 
 
+def _pager(artifacts: Artifacts | None, state: Mapping[str, object]) -> Pager | None:
+    """What keeps a big text file as an artifact of the session, or None without either."""
+    session = state.get("session_id")
+    if artifacts is None or not isinstance(session, str):
+        return None
+    return Pager(session, artifacts.put)
+
+
 def _local_only(config: RunnableConfig) -> bool:
     """Whether the session stays on this Mac."""
     return cast(Mapping[str, object], config.get("configurable", {})).get(LOCAL_ONLY_KEY) is True
@@ -2533,7 +2544,7 @@ def _user_message(text: str, message_id: str, files: Sequence[FileInfo]) -> Huma
 
     The picture is built into the call that is sent, never into this message (see
     :mod:`golem.graphs.pictures`)."""
-    refs = [FileRef(f.id, f.name, f.mime, f.width, f.height) for f in files]
+    refs = [FileRef(f.id, f.name, f.mime, f.width, f.height, size=f.size) for f in files]
     return user_message(text, message_id, refs)
 
 

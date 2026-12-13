@@ -5,9 +5,11 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from golem.tools.registry import Tool, ToolContext, ToolError, ToolResult
-from golem.tools.untrusted import wrap
+from golem.tools.untrusted import FILE_NOTE, wrap
 
 UNTRUSTED_KIND = "untrusted"
+FILE_KIND = "file"
+"""A text file the user sent, kept to be read in pages."""
 
 PAGE_CHARS = 20_000
 
@@ -34,6 +36,8 @@ async def _read_artifact(args: ReadArtifactArgs, ctx: ToolContext) -> ToolResult
     output = f"{page.text}{more}"
     if page.kind == UNTRUSTED_KIND:
         output = wrap(output, artifact=args.artifact_id)
+    elif page.kind == FILE_KIND:
+        output = wrap(output, tag="file_content", note=FILE_NOTE, artifact=args.artifact_id)
     return ToolResult(output=output, summary=f"{page.offset}-{end} of {page.size}")
 
 
@@ -48,4 +52,4 @@ READ_ARTIFACT = Tool(
     read_only=True,
 )
 
-__all__ = ["PAGE_CHARS", "READ_ARTIFACT", "UNTRUSTED_KIND", "ReadArtifactArgs"]
+__all__ = ["FILE_KIND", "PAGE_CHARS", "READ_ARTIFACT", "UNTRUSTED_KIND", "ReadArtifactArgs"]

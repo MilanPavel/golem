@@ -58,15 +58,29 @@ test("a text paste still goes to the draft", async () => {
   expect(fake.raw.uploadFile).not.toHaveBeenCalled();
 });
 
-test("dropping a picture on the composer adds it; a drop that is no picture is left alone", async () => {
+test("dropping a picture or a text file on the composer adds each as a chip and uploads it", async () => {
   const { fake } = setup();
-  fireEvent.drop(composer(), { dataTransfer: { files: [new File(["x"], "notes.txt", { type: "text/plain" })], types: ["Files"] } });
+  fireEvent.drop(composer(), { dataTransfer: { files: [new File(["hello"], "notes.txt", { type: "text/plain" })], types: ["Files"] } });
   await settle();
-  expect(fake.raw.uploadFile).not.toHaveBeenCalled();
+  expect(screen.getByRole("listitem", { name: "notes.txt" }).getAttribute("title")).toBe("notes.txt · 5 B");
+  expect(fake.raw.uploadFile).toHaveBeenCalledTimes(1);
+  expect(fake.raw.uploadFile.mock.calls[0]?.[0]).toEqual(new Uint8Array([104, 101, 108, 108, 111]));
   fireEvent.drop(composer(), { dataTransfer: { files: [picture("dropped.png")], types: ["Files"] } });
   await settle();
   expect(screen.getByText("dropped.png")).toBeTruthy();
-  expect(fake.raw.uploadFile).toHaveBeenCalledTimes(1);
+  expect(fake.raw.uploadFile).toHaveBeenCalledTimes(2);
+});
+
+test("a source file with no type is uploaded as it is, and sent with the message", async () => {
+  const { fake, user } = setup();
+  paste([new File(["fn main() {}"], "main.rs", { type: "" })]);
+  await settle();
+  expect(screen.getByText("main.rs")).toBeTruthy();
+  expect(screen.getByText("12 B")).toBeTruthy();
+  await user.click(box());
+  await user.keyboard("what does it do?{Enter}");
+  await settle();
+  expect(fake.raw.sendMessage).toHaveBeenCalledWith("a", "what does it do?", { files: ["file_main.rs"] });
 });
 
 test("the + button picks pictures from the file picker", async () => {

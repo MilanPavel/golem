@@ -6,7 +6,7 @@ import type { FileOutlookResult } from "../../store/page.ts";
 import { PageProvider } from "../../store/page-context.tsx";
 import { fakeClient, fakeFrame } from "../../store/test-support.ts";
 import { SessionDock } from "./session-dock.tsx";
-import { pictureNotice, type NoticeHandlers } from "./picture-notice.ts";
+import { fileNotice, pictureNotice, type NoticeHandlers } from "./picture-notice.ts";
 
 vi.mock("../../store/picture.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../store/picture.ts")>()),
@@ -167,4 +167,19 @@ test("the line for several pictures speaks of them in the plural", () => {
   const two: FileOutlookResult = { ...DESCRIBED, files: [...(DESCRIBED.files ?? []), { file_id: "f2", name: "b.jpg", form: "description", by: "ollama/gemma3:12b" }] };
   expect(pictureNotice(two, null, handlers)?.text).toBe("qwen3:8b can't see pictures. gemma3:12b will describe them first.");
   expect(pictureNotice(null, null, handlers)).toBeNull();
+});
+
+test("a text file that goes as a note says why, in the line and in the caption", () => {
+  const outlook: FileOutlookResult = {
+    model: "ollama/qwen3:8b",
+    sees: false,
+    files: [
+      { file_id: "t1", name: "big.log", form: "note", by: "pages" },
+      { file_id: "t2", name: "a.json", form: "note", by: "not-text" },
+      { file_id: "t3", name: "ok.py", form: "text" },
+    ],
+  };
+  expect(fileNotice(outlook, new Set())?.text).toBe("big.log is too long to send whole; the model will read it in pages. a.json could not be read as text; the model will only be told it was sent.");
+  expect(fileNotice({ ...outlook, files: [{ file_id: "t3", name: "ok.py", form: "text" }] }, new Set())).toBeNull();
+  expect(fileNotice(outlook, new Set(["t1", "t2"]))).toBeNull();
 });

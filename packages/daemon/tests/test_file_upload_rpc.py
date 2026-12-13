@@ -170,12 +170,15 @@ async def test_a_size_that_does_not_match_fails_the_commit(short_home: Path) -> 
         await stop_daemon(app, task)
 
 
-async def test_a_file_that_is_not_a_picture_is_refused_at_commit(short_home: Path) -> None:
+async def test_a_file_that_is_neither_a_picture_nor_text_is_refused_at_commit(
+    short_home: Path,
+) -> None:
     app, task, client = await _start(short_home)
     try:
-        begun = _ok(await client.call("file.begin", {"name": "a.txt", "size": 5}))
+        begun = _ok(await client.call("file.begin", {"name": "a.bin", "size": 5}))
         await client.call(
-            "file.chunk", {"upload_id": begun["upload_id"], "seq": 0, "data": b64(b"hello")}
+            "file.chunk",
+            {"upload_id": begun["upload_id"], "seq": 0, "data": b64(b"\x00\x01\x02\x03\x04")},
         )
         refused = await client.call("file.commit", {"upload_id": begun["upload_id"]})
         assert error_code(refused) == INVALID_PARAMS

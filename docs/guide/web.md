@@ -115,7 +115,15 @@ You can put a picture in a message. Paste one into the message box, drop one on 
 
 **A picture in your project folder.** The model can look at one too. When it reads a PNG, JPEG, GIF or WebP file with `read_file`, golem keeps a copy like any other picture (the same bytes read twice are kept once, and the same size limits apply) and the model gets the picture in the tool's result, in the shape its provider takes: inside the result for Anthropic, and for the others as the next message, since their tool results hold text only. A model that cannot see gets the description, the words or the note, as for your own pictures. A picture over the size limit comes back as a plain note, not an error. The file is found by its bytes, not its name, so a text file called `a.png` is read as text. The folder and approval rules of `read_file` do not change. The trace lists the picture with its form, and like your pictures it turns into words when it is old and the window is tight.
 
-Pictures work in the web UI for now. The terminal and the iPhone app take none yet.
+**Text and code files.** You can put a file in a message the same way: paste it, drop it, or choose it with `+`. Text (`.txt`, `.md`, `.json`, `.yaml`, `.csv`, a log, source code in any common language) goes up as it is; it is not shrunk or changed. golem reads a file as text when it is valid UTF-8, or UTF-16 or UTF-32 with a byte order mark, and has no NUL bytes in it. A file with no extension counts if it decodes. A file shows as a small tile with its name and size, in the row with the pictures, and as a line under your message in the chat. The same size rules apply as for pictures (`[files]` in the config), and the same bytes sent twice are kept once.
+
+- **Small file.** Every model reads text, so no reader or vision model is needed. The text goes into the message, after a line that says it is the content of a file you sent and is data, not instructions, and inside a `<file_content file="name">` frame. The limit is 8,000 tokens (counted as 4 characters a token, 32,000 characters). The caption under the file says `read as text`.
+- **Big file.** A file over that limit is not put in the message. The model gets a note with the name, the size, the number of lines, the first 20 lines and an id, and reads the rest in pages with the `read_artifact` tool, the same tool that reads a cut tool result. The caption says `the model got a note, not the text`.
+- **A file that is not text.** A file whose name says it is text (`data.json`) but that does not decode is kept all the same. The model is told `[A file was sent: data.json. It could not be read as text.]`, and the caption says the same, so you know. golem never blocks the send for this. A file that is neither a picture nor text, with a name that does not say text (a `.zip`), is not kept: its tile shows why.
+
+A summary or a helper sees only the name of a file, not its text. `file.outlook` answers `text` for a small file and `note` for a big one or one that does not decode.
+
+Pictures and text files work in the web UI for now. The terminal and the iPhone app take none yet.
 
 ## Code in your message
 

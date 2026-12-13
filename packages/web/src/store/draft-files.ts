@@ -1,6 +1,6 @@
 import type { PageClient } from "./page.ts";
 import type { DraftFile, Drafts } from "./drafts.ts";
-import { preparePicture, type Prepared } from "./picture.ts";
+import { isPicture, preparePicture, type Prepared } from "./picture.ts";
 
 /** The most files one message takes. */
 export const MAX_FILES = 10;
@@ -60,12 +60,27 @@ export function createDraftFiles(client: Pick<PageClient, "uploadFile">, drafts:
   async function start(key: string, file: File): Promise<void> {
     counter += 1;
     const id = `f${counter}`;
-    const chip: DraftFile = { id, name: file.name === "" ? "image" : file.name, size: file.size, dimensions: null, status: "uploading", sent: 0, total: file.size, fileId: null, reason: null, preview: null };
+    const chip: DraftFile = { id, name: file.name === "" ? (isPicture(file) ? "image" : "file") : file.name, size: file.size, dimensions: null, status: "uploading", sent: 0, total: file.size, fileId: null, reason: null, preview: null };
     if (files(key).length >= MAX_FILES) {
-      drafts.setFiles(key, [...files(key), { ...chip, status: "failed", reason: `at most ${MAX_FILES} pictures in one message` }]);
+      drafts.setFiles(key, [...files(key), { ...chip, status: "failed", reason: `at most ${MAX_FILES} files in one message` }]);
       return;
     }
     drafts.setFiles(key, [...files(key), chip]);
+    if (!isPicture(file)) {
+      // A text or code file goes up as it is: the daemon reads it, or says why it cannot.
+      let data: Uint8Array;
+      try {
+        data = new Uint8Array(await file.arrayBuffer());
+      } catch (error) {
+        fail(key, id, error);
+        return;
+      }
+      if (!files(key).some((item) => item.id === id)) return;
+      bytes.set(id, { name: chip.name, data });
+      change(key, id, { size: data.length, total: data.length });
+      await upload(key, id);
+      return;
+    }
     let ready: Prepared;
     try {
       ready = await prepare(file);

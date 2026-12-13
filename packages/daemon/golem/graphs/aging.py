@@ -47,6 +47,7 @@ from golem.graphs.pictures import (
     refs_of,
     text_form,
 )
+from golem.graphs.texts import sent_chars
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +82,11 @@ def estimate_with_pictures(
         chars += len(message_text(message))
         if isinstance(message, AIMessage) and message.tool_calls:
             chars += len(json.dumps(message.tool_calls, ensure_ascii=False, default=str))
-        pictures += sum(picture_tokens(kind, r.width, r.height) for r in refs_of(message))
+        for ref in refs_of(message):
+            if ref.picture:
+                pictures += picture_tokens(kind, ref.width, ref.height)
+            else:
+                chars += sent_chars(ref.size)
     return ratios.estimate(model, chars, len(history)) + pictures
 
 
@@ -113,7 +118,7 @@ async def age_pictures(
             continue
         gone: list[tuple[FileRef, str, Input]] = []
         for ref in refs_of(message):
-            if ref.id in keep:
+            if not ref.picture or ref.id in keep:
                 continue
             if used - saved < limit:
                 break

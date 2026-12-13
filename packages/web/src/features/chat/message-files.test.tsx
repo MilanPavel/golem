@@ -314,3 +314,20 @@ test("when golem cannot be asked, the button says so and stays", async () => {
   await screen.findByText("could not ask golem, try again");
   expect(screen.getByRole("button", { name: "Look again" })).toBeTruthy();
 });
+
+test("a text file says why it went as a note", () => {
+  const files = [
+    { id: "t1", name: "big.log", mime: "text/plain", size: 480_000 },
+    { id: "t2", name: "a.json", mime: "application/json", size: 20 },
+    { id: "t3", name: "gone.py", mime: "text/plain", size: 20 },
+  ];
+  const forms = {
+    t1: { form: "note" as const, by: "pages", model: null },
+    t2: { form: "note" as const, by: "not-text", model: null },
+    t3: { form: "note" as const, by: "gone", model: null },
+  };
+  render(<MessageFiles files={files} forms={forms} />);
+  expect(screen.getByText("too long to send whole; the model reads it in pages")).toBeTruthy();
+  expect(screen.getByText("could not be read as text")).toBeTruthy();
+  expect(screen.getByText("no longer available")).toBeTruthy();
+});
