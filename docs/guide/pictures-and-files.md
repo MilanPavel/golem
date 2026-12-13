@@ -15,11 +15,12 @@ You can give golem a picture or a file the way you give it a question. This page
 | A text file, or code | The text, if it is small. A big one comes as a note and the model reads it in pages. |
 | A table (`.csv`, `.tsv`) | The column names and the first 20 rows. The model reads the rest in pages. |
 | A large paste | The same as a text file named `pasted.txt`. |
+| A sound file (a voice note) | A transcript, when whisper.cpp is set up on your Mac. Without it, a note that says so. See [Sound files](./web.md#pictures). |
 | Any other file | Not taken. The tile or the line says why. |
 
 golem tells a picture from a file by its first bytes, not by its name, so a text file called `a.png` is read as text. The same bytes sent twice are kept once.
 
-Not yet: PDF files, sound, and dictation in the web UI and the desktop app.
+Not yet: PDF files. You can also speak a message in the Mac app: see [Dictation](./web.md#dictation).
 
 ## Where you give it
 
@@ -28,7 +29,7 @@ Not yet: PDF files, sound, and dictation in the web UI and the desktop app.
 | Web UI | Paste, drop, or `+` then **Add pictures or files** (`⌘U`). See [Pictures in the web UI](./web.md#pictures). |
 | Terminal | A token such as `[shot.png]`, a pasted path, `@path`, or a picture from the clipboard. See [Pictures and files in the terminal](./first-chat.md#pictures-and-files-in-the-terminal). |
 | Desktop app | Drop a file from Finder on the window. See [Drop a file on the desktop app](./web.md#pictures). |
-| iPhone | The transcript shows the pictures and files of a message. See [Pictures on the phone](./relay.md#pictures-on-the-phone). |
+| iPhone | `+` in the message box: take a photo, pick from the photo library, or choose a file. See [Pictures and files from the iPhone](./relay.md#pictures-and-files-from-the-iphone). The transcript shows them too: [Pictures on the phone](./relay.md#pictures-on-the-phone). |
 | Routine | `files = [...]`, up to 20 paths. See [Routines](./routines.md). |
 | Your app | `image_url` parts in the chat API, and `pictures` when you start a workflow run. See [the Serve API](../api/serve.md#pictures). |
 
