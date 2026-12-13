@@ -107,6 +107,8 @@ public struct ChatMessage: Identifiable {
     public var tools: [ToolBlock]?
     /// Set on a user message that ran a skill. `text` is then the filled-in body.
     public var skill: MessageSkill?
+    /// The pictures and files the message holds, in order. Nil when it holds none.
+    public var files: [ChatFile]?
 }
 
 public struct ChatState {
@@ -318,7 +320,8 @@ extension ChatState {
         var next = ChatMessage(
             id: data.messageID, role: role, text: data.text, streaming: false,
             interrupted: data.interrupted == true, at: event.ts, runId: runId, durationMs: duration,
-            skill: data.skill.map { MessageSkill(name: $0.name, args: $0.args) }
+            skill: data.skill.map { MessageSkill(name: $0.name, args: $0.args) },
+            files: data.files.flatMap { $0.isEmpty ? nil : $0.map(ChatFile.init) }
         )
         guard let index else {
             applyThinking(&next, data.thinking, data.thinkingMS)

@@ -27,12 +27,15 @@ protocol MacLink: AnyObject {
     var pendingAnswers: PendingAnswers { get }
     /// The phone's copy of the chats it opened. Nil when it could not be made.
     var eventStore: EventStore? { get }
+    /// Pictures and files of messages, fetched on demand. Nil for a link that holds none.
+    var pictures: PictureService? { get }
     /// Called before the phone's copy is read at launch. A debug link seeds it here; the real one does nothing.
     func prepareStore() async
 }
 
 extension MacLink {
     func prepareStore() async {}
+    var pictures: PictureService? { nil }
 }
 
 /// What the Mac tells about itself.
@@ -48,6 +51,8 @@ final class ConnectionLink: MacLink {
     private let connection: Connection
     let pendingAnswers = PendingAnswers()
     let eventStore: EventStore?
+    /// Tiles are kept in the Caches folder, which the system may clear; the Mac still has the pictures.
+    let pictures: PictureService?
 
     var approvals: any ApprovalChannel { ConnectionApprovalChannel(connection: connection, pending: pendingAnswers) }
     var sessionChannel: any SessionChannel { ConnectionSessionChannel(connection: connection) }
@@ -71,6 +76,9 @@ final class ConnectionLink: MacLink {
         connection = Connection(config: mac.connectionConfig(), key: key)
         let store = try? EventStore(url: EventStore.url(for: mac))
         eventStore = store
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("golem-pictures", isDirectory: true)
+        pictures = PictureService(source: ConnectionFileSource(connection: connection), folder: folder)
         let connection = connection
         let pending = pendingAnswers
         Task {
@@ -239,6 +247,8 @@ final class AppModel {
     private var pairingTask: Task<Void, Never>?
     private var pairingLink: PairLink?
     private var link: (any MacLink)?
+    /// Where the pictures of a chat come from, while the Mac is paired.
+    var pictures: PictureService? { link?.pictures }
     /// The Mac's session calls, shared so the bar and a chat can follow one session together.
     private var sharedChannel: SharedSessionChannel?
     /// Messages typed while the Mac could not be reached; they go out when it is back.
