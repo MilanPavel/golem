@@ -174,6 +174,7 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "Hacking on golem", link: "/contributing/hacking" },
       { text: "Checking skill triggering", link: "/contributing/skills-checks" },
       { text: "Checking pictures by hand", link: "/contributing/pictures-by-hand" },
+      { text: "Looking at a page by hand", link: "/contributing/look-at-the-page" },
       { text: "Contributing", link: "/contributing/" },
       { text: "The monorepo", link: "/monorepo" },
       {
