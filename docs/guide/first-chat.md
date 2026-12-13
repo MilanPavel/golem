@@ -100,6 +100,18 @@ The [web UI](./web.md) will show the same question as a card. It is the next ste
 
 The line under the question says which rule asked. A command goes through the same question before it runs, and it runs in a sandbox: only inside the folder, and with no network unless you allow it. [Tools and permissions](./permissions.md) explains the rules, and how to stop golem asking for the calls you trust.
 
+## Pictures and files in the terminal
+
+The terminal takes a picture or a file as one token in your message, such as `[shot.png]`. Backspace right after it removes the whole token.
+
+- **Drop or paste a picture path.** Drag a picture onto the terminal, or paste its path. Quoted paths, paths with `\ ` before the spaces, `~/` and `file://` all work, and several pictures at once make several tokens. The path of any other file, such as `src/foo.py`, stays text in your message, so the model gets the path and can edit the file. A paste that is not the path of a file that exists stays text too.
+- **Type `@path`.** `@/Users/me/foo.py`, `@~/notes.txt`, `@./shot.png` and `@../foo.py` name a file of any kind. A plain `@name` is still a data source. The file is taken when you press Enter, and the message keeps the full path in place of the `@path`, so the model sees the file and knows where it is.
+- **Paste a picture from the clipboard (Mac).** When the clipboard holds a picture and no text, a paste in a terminal that sends an empty paste for it (iTerm, kitty, Ghostty) adds it as `[picture.png]`.
+
+Golem hands the path to the daemon, which reads the file itself; nothing is copied through the socket. This works only on the machine that runs the daemon. On a Mac, a picture the daemon refuses for its size or pixels is made smaller with `sips` and tried once more.
+
+A line under the box says what the message holds, such as `1 picture, 2 files`. A file golem could not take is named with the reason (`big.mov was not taken: the file is 90 MB, over the limit (max_file_mb)`), and the rest still go when you press Enter. In the chat, your message shows one row for each file: a mark, the name and the size. The terminal does not draw the picture itself.
+
 ## Stop, leave, and come back
 
 - **Ctrl-C** stops the answer. Pressed twice, it quits.

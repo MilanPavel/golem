@@ -42,6 +42,7 @@ import {
   type PlanStepView,
   type ToolBlock,
 } from "@golem/view";
+import { fileRow } from "./files.ts";
 import { hasTable, resultLines, type DataPage } from "./data-table.ts";
 import { batchLines } from "./helper-tree.ts";
 import { formatMessageTime } from "./transcript.ts";
@@ -188,6 +189,12 @@ export function layoutMessages(
     }
     for (const spans of options?.thinking === false ? [] : thinkingLines(message, width, options?.toolOutput === true)) {
       lines.push(wrappedLine(role, spans));
+    }
+    // The names of the pictures and files the message came with: kind mark, name, size.
+    for (const file of message.files ?? []) {
+      for (const spans of wrapSpans([{ text: fileRow(file), dim: true }], width)) {
+        lines.push(paint(wrappedLine(role, spans), width));
+      }
     }
     for (const spans of body) {
       lines.push(paint(wrappedLine(role, spans), width));

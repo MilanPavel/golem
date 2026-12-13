@@ -723,6 +723,12 @@ export interface GolemClient {
    * the bytes sent so far and the total after each chunk. A failure aborts the upload.
    */
   uploadFile(bytes: Uint8Array, name: string, onProgress?: (sent: number, total: number) => void): Promise<FileInfo>;
+  /**
+   * Keep the file at `path` of this Mac (`file.add_path`): the daemon reads it itself, no bytes
+   * go through the socket. Only for a client on the daemon's machine. Name the returned `id` in
+   * `sendMessage`'s `files`.
+   */
+  addFilePath(path: string, sessionId?: string): Promise<FileInfo>;
   /** The bytes of a kept file, read in chunks (`file.fetch`). */
   fetchFile(fileId: string): Promise<Uint8Array>;
   /**
@@ -2526,6 +2532,14 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         await call("file.abort", { upload_id: begun.upload_id }).catch(() => undefined);
         throw error;
       }
+    },
+    async addFilePath(path: string, sessionId?: string): Promise<FileInfo> {
+      await ready;
+      const result = await call("file.add_path", { path, ...(sessionId === undefined ? {} : { session_id: sessionId }) });
+      if (!isFileCommitResult(result)) {
+        throw new Error("invalid file.add_path result");
+      }
+      return result.file;
     },
     async fetchFile(fileId: string): Promise<Uint8Array> {
       await ready;

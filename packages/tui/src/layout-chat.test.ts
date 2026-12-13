@@ -592,3 +592,16 @@ test("a question answered in the terminal reads so, dim, and never denied", () =
   assert.doesNotMatch(shown, /denied/i);
   assert.equal(spans.find((span) => span.text.includes("Answered in the terminal"))?.dim, true);
 });
+
+test("a user message with files shows each file's mark, name and size under its head", () => {
+  const sent: ChatMessage = {
+    ...message("u", "user", "why does this overlap?"),
+    files: [
+      { id: "f_1", name: "shot.png", mime: "image/png", size: 312_000 },
+      { id: "f_2", name: "notes.txt", mime: "text/plain", size: 900 },
+    ],
+  };
+  const lines = layoutMessages([sent], 60).map((line) => line.spans.map((span) => span.text).join(""));
+  assert.ok(lines.some((line) => line.startsWith("[IMG] shot.png · 312 KB")));
+  assert.ok(lines.some((line) => line.startsWith("[TXT] notes.txt · 900 B")));
+});

@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -280,6 +280,22 @@ import {
 } from "./setup-frame-tools.ts";
 import { SetupFrame } from "./setup-frame.tsx";
 import { draftAt, edit, editDraft, editFile, insertText, type Draft } from "./edit.ts";
+import {
+  addEntry,
+  clipboardPicture,
+  replaceMentions,
+  deleteFileToken,
+  filesHint,
+  liveEntries,
+  mentionedPaths,
+  noFiles,
+  pastedPaths,
+  updateEntry,
+  uploadPath,
+  withoutTokens,
+  type DraftFiles,
+  type FileEntry,
+} from "./files.ts";
 import { collapsePaste, deleteToken, expandPastes, noPastes, type Pastes } from "./paste.ts";
 import {
   browseHistory,
@@ -1008,6 +1024,11 @@ export function App({
   argsEditRef.current = argsEdit;
   // Long pastes behind the tokens in the draft. Sending swaps them back.
   const pastesRef = useRef<Pastes>(noPastes);
+  // Pictures and files behind the tokens in the draft, and the uploads that are still going.
+  const [draftFiles, setDraftFiles] = useState<DraftFiles>(noFiles);
+  const filesRef = useRef<DraftFiles>(noFiles);
+  filesRef.current = draftFiles;
+  const uploadsRef = useRef<Map<string, Promise<void>>>(new Map());
   // The column Up and Down aim for, while the draft is the one they left. Any edit makes a new draft.
   const rowGoal = useRef<{ draft: Draft; goal: number | null } | null>(null);
   chatRef.current = chat;
@@ -1166,12 +1187,13 @@ export function App({
   const reviewEditRef = useRef(reviewEdit);
   reviewEditRef.current = reviewEdit;
 
+  const filesLine = filesHint(liveEntries(draft.text, draftFiles));
   const unreadNotice = chat.unreadCall ? unreadCallNotice("tui") : null;
   const planNotice = planOffered() && panel === null ? PLAN_KEYS : null;
   const runsSignalNow = runsSignal(runList.runs, shownSession.current, dismissedRuns);
   const banner = asking
     ? RETRY_QUESTION
-    : (keychainNotice(keychainWaiting) ?? chat.error ?? serviceText ?? warming ?? chat.notice ?? unreadNotice ?? planNotice ?? setupLine ?? runsSignalNow.banner?.text ?? welcomeLine);
+    : (keychainNotice(keychainWaiting) ?? chat.error ?? serviceText ?? warming ?? chat.notice ?? filesLine ?? unreadNotice ?? planNotice ?? setupLine ?? runsSignalNow.banner?.text ?? welcomeLine);
   const runsBannerShown = runsSignalNow.banner !== null && banner === runsSignalNow.banner.text;
   /** The key of the run whose banner Esc dismisses, while that banner is what shows. */
   const runsBannerRef = useRef<string | null>(null);
@@ -2703,6 +2725,7 @@ export function App({
   }
 
   function submit(): void {
+    const original = draftRef.current.text;
     const outcome = applyComposer(
       debugRef.current,
       expandPastes(draftRef.current.text, pastesRef.current),
@@ -3246,6 +3269,18 @@ export function App({
     if (outcome.kind === "send") {
       // The notes go out ahead of the message, and are dropped once the send worked.
       const taken = notesOf(sessionRef.current);
+      // Pictures and files in the draft: the tokens and `@path` words leave the text, the files go by id.
+      const mentions = mentionedPaths(original, sessionCwdRef.current ?? process.cwd(), { isFile: isRegularFile });
+      const mentioned = mentions.length === 0 ? [] : addFiles(mentions.map((mention) => mention.path), false);
+      const entries = [
+        ...liveEntries(original, filesRef.current),
+        ...mentioned.flatMap((token) => filesRef.current.get(token) ?? []),
+      ];
+      if (entries.length > 0) {
+        const typed = withoutTokens(replaceMentions(original, mentions), filesRef.current);
+        sendText(typed, undefined, undefined, { entries, original });
+        return;
+      }
       sendText(outcome.text, undefined, taken.notes.length === 0 ? undefined : takeNotes(taken, outcome.text));
       return;
     }
@@ -3256,7 +3291,12 @@ export function App({
    * Send `text` to this session. On an error it goes back into the composer.
    * With `skill`, the daemon runs that skill once, and `text` is the line as typed.
    */
-  function sendText(text: string, skill?: SkillCall, withReview?: { text: string; ids: readonly string[] }): void {
+  function sendText(
+    text: string,
+    skill?: SkillCall,
+    withReview?: { text: string; ids: readonly string[] },
+    withFiles?: { entries: readonly FileEntry[]; original: string },
+  ): void {
     const currentSession = sessionRef.current;
     if (currentSession === null || busyRef.current || connectionRef.current.status !== "connected") {
       setDraft(draftAt(text));
@@ -3266,15 +3306,45 @@ export function App({
     setWelcomeModel(null);
     setChat((current) => ({ ...current, notice: null }));
     const options = skill === undefined ? { cwd: process.cwd() } : { cwd: process.cwd(), skill };
-    void client.sendMessage(currentSession, withReview?.text ?? text, options).then(
-      () => {
+    const run = async (): Promise<boolean> => {
+      if (withFiles === undefined) {
+        await client.sendMessage(currentSession, withReview?.text ?? text, options);
+        return true;
+      }
+      // The files go in first, by id. A refused one is named and left out; the rest still go.
+      await Promise.all(withFiles.entries.map((entry) => uploadsRef.current.get(entry.token)));
+      const now = withFiles.entries.map((entry) => filesRef.current.get(entry.token) ?? entry);
+      const ids = now.flatMap((entry) => (entry.status === "ready" && entry.file !== undefined ? [entry.file.id] : []));
+      const refused = now.filter((entry) => entry.status !== "ready");
+      if (ids.length === 0 && text === "") {
+        setDraft(draftAt(withFiles.original));
+        setChat((current) => ({ ...current, notice: filesHint(now) ?? "no file could be added" }));
+        return false;
+      }
+      await client.sendMessage(currentSession, text, ids.length === 0 ? options : { ...options, files: ids });
+      const kept = new Map(filesRef.current);
+      for (const entry of now) {
+        kept.delete(entry.token);
+      }
+      filesRef.current = kept;
+      setDraftFiles(kept);
+      if (refused.length > 0) {
+        setChat((current) => ({ ...current, notice: filesHint(refused) }));
+      }
+      return true;
+    };
+    void run().then(
+      (sent) => {
+        if (!sent) {
+          return;
+        }
         sentHistory.current.remember(text);
         if (withReview !== undefined) {
           putNotes(currentSession, dropNotes(notesOf(currentSession), withReview.ids));
         }
       },
       (error: unknown) => {
-        setDraft(draftAt(text));
+        setDraft(draftAt(withFiles?.original ?? text));
         if (error instanceof RpcError && error.code === SESSION_NOT_FOUND) {
           setChat((current) => ({ ...current, notice: "session was not found; started a new one" }));
           session.startNew();
@@ -6250,7 +6320,9 @@ export function App({
         return;
       case "edit":
         setDraft(
-          (effect.op === "backspace" ? deleteToken(draftRef.current, pastesRef.current) : null) ??
+          (effect.op === "backspace"
+            ? (deleteToken(draftRef.current, pastesRef.current) ?? deleteFileToken(draftRef.current, filesRef.current))
+            : null) ??
             edit(draftRef.current, effect.op),
         );
         return;
@@ -6868,10 +6940,67 @@ export function App({
       setDraft(insertText(draftRef.current, text));
       return;
     }
+    if (text.trim() === "") {
+      void pasteClipboardPicture();
+      return;
+    }
+    const paths = pastedPaths(text, { isFile: isRegularFile });
+    if (paths !== null) {
+      addFiles(paths);
+      return;
+    }
     const pasted = collapsePaste(pastesRef.current, text);
     pastesRef.current = pasted.pastes;
     setDraft(insertText(draftRef.current, pasted.insert));
   });
+
+  /** One token in the draft for each path, and the upload that starts at once. Returns the tokens. */
+  function addFiles(paths: readonly string[], insert = true): string[] {
+    const tokens: string[] = [];
+    for (const path of paths) {
+      const added = addEntry(filesRef.current, path);
+      filesRef.current = added.files;
+      setDraftFiles(added.files);
+      tokens.push(added.entry.token);
+      startUpload(added.entry);
+    }
+    if (insert) {
+      const before = draftRef.current;
+      const lead = before.cursor > 0 && !/\s$/.test(before.text.slice(0, before.cursor)) ? " " : "";
+      setDraft(insertText(before, `${lead}${tokens.join(" ")} `));
+    }
+    return tokens;
+  }
+
+  function startUpload(entry: FileEntry, cleanup?: () => Promise<void>): void {
+    const sessionId = sessionRef.current ?? undefined;
+    const job = uploadPath(client, entry.path, sessionId).then(
+      (result) => {
+        const change: Partial<FileEntry> = result.ok ? { status: "ready", file: result.file } : { status: "refused", reason: result.reason };
+        filesRef.current = updateEntry(filesRef.current, entry.token, change);
+        setDraftFiles(filesRef.current);
+      },
+      () => undefined,
+    ).then(async () => {
+      await cleanup?.();
+    });
+    uploadsRef.current.set(entry.token, job);
+  }
+
+  /** An empty paste: terminals send one when the clipboard holds a picture and no text. */
+  async function pasteClipboardPicture(): Promise<void> {
+    const picture = await clipboardPicture();
+    if (picture === null) {
+      return;
+    }
+    const added = addEntry(filesRef.current, picture.path);
+    filesRef.current = added.files;
+    setDraftFiles(added.files);
+    startUpload(added.entry, () => rm(picture.dir, { recursive: true, force: true }));
+    const before = draftRef.current;
+    const lead = before.cursor > 0 && !/\s$/.test(before.text.slice(0, before.cursor)) ? " " : "";
+    setDraft(insertText(before, `${lead}${added.entry.token} `));
+  }
 
   function currentModelRef(): string | null {
     const name = sessionModelRef.current?.profile ?? null;
@@ -7322,6 +7451,15 @@ export function App({
 }
 
 /** The banner's row: the banner on the left, a hint on the right. */
+/** True when `path` is a regular file; a path that cannot be read is not one. */
+function isRegularFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function BannerLine({ row, color }: { row: BannerRow; color: string }) {
   return (
     <Text wrap="truncate-end">
