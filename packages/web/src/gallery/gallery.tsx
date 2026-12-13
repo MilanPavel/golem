@@ -116,6 +116,7 @@ import { SAMPLE_FILE_CUT, SAMPLE_FILE_READ, SAMPLE_RUN_CANCELLED, SAMPLE_RUN_DON
 import { DataGallery } from "./gallery-data.tsx";
 import { RunsPageGallery } from "./gallery-runs-page.tsx";
 import { PicturesGallery } from "./gallery-pictures.tsx";
+import { PastedGallery } from "./gallery-pasted.tsx";
 import { DataIconsGallery } from "./gallery-data-icons.tsx";
 import { DataQueriesGallery } from "./gallery-data-queries.tsx";
 import { DataResultGallery } from "./gallery-data-result.tsx";
@@ -2835,6 +2836,10 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
 
       <Only id="pictures">
         <PicturesGallery theme={theme} />
+      </Only>
+
+      <Only id="pasted-text">
+        <PastedGallery theme={theme} />
       </Only>
 
       <Only id="runs">

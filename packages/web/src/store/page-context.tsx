@@ -234,6 +234,7 @@ export type DraftFiles = {
   add: (files: readonly File[]) => void;
   /** Files at paths on this machine, kept by the daemon without an upload (the desktop app's drop). */
   addPaths: (paths: readonly string[]) => void;
+  addPasted: (text: string, language?: string) => void;
   retry: (id: string) => void;
   remove: (id: string) => void;
   setAside: (ids: readonly string[]) => void;
@@ -250,6 +251,7 @@ export function useDraftFiles(key: string): DraftFiles {
       files,
       add: (picked) => draftFiles.add(key, picked),
       addPaths: (picked) => draftFiles.addPaths(key, picked),
+      addPasted: (text, language) => draftFiles.addPasted(key, text, language),
       retry: (id) => draftFiles.retry(key, id),
       remove: (id) => draftFiles.remove(key, id),
       setAside: (ids) => draftFiles.setAside(key, ids),

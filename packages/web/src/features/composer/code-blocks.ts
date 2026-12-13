@@ -332,6 +332,19 @@ export function codeFromClipboard(data: Pick<DataTransfer, "getData">): { code: 
   return code.replace(/\s+/g, "") === plain.replace(/\s+/g, "") ? { code: plain, language: found.language } : null;
 }
 
+/** A code block put into a text where the range `from`..`to` is, as a paste from a code editor does it. The caret ends after the block. */
+export function insertCodeBlock(text: string, from: number, to: number, code: string, language: string): { text: string; caret: number } {
+  const fence = fenceFor(code);
+  const lineStart = from === 0 ? 0 : text.lastIndexOf("\n", from - 1) + 1;
+  const next = text.indexOf("\n", to);
+  const lineEnd = next < 0 ? text.length : next;
+  const lead = from > lineStart ? "\n" : "";
+  const block = `${lead}${fence}${language}\n${code}\n${fence}`;
+  const trail = to < lineEnd || to === text.length ? "\n" : "";
+  const insert = block + trail;
+  return { text: text.slice(0, from) + insert + text.slice(to), caret: from + insert.length + (trail === "" ? 1 : 0) };
+}
+
 function paste(event: ClipboardEvent, view: EditorView): boolean {
   if (event.clipboardData === null || view.state.readOnly) return false;
   const { state } = view;

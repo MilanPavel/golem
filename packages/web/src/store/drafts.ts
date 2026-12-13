@@ -18,6 +18,12 @@ export type DraftFile = {
   isFile?: boolean;
   /** Lines of a small text file, when they were counted. */
   lines?: number | null;
+  /** True for a large paste kept as a text file: it gets a tile of its own with the mark PASTED. */
+  pasted?: boolean;
+  /** The text of a text file, kept in memory for the preview, the dialog and the pencil. */
+  text?: string;
+  /** The language of a paste from a code editor ("" when it did not say); absent for plain text. The pencil puts such a paste back as a fenced block. */
+  fence?: string;
   /** Why the upload failed. */
   reason: string | null;
   /** An object URL of the picture, for the small preview. */

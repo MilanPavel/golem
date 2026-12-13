@@ -372,3 +372,11 @@ export const AlertIcon = (props: IconProps) => (
     <path d="M8 5v3.5M8 10.9v.1" />
   </Icon>
 );
+
+/** A pencil: edit something as text. */
+export const PencilIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M10.5 2.5l3 3L5.5 13.5l-3.5.5.5-3.5z" />
+    <path d="M9 4l3 3" />
+  </Icon>
+);

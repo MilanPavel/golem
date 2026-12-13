@@ -1,7 +1,9 @@
 import { bytesText, fileCaption, type ChatMessage } from "@golem/view";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePageActionsOrNull } from "../../store/page-context.tsx";
-import { FileMark, MiddleName, fileKind } from "../../ui/file-kind.tsx";
+import { FileMark, MiddleName, fileKind, isPastedName } from "../../ui/file-kind.tsx";
+import { PastedFace } from "../../ui/pasted-tile.tsx";
+import { TextDialog, type TextState } from "../../ui/text-dialog.tsx";
 import { AddFileAsSource, isTableFile } from "../data/add-file-as-source.tsx";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../../ui/dialog.tsx";
 import { isDrawable, pictures, type PictureHold, type PictureState } from "./picture-cache.ts";
@@ -78,11 +80,73 @@ export function MessageFiles({ files, forms }: { files: readonly MessageFile[]; 
         const action = aged && !asked && form !== undefined ? <LookButton fileId={file.id} form={form} look={look} /> : null;
         return (
           <li key={file.id} className="max-w-full">
-            {isDrawable(file.mime) ? <Picture file={file} fetchFile={fetchFile} caption={caption} action={action} /> : <FileRow file={file} caption={caption} action={action} />}
+            {isDrawable(file.mime) ? (
+              <Picture file={file} fetchFile={fetchFile} caption={caption} action={action} />
+            ) : (
+              <TextOrFile file={file} fetchFile={fetchFile} caption={caption} action={action} readable={isReadableText(file, form)} />
+            )}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** A sent file whose text a dialog can show: text by its type, and the daemon did not say it is gone or not text. */
+function isReadableText(file: MessageFile, form: MessageFileForm | undefined): boolean {
+  if (form?.form === "note" && (form.by === "gone" || form.by === "not-text")) return false;
+  return file.mime.startsWith("text/") || /json|yaml|toml|xml|javascript/.test(file.mime);
+}
+
+/** The text of a sent file, fetched when the dialog opens. A failure is said calmly, and nothing is fetched until then. */
+function FileTextDialog({ file, title, fetchFile, onClose }: { file: MessageFile; title: string; fetchFile: Fetch; onClose: () => void }) {
+  const [state, setState] = useState<TextState>({ kind: "loading" });
+  useEffect(() => {
+    let current = true;
+    fetchFile(file.id).then(
+      (bytes) => {
+        if (current) setState({ kind: "ready", text: new TextDecoder("utf-8").decode(bytes) });
+      },
+      () => {
+        if (current) setState({ kind: "failed" });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [file.id, fetchFile]);
+  return <TextDialog title={title} bytes={file.size} state={state} onClose={onClose} />;
+}
+
+/** A sent file that is not a picture: a pasted text is a small tile, any other file a card. A readable text opens in a dialog on a click. */
+function TextOrFile({ file, fetchFile, caption, action, readable }: { file: MessageFile; fetchFile: Fetch | null; caption: string | null; action: ReactNode; readable: boolean }) {
+  const [open, setOpen] = useState(false);
+  const opens = readable && fetchFile !== null;
+  const pasted = readable && isPastedName(file.name);
+  const dialog = open && fetchFile !== null ? <FileTextDialog file={file} title={pasted ? "Pasted text" : file.name} fetchFile={fetchFile} onClose={() => setOpen(false)} /> : null;
+  if (pasted) {
+    return (
+      <div className="flex max-w-full flex-col items-end gap-1">
+        <PastedFace preview={null} name={file.name} detail={bytesText(file.size)}>
+          {opens ? (
+            <button
+              type="button"
+              aria-label={`Open ${file.name}, pasted text, ${bytesText(file.size)}`}
+              onClick={() => setOpen(true)}
+              className="absolute inset-0 rounded-xl outline-offset-2 outline-clay focus-visible:outline-2"
+            />
+          ) : null}
+        </PastedFace>
+        {caption === null ? null : <span className="text-meta text-muted">{caption}</span>}
+        {dialog}
+      </div>
+    );
+  }
+  return (
+    <>
+      <FileRow file={file} caption={caption} action={action} onOpen={opens ? () => setOpen(true) : undefined} />
+      {dialog}
+    </>
   );
 }
 
@@ -120,16 +184,17 @@ export function fileRowDetail(file: MessageFile): string {
 }
 
 /** A sent file that is not a picture: a compact card with its kind mark, name, kind and size, and what the model got of it. */
-function FileRow({ file, caption, action }: { file: MessageFile; caption: string | null; action: ReactNode }) {
+function FileRow({ file, caption, action, onOpen }: { file: MessageFile; caption: string | null; action: ReactNode; onOpen?: (() => void) | undefined }) {
   const detail = fileRowDetail(file);
   return (
-    <div role="group" aria-label={`${file.name}, ${detail}`} title={file.name} className="flex w-72 max-w-full items-center gap-3 rounded-xl border border-line-strong bg-surface px-3 py-2">
+    <div role="group" aria-label={`${file.name}, ${detail}`} title={file.name} className="relative flex w-72 max-w-full items-center gap-3 rounded-xl border border-line-strong bg-surface px-3 py-2">
+      {onOpen === undefined ? null : <button type="button" aria-label={`Open ${file.name}`} onClick={onOpen} className="absolute inset-0 rounded-xl outline-offset-2 outline-clay focus-visible:outline-2" />}
       <FileMark name={file.name} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <MiddleName name={file.name} className="text-sm text-ink" />
         <span className="truncate text-meta text-muted">{detail}</span>
         {caption === null && action === null && !isTableFile(file.name) ? null : (
-          <span className="flex flex-wrap items-baseline gap-x-1.5 text-meta text-muted">
+          <span className="relative flex flex-wrap items-baseline gap-x-1.5 text-meta text-muted">
             {caption === null ? null : <span>{caption}</span>}
             {action}
             <AddFileAsSource name={file.name} />

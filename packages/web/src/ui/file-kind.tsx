@@ -88,3 +88,8 @@ export function MiddleName({ name, className = "" }: { name: string; className?:
     </span>
   );
 }
+
+/** A text file the page named `pasted.txt`, `pasted-2.ts` and so on: the name is the only sign a large paste leaves, because the protocol says no more. */
+export function isPastedName(name: string): boolean {
+  return /^pasted(-\d+)?\.[a-z0-9]{1,8}$/i.test(name);
+}
