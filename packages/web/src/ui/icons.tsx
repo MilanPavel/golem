@@ -380,3 +380,10 @@ export const PencilIcon = (props: IconProps) => (
     <path d="M9 4l3 3" />
   </Icon>
 );
+/** A microphone: a capsule on a stand. */
+export const MicIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25" />
+    <path d="M3.5 7.75a4.5 4.5 0 009 0M8 12.25v2" />
+  </Icon>
+);

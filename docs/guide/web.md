@@ -146,6 +146,12 @@ In the chat, your message draws its code as code and nothing else. A block you f
 - **Inside a block.** `Enter` is a new line (it keeps the indent) and does not send; `⌘↵` (Ctrl+Enter) still sends. `Enter` on an empty last line leaves the block, and so does `↓` on the last code line. At the end of the message that adds a line below the block. `Backspace` at the start of an empty block removes the block.
 - **Drafts.** A draft with a block comes back as a block, because the box draws it from the text.
 
+## Dictation
+
+In the Golem desktop app on a Mac, a microphone button sits in the composer row, next to Send. Press it and speak; your words appear in the message box at the caret as you say them. Press it again to stop. A browser shows no microphone button.
+
+The listening is done by macOS, on your Mac: the sound is not sent to a server, by golem or by anyone else. The first time, macOS asks to let Golem use the microphone and Speech Recognition. If you said no, or your language has no speech model on this Mac, a line under the message box says what to turn on in System Settings, and the box stays as it was. You can keep typing while you dictate. Typing over the words you just dictated ends the listening and keeps the text.
+
 ## Settings › Chat
 
 Settings › Chat, in the General group, holds the defaults for every new chat. A chat that is already open keeps what it has, and the composer changes one chat. The first line is **Default model**: the model every new chat starts on, with `Change…`, which opens the model dialog. Picking another model in a chat changes only that chat; the default stays. The rest of the page reads as one chat turn, top to bottom, in one column with three numbered stages. A thin line joins the numbers, and a sample message from you sits between the first and second stage. On a narrow window the notes move under what they describe.

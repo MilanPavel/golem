@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Golem listens through the microphone only while you dictate a message. The sound stays on this Mac.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Golem turns your speech into text while you dictate a message. This happens on this Mac, and nothing is sent away.</string>
+</dict>
+</plist>

@@ -25,6 +25,7 @@ export const GALLERY_SECTIONS = [
   "data-table-view",
   "pictures",
   "pasted-text",
+  "dictation",
   "runs",
   "workflow-run",
   "rail",

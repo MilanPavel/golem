@@ -6,6 +6,7 @@ mod about;
 mod about_window;
 mod add_key;
 mod cli_link;
+mod dictation;
 mod file_drop;
 mod first_run;
 mod lifecycle;
@@ -279,6 +280,11 @@ pub(crate) fn show_window(app: &AppHandle) {
             // "Add key…" on the page: a native dialog, not the page, takes the key.
             if let Some(provider) = add_key::request(url) {
                 add_key::start(&nav, provider);
+                return false;
+            }
+            // The microphone button on the page: Apple's speech recognition on this Mac.
+            if let Some(action) = dictation::request(url) {
+                dictation::run(&nav, action);
                 return false;
             }
             let ours = is_ours(&nav, url);
