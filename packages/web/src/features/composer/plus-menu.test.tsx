@@ -9,8 +9,8 @@ import { SessionDock } from "./session-dock.tsx";
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 5)));
 const box = () => screen.getByRole("textbox", { name: "Message" });
-const plus = () => screen.getByRole("button", { name: "Add a picture", hidden: true });
-const rows = () => within(screen.getByRole("menu", { name: "Add a picture" }));
+const plus = () => screen.getByRole("button", { name: "Add to your message", hidden: true });
+const rows = () => within(screen.getByRole("menu", { name: "Add to your message" }));
 
 const SKILLS = {
   skills: ["review", "summarize", "commit-msg", "ship", "notes", "sixth"].map((name) => ({
@@ -157,7 +157,7 @@ test("an empty list shows one grey line and the link row", async () => {
   expect(sources.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Manage sources…"]);
 });
 
-test("Commands… writes / and opens the slash list", async () => {
+test("Commands… on an empty box writes / and opens the slash list", async () => {
   const { user } = setup();
   await user.click(plus());
   await user.click(rows().getByRole("menuitem", { name: /^Commands…/ }));
@@ -165,11 +165,36 @@ test("Commands… writes / and opens the slash list", async () => {
   expect(await screen.findByRole("listbox", { name: "Commands" })).toBeTruthy();
 });
 
+test("Commands… over a draft with text keeps the draft, and a command is written in front of it", async () => {
+  const { user } = setup();
+  await user.click(box());
+  await user.keyboard("hello");
+  await user.click(plus());
+  await user.click(rows().getByRole("menuitem", { name: /^Commands…/ }));
+  const list = await screen.findByRole("listbox", { name: "Commands" });
+  expect(box().textContent).toBe("hello");
+  expect(within(list).getAllByRole("option").length).toBeGreaterThan(0);
+  await user.keyboard("{Tab}");
+  await waitFor(() => expect(box().textContent).toMatch(/^\/\S+ hello$/));
+});
+
+test("Escape closes the command list and leaves the draft as it was", async () => {
+  const { user } = setup();
+  await user.click(box());
+  await user.keyboard("hello");
+  await user.click(plus());
+  await user.click(rows().getByRole("menuitem", { name: /^Commands…/ }));
+  await screen.findByRole("listbox", { name: "Commands" });
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("listbox", { name: "Commands" })).toBeNull());
+  expect(box().textContent).toBe("hello");
+});
+
 test("the arrows move, Home and End jump, Enter picks, and Escape gives the focus back to the box", async () => {
   const { user } = setup();
   plus().focus();
   await user.keyboard("{Enter}");
-  const menu = await screen.findByRole("menu", { name: "Add a picture" });
+  const menu = await screen.findByRole("menu", { name: "Add to your message" });
   await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
   const names = () => document.activeElement?.textContent ?? "";
   await user.keyboard("{ArrowDown}");
@@ -189,13 +214,13 @@ test("ArrowRight opens a submenu and ArrowLeft closes it", async () => {
   const { user } = setup();
   plus().focus();
   await user.keyboard("{Enter}");
-  await screen.findByRole("menu", { name: "Add a picture" });
+  await screen.findByRole("menu", { name: "Add to your message" });
   await user.keyboard("{ArrowDown}{ArrowRight}");
   const sub = await screen.findByRole("menu", { name: "Skills" });
   await waitFor(() => expect(sub.contains(document.activeElement)).toBe(true));
   await user.keyboard("{ArrowLeft}");
   await waitFor(() => expect(screen.queryByRole("menu", { name: "Skills" })).toBeNull());
-  expect(screen.getByRole("menu", { name: "Add a picture" })).toBeTruthy();
+  expect(screen.getByRole("menu", { name: "Add to your message" })).toBeTruthy();
 });
 
 test("a click outside closes the menu", async () => {

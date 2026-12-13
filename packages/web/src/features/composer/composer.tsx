@@ -143,6 +143,9 @@ export function Composer({
   const recalled = useRef<Recall | null>(null);
   const [browsing, setBrowsing] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  // The + menu's Commands… over a draft that has text: the list opens without the draft becoming a command.
+  const [keep, setKeep] = useState<string | null>(null);
+  const keeping = keep !== null && keep === text && text !== "";
   const [pick, setPick] = useState<{ draft: string; index: number }>({ draft: "", index: 0 });
   const listId = useId();
   const optionId = (index: number) => `${listId}-option-${index}`;
@@ -201,8 +204,11 @@ export function Composer({
     () =>
       busy || browsing || pending || disabled || dismissed === text
         ? []
-        : suggest(text, commands ?? [], mentions ?? []),
-    [commands, mentions, busy, browsing, pending, disabled, dismissed, text],
+        : keeping
+          ? // Picking a command writes `/name ` in front of the kept text, as the Skills row does.
+            suggest("/", commands ?? []).map((item) => ({ ...item, completion: item.completion + text, partial: true }))
+          : suggest(text, commands ?? [], mentions ?? []),
+    [commands, mentions, busy, browsing, pending, disabled, dismissed, text, keeping],
   );
   const open = items.length > 0;
   const selected = pick.draft === text ? Math.min(pick.index, items.length - 1) : 0;
@@ -228,7 +234,8 @@ export function Composer({
     if (result.submit) {
       void submit();
     } else if (result.draft !== text) {
-      caret.current = "end";
+      caret.current = keeping ? result.draft.length - text.length : "end";
+      setKeep(null);
       recalling(null);
       onEdit?.();
       onTextChange(result.draft);
@@ -428,6 +435,17 @@ export function Composer({
     field.current?.focus();
   }
 
+  /** Opens the command list. An empty draft gets `/`; a draft with text keeps it, and the list writes the command in front of it. */
+  function openCommands(): void {
+    setDismissed(null);
+    if (text === "") {
+      writeAtStart("/");
+    } else if (!text.startsWith("/")) {
+      setKeep(text);
+    }
+    field.current?.focus();
+  }
+
   /** Writes `@name ` where the caret is. */
   function insertMention(name: string): void {
     const { from, to } = field.current?.selection() ?? { from: text.length, to: text.length };
@@ -451,7 +469,7 @@ export function Composer({
         <SuggestionList
           id={listId}
           optionId={optionId}
-          label={text.startsWith("/") ? "Commands" : "Data sources"}
+          label={text.startsWith("/") || keeping ? "Commands" : "Data sources"}
           items={items}
           selected={selected}
           onPick={(index) => complete(index, "tab")}
@@ -538,7 +556,7 @@ export function Composer({
                   onPicker={() => picker.current?.click()}
                   onPickSkill={(name) => writeAtStart(`/skill run ${name} `)}
                   onPickSource={insertMention}
-                  onCommands={commands === undefined ? undefined : () => writeAtStart("/")}
+                  onCommands={commands === undefined ? undefined : openCommands}
                   onClosed={() => field.current?.focus()}
                 />
               </>

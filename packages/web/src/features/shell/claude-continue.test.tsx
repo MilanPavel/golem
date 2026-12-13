@@ -107,9 +107,9 @@ test("a golem send takes a picture and sends it with the text", async () => {
 test("the Claude Code side takes text only, so it has no picture button", async () => {
   const user = userEvent.setup();
   await open();
-  expect(screen.queryByRole("button", { name: "Add a picture" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add to your message" })).toBeNull();
   await user.click(via("golem"));
-  expect(screen.getByRole("button", { name: "Add a picture" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add to your message" })).toBeTruthy();
 });
 
 test("a refusal shows the daemon's message", async () => {

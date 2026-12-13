@@ -85,7 +85,7 @@ test("a source file with no type is uploaded as it is, and sent with the message
 
 test("the + button picks pictures from the file picker", async () => {
   const { fake, user } = setup();
-  expect(screen.getByRole("button", { name: "Add a picture" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add to your message" })).toBeTruthy();
   await user.upload(screen.getByLabelText("Choose pictures"), [picture("one.png"), picture("two.png")]);
   await settle();
   expect(screen.getByText("one.png")).toBeTruthy();
