@@ -49,6 +49,7 @@ from golem.graphs.pictures import picture_tokens
 from golem.graphs.recognizer import MODEL as RECOGNIZER_MODEL
 from golem.graphs.state import SCHEMA_VERSION, AgentState
 from golem.graphs.step_up import Consent, StepAsk, StepRequest, StepUp
+from golem.graphs.texts import GONE, INLINE_CHARS, NOT_TEXT, PAGES
 from golem.graphs.tools_node import CWD_KEY, HELPERS_ASK_SOURCE, ChildScope
 from golem.memory.privacy import ChatPrivacy
 from golem.memory.project import project_key
@@ -145,7 +146,7 @@ from golem.skills.pinned import PinMemory, SkillPinError, pinnable, pinned_folde
 from golem.skills.registry import SkillRegistry
 from golem.store.blobs import BlobStore
 from golem.store.devices import DeviceStore
-from golem.store.files import UnknownFileError
+from golem.store.files import FileError, UnknownFileError, decode_text
 from golem.store.records import RunRecord, RunRecords, SessionActivity, SessionRecords
 from golem.tools.delegate import HelperOutcome, HelperSpec, describe
 from golem.tools.registry import ToolError, ToolScope
@@ -486,8 +487,8 @@ def _schemas(text: str | None) -> list[dict[str, object]] | None:
 
 @dataclass(frozen=True, slots=True)
 class OutlookItem:
-    """What one file becomes in the next turn: ``picture``, ``description`` (by ``by``) or
-    ``note``."""
+    """What one file becomes in the next turn: ``picture``, ``description`` (by ``by``), ``text``
+    (the words of a picture, or a small text file) or ``note``."""
 
     file_id: str
     name: str
@@ -3448,7 +3449,8 @@ class SessionManager:
         items: list[OutlookItem] = []
         for f in fresh:
             if not f.mime.startswith("image/"):
-                items.append(OutlookItem(f.id, f.name, "note"))
+                form, why = await self._text_form(f)
+                items.append(OutlookItem(f.id, f.name, form, why))
             elif sees:
                 items.append(OutlookItem(f.id, f.name, "picture"))
             elif by is not None:
@@ -3461,6 +3463,21 @@ class SessionManager:
         return Outlook(
             profile, sees, by, vision, local_only, folder if local_only else None, tuple(items)
         )
+
+    async def _text_form(self, file: FileInfo) -> tuple[Literal["text", "note"], str | None]:
+        """``text`` for a text file the next turn puts in the message; else ``note`` and why
+        (``by``: read in pages, not text, or gone). Every model reads text."""
+        store = self._runtime.files
+        if store is None:
+            return "note", GONE
+        try:
+            data = await store.open(file.id)
+        except FileError:
+            return "note", GONE
+        text = decode_text(data)
+        if text is None:
+            return "note", NOT_TEXT
+        return ("note", PAGES) if len(text) > INLINE_CHARS else ("text", None)
 
     async def look(self, session_id: str, file_id: str) -> None:
         """Send the picture ``file_id`` of the session in full on its next turn, "Look again".

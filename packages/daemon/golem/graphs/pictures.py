@@ -21,6 +21,13 @@ from typing import Literal, cast
 
 from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 
+from golem.graphs.texts import (
+    Pager,
+    is_picture,
+    sent_chars,
+    summary_line,
+    text_input,
+)
 from golem.store.files import FileError, FileStore
 from golem.tools.untrusted import (
     READING_NOTE,
@@ -54,6 +61,12 @@ class FileRef:
     height: int | None = None
     tool: bool = False
     """True for a picture a tool result carried (``read_file``), not one the user sent."""
+    size: int = 0
+
+    @property
+    def picture(self) -> bool:
+        """False for a text or code file, which is read as text and never needs a reader."""
+        return is_picture(self.mime)
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,6 +190,7 @@ def refs_of(message: BaseMessage) -> list[FileRef]:
         row = info.get(file_id, {})
         name, mime = row.get("name"), row.get("mime")
         width, height = row.get("width"), row.get("height")
+        size = row.get("size")
         refs.append(
             FileRef(
                 file_id,
@@ -185,6 +199,7 @@ def refs_of(message: BaseMessage) -> list[FileRef]:
                 width if isinstance(width, int) else None,
                 height if isinstance(height, int) else None,
                 isinstance(message, ToolMessage),
+                size if isinstance(size, int) else 0,
             )
         )
     return refs
@@ -197,7 +212,14 @@ def file_kwargs(files: Sequence[FileRef]) -> dict[str, object]:
     return {
         FILES_KEY: [f.id for f in files],
         INFO_KEY: [
-            {"id": f.id, "name": f.name, "mime": f.mime, "width": f.width, "height": f.height}
+            {
+                "id": f.id,
+                "name": f.name,
+                "mime": f.mime,
+                "width": f.width,
+                "height": f.height,
+                "size": f.size,
+            }
             for f in files
         ],
     }
@@ -244,9 +266,15 @@ def picture_chars(message: BaseMessage) -> int:
     A prompt estimate counts characters. A provider-neutral picture size, in the same unit, keeps
     the context meter and the fit check from reading a picture as zero. A model that cannot see
     gets a short note instead, so this over-counts for it, which is the safe side."""
-    return sum(
-        picture_tokens(None, ref.width, ref.height) * CHARS_PER_TOKEN for ref in refs_of(message)
-    )
+    return sum(_file_chars(ref) for ref in refs_of(message))
+
+
+def _file_chars(ref: FileRef) -> int:
+    """A picture counts by its size in pixels; a text file by its text, at most what goes in the
+    turn (a big one is a short note)."""
+    if ref.picture:
+        return picture_tokens(None, ref.width, ref.height) * CHARS_PER_TOKEN
+    return sent_chars(ref.size)
 
 
 def text_with_notes(message: BaseMessage, text: str) -> str:
@@ -255,7 +283,7 @@ def text_with_notes(message: BaseMessage, text: str) -> str:
     refs = refs_of(message)
     if not refs:
         return text
-    lines = [note_line(ref.name) for ref in refs]
+    lines = [note_line(ref.name) if ref.picture else summary_line(ref.name) for ref in refs]
     return "\n".join([text, *lines] if text else lines)
 
 
@@ -267,6 +295,7 @@ async def hydrate(
     kind: str | None,
     describe: Describe | None = None,
     recognize: Describe | None = None,
+    pager: Pager | None = None,
 ) -> tuple[list[BaseMessage], list[Input]]:
     """``messages`` as the model takes them, and what each file became.
 
@@ -277,6 +306,10 @@ async def hydrate(
 
     A model that cannot see gets the description ``describe`` gives (form ``description``, by the
     reader), else the words ``recognize`` finds in it (form ``text``), else the note.
+
+    A text or code file goes in as text for every model (:mod:`golem.graphs.texts`): its words
+    when small (form ``text``), else a note and an artifact to page (``pager`` makes it, form
+    ``note``).
     """
     sent: list[BaseMessage] = []
     inputs: list[Input] = []
@@ -302,6 +335,12 @@ async def hydrate(
         blocks: list[dict[str, object]] = [{"type": "text", "text": text}] if text else []
         lines: list[str] = [text] if text else []
         for ref in refs:
+            if not ref.picture:
+                line, form, tokens, why = await text_input(store, ref.id, ref.name, pager)
+                blocks.append({"type": "text", "text": line})
+                lines.append(line)
+                inputs.append(Input(ref.id, cast(Form, form), tokens, why))
+                continue
             data = await _bytes(store, ref) if vision else None
             if data is not None:
                 blocks.append(

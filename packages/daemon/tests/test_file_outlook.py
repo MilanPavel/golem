@@ -7,6 +7,7 @@ from stubs; no network, no real model.
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
+import base64
 from pathlib import Path
 from typing import Any, cast
 
@@ -308,6 +309,44 @@ async def test_a_send_with_a_model_runs_that_one_turn_there_and_a_hosted_one_is_
         )
         await _ended(client)
         assert _called(router) == [SEEING]
+    finally:
+        await client.close()
+        await stop_daemon(app, task)
+
+
+async def _upload(client: Any, name: str, data: bytes) -> dict[str, Any]:
+    begun = rpc_result(await client.call("file.begin", {"name": name, "size": len(data)}))
+    await client.call(
+        "file.chunk",
+        {"upload_id": begun["upload_id"], "seq": 0, "data": base64.b64encode(data).decode()},
+    )
+    done = rpc_result(await client.call("file.commit", {"upload_id": begun["upload_id"]}))
+    return cast(dict[str, Any], done["file"])
+
+
+async def test_text_files_are_text_for_a_model_that_cannot_see_and_notes_when_big_or_broken(
+    short_home: Path,
+) -> None:
+    router = _router()
+    app, task, client, sid, _ = await _start(
+        short_home, router, _facts(LOCAL, "local", 32000, vision=False)
+    )
+    try:
+        _wire(app, _listed(LOCAL, vision=False))
+        await _pin(client, sid)
+        small = await _upload(client, "add.py", b"print(1)\n")
+        big = await _upload(client, "big.log", b"x" * 40_000)
+        broken = await _upload(client, "a.json", b"{\xc3\x28}")
+        reply = await client.call(
+            "file.outlook", {"session_id": sid, "files": [small["id"], big["id"], broken["id"]]}
+        )
+        got = cast(dict[str, Any], rpc_result(reply))
+        assert got["sees"] is False and got["vision"] is None
+        assert [(f["name"], f["form"], f["by"]) for f in got["files"]] == [
+            ("add.py", "text", None),
+            ("big.log", "note", "pages"),
+            ("a.json", "note", "not-text"),
+        ]
     finally:
         await client.close()
         await stop_daemon(app, task)

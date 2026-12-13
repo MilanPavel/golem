@@ -5,9 +5,14 @@ written to a partial name and moved into place, so a crash leaves no half file u
 Giving the same bytes twice keeps them once: a second row points at the same sha256. The bytes go
 when no row names their sha256 any more.
 
-The kind of a file comes from its first bytes, never from its name. PNG, JPEG, WebP and GIF are
-read; anything else is refused with a plain reason. The width and height are read from the file
-head by hand, with no picture package.
+The kind of a picture comes from its first bytes, never from its name. PNG, JPEG, WebP and GIF
+are read. The width and height are read from the file head by hand, with no picture package.
+
+Anything else is a text file when it decodes: valid UTF-8, or UTF-16 or UTF-32 with a byte order
+mark, with no NUL in it (:func:`decode_text`). Its mime comes from its name. A file whose name
+says it is text (a known extension) but that does not decode is kept all the same, so the model
+can be told it could not be read; any other file is refused with a plain reason. A text file has
+no width or height.
 
 A file starts with no session. The first message that names it binds it (``bind``). A file no
 session holds for a day is swept. Removing a session removes its rows and, with them, any bytes
@@ -106,11 +111,157 @@ class StoredReading:
 
 @dataclass(frozen=True)
 class Sniffed:
-    """What the first bytes say a file is."""
+    """What the first bytes say a file is. A text file has no size in pixels."""
 
     mime: str
-    width: int
-    height: int
+    width: int | None
+    height: int | None
+
+
+TEXT_MIMES = {
+    "md": "text/markdown",
+    "markdown": "text/markdown",
+    "json": "application/json",
+    "yaml": "application/yaml",
+    "yml": "application/yaml",
+    "csv": "text/csv",
+    "tsv": "text/tab-separated-values",
+    "html": "text/html",
+    "htm": "text/html",
+    "xml": "application/xml",
+    "svg": "text/svg+xml",
+    "css": "text/css",
+}
+"""Text extensions with a mime of their own. Other known extensions are ``text/plain``."""
+
+TEXT_EXTENSIONS = frozenset(
+    {
+        *TEXT_MIMES,
+        "txt",
+        "text",
+        "log",
+        "rst",
+        "org",
+        "tex",
+        "toml",
+        "ini",
+        "cfg",
+        "conf",
+        "env",
+        "properties",
+        "py",
+        "pyi",
+        "js",
+        "mjs",
+        "cjs",
+        "jsx",
+        "ts",
+        "tsx",
+        "vue",
+        "svelte",
+        "astro",
+        "scss",
+        "sass",
+        "less",
+        "java",
+        "kt",
+        "kts",
+        "scala",
+        "groovy",
+        "c",
+        "h",
+        "cc",
+        "cpp",
+        "cxx",
+        "hpp",
+        "hh",
+        "cs",
+        "go",
+        "rs",
+        "swift",
+        "m",
+        "mm",
+        "rb",
+        "php",
+        "pl",
+        "pm",
+        "lua",
+        "r",
+        "jl",
+        "dart",
+        "ex",
+        "exs",
+        "erl",
+        "hs",
+        "ml",
+        "clj",
+        "cljs",
+        "lisp",
+        "el",
+        "zig",
+        "nim",
+        "sql",
+        "sh",
+        "bash",
+        "zsh",
+        "fish",
+        "ps1",
+        "bat",
+        "cmd",
+        "mk",
+        "make",
+        "cmake",
+        "gradle",
+        "dockerfile",
+        "proto",
+        "graphql",
+        "gql",
+        "tf",
+        "hcl",
+        "nix",
+        "lock",
+        "diff",
+        "patch",
+        "ndjson",
+        "jsonl",
+        "srt",
+        "vtt",
+        "ipynb",
+        "gitignore",
+        "editorconfig",
+    }
+)
+"""Extensions that say a file is text, so a file that does not decode is kept and reported."""
+
+_TEXT_NAMES = frozenset({"makefile", "dockerfile", "readme", "license", "changelog", "procfile"})
+
+_BOMS = (
+    (b"\xff\xfe\x00\x00", "utf-32"),
+    (b"\x00\x00\xfe\xff", "utf-32"),
+    (b"\xef\xbb\xbf", "utf-8-sig"),
+    (b"\xff\xfe", "utf-16"),
+    (b"\xfe\xff", "utf-16"),
+)
+
+
+def decode_text(data: bytes) -> str | None:
+    """``data`` as text, or None when it is not text: not valid UTF-8 (or UTF-16 or UTF-32 with a
+    byte order mark), or it has a NUL in it."""
+    encoding = next((name for mark, name in _BOMS if data.startswith(mark)), "utf-8")
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError:
+        return None
+    return None if "\x00" in text else text
+
+
+def text_mime(name: str) -> str | None:
+    """The mime of a file named ``name`` that says it is text, else None."""
+    lower = name.lower()
+    ext = lower.rsplit(".", 1)[-1] if "." in lower else ""
+    if ext in TEXT_EXTENSIONS:
+        return TEXT_MIMES.get(ext, "text/plain")
+    return "text/plain" if lower in _TEXT_NAMES else None
 
 
 def sniff(source: BinaryIO) -> Sniffed:
@@ -296,14 +447,15 @@ class FileStore:
         session_id: str | None,
         limits: FileSettings,
     ) -> StoredFile:
-        sniffed = await asyncio.to_thread(_sniff_path, partial)
-        pixels = sniffed.width * sniffed.height
-        if pixels > limits.max_pixels:
-            raise FileLimitError(
-                f"the picture is {sniffed.width} by {sniffed.height} pixels ({pixels:,}), over "
-                f"the limit of {limits.max_pixels:,} pixels (max_pixels)",
-                "max_pixels",
-            )
+        sniffed = await asyncio.to_thread(_classify_path, partial, name)
+        if sniffed.width is not None and sniffed.height is not None:
+            pixels = sniffed.width * sniffed.height
+            if pixels > limits.max_pixels:
+                raise FileLimitError(
+                    f"the picture is {sniffed.width} by {sniffed.height} pixels ({pixels:,}), "
+                    f"over the limit of {limits.max_pixels:,} pixels (max_pixels)",
+                    "max_pixels",
+                )
         async with self._lock:
             kept = await self._database.fetch_one(
                 "SELECT 1 FROM files WHERE sha256 = ? LIMIT 1", (digest,)
@@ -642,9 +794,32 @@ def _create(path: Path) -> BinaryIO:
     return os.fdopen(fd, "wb")
 
 
-def _sniff_path(path: Path) -> Sniffed:
+_PICTURE_HEADS = (b"\x89PNG", b"\xff\xd8\xff", b"RIFF", b"GIF8")
+
+
+def _classify_path(path: Path, name: str) -> Sniffed:
+    """A picture by its head, else a text file: by its bytes, or by its name when it claims to be
+    text and does not decode."""
     with path.open("rb") as handle:
-        return sniff(handle)
+        head = handle.read(16)
+        if head.startswith(_PICTURE_HEADS):
+            try:
+                return sniff(handle)
+            except UnsupportedFileError:
+                if not _decodes(path) and text_mime(name) is None:
+                    raise
+    claimed = text_mime(name)
+    if _decodes(path):
+        return Sniffed(claimed or "text/plain", None, None)
+    if claimed is not None:
+        return Sniffed(claimed, None, None)
+    raise UnsupportedFileError(
+        "golem reads pictures (PNG, JPEG, WebP, GIF) and text files; this is neither"
+    )
+
+
+def _decodes(path: Path) -> bool:
+    return decode_text(path.read_bytes()) is not None
 
 
 def _move_in(partial: Path, target: Path) -> None:
@@ -686,5 +861,7 @@ __all__ = [
     "StoredFile",
     "UnknownFileError",
     "UnsupportedFileError",
+    "decode_text",
     "sniff",
+    "text_mime",
 ]

@@ -38,7 +38,10 @@ function Tile({ file, onRemove, onRetry }: { file: DraftFile; onRemove: () => vo
         ) : uploading ? null : (
           // Not a picture the page can draw: a compact tile with its name.
           <span data-file-name className="absolute inset-0 grid place-items-center p-2 text-center text-xs wrap-anywhere text-ink-soft">
-            <span className="line-clamp-3">{file.name}</span>
+            <span className="flex flex-col gap-0.5">
+              <span className="line-clamp-3">{file.name}</span>
+              <span className="text-muted">{sizeText(file.size)}</span>
+            </span>
           </span>
         )}
         <button
@@ -75,11 +78,11 @@ function Tile({ file, onRemove, onRetry }: { file: DraftFile; onRemove: () => vo
   );
 }
 
-/** The pictures of a draft, as a row of tiles above the text. A long row scrolls sideways, so the box stays as it is. */
+/** The pictures and files of a draft, as a row of tiles above the text. A long row scrolls sideways, so the box stays as it is. */
 export function FileChips({ files, onRemove, onRetry }: { files: readonly DraftFile[]; onRemove: (id: string) => void; onRetry: (id: string) => void }) {
   if (files.length === 0) return null;
   return (
-    <ul aria-label="Pictures" className="flex list-none flex-nowrap items-start gap-2.5 overflow-x-auto p-0.5 pb-1">
+    <ul aria-label="Pictures and files" className="flex list-none flex-nowrap items-start gap-2.5 overflow-x-auto p-0.5 pb-1">
       {files.map((file) => (
         <Tile key={file.id} file={file} onRemove={() => onRemove(file.id)} onRetry={() => onRetry(file.id)} />
       ))}

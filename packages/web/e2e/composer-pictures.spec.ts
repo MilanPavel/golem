@@ -10,7 +10,7 @@ test("a picture picked in the composer uploads, shows as a tile, and goes with t
   await expect(railConnected(page)).toBeVisible();
 
   await page.getByLabel("Choose pictures").setInputFiles({ name: "board.png", mimeType: "image/png", buffer: PNG });
-  const tile = page.getByRole("list", { name: "Pictures" }).getByRole("listitem", { name: "board.png" });
+  const tile = page.getByRole("list", { name: "Pictures and files" }).getByRole("listitem", { name: "board.png" });
   await expect(tile).toBeVisible();
   // Shrunk and re-encoded in the browser, then uploaded: the tooltip has its size, and no progress line is left.
   await expect(tile).toHaveAttribute("title", /2 × 1/);
@@ -37,7 +37,7 @@ test("a picture goes to a model that can see it, as base64 in the call, and the 
   await expect(railConnected(page)).toBeVisible();
 
   await page.getByLabel("Choose pictures").setInputFiles({ name: "board.png", mimeType: "image/png", buffer: PNG });
-  await expect(page.getByRole("list", { name: "Pictures" }).getByRole("listitem", { name: "board.png" })).toHaveAttribute("title", /2 × 1/);
+  await expect(page.getByRole("list", { name: "Pictures and files" }).getByRole("listitem", { name: "board.png" })).toHaveAttribute("title", /2 × 1/);
   await composer(page).fill("what is in this picture?");
   await page.getByRole("button", { name: "Send" }).click();
   await page.waitForURL(/\/s\/[^/]+$/);

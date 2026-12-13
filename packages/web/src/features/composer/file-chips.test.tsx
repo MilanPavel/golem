@@ -72,7 +72,7 @@ test("remove is a button named after the picture, and reachable by keyboard", as
 
 test("the row scrolls sideways and stays one row", () => {
   show([file(), file({ id: "f2", name: "two.png" })]);
-  const list = screen.getByRole("list", { name: "Pictures" });
+  const list = screen.getByRole("list", { name: "Pictures and files" });
   expect(list.className).toContain("overflow-x-auto");
   expect(list.className).toContain("flex-nowrap");
 });

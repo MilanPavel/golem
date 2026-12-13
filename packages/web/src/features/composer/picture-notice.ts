@@ -62,6 +62,20 @@ export function pictureNotice(outlook: FileOutlookResult | null, turnModel: stri
   };
 }
 
+/** What a text file that goes as a note will get, as the daemon says it in `by`. */
+const FILE_WHY: Record<string, string> = {
+  pages: "is too long to send whole; the model will read it in pages",
+  "not-text": "could not be read as text; the model will only be told it was sent",
+  gone: "is no longer available",
+};
+
+/** The line for the text files of a draft that go as a note. Null when every one goes in the message as text. */
+export function fileNotice(outlook: FileOutlookResult | null, pictureIds: ReadonlySet<string>): CommandNotice | null {
+  const notes = (outlook?.files ?? []).filter((file) => !pictureIds.has(file.file_id) && file.form === "note");
+  if (notes.length === 0) return null;
+  return { text: notes.map((file) => `${file.name} ${FILE_WHY[file.by ?? ""] ?? "will go as a note"}.`).join(" ") };
+}
+
 /** The outlook of the draft's uploaded files, the line it makes, and the model chosen for the one turn. */
 export function usePictureNotice(sessionId: string, files: readonly DraftFile[], cwd: string | null, model: string | null) {
   const actions = usePageActionsOrNull();
@@ -91,10 +105,16 @@ export function usePictureNotice(sessionId: string, files: readonly DraftFile[],
     setChosen(null);
     return now;
   }, []);
-  const notice = pictureNotice(ids.length === 0 || outlook.data === undefined ? null : outlook.data, chosen, {
+  const data = ids.length === 0 || outlook.data === undefined ? null : outlook.data;
+  // A picture has a size in pixels; a text file does not. Only the pictures decide the vision line.
+  const pictureIds = new Set(files.flatMap((file) => (file.dimensions !== null && file.fileId !== null ? [file.fileId] : [])));
+  const pictures = data === null ? null : { ...data, files: (data.files ?? []).filter((file) => pictureIds.has(file.file_id)) };
+  const aboutFiles = fileNotice(data, pictureIds);
+  const aboutPictures = pictureNotice(pictures, chosen, {
     useForTurn: setChosen,
     undoTurn: () => setChosen(null),
     getModel: () => navigate(settingsPath("models")),
   });
+  const notice = aboutPictures === null ? aboutFiles : aboutFiles === null ? aboutPictures : { ...aboutPictures, text: `${aboutPictures.text} ${aboutFiles.text}` };
   return { notice, take };
 }
