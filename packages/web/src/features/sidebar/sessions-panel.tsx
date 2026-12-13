@@ -1,6 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react";
 import {
-  groupByTime,
   groupHelpers,
   helperWords,
   type HelperCardSession,
@@ -16,22 +15,45 @@ import {
 import { cn } from "../../ui/cn.ts";
 import { Code } from "../../ui/code.tsx";
 import { IconButton } from "../../ui/icon-button.tsx";
-import { ChevronDownIcon, ClockIcon, FilterIcon, FolderIcon, MoreIcon } from "../../ui/icons.tsx";
+import { ChevronDownIcon, ChevronRightIcon, ClockIcon, CloseIcon, FilterIcon, FolderIcon, MoreIcon } from "../../ui/icons.tsx";
 import { SourceIcon } from "../../ui/source-icon.tsx";
 import { ProviderIcon } from "../../ui/provider-icons.tsx";
 import { Link } from "../../ui/link.tsx";
 import { Input } from "../../ui/input.tsx";
-import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../../ui/menu.tsx";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "../../ui/menu.tsx";
 import { HelperRowCard, SQUARE, type HelperCardActions } from "./helper-row-card.tsx";
 import { openHelper, useHelperOpen } from "../chat/index.ts";
 import { useNavigate, usePageActions, useRoute, useSessionList } from "../../store/page-context.tsx";
 import type { SessionSummary } from "../../store/session-list.ts";
 import { sessionPath } from "../../store/router.ts";
 import { CloseSessionDialog } from "../sessions/close-dialog.tsx";
-import { claudeOf, claudeRowNote, hasClaudeSessions, matchesSource, type SourceFilter } from "../sessions/claude-session.ts";
+import { claudeOf, claudeRowNote, hasClaudeSessions, type SourceFilter } from "../sessions/claude-session.ts";
 import { folderName } from "../sessions/folder.ts";
-import { setSessionsSource, useSessionRows, useSessionsSource, type SessionRows } from "../sessions/sessions-prefs.ts";
-import { forkRows, type ForkRow } from "../sessions/fork-tree.ts";
+import {
+  ACTIVITIES,
+  GROUP_BYS,
+  RECENTS_COUNTS,
+  SORT_BYS,
+  STATUSES,
+  resetSessionsPref,
+  setSessionsActivity,
+  setSessionsGroupBy,
+  setSessionsRecents,
+  setSessionsSortBy,
+  setSessionsSource,
+  setSessionsStatus,
+  useSessionRows,
+  useSessionsPrefs,
+  type ActivityFilter,
+  type GroupBy,
+  type RecentsCount,
+  type SessionRows,
+  type SessionsPrefs,
+  type SortBy,
+  type StatusFilter,
+} from "../sessions/sessions-prefs.ts";
+import { activeChips, arrangeSessions, type Chunk, type Section } from "../sessions/sessions-list.ts";
+import type { ForkRow } from "../sessions/fork-tree.ts";
 import { RenameField } from "../sessions/rename-field.tsx";
 import { useSessionActions } from "../sessions/use-session-actions.ts";
 import { timeAgo } from "../sessions/time-ago.ts";
@@ -363,11 +385,10 @@ function SessionRow({
   );
 }
 
-/** Rows for one root: the session, then its forks. */
-type Chunk = { root: SessionSummary; rows: ForkRow[] };
-
-function TimeGroupSection({
+/** One head and its rows. With no label the list hangs under the Recents head (`labelledBy`). */
+function SessionSection({
   label,
+  labelledBy,
   chunks,
   squares,
   helpers,
@@ -382,7 +403,8 @@ function TimeGroupSection({
   onAskClose,
 }: {
   rows: SessionRows;
-  label: string;
+  label: string | null;
+  labelledBy: string;
   chunks: Chunk[];
   squares: ReadonlyMap<string, readonly HelperSquare[]>;
   helpers: ReadonlyMap<string, readonly HelperCardSession[]>;
@@ -399,10 +421,12 @@ function TimeGroupSection({
   const headingId = useId();
   return (
     <div>
-      <div id={headingId} className="mb-1 px-2.5 text-xs font-medium text-faint">
-        {label}
-      </div>
-      <ul aria-labelledby={headingId} className="flex flex-col gap-px">
+      {label === null ? null : (
+        <div id={headingId} className="mb-1 px-2.5 text-xs font-medium text-faint">
+          {label}
+        </div>
+      )}
+      <ul aria-labelledby={label === null ? labelledBy : headingId} className="flex flex-col gap-px">
         {chunks.flatMap((chunk) =>
           chunk.rows.flatMap((row) => {
             const id = row.session.session_id;
@@ -441,60 +465,108 @@ function TimeGroupSection({
   );
 }
 
-/** Roots grouped by time; each root keeps the forks under it, whatever their own time. */
-function timeChunks(sessions: readonly SessionSummary[], now: number): { label: string; chunks: Chunk[] }[] {
-  const byRoot = new Map<string, ForkRow[]>();
-  const roots: SessionSummary[] = [];
-  let current: ForkRow[] | null = null;
-  for (const row of forkRows(sessions)) {
-    if (row.depth === 0) {
-      current = [row];
-      byRoot.set(row.session.session_id, current);
-      roots.push(row.session);
-    } else {
-      current?.push(row);
-    }
-  }
-  return groupByTime(roots, now).map((group) => ({
-    label: group.label,
-    chunks: group.items.map((root) => ({ root, rows: byRoot.get(root.session_id) ?? [] })),
-  }));
+const SOURCE_WORDS: Record<SourceFilter, string> = { all: "Everywhere", golem: "golem", "claude-code": "Claude Code" };
+const ACTIVITY_WORDS: Record<ActivityFilter, string> = { "1d": "1d", "3d": "3d", "7d": "7d", "30d": "30d", all: "All" };
+const STATUS_WORDS: Record<StatusFilter, string> = { all: "All", working: "Working", waiting: "Waiting for you" };
+const GROUP_WORDS: Record<GroupBy, string> = { none: "None", time: "Time", folder: "Folder" };
+const SORT_WORDS: Record<SortBy, string> = { activity: "Last activity", name: "Name" };
+const RECENTS_WORDS: Record<RecentsCount, string> = { "5": "5", "8": "8", "10": "10", "20": "20", all: "All" };
+
+/** A row of the filter menu that opens a submenu of radio choices; it shows the choice that holds. */
+function FilterSub<T extends string>({
+  label,
+  value,
+  words,
+  values,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  words: Record<T, string>;
+  values: readonly T[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <MenuSub>
+      <MenuSubTrigger>
+        <span className="flex-1">{label}</span>
+        <span className="text-faint">{words[value]}</span>
+        <ChevronRightIcon className="size-3 text-faint" aria-hidden="true" />
+      </MenuSubTrigger>
+      <MenuSubContent>
+        <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as T)} aria-label={label}>
+          {values.map((item) => (
+            <MenuRadioItem key={item} value={item}>
+              {item === "claude-code" ? (
+                <span className="flex items-center gap-1.5">
+                  <ProviderIcon provider="claude" width={14} height={14} className="text-claude" />
+                  {words[item]}
+                </span>
+              ) : (
+                words[item]
+              )}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuSubContent>
+    </MenuSub>
+  );
 }
 
-const SOURCE_WORDS: Record<SourceFilter, string> = { all: "Everywhere", golem: "golem", "claude-code": "Claude Code" };
+const SOURCES: readonly SourceFilter[] = ["golem", "claude-code", "all"];
 
-/** Inside the filter field: choose where the rows come from. It shows the chosen source's mark. */
-function SourceFilterButton({ value, onChange }: { value: SourceFilter; onChange: (value: SourceFilter) => void }) {
+/** Inside the filter field: one menu for the source, the time, the status, the groups and the order. A dot shows when a choice is not the default. */
+function FilterMenuButton({ prefs, anyClaude, changed }: { prefs: SessionsPrefs; anyClaude: boolean; changed: boolean }) {
   return (
     <Menu>
       <MenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Show sessions from: ${SOURCE_WORDS[value]}`}
-          title="Show sessions from"
+          aria-label="Filter options"
+          title="Filter options"
           className={cn(
             "absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5 rounded-sm px-1.5 py-1 text-muted outline-offset-2 outline-clay hover:bg-line hover:text-ink focus-visible:outline-2 data-[state=open]:bg-line",
-            value !== "golem" && "text-ink",
+            changed && "text-ink",
           )}
         >
-          {value === "claude-code" ? <SourceIcon source="claude-code" /> : <FilterIcon className="size-3.5" />}
-          {value === "golem" ? null : <span aria-hidden="true" data-testid="source-dot" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-clay" />}
+          <FilterIcon className="size-3.5" />
           <ChevronDownIcon className="size-3" />
+          {changed ? <span aria-hidden="true" data-testid="filter-dot" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-clay" /> : null}
         </button>
       </MenuTrigger>
       <MenuContent align="end">
-        <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as SourceFilter)}>
-          <MenuRadioItem value="all">Everywhere</MenuRadioItem>
-          <MenuRadioItem value="golem">golem</MenuRadioItem>
-          <MenuRadioItem value="claude-code">
-            <span className="flex items-center gap-1.5">
-              <ProviderIcon provider="claude" width={14} height={14} className="text-claude" />
-              Claude Code
-            </span>
-          </MenuRadioItem>
-        </MenuRadioGroup>
+        {anyClaude ? <FilterSub label="Source" value={prefs.source} words={SOURCE_WORDS} values={SOURCES} onChange={setSessionsSource} /> : null}
+        <FilterSub label="Last activity" value={prefs.activity} words={ACTIVITY_WORDS} values={ACTIVITIES} onChange={setSessionsActivity} />
+        <FilterSub label="Status" value={prefs.status} words={STATUS_WORDS} values={STATUSES} onChange={setSessionsStatus} />
+        <MenuSeparator />
+        <FilterSub label="Group by" value={prefs.groupBy} words={GROUP_WORDS} values={GROUP_BYS} onChange={setSessionsGroupBy} />
+        <FilterSub label="Sort by" value={prefs.sortBy} words={SORT_WORDS} values={SORT_BYS} onChange={setSessionsSortBy} />
+        <FilterSub label="Show in Recents" value={prefs.recents} words={RECENTS_WORDS} values={RECENTS_COUNTS} onChange={setSessionsRecents} />
       </MenuContent>
     </Menu>
+  );
+}
+
+/** Small chips under the field, one for each choice that is not its default; × puts it back. */
+function FilterChips({ prefs, anyClaude }: { prefs: SessionsPrefs; anyClaude: boolean }) {
+  const chips = activeChips(prefs, anyClaude);
+  if (chips.length === 0) return null;
+  return (
+    <ul aria-label="Active filters" className="flex flex-wrap gap-1">
+      {chips.map((chip) => (
+        <li key={chip.key} className="flex items-center gap-0.5 rounded-full bg-line py-px pr-0.5 pl-2 text-row-meta text-muted">
+          {chip.label}
+          <button
+            type="button"
+            aria-label={`Clear ${chip.label}`}
+            onClick={() => resetSessionsPref(chip.key)}
+            className="grid size-4 place-items-center rounded-full outline-offset-1 outline-clay hover:bg-line-strong hover:text-ink focus-visible:outline-2"
+          >
+            <CloseIcon className="size-2.5" aria-hidden="true" />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -512,16 +584,20 @@ export type SessionsPanelProps = {
   helperActions?: HelperCardActions;
   /** Fix the row shape and the source instead of reading the stored choices (the gallery shows both side by side). */
   rows?: SessionRows;
-  source?: SourceFilter;
+  prefs?: Partial<SessionsPrefs>;
 };
 
-/** The sessions panel's body: a filter, then sessions by time, closed ones left out. */
-export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, onNavigate, actions, helperActions, rows: fixedRows, source: fixedSource }: SessionsPanelProps) {
+/** The sessions panel's body: a filter with its menu and chips, then Recents, closed sessions left out. */
+export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, onNavigate, actions, helperActions, rows: fixedRows, prefs: fixedPrefs }: SessionsPanelProps) {
   const [closing, setClosing] = useState<SessionSummary | null>(null);
   const [filter, setFilter] = useState("");
-  const storedSource = useSessionsSource();
+  const [folded, setFolded] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const recentsId = useId();
+  const storedPrefs = useSessionsPrefs();
   const storedRows = useSessionRows();
-  const source = fixedSource ?? storedSource;
+  const prefs: SessionsPrefs = { ...storedPrefs, ...fixedPrefs };
+  const source = prefs.source;
   const rows = fixedRows ?? storedRows;
   // Where focus goes when the dialog shuts: the row's menu button, or the list once the row is gone.
   const closeTrigger = useRef<HTMLButtonElement | null>(null);
@@ -538,19 +614,12 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
   // A helper is not a row of its own (ADR-059), and the filter reads the lead rows only.
   // The lead in view, or the lead of the helper in view, shows its helpers as rows.
   const grouped = useMemo(() => groupHelpers(open, { openId: openHelperId ?? selectedId }), [open, openHelperId, selectedId]);
-  const needle = filter.trim().toLowerCase();
-  const shown = useMemo(
-    () =>
-      grouped.rows.filter(
-        (session) =>
-          matchesSource(session, from) &&
-          (needle === "" ||
-            (session.title ?? "").toLowerCase().includes(needle) ||
-            (session.cwd ? folderName(session.cwd) : "").toLowerCase().includes(needle)),
-      ),
-    [grouped, needle, from],
+  const { sections, total, shown } = useMemo(
+    () => arrangeSessions(grouped.rows, { ...prefs, source: from, needle: filter, expanded }, now),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `prefs` is rebuilt each render; its parts are listed.
+    [grouped, prefs.activity, prefs.status, prefs.groupBy, prefs.sortBy, prefs.recents, from, filter, expanded, now],
   );
-  const groups = useMemo(() => timeChunks(shown, now), [shown, now]);
+  const changed = activeChips(prefs, anyClaude).length > 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="relative flex items-center gap-1">
@@ -568,32 +637,63 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
               setFilter("");
             }
           }}
-          className={cn("py-1.5", anyClaude && "pr-14")}
+          className="py-1.5 pr-14"
         />
-        {anyClaude ? <SourceFilterButton value={source} onChange={setSessionsSource} /> : null}
+        <FilterMenuButton prefs={prefs} anyClaude={anyClaude} changed={changed} />
       </div>
+      <FilterChips prefs={prefs} anyClaude={anyClaude} />
       <div ref={list} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-0.5 outline-none">
-        {groups.length === 0 ? (
+        {sections.length === 0 ? (
           <p className="px-2.5 py-2 text-sm text-muted">{open.length === 0 ? "No sessions yet." : "No sessions match."}</p>
         ) : (
-          groups.map((group) => (
-            <TimeGroupSection
-              key={group.label}
-              label={group.label}
-              chunks={group.chunks}
-              squares={grouped.squares}
-              helpers={grouped.helpers}
-              nested={grouped.nested}
-              openHelperId={openHelperId}
-              cardActions={helperActions}
-              selectedId={selectedId}
-              now={now}
-              rows={rows}
-              onNavigate={onNavigate}
-              onRename={actions?.rename}
-              onAskClose={actions ? askClose : undefined}
-            />
-          ))
+          <div className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              id={recentsId}
+              aria-expanded={!folded}
+              onClick={() => setFolded(!folded)}
+              className="flex w-full items-center gap-1 rounded-sm px-2.5 text-left text-xs font-medium text-faint outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2"
+            >
+              Recents
+              <ChevronDownIcon className={cn("size-3 transition-transform", folded && "-rotate-90")} aria-hidden="true" />
+            </button>
+            {folded ? null : (
+              <>
+                <div className="flex flex-col gap-3.5">
+                  {sections.map((section: Section) => (
+                    <SessionSection
+                      key={section.key}
+                      label={section.label}
+                      labelledBy={recentsId}
+                      chunks={section.chunks}
+                      squares={grouped.squares}
+                      helpers={grouped.helpers}
+                      nested={grouped.nested}
+                      openHelperId={openHelperId}
+                      cardActions={helperActions}
+                      selectedId={selectedId}
+                      now={now}
+                      rows={rows}
+                      onNavigate={onNavigate}
+                      onRename={actions?.rename}
+                      onAskClose={actions ? askClose : undefined}
+                    />
+                  ))}
+                </div>
+                {total > shown || expanded ? (
+                  // The All sessions page is a later step; until then View all shows the whole list here.
+                  <button
+                    type="button"
+                    onClick={() => setExpanded(!expanded)}
+                    className="flex items-center gap-1 rounded-sm px-2.5 py-1 text-left text-row-meta text-muted outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2"
+                  >
+                    {expanded ? "Show fewer" : "View all"}
+                    {expanded ? null : <span className="text-faint">{`· ${total}`}</span>}
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
         )}
         {hidden > 0 ? (
           <p className="px-2.5 text-meta text-faint">
