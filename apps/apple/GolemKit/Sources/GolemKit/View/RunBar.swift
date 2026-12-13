@@ -500,6 +500,12 @@ public final class SharedSessionChannel: SessionChannel, @unchecked Sendable {
         return run
     }
 
+    public func send(sessionId: String, text: String, files: [String]) async throws -> String {
+        let run = try await base.send(sessionId: sessionId, text: text, files: files)
+        sent(sessionId)
+        return run
+    }
+
     public func cancel(runId: String) async throws { try await base.cancel(runId: runId) }
     public func create(folder: String?) async throws -> String { try await base.create(folder: folder) }
     public func create(folder: String?, model: String?) async throws -> String {
