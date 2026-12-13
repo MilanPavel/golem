@@ -54,6 +54,7 @@ import { createHistory } from "../features/composer/history.ts";
 import { CommandsDialog } from "../features/composer/help-dialog.tsx";
 import { HomeView, NewSessionModelChipView, SessionTitle } from "../features/shell/index.ts";
 import { FolderChip } from "../features/shell/folder-chip.tsx";
+import { PlusMenu } from "../features/composer/plus-menu.tsx";
 import { FolderMenuBody } from "../features/shell/folder-menu.tsx";
 import { FolderBrowserView } from "../features/shell/folder-browser.tsx";
 import { CommandPaletteView, KeysDialog } from "../features/palette/index.ts";
@@ -449,6 +450,44 @@ function DemoComposer({
       barRight={barRight}
       strip={strip}
     />
+  );
+}
+
+const PLUS_SKILLS = [
+  { name: "review", note: "Review a change" },
+  { name: "summarize", note: "Summarize a file" },
+  { name: "commit-msg", note: "Commit message" },
+];
+const PLUS_SOURCES = [
+  { name: "books", note: "Table · 2,140 rows" },
+  { name: "expenses", note: "Table · 318 rows" },
+  { name: "notes-db", note: "SQLite" },
+];
+
+/** The + of the message box, as the row inside the box has it, with its menu drawn open when `open` is set. */
+function PlusMenuDemo({ label, open = false, sub, empty = false }: { label: string; open?: boolean; sub?: "skills" | "sources"; empty?: boolean }) {
+  const data = {
+    skills: { rows: empty ? [] : PLUS_SKILLS, more: { label: "All skills…", onSelect: () => {} } },
+    sources: { rows: empty ? [] : PLUS_SOURCES, more: { label: "Manage sources…", onSelect: () => {} } },
+  };
+  return (
+    <div aria-label={label} role="group" className={cn("w-full max-w-xl", open && "pt-56")}>
+      <div className="flex flex-col gap-2.5 rounded-xl border border-line-strong bg-surface py-3 pr-3 pl-4 shadow-soft">
+        <p className="text-base text-faint">Message golem</p>
+        <div className="-ml-2 flex items-center gap-0.5">
+          <PlusMenu
+            disabled={false}
+            data={data}
+            onPicker={() => {}}
+            onPickSkill={() => {}}
+            onPickSource={() => {}}
+            onCommands={() => {}}
+            onClosed={() => {}}
+            {...(open ? { demo: { ...(sub === undefined ? {} : { sub }) } } : {})}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -3369,6 +3408,19 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
               }
             />
           </div>
+        </div>
+      </section>
+      </Only>
+
+      <Only id="plus-menu">
+      <section className="mt-6" id={anchor("Plus menu")}>
+        <h3 className="mb-2 font-mono text-xs text-faint">Plus menu</h3>
+        <div className="grid gap-4 rounded-lg border border-line bg-bg p-4">
+          <PlusMenuDemo label="Plus menu, closed" />
+          <PlusMenuDemo label="Plus menu, open" open />
+          <PlusMenuDemo label="Plus menu, skills open" open sub="skills" />
+          <PlusMenuDemo label="Plus menu, sources open" open sub="sources" />
+          <PlusMenuDemo label="Plus menu, nothing listed yet" open sub="skills" empty />
         </div>
       </section>
       </Only>

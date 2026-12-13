@@ -133,6 +133,20 @@ export const ChevronLeftIcon = (props: IconProps) => (
     <path d="M10 3.5L5.5 8l4.5 4.5" />
   </Icon>
 );
+/** A chevron pointing right: a row that opens a submenu. */
+export const ChevronRightIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M6 3.5L10.5 8 6 12.5" />
+  </Icon>
+);
+/** A picture: a frame with a hill and a sun. */
+export const ImageIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+    <circle cx="5.8" cy="6" r="1" />
+    <path d="M2.5 12l3.5-3.5 2.5 2.5 2-2 3 3" />
+  </Icon>
+);
 /** Three sliders: a line each, with a knob on it. */
 export const SlidersIcon = (props: IconProps) => (
   <Icon {...props}>

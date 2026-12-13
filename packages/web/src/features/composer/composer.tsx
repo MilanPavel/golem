@@ -14,7 +14,7 @@ import type { DraftFile } from "../../store/drafts.ts";
 import type { DraftFiles } from "../../store/page-context.tsx";
 import { cn } from "../../ui/cn.ts";
 import { useSendKey } from "../chat/chat-choices.ts";
-import { PlusIcon, SendIcon, StopIcon } from "../../ui/icons.tsx";
+import { SendIcon, StopIcon } from "../../ui/icons.tsx";
 import { FileChips } from "./file-chips.tsx";
 import { NoticeLine, type CommandNotice } from "./notice-line.tsx";
 import { recall, type History, type Recall } from "./history.ts";
@@ -22,6 +22,8 @@ import { registerComposer } from "./active-composer.ts";
 import { SuggestionList } from "./suggestion-list.tsx";
 import { codeBlocks, codeFromClipboard, enterBelongsToBlock } from "./code-blocks.ts";
 import { MessageBox, type MessageBoxHandle } from "./message-box.tsx";
+import { PlusMenu, type PlusMenuData } from "./plus-menu.tsx";
+import { hasMod } from "../../ui/platform.ts";
 
 export const BUSY_HINT = "golem is answering. Press Esc to stop it.";
 export const FILE_FAILED_HINT = "A picture did not upload. Retry it or remove it, then send.";
@@ -76,6 +78,8 @@ export type ComposerProps = {
   strip?: ReactNode;
   /** What will happen to the pictures of the draft, as a line under the box. It never stops a send; an action without a handler sends. */
   pictureNotice?: CommandNotice | null;
+  /** What the + menu lists beyond the picker: the skills and the data sources. */
+  plusMenu?: PlusMenuData;
 };
 
 const blockExtensions = [codeBlocks()];
@@ -127,6 +131,7 @@ export function Composer({
   barRight = null,
   strip = null,
   pictureNotice = null,
+  plusMenu,
 }: ComposerProps) {
   const field = useRef<MessageBoxHandle>(null);
   const [hint, setHint] = useState<string | null>(null);
@@ -299,6 +304,12 @@ export function Composer({
     if (event.isComposing || event.keyCode === 229) {
       return;
     }
+    // ⌘U (Ctrl+U) opens the picker from the box, without the menu.
+    if (draftFiles !== undefined && !disabled && event.key.toLowerCase() === "u" && hasMod(event) && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      picker.current?.click();
+      return;
+    }
     // In a code block ↵ adds a line, and ``` then ↵ starts one; only ⌘↵ sends from there.
     if (event.key === "Enter" && !open && !event.metaKey && !event.ctrlKey && enterBelongsToBlock(field.current?.view() ?? null)) {
       return;
@@ -406,6 +417,30 @@ export function Composer({
     onTextChange(next);
   }
 
+  /** Writes `prefix` at the start of the draft, so the slash list or a skill command reads it. A draft that already starts with `/` is replaced. */
+  function writeAtStart(prefix: string): void {
+    const rest = text.startsWith("/") ? "" : text;
+    caret.current = prefix.length;
+    recalling(null);
+    setDismissed(null);
+    onEdit?.();
+    onTextChange(prefix + rest);
+    field.current?.focus();
+  }
+
+  /** Writes `@name ` where the caret is. */
+  function insertMention(name: string): void {
+    const { from, to } = field.current?.selection() ?? { from: text.length, to: text.length };
+    const before = text.slice(0, from);
+    const spaced = before === "" || /\s$/.test(before) ? "" : " ";
+    const insert = `${spaced}@${name} `;
+    caret.current = from + insert.length;
+    recalling(null);
+    onEdit?.();
+    onTextChange(before + insert + text.slice(to));
+    field.current?.focus();
+  }
+
   const large = size === "large";
   const stopping = busy && onStop !== undefined;
   const hasPictures = draftFiles !== undefined && draftFiles.files.length > 0;
@@ -497,16 +532,15 @@ export function Composer({
                     }
                   }}
                 />
-                <button
-                  type="button"
-                  aria-label="Add a picture"
-                  title="Add a picture or file"
+                <PlusMenu
                   disabled={disabled}
-                  onClick={() => picker.current?.click()}
-                  className="ml-1 grid size-8 flex-none place-items-center rounded-lg text-muted outline-offset-2 outline-clay hover:bg-sunken hover:text-ink focus-visible:outline-2 disabled:pointer-events-none"
-                >
-                  <PlusIcon className="size-4" />
-                </button>
+                  data={plusMenu}
+                  onPicker={() => picker.current?.click()}
+                  onPickSkill={(name) => writeAtStart(`/skill run ${name} `)}
+                  onPickSource={insertMention}
+                  onCommands={commands === undefined ? undefined : () => writeAtStart("/")}
+                  onClosed={() => field.current?.focus()}
+                />
               </>
             )}
             <div className="-m-1 flex min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-hidden p-1">{barLeft}</div>

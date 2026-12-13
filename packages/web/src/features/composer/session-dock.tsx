@@ -16,6 +16,7 @@ import { EngineStartHint, WaitHint } from "./wait-hint.tsx";
 import { ContextBanner } from "./context-banner.tsx";
 import { ContextChip } from "./context-chip.tsx";
 import { useMentions } from "./use-mentions.ts";
+import { usePlusMenu } from "./use-plus-menu.ts";
 import { useCommands } from "./use-commands.tsx";
 import { DockView } from "./dock.tsx";
 import { browserHistory } from "./history.ts";
@@ -79,6 +80,7 @@ export function SessionDock({ sessionId }: { sessionId: string }) {
       actions.send(sessionId, message, skill, files, files === undefined ? undefined : pictures.take()),
   });
   const mentions = useMentions(text.includes("@"));
+  const plusMenu = usePlusMenu(cwd);
   const commands = useCommands({
     session: { id: sessionId, active },
     cwd,
@@ -167,6 +169,7 @@ export function SessionDock({ sessionId }: { sessionId: string }) {
             allowEmpty={hasNotes}
             commands={commands.registry}
             mentions={mentions}
+            plusMenu={plusMenu}
             onEdit={commands.clear}
             busy={run.busy}
             onStop={run.runId === null ? undefined : () => stop.mutate()}

@@ -58,6 +58,7 @@ export const GALLERY_SECTIONS = [
   "dock",
   "message-box",
   "composer-row",
+  "plus-menu",
   "dock-slash-commands",
   "approval",
   "input-textarea",
