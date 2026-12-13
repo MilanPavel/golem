@@ -3297,6 +3297,28 @@ test("uploadFile sends 256 KiB chunks in order, reports progress and commits", a
   }
 });
 
+test("addFilePath sends the path with file.add_path and returns the kept file", async () => {
+  const seen: [string, Record<string, unknown>][] = [];
+  const info = { id: "f_9", name: "cat.png", mime: "image/png", size: 12 };
+  const daemon = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: { "file.add_path": { file: info } },
+      onRequest: (_socket, method, params) => {
+        if (method.startsWith("file.")) seen.push([method, params]);
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    assert.deepEqual(await client.addFilePath("/Users/a/cat.png"), info);
+    assert.deepEqual(seen, [["file.add_path", { path: "/Users/a/cat.png" }]]);
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
 test("uploadFile aborts the upload when a chunk fails, and fetchFile reads the bytes back", async () => {
   const seen: string[] = [];
   const daemon = await listen((socket) => {

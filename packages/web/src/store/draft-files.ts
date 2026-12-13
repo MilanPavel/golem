@@ -8,6 +8,8 @@ export const MAX_FILES = 10;
 export type DraftFilesStore = {
   /** Reads, shrinks and uploads each picture, with a chip in the draft of `key` all the way. Never rejects: a failure is a failed chip. */
   add(key: string, files: readonly File[]): void;
+  /** Keeps each file at a path on this machine with `file.add_path` (the desktop app's drop): a chip all the way, and a refused path is a failed chip with the daemon's reason. Never rejects. */
+  addPaths(key: string, paths: readonly string[]): void;
   /** Uploads a failed chip again. */
   retry(key: string, id: string): void;
   /** Takes a chip out of the draft and forgets its bytes. */
@@ -33,9 +35,10 @@ export function countLines(data: Uint8Array): number | null {
 type Prepare = (file: File) => Promise<Prepared>;
 
 /** The pictures of the drafts: they upload while the person types, and the upload goes on when they leave the page of the draft. */
-export function createDraftFiles(client: Pick<PageClient, "uploadFile">, drafts: Drafts, prepare: Prepare = preparePicture): DraftFilesStore {
+export function createDraftFiles(client: Pick<PageClient, "uploadFile" | "addFilePath">, drafts: Drafts, prepare: Prepare = preparePicture): DraftFilesStore {
   let counter = 0;
   const bytes = new Map<string, { name: string; data: Uint8Array }>();
+  const paths = new Map<string, string>();
 
   function files(key: string): readonly DraftFile[] {
     return drafts.get(key).files;
@@ -47,6 +50,7 @@ export function createDraftFiles(client: Pick<PageClient, "uploadFile">, drafts:
   }
   function forget(file: DraftFile): void {
     bytes.delete(file.id);
+    paths.delete(file.id);
     if (file.preview !== null && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(file.preview);
   }
   function fail(key: string, id: string, error: unknown): void {
@@ -63,6 +67,38 @@ export function createDraftFiles(client: Pick<PageClient, "uploadFile">, drafts:
     } catch (error) {
       fail(key, id, error);
     }
+  }
+
+  /** The last part of a path, whichever slash it uses. */
+  function baseName(path: string): string {
+    return path.split(/[\\/]/).filter((part) => part !== "").pop() ?? "file";
+  }
+
+  async function keepPath(key: string, id: string): Promise<void> {
+    const path = paths.get(id);
+    if (path === undefined) return;
+    change(key, id, { status: "uploading", reason: null });
+    try {
+      const info = await client.addFilePath(path);
+      const picture = info.mime.startsWith("image/");
+      const dimensions = info.width != null && info.height != null ? `${info.width.toLocaleString("en-US")} × ${info.height.toLocaleString("en-US")}` : null;
+      change(key, id, { status: "done", fileId: info.id, name: info.name, size: info.size, sent: info.size, total: info.size, dimensions, isFile: !picture });
+    } catch (error) {
+      fail(key, id, error);
+    }
+  }
+
+  function startPath(key: string, path: string): void {
+    counter += 1;
+    const id = `f${counter}`;
+    const chip: DraftFile = { id, name: baseName(path), size: 0, dimensions: null, status: "uploading", sent: 0, total: 0, fileId: null, reason: null, preview: null, isFile: true };
+    if (files(key).length >= MAX_FILES) {
+      drafts.setFiles(key, [...files(key), { ...chip, status: "failed", reason: `at most ${MAX_FILES} files in one message` }]);
+      return;
+    }
+    drafts.setFiles(key, [...files(key), chip]);
+    paths.set(id, path);
+    void keepPath(key, id);
   }
 
   async function start(key: string, file: File): Promise<void> {
@@ -110,9 +146,16 @@ export function createDraftFiles(client: Pick<PageClient, "uploadFile">, drafts:
     add(key, picked) {
       for (const file of picked) void start(key, file);
     },
+    addPaths(key, picked) {
+      for (const path of picked) startPath(key, path);
+    },
     retry(key, id) {
       const chip = files(key).find((file) => file.id === id);
       if (chip === undefined || chip.status !== "failed") return;
+      if (paths.has(id)) {
+        void keepPath(key, id);
+        return;
+      }
       if (bytes.has(id)) {
         void upload(key, id);
       } else {
