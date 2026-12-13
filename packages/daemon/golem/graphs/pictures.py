@@ -229,6 +229,12 @@ def user_message(text: str, message_id: str, files: Sequence[FileRef]) -> HumanM
     return HumanMessage(content=text, id=message_id, additional_kwargs=file_kwargs(files))
 
 
+def ids_line(refs: Sequence[FileRef]) -> str:
+    """The line that gives the model the id of each file of a user message, so it can name them
+    to a helper (``delegate``)."""
+    return "[Files with this message: " + ", ".join(f"{r.name} (file {r.id})" for r in refs) + "]"
+
+
 def picture_tokens(kind: str | None, width: int | None, height: int | None) -> int:
     """Tokens one picture adds to a prompt, by provider ``kind``. Over-counts when unsure.
 
@@ -324,7 +330,7 @@ async def hydrate(
         if isinstance(message, ToolMessage):
             sent.append(
                 await _tool_result(
-                    message, refs, store, inputs, later, vision, kind, describe, recognize
+                    message, refs, store, inputs, later, vision, kind, describe, recognize, pager
                 )
             )
             continue
@@ -356,6 +362,9 @@ async def hydrate(
             blocks.append({"type": "text", "text": line})
             lines.append(line)
             inputs.append(made)
+        named = ids_line(refs)
+        blocks.append({"type": "text", "text": named})
+        lines.append(named)
         if any(block["type"] == "image" for block in blocks):
             content: str | list[str | dict[str, object]] = [*blocks]
         else:
@@ -391,6 +400,7 @@ async def _tool_result(
     kind: str | None,
     describe: Describe | None,
     recognize: Describe | None,
+    pager: Pager | None = None,
 ) -> ToolMessage:
     """A tool result that read pictures, as the model takes it.
 
@@ -401,6 +411,11 @@ async def _tool_result(
     lines: list[str] = [message.text] if message.text else []
     seen: list[tuple[FileRef, bytes]] = []
     for ref in refs:
+        if not ref.picture:
+            line, form, tokens, why = await text_input(store, ref.id, ref.name, pager)
+            lines.append(line)
+            inputs.append(Input(ref.id, cast(Form, form), tokens, why))
+            continue
         data = await _bytes(store, ref) if vision else None
         if data is not None:
             seen.append((ref, data))

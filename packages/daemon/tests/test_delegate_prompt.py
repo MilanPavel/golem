@@ -30,6 +30,7 @@ from golem.models.router import ModelRouter
 from golem.models.tiers import Tier
 from golem.models.window import ContextWindow
 from golem.sessions.bus import EventBus
+from golem.sessions.helpers import FILES_NOTE
 from golem.sessions.log import SessionLog
 from golem.sessions.manager import SessionManager
 from golem.store.blobs import BlobStore
@@ -208,7 +209,7 @@ def test_the_text_is_short() -> None:
 
 
 LOCAL_TEXT = build(32_768, "local", Prices()) or ""
-CHILD_PROMPT = parse_agent(bundled_agents_dir() / "explorer.md").body
+CHILD_PROMPT = f"{parse_agent(bundled_agents_dir() / 'explorer.md').body}\n\n{FILES_NOTE}"
 
 
 class _Chat:

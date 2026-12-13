@@ -397,3 +397,10 @@ async def test_a_closed_helper_counts_as_ended(
     assert await chat.manager.helpers_ended(lead, call_id) is True
     (outcome,) = await chat.manager.helper_results(lead, call_id)
     assert outcome.stopped == "cancelled"
+
+
+# Public names for the tests that build on this setup.
+LIVE = _LIVE
+Chat = _Chat
+Setup = _Setup
+make_chat = _chat

@@ -13,6 +13,7 @@ from typing import cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from golem.store.files import StoredFile
 from golem.tools.registry import Tool, ToolContext, ToolError, ToolResult
 from golem_protocol.events import HelperEndedData
 
@@ -22,6 +23,10 @@ MODELS_SHOWN = 8
 """How many models the description lists."""
 LABEL_MAX = 60
 """The longest ``label`` a batch item may carry."""
+MAX_FILES = 8
+"""The most files a brief may carry."""
+MAX_BACK = 8
+"""The most files the result of a ``delegate`` call hands back, all its helpers together."""
 
 
 def _checked_model(value: str | None) -> str | None:
@@ -49,6 +54,9 @@ class BatchItem(BaseModel):
         description="Optional short name for this helper's section of the result.",
     )
     model: str | None = Field(default=None, description="Optional: the model of this helper.")
+    files: list[str] | None = Field(
+        default=None, description="Optional: ids of this chat's files the helper gets."
+    )
 
     @field_validator("model")
     @classmethod
@@ -84,8 +92,13 @@ class DelegateArgs(BaseModel):
         min_length=1,
         description=(
             "Several independent jobs that run at the same time: a list of "
-            "{agent, brief, label, model}. Use it instead of agent and brief, not with them."
+            "{agent, brief, label, model, files}. Use it instead of agent and brief, not with "
+            "them."
         ),
+    )
+    files: list[str] | None = Field(
+        default=None,
+        description="Optional: ids of this chat's files (file f_...) the helper gets.",
     )
 
     @field_validator("model")
@@ -95,7 +108,12 @@ class DelegateArgs(BaseModel):
 
     @model_validator(mode="after")
     def _one_form(self) -> DelegateArgs:
-        single = self.agent is not None or self.brief is not None or self.model is not None
+        single = (
+            self.agent is not None
+            or self.brief is not None
+            or self.model is not None
+            or self.files is not None
+        )
         if self.batch is not None and single:
             raise ValueError("give either batch or agent and brief, not both")
         if self.batch is None and (self.agent is None or self.brief is None):
@@ -105,9 +123,16 @@ class DelegateArgs(BaseModel):
     def helpers(self) -> list[HelperSpec]:
         """The helpers this call asks for, in call order."""
         if self.batch is not None:
-            return [HelperSpec(i.agent, i.brief, i.label, i.model) for i in self.batch]
+            return [
+                HelperSpec(i.agent, i.brief, i.label, i.model, tuple(i.files or ()))
+                for i in self.batch
+            ]
         assert self.agent is not None and self.brief is not None
-        return [HelperSpec(agent=self.agent, brief=self.brief, model=self.model)]
+        return [
+            HelperSpec(
+                agent=self.agent, brief=self.brief, model=self.model, files=tuple(self.files or ())
+            )
+        ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +144,8 @@ class HelperSpec:
     label: str = ""
     model: str | None = None
     """The model the lead named for this helper: a wish for this one call."""
+    files: tuple[str, ...] = ()
+    """Ids of files of the lead's session that go with the brief."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +160,10 @@ class HelperOutcome:
     covered: str = ""
     """What the helper covered when it did not simply answer, such as
     ``stopped at 25 calls, read 5 of 7 files``. Empty when it answered."""
+    files: tuple[StoredFile, ...] = ()
+    """The files the helper hands back: held by the helper and named in its answer."""
+    files_cut: int = 0
+    """How many more files the answer named than a result may carry."""
     changes: str = ""
     """The line on a worker's diff and checks, such as ``+38 -12 in 3 files``. Empty for a
     helper that works in no copy."""
@@ -152,6 +183,14 @@ def _section(done: HelperOutcome) -> str:
     answer = answer or "(the helper gave no answer)"
     if done.changes:
         answer = f"{answer}\n\n{done.changes}"
+    if done.files:
+        names = ", ".join(f"{f.name} (file {f.file_id})" for f in done.files)
+        answer = f"{answer}\n\nFiles from the helper, added to this chat: {names}."
+    if done.files_cut:
+        answer = (
+            f"{answer}\n\n[{done.files_cut} more files named in the answer were not passed on: "
+            f"a result carries {MAX_BACK} files at most.]"
+        )
     if done.stopped == "done":
         return answer
     lead = f"{done.covered}\n\n" if done.covered else ""
@@ -266,6 +305,8 @@ __all__ = [
     "DELEGATE",
     "DESCRIPTION",
     "LABEL_MAX",
+    "MAX_BACK",
+    "MAX_FILES",
     "MODELS_SHOWN",
     "MODEL_MAX",
     "BatchItem",

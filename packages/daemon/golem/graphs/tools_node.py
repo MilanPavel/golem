@@ -67,6 +67,7 @@ from golem.sessions.helper_estimate import EstimateCard
 from golem.skills.registry import SkillRegistry
 from golem.store.files import FileStore, StoredFile
 from golem.tools.delegate import (
+    MAX_FILES,
     DelegateArgs,
     HelperOutcome,
     HelperSpec,
@@ -468,7 +469,18 @@ def tools_node(
                 # The manager stored tool.started when it started the helpers.
                 assert host is not None and session_id is not None
                 ended = await host.helper_results(session_id, call_id)
-                result = ToolResult(output=results_text(ended), summary=results_summary(ended))
+                try:
+                    wanted = _specs(
+                        call if verdict.args is None else {**call, "args": verdict.args}
+                    )
+                except InvalidArguments:
+                    wanted = []
+                notes = await _file_notes(base.files, session_id, wanted)
+                result = ToolResult(
+                    output=results_text(ended) + notes,
+                    summary=results_summary(ended),
+                    files=tuple(f for done in ended for f in done.files),
+                )
             else:
                 write({STREAM_KEY: "tool.started", "call_id": call_id})
                 output = _streamer(write, call_id)
@@ -800,7 +812,9 @@ def _result(
 ) -> ToolMessage:
     extra: dict[str, object] = {} if error is None else {ERROR_KEY: error}
     extra.update(
-        file_kwargs([FileRef(f.file_id, f.name, f.mime, f.width, f.height) for f in files])
+        file_kwargs(
+            [FileRef(f.file_id, f.name, f.mime, f.width, f.height, size=f.size) for f in files]
+        )
     )
     if memory_ids is not None:
         extra[MEMORY_IDS_KEY] = list(memory_ids)
@@ -918,6 +932,34 @@ def _delegate_refusal(
     if over is not None:
         return _Verdict(run=False, message=over, kind="denied")
     return None
+
+
+async def _file_notes(
+    store: FileStore | None, session_id: str | None, specs: Sequence[HelperSpec]
+) -> str:
+    """The lines for the ids of a brief that did not go: not a file of this chat, or more than a
+    brief carries. A plain note after the result, never an error."""
+    if store is None or session_id is None:
+        return ""
+    held: set[str] | None = None
+    lines: list[str] = []
+    for number, spec in enumerate(specs, 1):
+        if not spec.files:
+            continue
+        if held is None:
+            held = {f.file_id for f in await store.list(session_id)}
+        who = "the helper" if len(specs) == 1 else f"helper {number}"
+        ids = list(dict.fromkeys(spec.files))
+        known = [i for i in ids if i in held]
+        lines.extend(
+            f"[{who} did not get {i}: it is not a file of this chat.]" for i in ids if i not in held
+        )
+        if len(known) > MAX_FILES:
+            lines.append(
+                f"[{who} got the first {MAX_FILES} files; "
+                f"the other {len(known) - MAX_FILES} were left out.]"
+            )
+    return "".join(f"\n\n{line}" if n == 0 else f"\n{line}" for n, line in enumerate(lines))
 
 
 def _specs(call: ToolCall) -> list[HelperSpec]:

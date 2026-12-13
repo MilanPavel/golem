@@ -196,5 +196,5 @@ def test_the_schema_is_self_contained_with_the_batch_item_inline() -> None:
     assert "$defs" not in parameters
     branches = parameters["properties"]["batch"]["anyOf"]
     item = next(b["items"] for b in branches if "items" in b)
-    assert set(item["properties"]) == {"agent", "brief", "label", "model"}
+    assert set(item["properties"]) == {"agent", "brief", "label", "model", "files"}
     assert sorted(item["required"]) == ["agent", "brief"]
