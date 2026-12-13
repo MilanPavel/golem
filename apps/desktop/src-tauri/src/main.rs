@@ -6,6 +6,7 @@ mod about;
 mod about_window;
 mod add_key;
 mod cli_link;
+mod file_drop;
 mod first_run;
 mod lifecycle;
 mod linux;
@@ -292,6 +293,7 @@ pub(crate) fn show_window(app: &AppHandle) {
         })
         .build();
     if let Ok(window) = built {
+        file_drop::watch(&window);
         let _ = window.set_focus();
     }
 }

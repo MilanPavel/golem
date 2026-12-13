@@ -77,7 +77,7 @@ pub fn computer() -> Option<String> {
     }
 }
 
-/// The script that sets the bridge object. Data only: no calls into the app. `addKey` says the app can take
+/// The script that sets the bridge object. Data only: no calls into the app. `dropPaths` says a file dropped on the window comes as a `golem-app-drop` event with paths. `addKey` says the app can take
 /// a key in a native dialog when the page navigates to `golem-app://add-key?provider=<id>` (macOS, and Linux with zenity
 /// or kdialog).
 pub fn init_script(version: &str, computer: Option<&str>) -> String {
@@ -85,6 +85,7 @@ pub fn init_script(version: &str, computer: Option<&str>) -> String {
         "version": version,
         "computer": computer,
         "addKey": crate::add_key::available(),
+        "dropPaths": true,
     });
     format!("window.__GOLEM_APP__ = Object.freeze({json});")
 }
@@ -138,7 +139,7 @@ mod tests {
         assert_eq!(
             init_script("0.26.0", Some("macOS 15.1 · Apple M2")),
             format!(
-                r#"window.__GOLEM_APP__ = Object.freeze({{"addKey":{},"computer":"macOS 15.1 · Apple M2","version":"0.26.0"}});"#,
+                r#"window.__GOLEM_APP__ = Object.freeze({{"addKey":{},"computer":"macOS 15.1 · Apple M2","dropPaths":true,"version":"0.26.0"}});"#,
                 crate::add_key::available()
             )
         );

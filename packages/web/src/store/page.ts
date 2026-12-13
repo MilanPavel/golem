@@ -145,6 +145,7 @@ export type PageClient = Pick<
   | "createSession"
   | "sendMessage"
   | "uploadFile"
+  | "addFilePath"
   | "continueClaude"
   | "renameSession"
   | "forkSession"

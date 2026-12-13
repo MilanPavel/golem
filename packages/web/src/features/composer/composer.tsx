@@ -24,6 +24,7 @@ import { codeBlocks, codeFromClipboard, enterBelongsToBlock } from "./code-block
 import { MessageBox, type MessageBoxHandle } from "./message-box.tsx";
 import { PlusMenu, type PlusMenuData } from "./plus-menu.tsx";
 import { hasMod } from "../../ui/platform.ts";
+import { useDesktopDrop } from "./desktop-drop.ts";
 
 export const BUSY_HINT = "golem is answering. Press Esc to stop it.";
 export const FILE_FAILED_HINT = "A picture did not upload. Retry it or remove it, then send.";
@@ -155,6 +156,14 @@ export function Composer({
 
   useEffect(() => {
     live.current = { text, pastes };
+  });
+
+  // In the desktop app a dropped file comes as paths, and the daemon on this Mac reads each one.
+  useDesktopDrop({
+    accepting: draftFiles !== undefined && !disabled,
+    setDragging,
+    taken: () => setFileHint(null),
+    addPaths: (paths) => draftFiles?.addPaths(paths),
   });
 
   const latest = useRef({ onSend, onTextChange, onEdit, onPastesChange, history });
