@@ -14,6 +14,10 @@ export type DraftFile = {
   total: number;
   /** The daemon's id, once the upload is done. */
   fileId: string | null;
+  /** True for a file that is not a picture: it gets a wide chip with a kind mark. */
+  isFile?: boolean;
+  /** Lines of a small text file, when they were counted. */
+  lines?: number | null;
   /** Why the upload failed. */
   reason: string | null;
   /** An object URL of the picture, for the small preview. */

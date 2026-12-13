@@ -62,7 +62,7 @@ test("dropping a picture or a text file on the composer adds each as a chip and 
   const { fake } = setup();
   fireEvent.drop(composer(), { dataTransfer: { files: [new File(["hello"], "notes.txt", { type: "text/plain" })], types: ["Files"] } });
   await settle();
-  expect(screen.getByRole("listitem", { name: "notes.txt" }).getAttribute("title")).toBe("notes.txt · 5 B");
+  expect(screen.getByRole("listitem", { name: "notes.txt, text · 5 B · 1 line" }).getAttribute("title")).toBe("notes.txt · text · 5 B · 1 line");
   expect(fake.raw.uploadFile).toHaveBeenCalledTimes(1);
   expect(fake.raw.uploadFile.mock.calls[0]?.[0]).toEqual(new Uint8Array([104, 101, 108, 108, 111]));
   fireEvent.drop(composer(), { dataTransfer: { files: [picture("dropped.png")], types: ["Files"] } });
@@ -75,8 +75,7 @@ test("a source file with no type is uploaded as it is, and sent with the message
   const { fake, user } = setup();
   paste([new File(["fn main() {}"], "main.rs", { type: "" })]);
   await settle();
-  expect(screen.getByText("main.rs")).toBeTruthy();
-  expect(screen.getByText("12 B")).toBeTruthy();
+  expect(screen.getByRole("listitem", { name: "main.rs, Rust code · 12 B · 1 line" })).toBeTruthy();
   await user.click(box());
   await user.keyboard("what does it do?{Enter}");
   await settle();

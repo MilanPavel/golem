@@ -147,7 +147,7 @@ test("a file that is not a picture shows its name and size", () => {
   const { fake } = setup(bytes, [{ id: "f_3", name: "invoice.pdf", mime: "application/pdf", size: 88_000 }]);
   expect(fake.raw.fetchFile).not.toHaveBeenCalled();
   expect(screen.getByText("invoice.pdf")).toBeTruthy();
-  expect(screen.getByText("88 kB")).toBeTruthy();
+  expect(screen.getByText("PDF · 88 kB")).toBeTruthy();
 });
 
 test("a picture is read only when its row comes into view", async () => {
@@ -330,4 +330,58 @@ test("a text file says why it went as a note", () => {
   expect(screen.getByText("too long to send whole; the model reads it in pages")).toBeTruthy();
   expect(screen.getByText("could not be read as text")).toBeTruthy();
   expect(screen.getByText("no longer available")).toBeTruthy();
+});
+
+test("a sent file is a row with its kind mark, name, kind and size, and a name for assistive tech", () => {
+  render(<MessageFiles files={[{ id: "r1", name: "main.rs", mime: "text/plain", size: 1_240 }]} forms={{ r1: { form: "text", by: null, model: null } }} />);
+  const row = screen.getByRole("group", { name: "main.rs, Rust code · 1.2 kB" });
+  expect(row.querySelector("[data-mark]")?.textContent).toBe("rs");
+  expect(row.textContent).toContain("Rust code · 1.2 kB");
+  expect(screen.getByText("read as text")).toBeTruthy();
+});
+
+test("each caption shows in the row of its file", () => {
+  const files = [
+    { id: "c1", name: "a.md", mime: "text/plain", size: 10 },
+    { id: "c2", name: "b.log", mime: "text/plain", size: 480_000 },
+    { id: "c3", name: "c.csv", mime: "text/plain", size: 10 },
+    { id: "c4", name: "d.py", mime: "text/plain", size: 10 },
+  ];
+  const forms = {
+    c1: { form: "text" as const, by: null, model: null },
+    c2: { form: "note" as const, by: "pages", model: null },
+    c3: { form: "note" as const, by: "not-text", model: null },
+    c4: { form: "note" as const, by: "gone", model: null },
+  };
+  render(<MessageFiles files={files} forms={forms} />);
+  const within = (name: RegExp, text: string) => expect(screen.getByRole("group", { name }).textContent).toContain(text);
+  within(/^a\.md/, "read as text");
+  within(/^b\.log/, "too long to send whole; the model reads it in pages");
+  within(/^c\.csv/, "could not be read as text");
+  within(/^d\.py/, "no longer available");
+});
+
+test("pictures come before files, each group in the order it was sent", () => {
+  const files = [
+    { id: "o1", name: "first.txt", mime: "text/plain", size: 5 },
+    { ...board(), name: "pic-a.jpg" },
+    { id: "o2", name: "second.json", mime: "application/json", size: 5 },
+    { ...board(), name: "pic-b.jpg" },
+  ];
+  render(<MessageFiles files={files} />);
+  const labels = screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
+  expect(labels[0]).toContain("pic-a.jpg");
+  expect(labels[1]).toContain("pic-b.jpg");
+  expect(labels[2]).toContain("first.txt");
+  expect(labels[3]).toContain("second.json");
+});
+
+test("a long name keeps its end and its whole name stays readable", () => {
+  const name = "a-very-long-name-for-a-configuration-file-that-goes-on-and-on.production.yaml";
+  render(<MessageFiles files={[{ id: "l1", name, mime: "text/plain", size: 10 }]} />);
+  const shown = document.querySelector("[data-name]");
+  expect(shown?.querySelector(".sr-only")?.textContent).toBe(name);
+  expect(shown?.querySelector(".flex-none")?.textContent).toBe("ion.yaml");
+  expect(shown?.querySelector(".truncate")).toBeTruthy();
+  expect(screen.getByRole("group", { name: `${name}, data · 10 B` })).toBeTruthy();
 });

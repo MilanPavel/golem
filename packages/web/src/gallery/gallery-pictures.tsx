@@ -20,11 +20,18 @@ const THREE = [
   draft("b", { name: "screenshot-2.png", status: "uploading", sent: 40, total: 100 }),
   draft("c", { name: "photo-large-final-version.png", status: "failed", reason: "larger than 20 MB", preview: null }),
 ];
+const file = (id: string, name: string, size: number, patch: Partial<DraftFile> = {}) => draft(id, { name, size, dimensions: null, preview: null, isFile: true, ...patch });
 const TEXT_FILES = [
-  draft("t1", { name: "server.log", size: 48_200, dimensions: null, preview: null }),
-  draft("t2", { name: "main.rs", size: 1_240, dimensions: null, preview: null }),
-  draft("t3", { name: "archive.zip", size: 3_100, dimensions: null, preview: null, status: "failed", reason: "golem reads pictures and text files; this is neither" }),
+  file("t1", "main.rs", 1_240, { lines: 42 }),
+  file("t2", "server.log", 48_200, { lines: 1_204 }),
+  file("t3", "rows.csv", 9_800, { lines: 310 }),
 ];
+const FILE_STATES = [
+  file("s1", "analysis.py", 3_100, { lines: 96, status: "uploading", sent: 40, total: 100 }),
+  file("s2", "archive.zip", 3_100, { status: "failed", reason: "golem reads pictures and text files; this is neither" }),
+  file("s3", "a-really-long-name-for-a-configuration-file-that-goes-on.production.yaml", 2_400, { lines: 80 }),
+];
+const MIXED = [draft("m1"), file("m2", "main.rs", 1_240, { lines: 42 }), draft("m3", { name: "screenshot-2.png" }), file("m4", "notes.md", 800, { lines: 12 }), file("m5", "config.json", 2_000, { lines: 60 })];
 const MANY = Array.from({ length: 9 }, (_, index) => draft(`m${index}`, { name: `picture-${index + 1}.png` }));
 
 const TEXT_ID = "file_gallery_text";
@@ -32,10 +39,15 @@ const BIG_ID = "file_gallery_big";
 const TEXT_FILES_SENT: NonNullable<ChatMessage["files"]> = [
   { id: TEXT_ID, name: "main.rs", mime: "text/plain", size: 1_240 },
   { id: BIG_ID, name: "server.log", mime: "text/plain", size: 480_200 },
+  { id: "file_gallery_csv", name: "rows.csv", mime: "text/csv", size: 9_800 },
+  { id: "file_gallery_zip", name: "a-really-long-name-for-a-configuration-file-that-goes-on.production.yaml", mime: "text/plain", size: 2_400 },
+  { id: "file_gallery_gone", name: "old-notes.md", mime: "text/plain", size: 800 },
 ];
 const TEXT_FORMS: NonNullable<ChatMessage["fileForms"]> = {
   [TEXT_ID]: { form: "text", by: null, model: null },
   [BIG_ID]: { form: "note", by: "pages", model: null },
+  file_gallery_csv: { form: "note", by: "not-text", model: null },
+  file_gallery_gone: { form: "note", by: "gone", model: null },
 };
 
 const FILE_ID = "file_gallery_1";
@@ -72,7 +84,9 @@ export function PicturesGallery({ theme }: { theme: string }) {
   const boxes = [
     ["One tile", ONE],
     ["A ready, an uploading and a failed tile", THREE],
-    ["Text and code files, one failed", TEXT_FILES],
+    ["Code, log and table files", TEXT_FILES],
+    ["A file uploading, one failed, one with a long name", FILE_STATES],
+    ["Pictures and files in one row, it scrolls", MIXED],
     ["Many tiles, the row scrolls", MANY],
   ] as const;
   return (
@@ -98,6 +112,14 @@ export function PicturesGallery({ theme }: { theme: string }) {
             <article aria-label="You" className="flex flex-col items-end gap-1">
               <MessageFiles files={TEXT_FILES_SENT} forms={TEXT_FORMS} />
               <div className="min-w-0 rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat">Why does it crash?</div>
+            </article>
+          </PageProvider>
+        </div>
+        <div role="region" aria-label={`Pictures and files together in the transcript, ${theme}`} className="rounded-lg border border-line bg-bg p-4">
+          <PageProvider page={page}>
+            <article aria-label="You" className="flex flex-col items-end gap-1">
+              <MessageFiles files={[...TEXT_FILES_SENT.slice(0, 2), ...FILES]} forms={TEXT_FORMS} />
+              <div className="min-w-0 rounded-lg rounded-br-xs bg-slip px-3.5 py-2.5 text-chat">Does the log match the screenshot?</div>
             </article>
           </PageProvider>
         </div>
