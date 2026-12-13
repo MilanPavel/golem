@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "SessionGroup": {
+      "additionalProperties": false,
+      "description": "A group of sessions the person made. ``position`` orders the groups, first is 0.",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "position": {
+          "minimum": 0,
+          "title": "Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "position"
+      ],
+      "title": "SessionGroup",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The groups after a change: the whole list, in order.",
+  "properties": {
+    "groups": {
+      "items": {
+        "$ref": "#/$defs/SessionGroup"
+      },
+      "title": "Groups",
+      "type": "array"
+    }
+  },
+  "required": [
+    "groups"
+  ],
+  "title": "GroupsChanged",
+  "type": "object"
+}

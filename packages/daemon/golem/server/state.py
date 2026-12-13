@@ -55,6 +55,7 @@ from golem.store.app_keys import AppKeyStore
 from golem.store.artifacts import ArtifactStore
 from golem.store.devices import DeviceStore
 from golem.store.files import FileStore
+from golem.store.groups import SessionGroups
 from golem.store.inbox_posts import InboxPosts
 from golem.store.routine_runs import RoutineRuns
 from golem.tools.registry import ToolRegistry
@@ -123,6 +124,8 @@ class DaemonState:
     """Drafts instruction lines for ``chat.draft``, once the database is open."""
     suggestions: ChatSuggestions | None = None
     """Suggests instruction lines for ``chat.suggestions``, once the database is open."""
+    groups: SessionGroups | None = None
+    """The groups of sessions and which session is in which, once the database is open."""
     scores: Scores | None = None
     mcp: McpSupervisor | None = None
     secrets: SecretStore | None = None

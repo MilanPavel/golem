@@ -646,4 +646,18 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         " ok INTEGER NOT NULL,"
         " at TEXT NOT NULL)",
     ),
+    (
+        # Session groups (step 28.4): a person's own folders of sessions in the list. ``name_key``
+        # is the name folded for the comparison, so two groups never share a name. A session is in
+        # at most one group; ``sessions.group_id`` is null for none. Deleting a group clears it
+        # on its sessions, and a closed session keeps its value (nothing lists it).
+        "CREATE TABLE session_groups ("
+        " group_id TEXT PRIMARY KEY,"
+        " name TEXT NOT NULL,"
+        " name_key TEXT NOT NULL UNIQUE,"
+        " position INTEGER NOT NULL,"
+        " created_at TEXT NOT NULL)",
+        "ALTER TABLE sessions ADD COLUMN group_id TEXT",
+        "CREATE INDEX sessions_group ON sessions (group_id)",
+    ),
 )

@@ -1,0 +1,29 @@
+{
+  "additionalProperties": false,
+  "description": "``session.move``. Put a session in a group, or in none with ``group_id`` null. Watchers\nget the session's new summary. A Claude Code session may be moved too.",
+  "properties": {
+    "group_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Group Id"
+    },
+    "session_id": {
+      "minLength": 1,
+      "title": "Session Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "group_id"
+  ],
+  "title": "SessionMoveParams",
+  "type": "object"
+}

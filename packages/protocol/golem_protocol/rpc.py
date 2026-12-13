@@ -12,6 +12,7 @@ from golem_protocol.commands import (
     EvalEnded,
     EvalProgress,
     EvalStarted,
+    GroupsChanged,
     KeychainWait,
     McpLoginDone,
     McpServer,
@@ -340,6 +341,17 @@ class DataChangedNotification(BaseModel):
     params: DataChanged
 
 
+class GroupsChangedNotification(BaseModel):
+    """Server → every connection: the groups of sessions changed (made, renamed, or deleted).
+    It carries the whole list. Not stored. A session's own group is in its ``session.summary``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    jsonrpc: Literal["2.0"] = "2.0"
+    method: Literal["group.changed"] = "group.changed"
+    params: GroupsChanged
+
+
 class EvalStartedNotification(BaseModel):
     """Server → every connection: a measurement of the helper rules began. Not stored."""
 
@@ -577,6 +589,7 @@ __all__ = [
     "EvalEndedNotification",
     "EvalProgressNotification",
     "EvalStartedNotification",
+    "GroupsChangedNotification",
     "KeychainWaitNotification",
     "McpLoginDoneNotification",
     "McpServerLogNotification",

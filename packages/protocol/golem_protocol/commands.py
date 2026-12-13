@@ -424,6 +424,8 @@ class SessionSummary(BaseModel):
     ``branch`` is the branch checked out in the session's ``cwd``. Null outside a repo, when
     the head is detached, and for a session with no folder. It follows the folder, so it can
     change without an event. An older daemon leaves it out.
+    ``group_id`` is the group the person put the session in (``session.move``), null for none.
+    An older daemon leaves it out.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -453,6 +455,7 @@ class SessionSummary(BaseModel):
     trimmed_at: str | None = Field(default=None, min_length=1)
     branch: str | None = Field(default=None, min_length=1)
     external: ExternalSession | None = None
+    group_id: str | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def _pending_is_not_a_batch(self) -> Self:
@@ -576,6 +579,97 @@ class SessionRenameResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     title: str = Field(min_length=1)
+
+
+class SessionGroup(BaseModel):
+    """A group of sessions the person made. ``position`` orders the groups, first is 0."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=60)
+    position: int = Field(ge=0)
+
+
+class GroupListParams(BaseModel):
+    """``group.list``. Every group, in order."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class GroupListResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    groups: list[SessionGroup]
+
+
+class GroupCreateParams(BaseModel):
+    """``group.create``. The name is trimmed and 1 to 60 characters. Two groups never share a
+    name, compared without case. A blank, long, or taken name is ``-32602``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1, max_length=500)
+
+
+class GroupCreateResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    group: SessionGroup
+
+
+class GroupRenameParams(BaseModel):
+    """``group.rename``. The same name rules as ``group.create``. An unknown group is
+    ``-32602`` with ``reason`` ``group_not_found``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    group_id: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=500)
+
+
+class GroupRenameResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    group: SessionGroup
+
+
+class GroupDeleteParams(BaseModel):
+    """``group.delete``. Its sessions are in no group afterwards."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    group_id: str = Field(min_length=1)
+
+
+class GroupDeleteResult(BaseModel):
+    """No payload."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class GroupsChanged(BaseModel):
+    """The groups after a change: the whole list, in order."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    groups: list[SessionGroup]
+
+
+class SessionMoveParams(BaseModel):
+    """``session.move``. Put a session in a group, or in none with ``group_id`` null. Watchers
+    get the session's new summary. A Claude Code session may be moved too."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    session_id: str = Field(min_length=1)
+    group_id: str | None = Field(min_length=1)
+
+
+class SessionMoveResult(BaseModel):
+    """No payload."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class SessionSetSkillsParams(BaseModel):
@@ -9725,6 +9819,15 @@ __all__ = [
     "GitInfoParams",
     "GitInfoResult",
     "GitWorktree",
+    "GroupCreateParams",
+    "GroupCreateResult",
+    "GroupDeleteParams",
+    "GroupDeleteResult",
+    "GroupListParams",
+    "GroupListResult",
+    "GroupRenameParams",
+    "GroupRenameResult",
+    "GroupsChanged",
     "HelloParams",
     "HelloResult",
     "HelperApplyParams",
@@ -9961,10 +10064,13 @@ __all__ = [
     "SessionDetachResult",
     "SessionForkParams",
     "SessionForkResult",
+    "SessionGroup",
     "SessionInspectParams",
     "SessionInspectResult",
     "SessionListParams",
     "SessionListResult",
+    "SessionMoveParams",
+    "SessionMoveResult",
     "SessionRenameParams",
     "SessionRenameResult",
     "SessionRevokeParams",
