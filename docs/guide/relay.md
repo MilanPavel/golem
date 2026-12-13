@@ -44,6 +44,10 @@ All settings are environment variables. Only `RELAY_HOST` is needed; the rest ha
 | `FRAMES_PER_SECOND`, `FRAME_BURST`, `BYTES_PER_SECOND` | Rate limits per socket | 100, 200, 1048576 |
 | `MAX_SOCKETS` | Sockets in all | 10000 |
 
+## Large files
+
+A phone sends a file as 256 KiB chunks. Each chunk is base64 text of about 350 KB, cut into relay frames of 30 000 bytes, so the largest frame on the wire is about 30 KB against the 32 KiB cap. The default limits are 1 MiB a second per socket, so a 20 MB file takes about 26 seconds up (the base64 text is 27 MB) and about 40 seconds down, because the Mac side keeps to 700 KiB a second. A client that sends faster than the limit is closed with code 4429, and a frame over 32 KiB with 4413. A raised `BYTES_PER_SECOND` (and `FRAMES_PER_SECOND`, `FRAME_BURST`) makes uploads faster for your own phones. The daemon keeps an unfinished upload for 10 minutes by its id, not by the connection, so a client that loses the link can reconnect and send the chunk again that had no answer.
+
 ## Put TLS in front
 
 The relay speaks plain WebSocket, and golem and the phone app accept only `wss://`. Put something in front that ends TLS and forwards to port 8080: Caddy, Fly.io, or a Cloudflare Tunnel. Set `TRUST_PROXY=1` when the proxy replaces `X-Forwarded-For`, or `TRUST_PROXY=fly` on Fly.io, so the per-IP limits see the real client. A proxy that only adds to the header lets a client choose its own first entry.
