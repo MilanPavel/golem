@@ -47,6 +47,23 @@ Drop a PDF in `~/Downloads` and one session starts for it.
 - A routine starts one file at a time. A file that settles while the previous run is still going waits, and fires when that run ends.
 - If the folder is missing or cannot be read, the routine shows in the `issues` of `routine.list` and the log says why. It starts working when the folder does.
 
+## Start with files
+
+A routine that runs a prompt can name files to start with. Each firing reads them again, so a file that changed since the last time is the one the session gets:
+
+```toml
+[[routine]]
+name = "scan-check"
+schedule = "weekdays 08:00"
+prompt = "Check today's scan and tell me what changed."
+files = ["~/Scans/today.png", "notes/rules.md"]
+```
+
+- A path may start with `~`, or be relative to the routine's folder. The file is read the way adding a file by its path does, with the same limits, and goes with the first message like a file you add in the composer.
+- A path that is gone, a folder, a file over a limit or one golem cannot read does not stop the run. The first message ends with a plain note for each one ("Note: today.png was not added: ..."), and the session starts.
+- At most 20 paths, and no more than `[files] max_per_message` are added; the rest become notes.
+- Only a routine with a `prompt` takes `files`. To start a workflow with pictures, an app sends them through the [serve API](../api/serve.md#start-a-run-with-pictures).
+
 ## Start a workflow
 
 Instead of a `prompt`, a routine can start a [workflow](workflows.md#run-a-workflow-from-a-routine) with `workflow = "name"` and `inputs = { ... }`. A routine has exactly one of `prompt`, `workflow` and `query`. The run has its own session and reviews, and the routine's run row points at it. A watch routine passes the file as the input `path`.

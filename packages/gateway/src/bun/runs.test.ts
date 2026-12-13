@@ -118,6 +118,75 @@ test("start: a traceparent of the request goes to the daemon with the run", asyn
   expect("traceparent" in (f.calls[0]?.params ?? {})).toBe(false);
 });
 
+// Pictures the run starts with (step 27.28): image_url parts as in a chat message, data: URLs only.
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+const picture = (url: string): Record<string, unknown> => ({ type: "image_url", image_url: { url } });
+const startsFake = (): Fake => {
+  const f = fake();
+  f.on = (method) => (method === "workflow.start" ? { workflow_run_id: "run_1" } : { run: runRow({ status: "pending" }), steps: [], reviews: [] });
+  return f;
+};
+
+test("start: pictures go to the daemon as base64 in `images`, and a start without any sends no such field", async () => {
+  const f = startsFake();
+  const url = start(f.daemon);
+  const res = await post(`${url}/v1/workflows/score_one/runs`, { input: {}, user: "42", pictures: [picture(`data:image/png;base64,${PIXEL}`), picture("data:image/gif;base64,R0lGODlh")] });
+  expect(res.status).toBe(202);
+  expect(f.calls[0]?.params["images"]).toEqual([PIXEL, "R0lGODlh"]);
+  f.calls.length = 0;
+  await post(`${url}/v1/workflows/score_one/runs`, { input: {}, user: "42", pictures: [] });
+  expect("images" in (f.calls[0]?.params ?? {})).toBe(false);
+});
+
+test("start: the digest of an Idempotency-Key covers the pictures", async () => {
+  const f = startsFake();
+  const url = start(f.daemon);
+  const body = { input: {}, user: "u" };
+  await post(`${url}/v1/workflows/w/runs`, body, { "Idempotency-Key": "k" });
+  await post(`${url}/v1/workflows/w/runs`, { ...body, pictures: [picture(`data:image/png;base64,${PIXEL}`)] }, { "Idempotency-Key": "k" });
+  await post(`${url}/v1/workflows/w/runs`, { ...body, pictures: [picture(`data:image/png;base64,${PIXEL}`)] }, { "Idempotency-Key": "k" });
+  const digests = f.calls.filter((c) => c.method === "workflow.start").map((c) => c.params["request_digest"]);
+  expect(digests[0]).not.toBe(digests[1]);
+  expect(digests[1]).toBe(digests[2]);
+});
+
+const BAD_PICTURES: [string, unknown, number, string, string][] = [
+  ["a remote address", [picture("https://example.com/cat.png")], 400, "unsupported_parameter", "never fetches"],
+  ["a plain address", [picture("x")], 400, "invalid_request", "data: URL"],
+  ["no base64", [picture("data:image/png,abc")], 400, "invalid_request", "base64"],
+  ["no picture in it", [picture("data:image/png;base64,")], 400, "invalid_request", "no picture"],
+  ["a part that is not a picture", [{ type: "text", text: "hi" }], 400, "invalid_request", "image_url part"],
+  ["not a list", "data:image/png;base64,AAAA", 400, "invalid_request", "list of image_url parts"],
+];
+for (const [name, pictures, status, code, words] of BAD_PICTURES) {
+  test(`start: pictures that are ${name} are refused before the daemon is asked`, async () => {
+    const f = startsFake();
+    const res = await post(`${start(f.daemon)}/v1/workflows/w/runs`, { input: {}, user: "u", pictures });
+    const body = await problemOf(res, status, code);
+    expect(String(body["detail"])).toContain(words);
+    expect(f.calls).toEqual([]);
+  });
+}
+
+const IMAGE_REFUSALS: [string, string, string | null, number, string, string | undefined][] = [
+  ["invalid", "picture 1 is not valid base64", null, 400, "invalid_request", undefined],
+  ["too_many", "a message may name 10 files at most and this one names 11 (max_per_message)", "max_per_message", 413, "payload_too_large", "max_per_message"],
+  ["quota", "this user keeps 200 pictures (user_files)", "user_files", 413, "payload_too_large", "user_files"],
+  ["full", "the file store is full", "max_total_gb", 503, "not_ready", undefined],
+];
+for (const [code, message, limit, status, problemCode, shown] of IMAGE_REFUSALS) {
+  test(`start: the daemon's ${code} picture refusal is ${status} ${problemCode}`, async () => {
+    const f = fake();
+    f.on = () => {
+      throw new RpcError(INVALID_PARAMS, message, { reason: "image", code, limit });
+    };
+    const res = await post(`${start(f.daemon)}/v1/workflows/w/runs`, { input: {}, user: "u", pictures: [picture(`data:image/png;base64,${PIXEL}`)] });
+    const body = await problemOf(res, status, problemCode);
+    if (status !== 503) expect(body["detail"]).toBe(message);
+    expect(body["limit"]).toBe(shown);
+  });
+}
+
 test("start: 400 user_required (400) without a user, 400 invalid_request for a body that is not the contract", async () => {
   const f = fake();
   const url = start(f.daemon);

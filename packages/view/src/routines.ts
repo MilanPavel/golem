@@ -24,6 +24,8 @@ export type RoutineConfigLike = {
   enabled?: boolean;
   notify_finished?: boolean | null;
   notify_failed?: boolean | null;
+  /** Paths of files on this Mac a prompt routine starts with. */
+  files?: readonly string[];
 };
 
 /** The parts of one firing these words read. */
@@ -280,6 +282,7 @@ export function routineToml(config: RoutineConfigLike): string {
   if (config.folder) lines.push(`folder = ${quote(config.folder)}`);
   if (config.model) lines.push(`model = ${quote(config.model)}`);
   if (config.mcp && config.mcp.length > 0) lines.push(`mcp = [${config.mcp.map(quote).join(", ")}]`);
+  if (config.files && config.files.length > 0 && !config.workflow && !config.query) lines.push(`files = [${config.files.map(quote).join(", ")}]`);
   if (config.missed) lines.push(`missed = ${quote(config.missed)}`);
   if (config.enabled === false) lines.push("enabled = false");
   if (config.notify_finished !== null && config.notify_finished !== undefined) lines.push(`notify_finished = ${config.notify_finished}`);

@@ -69,6 +69,24 @@ The `input` is checked before anything is written. An input the workflow does no
 
 Send the same request again with the same `Idempotency-Key` and you get the same run, with `200`. The same key with another body is `409`. `usage` has the cost golem recorded. It has no token counts, because golem does not keep them for workflow steps.
 
+### Start a run with pictures
+
+A run can start with pictures, such as a scanned invoice. Send `pictures` next to `input`: a list of the same `image_url` parts a chat message takes.
+
+```sh
+curl "$GOLEM/v1/workflows/read_invoice/runs" \
+  -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"input": {}, "user": "u_8f2c", "pictures": [
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo..."}}
+      ]}'
+```
+
+- The rules are those of [chat pictures](#pictures): only `data:` URLs with base64 (golem never fetches a web address), PNG, JPEG, GIF and WebP read by their first bytes, the same limits and the same problems (`400`, `413`, `503`, with `limit` where one was reached).
+- The pictures are checked before the run is made. A refused one makes no run, no session and no file.
+- They are kept for that user and bound to the run's session, so they go away with it, or with `DELETE /v1/users/:user`. Every `run.agent` step of the run gets them as files of its first message, like a picture in a chat; a model that cannot see gets a short description. A step that is a plain function or `run.llm` does not see them.
+- A request that replays an earlier `Idempotency-Key` keeps nothing more. The digest of the key covers `pictures`, so the same key with other pictures is `409`.
+
 ## 2. Follow it
 
 Poll the run:

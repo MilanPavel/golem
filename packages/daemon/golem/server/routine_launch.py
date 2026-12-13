@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
@@ -9,7 +10,10 @@ from golem.mcp import McpSupervisor
 from golem.routine_scheduler import Planned
 from golem.server.mcp_model import turn_on
 from golem.sessions.manager import SessionManager
+from golem.store.files import FileError, FileStore
 from golem_protocol.events import SkillCall
+
+log = logging.getLogger(__name__)
 
 _SKILL = re.compile(r"^/(\S+)(?:\s+(.*))?$", re.DOTALL)
 
@@ -36,9 +40,12 @@ def folder_of(routine: Planned) -> str | None:
 class SessionLauncher:
     """Starts a routine's session with the session manager, and sends its prompt."""
 
-    def __init__(self, sessions: SessionManager, mcp: McpSupervisor | None) -> None:
+    def __init__(
+        self, sessions: SessionManager, mcp: McpSupervisor | None, files: FileStore | None = None
+    ) -> None:
         self._sessions = sessions
         self._mcp = mcp
+        self._files = files
 
     async def create(self, routine: Planned) -> str:
         settings = routine.settings
@@ -58,6 +65,45 @@ class SessionLauncher:
         self, routine: Planned, session_id: str, read_folders: tuple[str, ...] = ()
     ) -> None:
         prompt = routine.settings.text
+        ids, notes = await self.keep_files(routine, session_id)
+        if notes:
+            prompt = f"{prompt}\n\n" + "\n".join(notes)
         await self._sessions.send(
-            session_id, prompt, skill=skill_of(prompt), read_folders=read_folders
+            session_id, prompt, skill=skill_of(prompt), read_folders=read_folders, files=ids
         )
+
+    async def keep_files(self, routine: Planned, session_id: str) -> tuple[list[str], list[str]]:
+        """Read the routine's ``files`` now, the way ``file.add_path`` does, bound to the session.
+
+        Returns the ids kept and a plain note for each path that could not be: a routine whose
+        file is gone still runs, and its first message says so."""
+        paths = routine.settings.files
+        ids: list[str] = []
+        notes: list[str] = []
+        if not paths:
+            return ids, notes
+        store = self._files
+        if store is None:
+            return ids, ["Note: this daemon keeps no files, so the routine's files were not added."]
+        base = folder_of(routine)
+        for text in paths:
+            path = Path(text).expanduser()
+            if not path.is_absolute() and base is not None:
+                path = Path(base) / path
+            if not path.is_absolute():
+                notes.append(f"Note: {text} was not added: it is not an absolute path.")
+                continue
+            try:
+                store.ensure_count(len(ids) + 1)
+                stored = await store.put_path(path, session_id)
+            except FileError as error:
+                notes.append(f"Note: {path.name} was not added: {error.reason}")
+            except OSError as error:
+                notes.append(
+                    f"Note: {path.name} was not added: {error.strerror or 'it cannot be read'}"
+                )
+            else:
+                ids.append(stored.file_id)
+        for note in notes:
+            log.info("routine %s: %s", routine.name, note)
+        return ids, notes

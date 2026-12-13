@@ -55,6 +55,13 @@
       "default": null,
       "title": "Idempotency Key"
     },
+    "images": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Images",
+      "type": "array"
+    },
     "inputs": {
       "additionalProperties": true,
       "title": "Inputs",

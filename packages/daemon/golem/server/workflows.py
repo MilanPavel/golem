@@ -21,6 +21,7 @@ from typing import Any, cast
 
 from golem.folders import FolderError, checked_folder
 from golem.serve_limits import LimitRefused, Slot
+from golem.server import serve_pictures
 from golem.server.dispatcher import (
     ASK_CANCELLED,
     INTERNAL_ERROR,
@@ -701,7 +702,14 @@ async def _start_named(
         else (ctx.connection.app or "", params.idempotency_key, params.request_digest)
     )
     async with _same_key(idempotency):
+        known = idempotency is not None and await service.runs.has_idempotency_key(*idempotency[:2])
+        # Checked before anything is made; a start that only replays an earlier run keeps nothing.
+        pictures = [] if known else await serve_pictures.check(ctx, principal, params.images)
         slot = await _take_slot(ctx, service, principal, idempotency)
+
+        async def keep(session_id: str) -> None:
+            await serve_pictures.keep(ctx, session_id, pictures)
+
         try:
             run_id, _ = await service.start_run(
                 entry,
@@ -714,6 +722,7 @@ async def _start_named(
                 traceparent=params.traceparent,
                 app_key_id=ctx.connection.app,
                 slot=slot,
+                keep_files=keep if pictures else None,
             )
         except IdempotentReplayError as replay:
             return WorkflowStartResult(workflow_run_id=replay.run_id, replayed=True)

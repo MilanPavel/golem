@@ -8,6 +8,7 @@
 // A gateway would need its own store to do that, and two gateways would race anyway.
 
 import { RpcError } from "../daemon-rpc.ts";
+import { pictureParts, refusalOf } from "./chat.ts";
 import { problem, type ProblemCode } from "../problem.ts";
 import { limitResponse } from "./limits.ts";
 import { API_STATES, isEnding, isTerminal, sseFrame, stateFrame, termsOf, toApiEvent, toRun, type ApiState, type LoggedEvent } from "./runs-map.ts";
@@ -108,7 +109,7 @@ function startRun(): V1Handler {
     const name = params["name"] ?? "";
     if (!isRecord(body)) return fail(400, "invalid_request", "Invalid request", "The body is a JSON object with `input` and `user`.", ctx);
     for (const key of Object.keys(body)) {
-      if (key !== "input" && key !== "user" && key !== "metadata") return fail(400, "invalid_request", "Invalid request", `\`${key}\` is not a field of the request.`, ctx);
+      if (key !== "input" && key !== "user" && key !== "metadata" && key !== "pictures") return fail(400, "invalid_request", "Invalid request", `\`${key}\` is not a field of the request.`, ctx);
     }
     const user = body["user"];
     if (user === undefined || user === null || user === "") return fail(400, "user_required", "User required", "Send `user`: the app's id for the person this run is for.", ctx);
@@ -123,15 +124,23 @@ function startRun(): V1Handler {
     ) {
       return fail(400, "invalid_request", "Invalid request", "`metadata` is up to 16 string pairs, each value up to 512 characters.", ctx);
     }
+    // Pictures the run starts with: `image_url` parts as in a chat message, data: URLs only. The daemon checks the bytes and the limits.
+    let pictures: string[] = [];
+    if (body["pictures"] !== undefined && body["pictures"] !== null) {
+      const found = pictureParts(body["pictures"], "pictures");
+      if (!Array.isArray(found)) return problem({ ...found, requestId: ctx.requestId });
+      pictures = found;
+    }
     const key = req.headers.get("idempotency-key");
     if (key !== null && (key.length < 1 || key.length > 255)) {
       return fail(400, "invalid_request", "Invalid request", "`Idempotency-Key` is 1 to 255 characters.", ctx);
     }
     const start: Record<string, unknown> = { name, inputs: input, principal: user, metadata, trigger: "manual" };
+    if (pictures.length > 0) start["images"] = pictures;
     if (ctx.traceparent !== null) start["traceparent"] = ctx.traceparent;
     if (key !== null) {
       start["idempotency_key"] = key;
-      start["request_digest"] = await sha256Hex(canonicalJson({ name, input, user, metadata }));
+      start["request_digest"] = await sha256Hex(canonicalJson(pictures.length > 0 ? { name, input, user, metadata, pictures } : { name, input, user, metadata }));
     }
     let started: { workflow_run_id?: unknown; replayed?: unknown };
     try {
@@ -139,6 +148,9 @@ function startRun(): V1Handler {
     } catch (error) {
       const limited = limitResponse(error, ctx.requestId, ctx.metrics);
       if (limited !== null) return limited;
+      if (error instanceof RpcError && error.code === INVALID_PARAMS && isRecord(error.data) && error.data["reason"] === "image") {
+        return problem({ ...refusalOf(error), requestId: ctx.requestId });
+      }
       if (error instanceof RpcError && error.code === INVALID_PARAMS && isRecord(error.data)) {
         const code = error.data["code"];
         if (code === "workflow_not_found") return fail(404, "workflow_not_found", "Workflow not found", `There is no workflow called ${name}.`, ctx);

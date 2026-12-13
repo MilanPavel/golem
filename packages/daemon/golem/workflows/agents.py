@@ -302,6 +302,7 @@ class WorkflowAgents:
                 prompt=prompt,
                 asked_model=asked_model,
                 gets=gets,
+                files=await self._sessions.held_file_ids(session_id),
             )
         except ToolError as exc:
             raise WorkflowError(str(exc)) from exc

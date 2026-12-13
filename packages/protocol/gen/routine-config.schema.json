@@ -53,6 +53,13 @@
       "title": "Enabled",
       "type": "boolean"
     },
+    "files": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Files",
+      "type": "array"
+    },
     "folder": {
       "anyOf": [
         {

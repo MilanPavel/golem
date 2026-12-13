@@ -136,6 +136,11 @@ test("a run's start reads as today, yesterday, or a date", () => {
   assert.equal(runWhenText("nope", now), "");
 });
 
+test("the TOML keeps the files a prompt routine starts with", () => {
+  const text = routineToml({ name: "r", prompt: "read", schedule: "daily 08:00", files: ["~/in/a.png", "/tmp/b.csv"] });
+  assert.ok(text.includes('files = ["~/in/a.png", "/tmp/b.csv"]'));
+});
+
 test("the TOML shows what is set and the prompt last", () => {
   assert.equal(
     routineToml({ name: "morning-brief", prompt: "/brief", schedule: "weekdays 08:30", folder: "~/repos/golem", mcp: ["linear"], missed: "skip", enabled: true }),

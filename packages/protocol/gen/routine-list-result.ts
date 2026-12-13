@@ -6,6 +6,7 @@ export type Message = string;
 export type Issues = RoutineIssue[];
 export type Blocked = boolean;
 export type Enabled = boolean;
+export type Files = string[];
 export type Folder = string | null;
 export type Mcp = string[];
 export type Missed = 'skip' | 'run_once';
@@ -102,6 +103,7 @@ export interface RoutineInfo {
  */
 export interface RoutineConfig {
   enabled?: Enabled;
+  files?: Files;
   folder?: Folder;
   inputs?: Inputs;
   mcp?: Mcp;

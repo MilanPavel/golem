@@ -3581,6 +3581,13 @@ class SessionManager:
         choice = pick("auto", own, seeing, traits)
         return None if choice.model is None else choice.model.profile
 
+    async def held_file_ids(self, session_id: str) -> list[str]:
+        """The ids of the files the session holds, oldest first. Empty when there are none."""
+        store = self._runtime.files
+        if store is None:
+            return []
+        return [f.file_id for f in await store.list(session_id)]
+
     async def check_files(self, ids: Sequence[str]) -> None:
         """Raises :class:`~golem.store.files.FileError` when ``ids`` could not go with a message
         of a session that holds no file yet: too many, unknown, or held by another session."""

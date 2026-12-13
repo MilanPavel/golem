@@ -271,6 +271,8 @@ print(found["answer"])
 - `gets=["diff"]` hands the agent what `delegate` hands a helper whose file says `gets`: the run's diff, as a file it can read. It is added to what the agent's own file asks for. Other values fail the step.
 - `budget="$0.50"` (or `budget=0.5`) caps what this one agent may cost. An agent that reaches it stops with `cost` and fails the step, and the error says so. If the agent's file or `[agents] max_cost` has a lower cap, the lower one wins. A local model has no price, so the cap never fires for it.
 
+- A run an app started with pictures ([serve API](../api/serve.md#start-a-run-with-pictures)) holds them in its session, and every agent step gets the files the run's session holds with its brief, as a chat message gets them (at most 8; no bytes are copied). A model that cannot see gets a short description of each picture. `run.llm` and plain function steps do not see them.
+
 #### Agents at once
 
 ```python

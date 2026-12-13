@@ -24848,6 +24848,7 @@ public struct RoutineChanged: Codable {
 // MARK: - RoutineConfig
 public struct RoutineConfig: Codable {
     public let enabled: Bool?
+    public let files: [String]?
     public let folder: String?
     public let inputs: [String: Input]?
     public let mcp: [String]?
@@ -24865,6 +24866,7 @@ public struct RoutineConfig: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case enabled = "enabled"
+        case files = "files"
         case folder = "folder"
         case inputs = "inputs"
         case mcp = "mcp"
@@ -24881,8 +24883,9 @@ public struct RoutineConfig: Codable {
         case workflow = "workflow"
     }
 
-    public init(enabled: Bool?, folder: String?, inputs: [String: Input]?, mcp: [String]?, missed: Missed?, model: String?, name: String, notifyFailed: Bool?, notifyFinished: Bool?, on: RoutineConfigRoutineWatchConfig?, post: Post?, prompt: String?, query: RoutineConfigRoutineQueryConfig?, schedule: String?, workflow: String?) {
+    public init(enabled: Bool?, files: [String]?, folder: String?, inputs: [String: Input]?, mcp: [String]?, missed: Missed?, model: String?, name: String, notifyFailed: Bool?, notifyFinished: Bool?, on: RoutineConfigRoutineWatchConfig?, post: Post?, prompt: String?, query: RoutineConfigRoutineQueryConfig?, schedule: String?, workflow: String?) {
         self.enabled = enabled
+        self.files = files
         self.folder = folder
         self.inputs = inputs
         self.mcp = mcp
@@ -25259,6 +25262,7 @@ public struct RoutineGetResultRoutine: Codable {
 // MARK: - PurpleRoutineConfig
 public struct PurpleRoutineConfig: Codable {
     public let enabled: Bool?
+    public let files: [String]?
     public let folder: String?
     public let inputs: [String: Input]?
     public let mcp: [String]?
@@ -25276,6 +25280,7 @@ public struct PurpleRoutineConfig: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case enabled = "enabled"
+        case files = "files"
         case folder = "folder"
         case inputs = "inputs"
         case mcp = "mcp"
@@ -25292,8 +25297,9 @@ public struct PurpleRoutineConfig: Codable {
         case workflow = "workflow"
     }
 
-    public init(enabled: Bool?, folder: String?, inputs: [String: Input]?, mcp: [String]?, missed: Missed?, model: String?, name: String, notifyFailed: Bool?, notifyFinished: Bool?, on: PurpleRoutineWatchConfig?, post: Post?, prompt: String?, query: PurpleRoutineQueryConfig?, schedule: String?, workflow: String?) {
+    public init(enabled: Bool?, files: [String]?, folder: String?, inputs: [String: Input]?, mcp: [String]?, missed: Missed?, model: String?, name: String, notifyFailed: Bool?, notifyFinished: Bool?, on: PurpleRoutineWatchConfig?, post: Post?, prompt: String?, query: PurpleRoutineQueryConfig?, schedule: String?, workflow: String?) {
         self.enabled = enabled
+        self.files = files
         self.folder = folder
         self.inputs = inputs
         self.mcp = mcp
@@ -25458,6 +25464,7 @@ public struct RoutineInfo: Codable {
 // MARK: - RoutineInfoConfig
 public struct RoutineInfoConfig: Codable {
     public let enabled: Bool?
+    public let files: [String]?
     public let folder: String?
     public let inputs: [String: Input]?
     public let mcp: [String]?
@@ -25475,6 +25482,7 @@ public struct RoutineInfoConfig: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case enabled = "enabled"
+        case files = "files"
         case folder = "folder"
         case inputs = "inputs"
         case mcp = "mcp"
@@ -25491,8 +25499,9 @@ public struct RoutineInfoConfig: Codable {
         case workflow = "workflow"
     }
 
-    public init(enabled: Bool?, folder: String?, inputs: [String: Input]?, mcp: [String]?, missed: Missed?, model: String?, name: String, notifyFailed: Bool?, notifyFinished: Bool?, on: FluffyRoutineWatchConfig?, post: Post?, prompt: String?, query: FluffyRoutineQueryConfig?, schedule: String?, workflow: String?) {
+    public init(enabled: Bool?, files: [String]?, folder: String?, inputs: [String: Input]?, mcp: [String]?, missed: Missed?, model: String?, name: String, notifyFailed: Bool?, notifyFinished: Bool?, on: FluffyRoutineWatchConfig?, post: Post?, prompt: String?, query: FluffyRoutineQueryConfig?, schedule: String?, workflow: String?) {
         self.enabled = enabled
+        self.files = files
         self.folder = folder
         self.inputs = inputs
         self.mcp = mcp
@@ -25732,6 +25741,7 @@ public struct RoutineElement: Codable {
 // MARK: - FluffyRoutineConfig
 public struct FluffyRoutineConfig: Codable {
     public let enabled: Bool?
+    public let files: [String]?
     public let folder: String?
     public let inputs: [String: Input]?
     public let mcp: [String]?
@@ -25749,6 +25759,7 @@ public struct FluffyRoutineConfig: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case enabled = "enabled"
+        case files = "files"
         case folder = "folder"
         case inputs = "inputs"
         case mcp = "mcp"
@@ -25765,8 +25776,9 @@ public struct FluffyRoutineConfig: Codable {
         case workflow = "workflow"
     }
 
-    public init(enabled: Bool?, folder: String?, inputs: [String: Input]?, mcp: [String]?, missed: Missed?, model: String?, name: String, notifyFailed: Bool?, notifyFinished: Bool?, on: TentacledRoutineWatchConfig?, post: Post?, prompt: String?, query: TentacledRoutineQueryConfig?, schedule: String?, workflow: String?) {
+    public init(enabled: Bool?, files: [String]?, folder: String?, inputs: [String: Input]?, mcp: [String]?, missed: Missed?, model: String?, name: String, notifyFailed: Bool?, notifyFinished: Bool?, on: TentacledRoutineWatchConfig?, post: Post?, prompt: String?, query: TentacledRoutineQueryConfig?, schedule: String?, workflow: String?) {
         self.enabled = enabled
+        self.files = files
         self.folder = folder
         self.inputs = inputs
         self.mcp = mcp
@@ -26168,6 +26180,7 @@ public struct RoutineUpdateResultRoutine: Codable {
 // MARK: - TentacledRoutineConfig
 public struct TentacledRoutineConfig: Codable {
     public let enabled: Bool?
+    public let files: [String]?
     public let folder: String?
     public let inputs: [String: Input]?
     public let mcp: [String]?
@@ -26185,6 +26198,7 @@ public struct TentacledRoutineConfig: Codable {
 
     public enum CodingKeys: String, CodingKey {
         case enabled = "enabled"
+        case files = "files"
         case folder = "folder"
         case inputs = "inputs"
         case mcp = "mcp"
@@ -26201,8 +26215,9 @@ public struct TentacledRoutineConfig: Codable {
         case workflow = "workflow"
     }
 
-    public init(enabled: Bool?, folder: String?, inputs: [String: Input]?, mcp: [String]?, missed: Missed?, model: String?, name: String, notifyFailed: Bool?, notifyFinished: Bool?, on: StickyRoutineWatchConfig?, post: Post?, prompt: String?, query: StickyRoutineQueryConfig?, schedule: String?, workflow: String?) {
+    public init(enabled: Bool?, files: [String]?, folder: String?, inputs: [String: Input]?, mcp: [String]?, missed: Missed?, model: String?, name: String, notifyFailed: Bool?, notifyFinished: Bool?, on: StickyRoutineWatchConfig?, post: Post?, prompt: String?, query: StickyRoutineQueryConfig?, schedule: String?, workflow: String?) {
         self.enabled = enabled
+        self.files = files
         self.folder = folder
         self.inputs = inputs
         self.mcp = mcp
@@ -43289,6 +43304,7 @@ public struct WorkflowStartParams: Codable {
     public let fromRun: String?
     public let id: String?
     public let idempotencyKey: String?
+    public let images: [String]?
     public let inputs: [String: JSONAny]?
     public let metadata: [String: String]?
     public let model: String?
@@ -43304,6 +43320,7 @@ public struct WorkflowStartParams: Codable {
         case fromRun = "from_run"
         case id = "id"
         case idempotencyKey = "idempotency_key"
+        case images = "images"
         case inputs = "inputs"
         case metadata = "metadata"
         case model = "model"
@@ -43315,11 +43332,12 @@ public struct WorkflowStartParams: Codable {
         case trigger = "trigger"
     }
 
-    public init(fromKey: String?, fromRun: String?, id: String?, idempotencyKey: String?, inputs: [String: JSONAny]?, metadata: [String: String]?, model: String?, name: String?, only: Bool?, principal: String?, requestDigest: String?, traceparent: String?, trigger: WorkflowStartParamsTrigger?) {
+    public init(fromKey: String?, fromRun: String?, id: String?, idempotencyKey: String?, images: [String]?, inputs: [String: JSONAny]?, metadata: [String: String]?, model: String?, name: String?, only: Bool?, principal: String?, requestDigest: String?, traceparent: String?, trigger: WorkflowStartParamsTrigger?) {
         self.fromKey = fromKey
         self.fromRun = fromRun
         self.id = id
         self.idempotencyKey = idempotencyKey
+        self.images = images
         self.inputs = inputs
         self.metadata = metadata
         self.model = model

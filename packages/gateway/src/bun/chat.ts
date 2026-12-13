@@ -69,6 +69,20 @@ function dataUrlPayload(value: unknown, field: string): string | Parsed {
   return payload;
 }
 
+/** The base64 of each picture in a list of `image_url` parts (`pictures` of a run start), or the refusal. Same parts and same checks as in a chat message. */
+export function pictureParts(value: unknown, field: string): string[] | Refusal {
+  if (!Array.isArray(value)) return { status: 400, code: "invalid_request", title: "Invalid request", detail: `\`${field}\` must be a list of image_url parts` };
+  const found: string[] = [];
+  for (const [i, part] of value.entries()) {
+    const where = `${field}[${i}]`;
+    if (!isObject(part) || part["type"] !== "image_url") return { status: 400, code: "invalid_request", title: "Invalid request", detail: `\`${where}\` must be an image_url part: {"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}}` };
+    const one = dataUrlPayload(part["image_url"], `${where}.image_url`);
+    if (typeof one !== "string") return one.ok ? { status: 400, code: "invalid_request", title: "Invalid request", detail: where } : one.refusal;
+    found.push(one);
+  }
+  return found;
+}
+
 /** Check a request body against the supported subset. Fields that are not listed are ignored. */
 export function parseChatRequest(body: unknown): Parsed {
   if (!isObject(body)) return bad("the body must be a JSON object");
