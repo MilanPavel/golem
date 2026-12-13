@@ -244,7 +244,8 @@ async def test_with_no_reader_there_is_no_reading_and_the_note_stays(store: File
         [message], store, vision=False, kind=None, describe=lambda r: reader.describe(r)
     )
     assert sent[0].content == (
-        "what is this?\n[A picture was sent: cat.png. You cannot see pictures.]"
+        "what is this?\n[A picture was sent: cat.png. You cannot see pictures.]\n"
+        f"[Files with this message: cat.png (file {ref.id})]"
     )
     assert [(i.form, i.by) for i in inputs] == [("note", None)]
 

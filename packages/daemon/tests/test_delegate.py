@@ -46,6 +46,7 @@ from golem.server.dispatcher import RequestContext
 from golem.server.state import DaemonState
 from golem.sessions import manager as manager_module
 from golem.sessions.bus import EventBus
+from golem.sessions.helpers import FILES_NOTE
 from golem.sessions.log import SessionLog
 from golem.sessions.manager import SessionManager
 from golem.store.database import Database
@@ -61,7 +62,7 @@ USAGE = {"input_tokens": 1_000, "output_tokens": 500, "total_tokens": 1_500}
 
 
 EXPLORER_FILE = parse_agent(bundled_agents_dir() / "explorer.md")
-CHILD_PROMPT = EXPLORER_FILE.body
+CHILD_PROMPT = f"{EXPLORER_FILE.body}\n\n{FILES_NOTE}"
 EXPLORER_TOOLS = frozenset(EXPLORER_FILE.tools)
 """What the explorer's bundled file gives: its prompt and its tools."""
 
@@ -970,7 +971,7 @@ async def test_the_explorer_runs_from_its_file_with_the_limits_of_the_settings(
     assert _delegate_result(events) == "found it"
     first_helper_call = model.seen[1]
     assert isinstance(first_helper_call[0], SystemMessage)
-    assert first_helper_call[0].content == EXPLORER_FILE.body
+    assert first_helper_call[0].content == CHILD_PROMPT
     assert set(model.offered[1]) == set(EXPLORER_FILE.tools)
     (helper_id,) = await chat.helper_ids(events)
     created = (await chat.helper_events(helper_id))[0]
@@ -998,7 +999,7 @@ async def test_a_project_agent_runs_in_a_trusted_project(
     assert _delegate_result(events) == "three files"
     helper_call = model.seen[1]
     assert isinstance(helper_call[0], SystemMessage)
-    assert helper_call[0].content == "You are a scout. Count."
+    assert helper_call[0].content == f"You are a scout. Count.\n\n{FILES_NOTE}"
     assert model.offered[1] == ["list_dir"]
     (helper_id,) = await chat.helper_ids(events)
     created = (await chat.helper_events(helper_id))[0]

@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from collections.abc import (
     AsyncGenerator,
@@ -146,9 +147,9 @@ from golem.skills.pinned import PinMemory, SkillPinError, pinnable, pinned_folde
 from golem.skills.registry import SkillRegistry
 from golem.store.blobs import BlobStore
 from golem.store.devices import DeviceStore
-from golem.store.files import FileError, UnknownFileError, decode_text
+from golem.store.files import FileError, StoredFile, UnknownFileError, decode_text
 from golem.store.records import RunRecord, RunRecords, SessionActivity, SessionRecords
-from golem.tools.delegate import HelperOutcome, HelperSpec, describe
+from golem.tools.delegate import MAX_BACK, MAX_FILES, HelperOutcome, HelperSpec, describe
 from golem.tools.registry import ToolError, ToolScope
 from golem_protocol.commands import (
     EvalRoutingResult,
@@ -385,6 +386,10 @@ def _changes_line(ended: HelperEndedData | None) -> str:
     )
 
 
+FILE_ID = re.compile(r"\bf_[0-9a-f]{32}\b")
+"""A file id as the file store makes it: the rule that finds the ids a helper's answer names."""
+
+
 @dataclass
 class _LiveSession:
     session_id: str
@@ -459,6 +464,9 @@ class _LiveSession:
     """The lines of that diff. In memory only."""
     diff_chars: int = 0
     """The size of that diff in characters, for the paid question's estimate. In memory only."""
+    brief_files: tuple[str, ...] = ()
+    """The files that go with the brief, held by the helper already. In memory only: the stored
+    first message carries them."""
     asked_model: str | None = None
     """The model the lead named for this helper in its ``delegate`` call. It is the helper's wish
     again when the paid question is answered. In memory only."""
@@ -1809,6 +1817,7 @@ class SessionManager:
         prompt: str = "",
         asked_model: str | None = None,
         gets: Sequence[str] = (),
+        files: Sequence[str] = (),
     ) -> HelperRef:
         """Start the helper of the ``delegate`` call ``call_id`` of ``parent`` at ``index``, once.
 
@@ -1827,6 +1836,8 @@ class SessionManager:
         ``gets`` is the agent file's ``gets``: for ``diff``, golem writes the lead's diff as an
         artifact of the helper and adds one line naming it to the brief (:meth:`_hand_diff`).
         The helper is pinned to it, and its first run writes the pick as ``model.routed``.
+        ``files`` are ids the lead may name: those its session holds go with the brief, held by
+        the helper too (no copy of the bytes), the rest are left out.
 
         Raises :class:`~golem.tools.registry.ToolError` for a helper of a helper, an agent with
         ``delegate`` in its tools, and a model that may not run here. Raises
@@ -1849,6 +1860,7 @@ class SessionManager:
                 prompt=prompt,
                 asked_model=asked_model,
                 gets=gets,
+                files=files,
             )
         )
         try:
@@ -1856,6 +1868,23 @@ class SessionManager:
         except asyncio.CancelledError:
             await asyncio.gather(start, return_exceptions=True)
             raise
+
+    async def _lend_files(
+        self, lead_id: str, helper_id: str, ids: Sequence[str]
+    ) -> list[StoredFile]:
+        """Let the helper hold the files ``ids`` that the lead holds, at most ``MAX_FILES``.
+
+        An id the lead does not hold (unknown, or another session's) is left out: the tools node
+        says so in the result. The bytes are not copied; the helper gets its own link.
+        """
+        store = self._runtime.files
+        if store is None or not ids:
+            return []
+        held = {f.file_id: f for f in await store.list(lead_id)}
+        chosen = [held[i] for i in dict.fromkeys(ids) if i in held][:MAX_FILES]
+        if chosen:
+            await store.fork_session(lead_id, helper_id, {f.file_id for f in chosen})
+        return chosen
 
     async def _start_helper(
         self,
@@ -1871,6 +1900,7 @@ class SessionManager:
         prompt: str,
         asked_model: str | None,
         gets: Sequence[str],
+        files: Sequence[str] = (),
     ) -> HelperRef:
         async with self._lock:
             lead = await self._resolve(parent)
@@ -1917,6 +1947,8 @@ class SessionManager:
                     await asyncio.shield(copies.remove(copy.path))
                 raise
             sid = helper.session_id
+            lent = await self._lend_files(parent, sid, files)
+            helper.brief_files = tuple(f.file_id for f in lent)
             if "diff" in gets:
                 brief = await self._hand_diff(helper, parent, brief)
             if allowed:
@@ -1938,7 +1970,9 @@ class SessionManager:
                     ModelOptionsChangedData(options=dict(helper.options)),
                 )
             if picked.ask is not None:
-                sent, not_sent = what_is_sent(agent, brief, cwd, helper.diff_lines)
+                sent, not_sent = what_is_sent(
+                    agent, brief, cwd, helper.diff_lines, [f.name for f in lent]
+                )
                 helper.helper_ask = replace(
                     picked.ask,
                     helper_id=sid,
@@ -1993,7 +2027,7 @@ class SessionManager:
                 await self._emit_budget_wait(parent, run_id, call_id, index, held)
                 return HelperRef(sid, picked.profile, True)
             try:
-                await self._send(helper, brief)
+                await self._send(helper, brief, files=helper.brief_files)
             except BaseException:
                 helper.closed = True
                 await self._events.emit(sid, None, "session.closed", EmptyEventData())
@@ -2161,7 +2195,7 @@ class SessionManager:
                 HelperStateData(call_id=parent.call_id, index=parent.index, state="running"),
             )
             try:
-                await self._send(helper, brief)
+                await self._send(helper, brief, files=helper.brief_files)
             except Exception:
                 log.exception("a queued helper could not start")
                 helper.closed = True
@@ -2443,6 +2477,7 @@ class SessionManager:
                 prompt=prompt,
                 asked_model=named or spec.model,
                 gets=() if agent is None else agent.gets,
+                files=spec.files,
             )
 
     async def estimate_helpers(
@@ -2649,6 +2684,7 @@ class SessionManager:
         }
         limit = self._runtime.child_limits.answer_chars
         found: list[HelperOutcome] = []
+        given = 0
         ended = {
             e.data.index: e.data
             for e in await self._events.stored(session_id)
@@ -2663,11 +2699,17 @@ class SessionManager:
             if run is not None:
                 answer = summarize_run(run_events).answer
             stopped = await self._stopped(helper.session_id, run, run_events)
+            handed, over = await self._hand_back(
+                session_id, helper.session_id, answer[:limit], MAX_BACK - given
+            )
+            given += len(handed)
             found.append(
                 HelperOutcome(
                     agent=helper.agent or "explorer",
                     stopped=stopped,
                     text=answer[:limit],
+                    files=handed,
+                    files_cut=over,
                     label=labels.get(helper.session_id, ""),
                     covered=await self._covered(helper.session_id, stopped),
                     changes=_changes_line(ended.get(helper.helper_index or 0)),
@@ -2675,6 +2717,28 @@ class SessionManager:
                 )
             )
         return found
+
+    async def _hand_back(
+        self, lead_id: str, helper_id: str, answer: str, room: int
+    ) -> tuple[tuple[StoredFile, ...], int]:
+        """The files a helper hands back: the ids its answer names that it holds, in the order
+        named, at most ``room`` of them. Ids the lead already holds are left out.
+        They go to the lead's session as links, not copies.
+        Also how many more the answer named than there was room for."""
+        store = self._runtime.files
+        if store is None or not answer:
+            return (), 0
+        named = list(dict.fromkeys(FILE_ID.findall(answer)))
+        if not named:
+            return (), 0
+        held = {f.file_id: f for f in await store.list(helper_id)}
+        # A file the lead holds already (it lent it, or saw it itself) is not sent again.
+        known = {f.file_id for f in await store.list(lead_id)}
+        mine = [held[i] for i in named if i in held and i not in known]
+        chosen = mine[: max(room, 0)]
+        if chosen:
+            await store.fork_session(helper_id, lead_id, {f.file_id for f in chosen})
+        return tuple(chosen), len(mine) - len(chosen)
 
     async def _covered(self, helper_id: str, stopped: HelperStopped) -> str:
         """The line a helper's result starts with when it hit a limit: which one, and how far it

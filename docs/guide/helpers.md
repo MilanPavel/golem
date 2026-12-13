@@ -132,6 +132,12 @@ A helper that waits shows why. The card says:
 
 A local model runs one call at a time by default, so several helpers on one local model take turns. That is slower than one helper, not broken. See [Talking to models](../architecture/models.md#helpers-and-the-dispatcher). Time spent waiting for a slot, a provider or you does not count against a helper's time limit.
 
+## Files for helpers
+
+A helper starts with an empty context, so it has no picture or file of yours unless its lead hands it one. `delegate` takes an optional `files`: ids of files of the chat (the ones you sent, a picture `read_file` read, a picture an MCP tool returned). The chat names each id to the model, such as `board.png (file f_...)`. The helper gets those files with its brief, as if you had sent them: a model that sees gets the picture, any other gets the description, the words or a note, and a text file goes in as text. The bytes are not copied; the helper holds the same file. A brief carries 8 files at most. An id that is not a file of this chat is named in a plain note after the result, and the helper starts without it.
+
+Going the other way, a helper hands a file back by writing its id in its answer. The ids in the answer that the helper holds, and the lead does not hold already, are added to the lead's chat and shown to the lead's model like any picture a tool returned. A `delegate` call hands back 8 files at most, and the result says how many were left out.
+
 ## When a helper asks you
 
 A helper that is allowed to ask you (`asks: true`, such as the worker) can stop for an approval, like the lead can, or for the [paid question](./models.md). The question shows in the lead's chat, in the Inbox and in a notification, and it names the helper that asks. Answer it where you are. A helper that waits for you holds no model and no slot.

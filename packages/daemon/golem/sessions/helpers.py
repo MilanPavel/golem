@@ -161,6 +161,13 @@ def check_agent(agent: AgentSnapshot) -> None:
         raise ToolError(NO_DELEGATE)
 
 
+FILES_NOTE = (
+    "To hand a picture or file back to your lead, write its id (f_ and 32 characters) in your "
+    "answer."
+)
+"""The line every helper's prompt ends with: the ids its answer names go back to its lead."""
+
+
 def scope_of_agent(agent: AgentSnapshot, prompt: str) -> ChildScope:
     """The tools, the prompt and the limit on model calls of a helper, from its agent snapshot."""
     calls = agent.limits.max_calls or ChildLimits().max_calls
@@ -168,7 +175,7 @@ def scope_of_agent(agent: AgentSnapshot, prompt: str) -> ChildScope:
         tools=frozenset(agent.tools) - {"delegate"},
         max_calls=calls,
         asks=agent.asks,
-        prompt=prompt,
+        prompt=f"{prompt}\n\n{FILES_NOTE}",
     )
 
 
@@ -410,6 +417,7 @@ def parked_calls(events: Sequence[ChatEvent]) -> list[str]:
 __all__ = [
     "DEFAULT_PROMPT",
     "EXPLORER",
+    "FILES_NOTE",
     "NO_DELEGATE",
     "NO_DIFF",
     "NO_NESTED",
@@ -513,7 +521,11 @@ def question_brief(brief: str) -> str:
 
 
 def what_is_sent(
-    agent: AgentSnapshot, brief: str, cwd: str | None = None, diff_lines: int | None = None
+    agent: AgentSnapshot,
+    brief: str,
+    cwd: str | None = None,
+    diff_lines: int | None = None,
+    files: Sequence[str] = (),
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The two lists of a helper's paid question: ``(sent, not_sent)`` (ADR-059, section 5).
 
@@ -528,6 +540,10 @@ def what_is_sent(
     sent.append(_cut(f"the instructions of the {agent.name} agent"))
     if diff_lines is not None:
         sent.append(f"the diff of the lead's change, {diff_lines} lines")
+    if files:
+        shown = ", ".join(files[:PATHS_SHOWN])
+        more = f" and {len(files) - PATHS_SHOWN} more" if len(files) > PATHS_SHOWN else ""
+        sent.append(_cut(f"files from this chat: {shown}{more}"))
     paths = paths_in(brief, cwd)
     sent.extend(_cut(f"named in the brief: {path}") for path in paths[:PATHS_SHOWN])
     if len(paths) > PATHS_SHOWN:

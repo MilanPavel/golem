@@ -119,7 +119,10 @@ async def test_a_model_that_cannot_see_gets_the_text_and_a_note(store: FileStore
     items = await _turn(_runtime(model, store, InMemorySaver()), "what is this?", BLIND, [info])
 
     sent = _user(model.seen[0])
-    assert sent.content == "what is this?\n[A picture was sent: cat.png. You cannot see pictures.]"
+    assert sent.content == (
+        "what is this?\n[A picture was sent: cat.png. You cannot see pictures.]\n"
+        f"[Files with this message: cat.png (file {info.id})]"
+    )
     (request,) = [i for i in items if i["golem"] == "model.request"]
     assert [(i["file"], i["form"]) for i in request["inputs"]] == [(info.id, "note")]
 
@@ -149,10 +152,13 @@ async def test_a_session_that_changes_model_gets_each_model_its_own_form(
     await _turn(runtime, "again", BLIND, n=1)
     await _turn(runtime, "and now", SEEING, n=2)
 
-    assert [b["type"] for b in _blocks(_user(model.seen[0]))] == ["text", "image"]
+    assert [b["type"] for b in _blocks(_user(model.seen[0]))] == ["text", "image", "text"]
     old = _user(model.seen[1])
-    assert old.content == "what is this?\n[A picture was sent: cat.png. You cannot see pictures.]"
-    assert [b["type"] for b in _blocks(_user(model.seen[2]))] == ["text", "image"]
+    assert old.content == (
+        "what is this?\n[A picture was sent: cat.png. You cannot see pictures.]\n"
+        f"[Files with this message: cat.png (file {info.id})]"
+    )
+    assert [b["type"] for b in _blocks(_user(model.seen[2]))] == ["text", "image", "text"]
 
 
 async def test_a_restart_between_turns_still_shows_the_picture(
@@ -167,7 +173,7 @@ async def test_a_restart_between_turns_still_shows_the_picture(
     # A new runtime and a new store on the same disk: nothing but the checkpoint carries over.
     again = _runtime(model, FileStore(database, tmp_path / "files"), saver)
     await _turn(again, "same one?", SEEING, n=1)
-    assert [b["type"] for b in _blocks(_user(model.seen[1]))] == ["text", "image"]
+    assert [b["type"] for b in _blocks(_user(model.seen[1]))] == ["text", "image", "text"]
 
 
 async def test_a_refusal_retries_once_with_notes_and_records_them(
@@ -207,7 +213,10 @@ async def test_a_picture_whose_bytes_are_gone_becomes_a_note(store: FileStore) -
     sent, inputs = await hydrate(
         [user_message("hi", "m1", [ref])], store, vision=True, kind="openai"
     )
-    assert sent[0].content == "hi\n[A picture was sent: lost.png. It is no longer available.]"
+    assert sent[0].content == (
+        "hi\n[A picture was sent: lost.png. It is no longer available.]\n"
+        "[Files with this message: lost.png (file f_missing)]"
+    )
     assert [(i.file, i.form) for i in inputs] == [("f_missing", "note")]
 
 
