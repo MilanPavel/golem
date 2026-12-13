@@ -73,5 +73,6 @@ test("the caption under a picture says what the model got", () => {
   assert.equal(fileCaption({ form: "picture", by: null, model: "claude-sonnet-4-5" }), "seen by claude-sonnet-4-5");
   assert.equal(fileCaption({ form: "note", by: null, model: "qwen3:8b" }), "qwen3:8b could not read it");
   assert.equal(fileCaption({ form: "text", by: null, model: null }), "read as text");
+  assert.equal(fileCaption({ form: "description", by: "gemma3:12b", model: "claude-sonnet-4-5", aged: true }), "sent as words now");
   assert.equal(fileCaption({ form: "text", by: "macos-vision", model: "qwen3:8b" }), "words read by macos-vision");
 });

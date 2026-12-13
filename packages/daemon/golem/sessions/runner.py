@@ -1142,7 +1142,7 @@ async def _end_call(
             reply_ms=timings.get("reply_ms"),
             waited_ms=waited or None,
             inputs=[
-                CallInput(file=i.file, form=i.form, tokens=i.tokens, by=i.by)
+                CallInput(file=i.file, form=i.form, tokens=i.tokens, by=i.by, aged=i.aged)
                 for i in progress.inputs
             ],
         ),

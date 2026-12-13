@@ -731,6 +731,11 @@ export interface GolemClient {
    * `cwd` is the sender's folder for a session that has none yet.
    */
   outlookFiles(sessionId: string, files: readonly string[], cwd?: string): Promise<FileOutlookResult>;
+  /**
+   * "Look again": the picture is sent in full on the session's next turn, though it is old (`file.look`).
+   * Only that turn; the turn after ages it again if the window is still tight.
+   */
+  lookAgain(sessionId: string, fileId: string): Promise<void>;
   /** What the kept pictures and files take on this Mac: `file.usage`. */
   fileUsage(): Promise<FileUsageResult>;
   /** Files of the session's folder whose path holds `query`, shortest first. */
@@ -2553,6 +2558,13 @@ export function connectGolem(options: ConnectOptions): GolemClient {
         throw new Error("invalid file.outlook result");
       }
       return result;
+    },
+    async lookAgain(sessionId: string, fileId: string): Promise<void> {
+      await ready;
+      const result = await call("file.look", { session_id: sessionId, file_id: fileId });
+      if (typeof result !== "object" || result === null) {
+        throw new Error("invalid file.look result");
+      }
     },
     async fileUsage(): Promise<FileUsageResult> {
       await ready;

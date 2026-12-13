@@ -2600,22 +2600,30 @@ public enum BranchChangedEventType: String, Codable {
 /// reading written by another model, named in ``by``), ``text`` (the file's text) or
 /// ``note``
 /// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
-/// estimate of what that form adds to the prompt.
+/// estimate of what that form adds to the prompt. ``aged`` is true when the model could see
+/// the
+/// picture but it is an old one, sent as words so the prompt fits the window (``file.look``
+/// asks
+/// to send it in full again); false when the model cannot see, or the picture is sent in
+/// full.
 // MARK: - CallInput
 public struct CallInput: Codable {
+    public let aged: Bool?
     public let by: String?
     public let file: String
     public let form: Form
     public let tokens: Int
 
     public enum CodingKeys: String, CodingKey {
+        case aged = "aged"
         case by = "by"
         case file = "file"
         case form = "form"
         case tokens = "tokens"
     }
 
-    public init(by: String?, file: String, form: Form, tokens: Int) {
+    public init(aged: Bool?, by: String?, file: String, form: Form, tokens: Int) {
+        self.aged = aged
         self.by = by
         self.file = file
         self.form = form
@@ -12523,6 +12531,38 @@ public struct FileListResult: Codable {
     }
 }
 
+/// ``file.look``. "Look again": the picture ``file_id`` of the session is sent in full on
+/// the
+/// session's next turn, even when its age or the room would have sent it as words. Only that
+/// turn: the turn after it ages the picture again if the window is still tight. A file that
+/// is
+/// not a picture of this session is ``INVALID_PARAMS``. A serve golem refuses it like the
+/// other
+/// file methods.
+// MARK: - FileLookParams
+public struct FileLookParams: Codable {
+    public let fileID: String
+    public let sessionID: String
+
+    public enum CodingKeys: String, CodingKey {
+        case fileID = "file_id"
+        case sessionID = "session_id"
+    }
+
+    public init(fileID: String, sessionID: String) {
+        self.fileID = fileID
+        self.sessionID = sessionID
+    }
+}
+
+/// Nothing to say: the picture is kept in full for the next turn.
+// MARK: - FileLookResult
+public struct FileLookResult: Codable {
+
+    public init() {
+    }
+}
+
 /// What one file becomes in the next turn. ``form`` is ``picture`` (the model sees it),
 /// ``description`` (the reader model ``by`` writes about it), ``text`` (the words the
 /// system's text
@@ -19912,22 +19952,30 @@ public struct ModelCallCompletedData: Codable {
 /// reading written by another model, named in ``by``), ``text`` (the file's text) or
 /// ``note``
 /// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
-/// estimate of what that form adds to the prompt.
+/// estimate of what that form adds to the prompt. ``aged`` is true when the model could see
+/// the
+/// picture but it is an old one, sent as words so the prompt fits the window (``file.look``
+/// asks
+/// to send it in full again); false when the model cannot see, or the picture is sent in
+/// full.
 // MARK: - ModelCallCompletedDataInput
 public struct ModelCallCompletedDataInput: Codable {
+    public let aged: Bool?
     public let by: String?
     public let file: String
     public let form: Form
     public let tokens: Int
 
     public enum CodingKeys: String, CodingKey {
+        case aged = "aged"
         case by = "by"
         case file = "file"
         case form = "form"
         case tokens = "tokens"
     }
 
-    public init(by: String?, file: String, form: Form, tokens: Int) {
+    public init(aged: Bool?, by: String?, file: String, form: Form, tokens: Int) {
+        self.aged = aged
         self.by = by
         self.file = file
         self.form = form
@@ -20110,22 +20158,30 @@ public struct ModelCallCompletedEventData: Codable {
 /// reading written by another model, named in ``by``), ``text`` (the file's text) or
 /// ``note``
 /// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
-/// estimate of what that form adds to the prompt.
+/// estimate of what that form adds to the prompt. ``aged`` is true when the model could see
+/// the
+/// picture but it is an old one, sent as words so the prompt fits the window (``file.look``
+/// asks
+/// to send it in full again); false when the model cannot see, or the picture is sent in
+/// full.
 // MARK: - PurpleCallInput
 public struct PurpleCallInput: Codable {
+    public let aged: Bool?
     public let by: String?
     public let file: String
     public let form: Form
     public let tokens: Int
 
     public enum CodingKeys: String, CodingKey {
+        case aged = "aged"
         case by = "by"
         case file = "file"
         case form = "form"
         case tokens = "tokens"
     }
 
-    public init(by: String?, file: String, form: Form, tokens: Int) {
+    public init(aged: Bool?, by: String?, file: String, form: Form, tokens: Int) {
+        self.aged = aged
         self.by = by
         self.file = file
         self.form = form
@@ -28686,22 +28742,30 @@ public enum How: String, Codable {
 /// reading written by another model, named in ``by``), ``text`` (the file's text) or
 /// ``note``
 /// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
-/// estimate of what that form adds to the prompt.
+/// estimate of what that form adds to the prompt. ``aged`` is true when the model could see
+/// the
+/// picture but it is an old one, sent as words so the prompt fits the window (``file.look``
+/// asks
+/// to send it in full again); false when the model cannot see, or the picture is sent in
+/// full.
 // MARK: - FluffyCallInput
 public struct FluffyCallInput: Codable {
+    public let aged: Bool?
     public let by: String?
     public let file: String
     public let form: Form
     public let tokens: Int
 
     public enum CodingKeys: String, CodingKey {
+        case aged = "aged"
         case by = "by"
         case file = "file"
         case form = "form"
         case tokens = "tokens"
     }
 
-    public init(by: String?, file: String, form: Form, tokens: Int) {
+    public init(aged: Bool?, by: String?, file: String, form: Form, tokens: Int) {
+        self.aged = aged
         self.by = by
         self.file = file
         self.form = form
@@ -35876,22 +35940,30 @@ public struct RunTraceTokens: Codable {
 /// reading written by another model, named in ``by``), ``text`` (the file's text) or
 /// ``note``
 /// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
-/// estimate of what that form adds to the prompt.
+/// estimate of what that form adds to the prompt. ``aged`` is true when the model could see
+/// the
+/// picture but it is an old one, sent as words so the prompt fits the window (``file.look``
+/// asks
+/// to send it in full again); false when the model cannot see, or the picture is sent in
+/// full.
 // MARK: - TentacledCallInput
 public struct TentacledCallInput: Codable {
+    public let aged: Bool?
     public let by: String?
     public let file: String
     public let form: Form
     public let tokens: Int
 
     public enum CodingKeys: String, CodingKey {
+        case aged = "aged"
         case by = "by"
         case file = "file"
         case form = "form"
         case tokens = "tokens"
     }
 
-    public init(by: String?, file: String, form: Form, tokens: Int) {
+    public init(aged: Bool?, by: String?, file: String, form: Form, tokens: Int) {
+        self.aged = aged
         self.by = by
         self.file = file
         self.form = form
@@ -36120,22 +36192,30 @@ public struct TraceHelperModelSpanTraceTokens: Codable {
 /// reading written by another model, named in ``by``), ``text`` (the file's text) or
 /// ``note``
 /// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
-/// estimate of what that form adds to the prompt.
+/// estimate of what that form adds to the prompt. ``aged`` is true when the model could see
+/// the
+/// picture but it is an old one, sent as words so the prompt fits the window (``file.look``
+/// asks
+/// to send it in full again); false when the model cannot see, or the picture is sent in
+/// full.
 // MARK: - TraceHelperModelSpanInput
 public struct TraceHelperModelSpanInput: Codable {
+    public let aged: Bool?
     public let by: String?
     public let file: String
     public let form: Form
     public let tokens: Int
 
     public enum CodingKeys: String, CodingKey {
+        case aged = "aged"
         case by = "by"
         case file = "file"
         case form = "form"
         case tokens = "tokens"
     }
 
-    public init(by: String?, file: String, form: Form, tokens: Int) {
+    public init(aged: Bool?, by: String?, file: String, form: Form, tokens: Int) {
+        self.aged = aged
         self.by = by
         self.file = file
         self.form = form
@@ -36585,22 +36665,30 @@ public struct TraceModelSpanTraceTokens: Codable {
 /// reading written by another model, named in ``by``), ``text`` (the file's text) or
 /// ``note``
 /// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
-/// estimate of what that form adds to the prompt.
+/// estimate of what that form adds to the prompt. ``aged`` is true when the model could see
+/// the
+/// picture but it is an old one, sent as words so the prompt fits the window (``file.look``
+/// asks
+/// to send it in full again); false when the model cannot see, or the picture is sent in
+/// full.
 // MARK: - TraceModelSpanInput
 public struct TraceModelSpanInput: Codable {
+    public let aged: Bool?
     public let by: String?
     public let file: String
     public let form: Form
     public let tokens: Int
 
     public enum CodingKeys: String, CodingKey {
+        case aged = "aged"
         case by = "by"
         case file = "file"
         case form = "form"
         case tokens = "tokens"
     }
 
-    public init(by: String?, file: String, form: Form, tokens: Int) {
+    public init(aged: Bool?, by: String?, file: String, form: Form, tokens: Int) {
+        self.aged = aged
         self.by = by
         self.file = file
         self.form = form
@@ -37041,22 +37129,30 @@ public struct TraceRunSpanTraceTokens: Codable {
 /// reading written by another model, named in ``by``), ``text`` (the file's text) or
 /// ``note``
 /// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
-/// estimate of what that form adds to the prompt.
+/// estimate of what that form adds to the prompt. ``aged`` is true when the model could see
+/// the
+/// picture but it is an old one, sent as words so the prompt fits the window (``file.look``
+/// asks
+/// to send it in full again); false when the model cannot see, or the picture is sent in
+/// full.
 // MARK: - StickyCallInput
 public struct StickyCallInput: Codable {
+    public let aged: Bool?
     public let by: String?
     public let file: String
     public let form: Form
     public let tokens: Int
 
     public enum CodingKeys: String, CodingKey {
+        case aged = "aged"
         case by = "by"
         case file = "file"
         case form = "form"
         case tokens = "tokens"
     }
 
-    public init(by: String?, file: String, form: Form, tokens: Int) {
+    public init(aged: Bool?, by: String?, file: String, form: Form, tokens: Int) {
+        self.aged = aged
         self.by = by
         self.file = file
         self.form = form
@@ -37792,22 +37888,30 @@ public struct TraceToolSpanTraceTokens: Codable {
 /// reading written by another model, named in ``by``), ``text`` (the file's text) or
 /// ``note``
 /// (a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's
-/// estimate of what that form adds to the prompt.
+/// estimate of what that form adds to the prompt. ``aged`` is true when the model could see
+/// the
+/// picture but it is an old one, sent as words so the prompt fits the window (``file.look``
+/// asks
+/// to send it in full again); false when the model cannot see, or the picture is sent in
+/// full.
 // MARK: - IndigoCallInput
 public struct IndigoCallInput: Codable {
+    public let aged: Bool?
     public let by: String?
     public let file: String
     public let form: Form
     public let tokens: Int
 
     public enum CodingKeys: String, CodingKey {
+        case aged = "aged"
         case by = "by"
         case file = "file"
         case form = "form"
         case tokens = "tokens"
     }
 
-    public init(by: String?, file: String, form: Form, tokens: Int) {
+    public init(aged: Bool?, by: String?, file: String, form: Form, tokens: Int) {
+        self.aged = aged
         self.by = by
         self.file = file
         self.form = form

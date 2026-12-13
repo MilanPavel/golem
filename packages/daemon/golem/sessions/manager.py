@@ -154,6 +154,8 @@ from golem_protocol.commands import (
     PendingItem,
     SessionCompactResult,
     TraceContextEvent,
+    TraceHelperModelSpan,
+    TraceModelSpan,
     TraceRunSpan,
     TraceSpanResult,
 )
@@ -1294,6 +1296,9 @@ class SessionManager:
                 summary_chars=found.summary_chars,
                 window_planned=found.window_planned,
                 reserve=self._reply_reserve(),
+                inputs=(
+                    span.inputs if isinstance(span, TraceModelSpan | TraceHelperModelSpan) else ()
+                ),
             )
             updates["context"] = context.model_copy(
                 update={
@@ -3456,6 +3461,24 @@ class SessionManager:
         return Outlook(
             profile, sees, by, vision, local_only, folder if local_only else None, tuple(items)
         )
+
+    async def look(self, session_id: str, file_id: str) -> None:
+        """Send the picture ``file_id`` of the session in full on its next turn, "Look again".
+
+        Kept in memory for that one turn; nothing is stored.
+
+        Raises :class:`SessionNotFoundError`, :class:`SchemaMismatchError`, or
+        :class:`UnknownFileError` when the file is not a picture the session holds.
+        """
+        async with self._lock:
+            await self._resolve(session_id)
+        store = self._runtime.files
+        if store is None:
+            raise UnknownFileError("this daemon keeps no files")
+        held = {f.file_id for f in await store.list(session_id) if f.mime.startswith("image/")}
+        if file_id not in held:
+            raise UnknownFileError(f"no picture {file_id} in this session")
+        self._runtime.look_again(session_id, file_id)
 
     async def _vision_for(self, session: _LiveSession, local_only: bool) -> str | None:
         """A model on this Mac that sees pictures and may run this turn: the pick among the

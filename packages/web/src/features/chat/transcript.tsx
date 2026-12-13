@@ -13,7 +13,7 @@ import { PixelGolem } from "../../ui/pixel-golem.tsx";
 import { useDetail } from "./detail.ts";
 import { BatchCardView } from "./helper-card.tsx";
 import { openHelper } from "./helper-open.ts";
-import { MessageFiles } from "./message-files.tsx";
+import { LookAgainContext, MessageFiles, useLookAgain } from "./message-files.tsx";
 import { hasCodeBlock, UserText } from "./user-code.tsx";
 import { useFooter } from "./chat-choices.ts";
 import { useThinkingMode } from "./thinking-shown.ts";
@@ -798,6 +798,7 @@ export function Transcript({ id }: { id: string }) {
   const claude = claudeOf(summary);
   const cards = useTurnCards(id);
   const undo = useUndo(id);
+  const look = useLookAgain(useCallback((fileId: string) => actions.lookAgain(id, fileId), [actions, id]));
   const turnUndo: TurnUndo = {
     turns: Object.fromEntries(cards.map((card) => [card.runId, { files: card.files.length, reverted: card.reverted }])),
     latest: cards[0]?.runId ?? null,
@@ -830,9 +831,9 @@ export function Transcript({ id }: { id: string }) {
         }
       : undefined;
   return (
-    <>
+    <LookAgainContext.Provider value={look}>
       <TranscriptColumn chat={failure === null ? chat : { ...chat, error: failure }} waiting={waitingLine(chat.busy, model, pulls)} plan={plan} session={session} isLocal={isLocal} {...(claude === null ? { undo: turnUndo } : {})} {...(claude === null || summary === undefined ? {} : { header: <OriginNote text={`Read from Claude Code · ${originWhen(claude, summary.created_at, summary.updated_at)}`} /> })} {...(stronger === undefined ? {} : { stronger })} />
       {undo.dialogs}
-    </>
+    </LookAgainContext.Provider>
   );
 }

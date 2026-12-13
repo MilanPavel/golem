@@ -3372,6 +3372,27 @@ test("outlookFiles and a send with a model pass their arguments, and a malformed
   }
 });
 
+test("lookAgain sends file.look with the session and the file", async () => {
+  const seen: [string, Record<string, unknown>][] = [];
+  const daemon = await listen((socket) => {
+    attach(socket, {
+      answerPing: true,
+      results: { "file.look": {} },
+      onRequest: (_socket, method, params) => {
+        if (method === "file.look") seen.push([method, params]);
+      },
+    });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: false, heartbeatMs: 60_000 });
+  try {
+    await client.lookAgain("s_1", "f_1");
+    assert.deepEqual(seen, [["file.look", { session_id: "s_1", file_id: "f_1" }]]);
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
 test("readFile and listFiles send their arguments and reject a malformed result", async () => {
   const seen: [string, Record<string, unknown>][] = [];
   const read = { path: "a.txt", text: "hi", truncated: false, lines: 1 };

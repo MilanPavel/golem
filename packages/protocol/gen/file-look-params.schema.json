@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "description": "``file.look``. \"Look again\": the picture ``file_id`` of the session is sent in full on the\nsession's next turn, even when its age or the room would have sent it as words. Only that\nturn: the turn after it ages the picture again if the window is still tight. A file that is\nnot a picture of this session is ``INVALID_PARAMS``. A serve golem refuses it like the other\nfile methods.",
+  "properties": {
+    "file_id": {
+      "minLength": 1,
+      "title": "File Id",
+      "type": "string"
+    },
+    "session_id": {
+      "minLength": 1,
+      "title": "Session Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "file_id"
+  ],
+  "title": "FileLookParams",
+  "type": "object"
+}

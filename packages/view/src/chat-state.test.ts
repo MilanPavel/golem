@@ -1413,13 +1413,21 @@ test("a call that loads the model with a larger window shows it until the first 
 
 test("a model call that carries inputs tells each user message what the model got of its files", () => {
   const file = { id: "f_1", name: "whiteboard.jpg", mime: "image/jpeg", size: 2048, width: 10, height: 8 };
+  const sent: ChatEvent = { seq: 1, session_id: "s", run_id: "r", ts: "t", type: "message.completed", data: { message_id: "u1", role: "user", text: "look", files: [file] } };
   const events = [
-    { seq: 1, session_id: "s", run_id: "r", ts: "t", type: "message.completed", data: { message_id: "u1", role: "user", text: "look", files: [file] } },
+    sent,
     call("model.call.started", "m1", { profile: "p", model: "qwen3:8b", tier: "local", index: 0 }),
     call("model.call.completed", "m1", { latency_ms: 5, inputs: [{ file: "f_1", form: "description", by: "gemma3:12b", tokens: 96 }, { file: "f_other", form: "picture", tokens: 1 }] }),
   ] satisfies ChatEvent[];
   const live = events.reduce(reduceChat, emptyChat);
   assert.deepEqual(live.messages[0]?.fileForms, { f_1: { form: "description", by: "gemma3:12b", model: "qwen3:8b" } });
+  // An old picture the model could see, sent as words, is marked so the page can offer Look again.
+  const agedEvents = [
+    sent,
+    call("model.call.started", "m1", { profile: "p", model: "claude-sonnet-4-5", tier: "frontier", index: 0 }),
+    call("model.call.completed", "m1", { latency_ms: 5, inputs: [{ file: "f_1", form: "description", by: "gemma3:12b", tokens: 96, aged: true }] }),
+  ] satisfies ChatEvent[];
+  assert.deepEqual(agedEvents.reduce(reduceChat, emptyChat).messages[0]?.fileForms, { f_1: { form: "description", by: "gemma3:12b", model: "claude-sonnet-4-5", aged: true } });
   // A call without inputs adds nothing.
   const bare = [events[0], call("model.call.started", "m1", { profile: "p", model: "qwen3:8b", tier: "local", index: 0 }), call("model.call.completed", "m1", { latency_ms: 5 })] as ChatEvent[];
   assert.equal("fileForms" in (bare.reduce(reduceChat, emptyChat).messages[0] ?? {}), false);

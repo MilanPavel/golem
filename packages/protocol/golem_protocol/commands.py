@@ -5912,6 +5912,25 @@ class FileOutlookResult(BaseModel):
     files: list[FileOutlookItem] = Field(default_factory=list[FileOutlookItem])
 
 
+class FileLookParams(BaseModel):
+    """``file.look``. "Look again": the picture ``file_id`` of the session is sent in full on the
+    session's next turn, even when its age or the room would have sent it as words. Only that
+    turn: the turn after it ages the picture again if the window is still tight. A file that is
+    not a picture of this session is ``INVALID_PARAMS``. A serve golem refuses it like the other
+    file methods."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    session_id: str = Field(min_length=1)
+    file_id: str = Field(min_length=1)
+
+
+class FileLookResult(BaseModel):
+    """Nothing to say: the picture is kept in full for the next turn."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class FileFetchParams(BaseModel):
     """``file.fetch``. ``length`` bytes (at most 256 KiB) of a kept file, from ``offset``.
 
@@ -9665,6 +9684,8 @@ __all__ = [
     "FileFetchResult",
     "FileListParams",
     "FileListResult",
+    "FileLookParams",
+    "FileLookResult",
     "FileOutlookItem",
     "FileOutlookParams",
     "FileOutlookResult",

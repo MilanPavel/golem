@@ -2,8 +2,13 @@
   "$defs": {
     "CallInput": {
       "additionalProperties": false,
-      "description": "What one file became in a model call: the form the model was sent, and its size.\n\n``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a\nreading written by another model, named in ``by``), ``text`` (the file's text) or ``note``\n(a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's\nestimate of what that form adds to the prompt.",
+      "description": "What one file became in a model call: the form the model was sent, and its size.\n\n``file`` is the file id. ``form`` is ``picture`` (the picture itself), ``description`` (a\nreading written by another model, named in ``by``), ``text`` (the file's text) or ``note``\n(a line that says a picture was sent and the model cannot see it). ``tokens`` is golem's\nestimate of what that form adds to the prompt. ``aged`` is true when the model could see the\npicture but it is an old one, sent as words so the prompt fits the window (``file.look`` asks\nto send it in full again); false when the model cannot see, or the picture is sent in full.",
       "properties": {
+        "aged": {
+          "default": false,
+          "title": "Aged",
+          "type": "boolean"
+        },
         "by": {
           "anyOf": [
             {

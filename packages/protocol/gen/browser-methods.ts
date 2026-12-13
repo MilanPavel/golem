@@ -88,6 +88,7 @@ export const BROWSER_METHODS: ReadonlySet<string> = new Set([
   "file.commit",
   "file.fetch",
   "file.list",
+  "file.look",
   "file.outlook",
   "file.read",
   "file.usage",

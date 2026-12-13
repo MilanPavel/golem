@@ -197,6 +197,7 @@ export type PageClient = Pick<
   | "readFile"
   | "fetchFile"
   | "outlookFiles"
+  | "lookAgain"
   | "listFiles"
   | "restartMcp"
   | "setMcpEnabled"
@@ -280,6 +281,8 @@ export type PageActions = {
   fetchFile(fileId: string): Promise<Uint8Array>;
   /** What the model of the session's next turn will get of the draft's files: a picture, a description, or a note. Read-only. */
   outlookFiles(sessionId: string, files: readonly string[], cwd?: string): Promise<FileOutlookResult>;
+  /** "Look again": the picture is sent in full on the session's next turn, though it is old. */
+  lookAgain(sessionId: string, fileId: string): Promise<void>;
   /** Opens a folder in Finder on the daemon's Mac. Only offered when the page is on that Mac. */
   reveal(path: string, output?: { workflowRunId: string; outputIndex: number }): Promise<void>;
   /** Starts a session in `cwd` on `model` (null: the default). */
@@ -896,6 +899,7 @@ export function createPage(client: PageClient, options: PageOptions = {}): Page 
       chooseFolder: (start) => client.chooseFolder(start),
       fetchFile: (fileId) => client.fetchFile(fileId),
       outlookFiles: (sessionId, files, cwd) => (cwd === undefined ? client.outlookFiles(sessionId, files) : client.outlookFiles(sessionId, files, cwd)),
+      lookAgain: (sessionId, fileId) => client.lookAgain(sessionId, fileId),
       reveal: async (path, output) => {
         await (output === undefined ? client.reveal(path) : client.reveal(path, output));
       },

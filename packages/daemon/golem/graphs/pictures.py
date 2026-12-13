@@ -56,6 +56,8 @@ class Input:
     form: Form
     tokens: int
     by: str | None = None
+    aged: bool = False
+    """True for a picture the model could see that was sent as words because it is old."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +121,7 @@ def aged_inputs(message: BaseMessage) -> list[Input]:
                     cast(Form, form),
                     tokens if isinstance(tokens, int) else 0,
                     by if isinstance(by, str) else None,
+                    aged=True,
                 )
             )
     return found

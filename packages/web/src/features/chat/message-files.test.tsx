@@ -5,6 +5,7 @@ import { createPage } from "../../store/page.ts";
 import { PageProvider } from "../../store/page-context.tsx";
 import { INVALID_PARAMS_CODE, fakeClient, fakeFrame, rpcError } from "../../store/test-support.ts";
 import { createPictureCache } from "./picture-cache.ts";
+import { LookAgainContext, MessageFiles, useLookAgain } from "./message-files.tsx";
 import { TranscriptMessages } from "./transcript.tsx";
 import { HOSTILE_FILE_NAMES } from "./xss-corpus.ts";
 
@@ -229,4 +230,87 @@ test("the small picture is at most 240 by 160, and the loading box has the same 
   expect(image.getAttribute("width")).toBe("213");
   expect(image.getAttribute("height")).toBe("160");
   expect(image.style.width).toBe("213px");
+});
+
+// "Look again" (#2503): an old picture sent as words offers to go in full with the next message.
+
+type Forms = NonNullable<ChatMessage["fileForms"]>;
+
+function Looking({ send, files, forms }: { send: (fileId: string) => Promise<void>; files: NonNullable<ChatMessage["files"]>; forms: Forms }) {
+  const look = useLookAgain(send);
+  return (
+    <LookAgainContext.Provider value={look}>
+      <MessageFiles files={files} forms={forms} />
+    </LookAgainContext.Provider>
+  );
+}
+
+function lookSetup(send: (fileId: string) => Promise<void>, files: NonNullable<ChatMessage["files"]>, forms: Forms) {
+  const fake = fakeClient();
+  fake.raw.fetchFile.mockImplementation(bytes);
+  const doc = new EventTarget() as unknown as Document;
+  (doc as { visibilityState: string }).visibilityState = "visible";
+  const page = createPage(fake.client, { frame: fakeFrame(), doc });
+  const ui = (value: Forms) => (
+    <PageProvider page={page}>
+      <Looking send={send} files={files} forms={value} />
+    </PageProvider>
+  );
+  const view = render(ui(forms));
+  return { ...view, again: (value: Forms) => view.rerender(ui(value)) };
+}
+
+test("an old picture sent as words says so and offers Look again; pressing it says what will happen", async () => {
+  const old = board();
+  const send = vi.fn<(fileId: string) => Promise<undefined>>(async () => undefined);
+  lookSetup(send, [old], { [old.id]: { form: "description", by: "gemma3:12b", model: "claude-sonnet-4-5", aged: true } });
+  await screen.findByRole("img", { name: "whiteboard.jpg" });
+  expect(screen.getByText("sent as words now")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+  await waitFor(() => {
+    expect(screen.getByText("will be sent in full with your next message")).toBeTruthy();
+  });
+  expect(send).toHaveBeenCalledWith(old.id);
+  expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();
+  expect(screen.queryByText("sent as words now")).toBeNull();
+});
+
+test("a picture the model could not see, or one sent in full, has no Look again", async () => {
+  const blind = board();
+  const full = { ...board(), name: "now.png" };
+  lookSetup(async () => undefined, [blind, full], {
+    [blind.id]: { form: "description", by: "gemma3:12b", model: "qwen3:8b" },
+    [full.id]: { form: "picture", by: null, model: "claude-sonnet-4-5" },
+  });
+  await screen.findByRole("img", { name: "now.png" });
+  expect(screen.getByText("described by gemma3:12b")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();
+});
+
+test("when a later call ages the picture again, Look again comes back", async () => {
+  const old = board();
+  const aged = { form: "text", by: "macos-vision", model: "claude-sonnet-4-5", aged: true } as const;
+  const { again } = lookSetup(async () => undefined, [old], { [old.id]: aged });
+  fireEvent.click(await screen.findByRole("button", { name: "Look again" }));
+  await screen.findByText("will be sent in full with your next message");
+  // The next call sent it in full, and the one after aged it again: a new form each time.
+  again({ [old.id]: { form: "picture", by: null, model: "claude-sonnet-4-5" } });
+  expect(screen.getByText("seen by claude-sonnet-4-5")).toBeTruthy();
+  again({ [old.id]: { ...aged } });
+  expect(screen.getByRole("button", { name: "Look again" })).toBeTruthy();
+  expect(screen.getByText("sent as words now")).toBeTruthy();
+});
+
+test("when golem cannot be asked, the button says so and stays", async () => {
+  const old = board();
+  lookSetup(
+    async () => {
+      throw new Error("no");
+    },
+    [old],
+    { [old.id]: { form: "note", by: null, model: "claude-sonnet-4-5", aged: true } },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Look again" }));
+  await screen.findByText("could not ask golem, try again");
+  expect(screen.getByRole("button", { name: "Look again" })).toBeTruthy();
 });

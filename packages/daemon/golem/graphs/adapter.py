@@ -1193,6 +1193,7 @@ def _inputs(value: object) -> tuple[Input, ...]:
                     form,
                     tokens,
                     by if isinstance(by, str) else None,
+                    row.get("aged") is True,
                 )
             )
     return tuple(found)

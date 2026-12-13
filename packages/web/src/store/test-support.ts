@@ -290,6 +290,7 @@ export function fakeClient() {
     changesSuggestMessage: vi.fn<PageClient["changesSuggestMessage"]>(async () => ({ message: "" })),
     readFile: vi.fn<PageClient["readFile"]>(async (_id, path) => ({ path, text: "", truncated: false, lines: 0 })),
     fetchFile: vi.fn<PageClient["fetchFile"]>(async () => new Uint8Array()),
+    lookAgain: vi.fn<PageClient["lookAgain"]>(async () => undefined),
     outlookFiles: vi.fn<PageClient["outlookFiles"]>(async () => ({ model: "ollama/qwen3:8b", sees: true })),
     listFiles: vi.fn<PageClient["listFiles"]>(async () => ({ paths: [], more: false })),
     getCost: vi.fn<PageClient["getCost"]>(async () => ({

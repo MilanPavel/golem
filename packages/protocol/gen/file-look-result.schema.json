@@ -1,0 +1,7 @@
+{
+  "additionalProperties": false,
+  "description": "Nothing to say: the picture is kept in full for the next turn.",
+  "properties": {},
+  "title": "FileLookResult",
+  "type": "object"
+}
