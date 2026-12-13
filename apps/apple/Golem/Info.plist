@@ -45,7 +45,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>golem turns your voice into the words of a task. It listens only while the voice sheet is open.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>golem uses the camera to read the pairing code that your Mac shows. Nothing is recorded or kept.</string>
+	<string>golem uses the camera to read the pairing code that your Mac shows, and to take a picture you send with a message. Nothing is recorded or kept on the phone.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

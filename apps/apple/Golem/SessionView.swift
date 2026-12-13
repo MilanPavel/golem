@@ -449,7 +449,20 @@ private struct Composer: View {
     }
 
     private var replyBox: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let files = detail.files { DraftFileTiles(draft: files).padding(.top, 4) }
+            fieldRow
+        }
+        .padding(6)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.black.opacity(0.05), lineWidth: 1))
+        .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+        .padding(.horizontal, 10)
+    }
+
+    private var fieldRow: some View {
         HStack(alignment: .bottom, spacing: 6) {
+            if let files = detail.files { AddFilesButton(draft: files) }
             TextField("Reply\u{2026}", text: $detail.draft, axis: .vertical)
                 .lineLimit(1...5)
                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -466,11 +479,6 @@ private struct Composer: View {
             .accessibilityLabel("Send")
             .accessibilityIdentifier("session.send")
         }
-        .padding(6)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.black.opacity(0.05), lineWidth: 1))
-        .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
-        .padding(.horizontal, 10)
     }
 }
 

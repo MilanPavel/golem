@@ -48,6 +48,14 @@ All settings are environment variables. Only `RELAY_HOST` is needed; the rest ha
 
 A phone sends a file as 256 KiB chunks. Each chunk is base64 text of about 350 KB, cut into relay frames of 30 000 bytes, so the largest frame on the wire is about 30 KB against the 32 KiB cap. The default limits are 1 MiB a second per socket, so a 20 MB file takes about 26 seconds up (the base64 text is 27 MB) and about 40 seconds down, because the Mac side keeps to 700 KiB a second. A client that sends faster than the limit is closed with code 4429, and a frame over 32 KiB with 4413. A raised `BYTES_PER_SECOND` (and `FRAMES_PER_SECOND`, `FRAME_BURST`) makes uploads faster for your own phones. The daemon keeps an unfinished upload for 10 minutes by its id, not by the connection, so a client that loses the link can reconnect and send the chunk again that had no answer.
 
+## Pictures and files from the iPhone
+
+In a chat on the iPhone, the **+** at the left of the message field opens three choices: **Take a photo**, **Photo library** and **Choose a file**. What you pick shows as a tile above the field with its name, its size and a progress bar. The **✕** takes it out again. A message holds up to 10 pictures and files, as in the web app.
+
+- A picture is made smaller on the phone first: its longest side is at most 1568 pixels, and it is saved again as a JPEG (quality 0.85), or as a PNG when it was a PNG of 1 MB or less. A photo from the camera or library (HEIC) always becomes a JPEG. The place where the picture was taken is not sent. Other files go as they are.
+- Each file goes to your Mac in 256 KiB chunks, paced to stay under the relay's rate. When the link drops, the phone waits for it and carries on where it was, for up to 5 drops of 30 seconds each, because the Mac keeps an unfinished upload for 10 minutes.
+- A file that fails, because the Mac refuses it or the link is gone, shows the reason on its tile with **Retry**. The message can still be sent without it. A message with pictures or files is sent only while your Mac is reachable; it is not saved for later like a text.
+
 ## Put TLS in front
 
 The relay speaks plain WebSocket, and golem and the phone app accept only `wss://`. Put something in front that ends TLS and forwards to port 8080: Caddy, Fly.io, or a Cloudflare Tunnel. Set `TRUST_PROXY=1` when the proxy replaces `X-Forwarded-For`, or `TRUST_PROXY=fly` on Fly.io, so the per-IP limits see the real client. A proxy that only adds to the header lets a client choose its own first entry.

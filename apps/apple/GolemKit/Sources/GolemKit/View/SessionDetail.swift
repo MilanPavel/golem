@@ -19,6 +19,9 @@ public protocol SessionChannel: Sendable {
     /// `message.send`. Returns the id of the run that answers.
     @discardableResult
     func send(sessionId: String, text: String) async throws -> String
+    /// `message.send` with the ids of kept pictures and files. Without files it is `send(sessionId:text:)`.
+    @discardableResult
+    func send(sessionId: String, text: String, files: [String]) async throws -> String
     /// `run.cancel`.
     func cancel(runId: String) async throws
     /// `session.create` in a folder; nil is the Mac's default folder. Returns the new session's id.
@@ -33,6 +36,13 @@ public protocol SessionChannel: Sendable {
     func close(sessionId: String) async throws
     /// `session.fork`: a new session that starts from the message. Returns its id.
     func fork(sessionId: String, atMessageId: String) async throws -> String
+}
+
+extension SessionChannel {
+    @discardableResult
+    public func send(sessionId: String, text: String, files: [String]) async throws -> String {
+        try await send(sessionId: sessionId, text: text)
+    }
 }
 
 /// What the Mac said to an attach: the newest `seq` of its log, and the oldest it still holds.
@@ -119,7 +129,11 @@ public struct ConnectionSessionChannel: SessionChannel {
     }
 
     public func send(sessionId: String, text: String) async throws -> String {
-        let params = MessageSendParams(cwd: nil, files: nil, model: nil, sessionID: sessionId, skill: nil, stronger: nil, text: text)
+        try await send(sessionId: sessionId, text: text, files: [])
+    }
+
+    public func send(sessionId: String, text: String, files: [String]) async throws -> String {
+        let params = MessageSendParams(cwd: nil, files: files.isEmpty ? nil : files, model: nil, sessionID: sessionId, skill: nil, stronger: nil, text: text)
         // Without a link nothing is written, which the outbox needs to know: it may send this one again.
         guard await connection.state == .connected else { throw SessionFailure.failed(SessionFailure.notSentMessage) }
         do {
@@ -215,6 +229,8 @@ public final class SessionDetailModel {
     public private(set) var isSending = false
     /// What is typed in the composer. A failed send keeps it.
     public var draft = ""
+    /// The pictures and files of the message being written. Nil when the phone cannot upload.
+    public let files: DraftFiles?
 
     @ObservationIgnored private let channel: any SessionChannel
     @ObservationIgnored private let store: EventStore?
@@ -247,8 +263,9 @@ public final class SessionDetailModel {
 
     public init(
         sessionID: String, title: String, channel: any SessionChannel, store: EventStore? = nil,
-        batchSize: Int = 500, tick: Duration = .milliseconds(500), outbox: MessageOutbox? = nil
+        batchSize: Int = 500, tick: Duration = .milliseconds(500), outbox: MessageOutbox? = nil, files: DraftFiles? = nil
     ) {
+        self.files = files
         self.sessionID = sessionID
         self.title = title
         self.channel = channel
@@ -450,26 +467,32 @@ public final class SessionDetailModel {
 
     /// Whether the composer may send.
     public var canSend: Bool {
-        !isSending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isSending && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !(files?.readyIDs.isEmpty ?? true))
     }
 
-    /// Sends the draft as a reply. The reply shows when the Mac's events bring it back.
+    /// Sends the draft as a reply. The reply shows when the Mac's events bring it back. The pictures and files
+    /// that are ready go with it; one still on its way is waited for, and one that failed is left out.
     public func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isSending, !text.isEmpty else { return }
+        guard !isSending else { return }
         isSending = true
         actionError = nil
         defer { isSending = false }
-        // No link: the message is saved and goes out when the Mac is back.
-        if let outbox, !outbox.isOnline {
+        await files?.settle()
+        let ids = files?.readyIDs ?? []
+        guard !text.isEmpty || !ids.isEmpty else { return }
+        // No link: the message is saved and goes out when the Mac is back. The outbox keeps only text, so a
+        // message with files stays in the composer instead.
+        if let outbox, !outbox.isOnline, ids.isEmpty {
             await outbox.enqueue(sessionID: sessionID, text: text)
             draft = ""
             return
         }
         do {
-            try await channel.send(sessionId: sessionID, text: text)
+            try await channel.send(sessionId: sessionID, text: text, files: ids)
             draft = ""
-        } catch let failure as SessionFailure where failure.isNotSent && outbox != nil {
+            files?.clear()
+        } catch let failure as SessionFailure where failure.isNotSent && outbox != nil && ids.isEmpty {
             // The link went down a moment ago; nothing left the phone.
             await outbox?.enqueue(sessionID: sessionID, text: text)
             draft = ""

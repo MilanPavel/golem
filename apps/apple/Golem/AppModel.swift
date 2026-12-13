@@ -29,6 +29,8 @@ protocol MacLink: AnyObject {
     var eventStore: EventStore? { get }
     /// Pictures and files of messages, fetched on demand. Nil for a link that holds none.
     var pictures: PictureService? { get }
+    /// Sends the pictures and files of a message to the Mac. Nil for a link that cannot.
+    var uploader: FileUploader? { get }
     /// Called before the phone's copy is read at launch. A debug link seeds it here; the real one does nothing.
     func prepareStore() async
 }
@@ -36,6 +38,7 @@ protocol MacLink: AnyObject {
 extension MacLink {
     func prepareStore() async {}
     var pictures: PictureService? { nil }
+    var uploader: FileUploader? { nil }
 }
 
 /// What the Mac tells about itself.
@@ -56,6 +59,7 @@ final class ConnectionLink: MacLink {
 
     var approvals: any ApprovalChannel { ConnectionApprovalChannel(connection: connection, pending: pendingAnswers) }
     var sessionChannel: any SessionChannel { ConnectionSessionChannel(connection: connection) }
+    var uploader: FileUploader? { FileUploader(link: ConnectionUploadLink(connection: connection)) }
 
     func macInfo() async throws -> MacInfo {
         let status = try JSONDecoder().decode(DaemonStatus.self, from: try await connection.callRaw("daemon.status"))
@@ -251,6 +255,7 @@ final class AppModel {
     var pictures: PictureService? { link?.pictures }
     /// The Mac's session calls, shared so the bar and a chat can follow one session together.
     private var sharedChannel: SharedSessionChannel?
+    @ObservationIgnored private var draftFilesBySession: [String: DraftFiles] = [:]
     /// Messages typed while the Mac could not be reached; they go out when it is back.
     private(set) var outbox: MessageOutbox?
     private var linkTask: Task<Void, Never>?
@@ -610,8 +615,16 @@ final class AppModel {
         link.map {
             SessionDetailModel(
                 sessionID: sessionID, title: title, channel: sharedChannel ?? $0.sessionChannel, store: $0.eventStore,
-                outbox: outbox)
+                outbox: outbox, files: draftFiles(for: sessionID))
         }
+    }
+
+    /// The pictures and files of a chat's unsent message. They stay when the person leaves the chat and comes back.
+    private func draftFiles(for sessionID: String) -> DraftFiles {
+        if let kept = draftFilesBySession[sessionID] { return kept }
+        let made = DraftFiles { [weak self] in self?.link?.uploader }
+        draftFilesBySession[sessionID] = made
+        return made
     }
 
     /// The model for the new-task screen, with the folders sessions ran in. Nil without a link to the Mac.
