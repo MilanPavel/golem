@@ -71,6 +71,10 @@ The host in the URL must equal `RELAY_HOST`. Then check the whole path from a ch
 bun packages/relay/src/bun/smoke.ts wss://relay.example.com
 ```
 
+## Pictures on the phone
+
+A message that holds pictures or files shows them in the chat on the phone. A picture is a small tile that is fetched from your Mac only when it comes on screen, shrunk on the phone, and kept there, so each picture crosses the relay once. A picture over about 1 MB, such as one added by its path on the Mac, waits as a tile with its name and size until you tap it. A tap on a loaded tile opens the picture large, with progress while it is fetched, and a pinch zooms it. Any other file is a row with its kind, name and size. The phone keeps tiles in the system's cache folder, up to 40 MB; the system may clear it, and the pictures are fetched again.
+
 ## Push needs your own Apple team
 
 A self-hosted relay serves the App Store app without push. Pairing, the live link, and answers all work while the app is open, and the app says plainly that push is not set up. Push works only if you build the app under your own Apple developer team and give the relay your own key: an Apple push key works only for the app of the team that owns it. Setting up push on the relay is not part of the container yet.

@@ -286,14 +286,21 @@ private struct TurnView: View {
     var body: some View {
         switch turn {
         case .user(_, let message):
-            Text(markdownText(message.text))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 13).padding(.vertical, 9)
-                .background(Theme.clay, in: UnevenRoundedRectangle(
-                    topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.leading, 40)
-                .accessibilityIdentifier("session.msg.\(message.id)")
+            VStack(alignment: .trailing, spacing: 6) {
+                if let files = message.files {
+                    MessageFiles(files: files, service: model.pictures)
+                }
+                if !message.text.isEmpty {
+                    Text(markdownText(message.text))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 13).padding(.vertical, 9)
+                        .background(Theme.clay, in: UnevenRoundedRectangle(
+                            topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.leading, 40)
+            .accessibilityIdentifier("session.msg.\(message.id)")
         case .golem(_, let steps):
             ForEach(turnItems(steps)) { item in
                 itemView(item)
