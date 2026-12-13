@@ -112,20 +112,17 @@ def note_line(name: str) -> str:
 
 def tool_note_line(name: str) -> str:
     """The line a model that cannot see gets in place of a picture a tool read."""
-    return f"[A tool read a picture from a file: {name}. You cannot see pictures.]"
+    return f"[A tool returned a picture: {name}. You cannot see pictures.]"
 
 
 def tool_gone_line(name: str) -> str:
     """The line when the bytes of a picture a tool read cannot be read at the call."""
-    return f"[A tool read a picture from a file: {name}. It is no longer available.]"
+    return f"[A tool returned a picture: {name}. It is no longer available.]"
 
 
 def tool_aged_line(name: str) -> str:
     """The line for an older picture a tool read that is no longer sent in full."""
-    return (
-        f"[A tool read a picture from a file: {name}. "
-        "It is an older picture, no longer sent in full.]"
-    )
+    return f"[A tool returned a picture: {name}. It is an older picture, no longer sent in full.]"
 
 
 def gone_line(name: str) -> str:
