@@ -10,6 +10,7 @@ import { watchTabStatus } from "./features/tab-status/index.ts";
 import { createAppInstall } from "./store/app-install.ts";
 import { bootPage } from "./store/boot.ts";
 import { PageProvider } from "./store/page-context.tsx";
+import { applyStoredAppearance } from "./styles/fonts.ts";
 import { applyTheme, readTheme } from "./styles/theme.ts";
 
 const rootElement = document.getElementById("root");
@@ -17,6 +18,7 @@ if (!rootElement) throw new Error("The page has no #root element.");
 const root: HTMLElement = rootElement;
 
 applyTheme(readTheme());
+applyStoredAppearance();
 
 // The primitives gallery is for development only. The condition is false in a build,
 // so the bundler drops the import and the gallery is not in dist.
