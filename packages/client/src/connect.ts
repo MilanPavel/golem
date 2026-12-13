@@ -60,6 +60,9 @@ export type ConsentChoice = "session" | "once" | "local";
 export type RoutinePreviewCheck = { workflow?: string; inputs?: Record<string, string | number | boolean>; onWatch?: boolean; folder?: string | null };
 
 const FILE_CHUNK_BYTES = 256 * 1024;
+/** How often one upload may carry on after a dropped link, and how long it waits for the link each time. */
+const MAX_UPLOAD_RESUMES = 5;
+const UPLOAD_RESUME_WAIT_MS = 30_000;
 
 function toBase64(bytes: Uint8Array): string {
   let text = "";
@@ -1342,6 +1345,29 @@ export function connectGolem(options: ConnectOptions): GolemClient {
     }
   }
 
+  /** Resolve true when the link is connected (now, or after a reconnect), false after `ms` or when it is closed for good. */
+  function waitConnected(ms: number): Promise<boolean> {
+    if (state.status === "connected") {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      const finish = (ok: boolean): void => {
+        clearTimeout(timer);
+        listeners.delete(listener);
+        resolve(ok);
+      };
+      const listener = (next: ConnectionState): void => {
+        if (next.status === "connected") {
+          finish(true);
+        } else if (next.status !== "connecting" && next.status !== "reconnecting") {
+          finish(false);
+        }
+      };
+      const timer = setTimeout(() => finish(false), ms);
+      listeners.add(listener);
+    });
+  }
+
   function settleReady(): void {
     if (readySettled) {
       return;
@@ -2512,22 +2538,56 @@ export function connectGolem(options: ConnectOptions): GolemClient {
       if (!isFileBeginResult(begun)) {
         throw new Error("invalid file.begin result");
       }
+      // The daemon keeps an upload by its id, not by the connection, so after a drop the client
+      // carries on where it was: it sends the chunk again that had no answer. When the daemon
+      // already holds that chunk it says "out of order, next is seq + 1", which counts as sent.
+      let drops = 0;
+      const afterDrop = async (error: unknown): Promise<boolean> => {
+        if (error instanceof RpcError || state.status === "connected" || drops >= MAX_UPLOAD_RESUMES) {
+          return false;
+        }
+        drops += 1;
+        return waitConnected(UPLOAD_RESUME_WAIT_MS);
+      };
       try {
         let seq = 0;
         for (let at = 0; at < bytes.length; at += FILE_CHUNK_BYTES) {
           const piece = bytes.subarray(at, at + FILE_CHUNK_BYTES);
-          const sent = await call("file.chunk", { upload_id: begun.upload_id, seq, data: toBase64(piece) });
-          if (!isFileChunkResult(sent)) {
-            throw new Error("invalid file.chunk result");
+          const data = toBase64(piece);
+          let resent = false;
+          for (;;) {
+            try {
+              const sent = await call("file.chunk", { upload_id: begun.upload_id, seq, data });
+              if (!isFileChunkResult(sent)) {
+                throw new Error("invalid file.chunk result");
+              }
+              break;
+            } catch (error) {
+              if (resent && error instanceof RpcError && error.data?.["code"] === "order" && error.message.endsWith(`next chunk is ${seq + 1}`)) {
+                break;
+              }
+              if (!(await afterDrop(error))) {
+                throw error;
+              }
+              resent = true;
+            }
           }
           seq += 1;
           onProgress?.(at + piece.length, bytes.length);
         }
-        const done = await call("file.commit", { upload_id: begun.upload_id });
-        if (!isFileCommitResult(done)) {
-          throw new Error("invalid file.commit result");
+        for (;;) {
+          try {
+            const done = await call("file.commit", { upload_id: begun.upload_id });
+            if (!isFileCommitResult(done)) {
+              throw new Error("invalid file.commit result");
+            }
+            return done.file;
+          } catch (error) {
+            if (!(await afterDrop(error))) {
+              throw error;
+            }
+          }
         }
-        return done.file;
       } catch (error) {
         await call("file.abort", { upload_id: begun.upload_id }).catch(() => undefined);
         throw error;

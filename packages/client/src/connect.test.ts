@@ -3319,6 +3319,97 @@ test("addFilePath sends the path with file.add_path and returns the kept file", 
   }
 });
 
+test("uploadFile carries on after the link drops: a chunk without an answer is sent again, and one the daemon already holds counts as sent", async () => {
+  // The daemon keeps the upload by its id, not by the connection, so a new connection continues it.
+  const held: number[] = [];
+  const connections: number[] = [];
+  const dropAfter = new Set([1, 3]); // chunk 1 is stored, then the link dies; chunk 3 dies before it is stored
+  const info = { id: "f_9", name: "big.bin", mime: "application/octet-stream", size: 5 * 262_144, width: 0, height: 0 };
+  const daemon = await listen((socket) => {
+    connections.push(connections.length);
+    let buffer = "";
+    socket.on("error", () => undefined);
+    socket.on("data", (data: Buffer) => {
+      buffer += data.toString("utf8");
+      for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) {
+        const message = JSON.parse(buffer.slice(0, nl)) as { id: number; method: string; params: Record<string, unknown> };
+        buffer = buffer.slice(nl + 1);
+        const ok = (result: unknown) => write(socket, { jsonrpc: "2.0", id: message.id, result });
+        if (message.method === "hello") {
+          ok({ protocol_major: PROTOCOL_MAJOR, protocol_minor: 0, daemon_version: "0.0.0" });
+        } else if (message.method === "file.begin") {
+          ok({ upload_id: "u_9" });
+        } else if (message.method === "file.chunk") {
+          const seq = Number(message.params["seq"]);
+          if (seq === 1 && !held.includes(1)) {
+            held.push(1);
+            dropAfter.delete(1);
+            socket.destroy();
+          } else if (seq === 3 && dropAfter.has(3)) {
+            dropAfter.delete(3);
+            socket.destroy();
+          } else if (seq === held.length) {
+            held.push(seq);
+            ok({ received: held.length * 262_144 });
+          } else {
+            write(socket, {
+              jsonrpc: "2.0",
+              id: message.id,
+              error: { code: -32602, message: `chunk ${seq} is out of order; the next chunk is ${held.length}`, data: { reason: "upload", code: "order" } },
+            });
+          }
+        } else if (message.method === "file.commit") {
+          ok({ file: info });
+        }
+      }
+    });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: true, backoff: () => 0, heartbeatMs: 60_000 });
+  try {
+    const progress: number[] = [];
+    const file = await client.uploadFile(new Uint8Array(5 * 262_144).map((_, i) => i % 251), "big.bin", (sent) => progress.push(sent));
+    assert.deepEqual(file, info);
+    assert.deepEqual(held, [0, 1, 2, 3, 4]);
+    assert.deepEqual(progress, [1, 2, 3, 4, 5].map((n) => n * 262_144));
+    assert.equal(connections.length, 3);
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
+test("uploadFile does not resend a chunk the daemon refused, and aborts", async () => {
+  let chunks = 0;
+  const daemon = await listen((socket) => {
+    let buffer = "";
+    socket.on("error", () => undefined);
+    socket.on("data", (data: Buffer) => {
+      buffer += data.toString("utf8");
+      for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) {
+        const message = JSON.parse(buffer.slice(0, nl)) as { id: number; method: string };
+        buffer = buffer.slice(nl + 1);
+        if (message.method === "hello") {
+          write(socket, { jsonrpc: "2.0", id: message.id, result: { protocol_major: PROTOCOL_MAJOR, protocol_minor: 0, daemon_version: "0.0.0" } });
+        } else if (message.method === "file.begin") {
+          write(socket, { jsonrpc: "2.0", id: message.id, result: { upload_id: "u_8" } });
+        } else if (message.method === "file.chunk") {
+          chunks += 1;
+          write(socket, { jsonrpc: "2.0", id: message.id, error: { code: -32602, message: "the chunks pass the 4 bytes file.begin named", data: { reason: "upload", code: "size" } } });        } else if (message.method === "file.abort") {
+          write(socket, { jsonrpc: "2.0", id: message.id, result: { aborted: true } });
+        }
+      }
+    });
+  });
+  const client = connectGolem({ socketPath: daemon.socketPath, clientName: "tui", reconnect: true, backoff: () => 0, heartbeatMs: 60_000 });
+  try {
+    await assert.rejects(() => client.uploadFile(new Uint8Array(10), "a.bin"), /pass the 4 bytes/);
+    assert.equal(chunks, 1);
+  } finally {
+    client.close();
+    await daemon.close();
+  }
+});
+
 test("uploadFile aborts the upload when a chunk fails, and fetchFile reads the bytes back", async () => {
   const seen: string[] = [];
   const daemon = await listen((socket) => {
