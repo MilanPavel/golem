@@ -56,10 +56,16 @@ const NOTE_WHY: Record<string, string> = {
   table: "the model got the columns and the first 20 rows; it reads the rest in pages",
   "not-text": "could not be read as text",
   gone: "no longer available",
+  "transcript-pages": "the model got a transcript of the sound; it reads the rest in pages",
+  "no-speech-tool": "the model could not hear it: install whisper.cpp to read sound files, and set whisper_model under [files] in the config",
+  "no-speech-model": "the model could not hear it: set whisper_model under [files] in the config to a whisper model file",
+  "no-ffmpeg": "the model could not hear it: install ffmpeg to read this kind of sound file",
+  "sound-failed": "the model could not hear it: the speech tool failed or found no words",
 };
 
 /** What the model got of a file. A text file that went as a note says why; the picture words do not fit it. */
 function captionOf(file: MessageFile, form: MessageFileForm | undefined): string | null {
+  if (form?.form === "text" && form.by === "transcript") return "transcript by whisper";
   if (form?.form === "note" && !file.mime.startsWith("image/") && form.aged !== true) return NOTE_WHY[form.by ?? ""] ?? "the model got a note, not the text";
   return fileCaption(form);
 }

@@ -35,7 +35,7 @@ const CODE: Record<string, string> = {
   lua: "Lua",
 };
 
-/** Everything else by extension. Add pdf, sound and the like here. */
+/** Everything else by extension. Add pdf and the like here. Sound extensions match `SOUND_MIMES` in the daemon. */
 const OTHER: Record<string, FileKind> = {
   txt: { mark: "TXT", kind: "text" },
   md: { mark: "MD", kind: "markdown" },
@@ -50,6 +50,16 @@ const OTHER: Record<string, FileKind> = {
   pdf: { mark: "PDF", kind: "PDF" },
   mp3: { mark: "MP3", kind: "sound" },
   wav: { mark: "WAV", kind: "sound" },
+  m4a: { mark: "M4A", kind: "sound" },
+  aac: { mark: "AAC", kind: "sound" },
+  ogg: { mark: "OGG", kind: "sound" },
+  oga: { mark: "OGG", kind: "sound" },
+  opus: { mark: "OPUS", kind: "sound" },
+  flac: { mark: "FLAC", kind: "sound" },
+  webm: { mark: "WEBM", kind: "sound" },
+  amr: { mark: "AMR", kind: "sound" },
+  aif: { mark: "AIFF", kind: "sound" },
+  aiff: { mark: "AIFF", kind: "sound" },
 };
 
 /** The kind of a file, from its name. A name is untrusted: it is only read for its last extension. */

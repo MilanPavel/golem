@@ -321,6 +321,10 @@ class FileSettings(BaseModel):
     ``max_file_mb`` is the most one file may weigh, ``max_per_message`` the most files one message
     may name, ``max_total_gb`` the most the store holds in all (a file kept twice counts once),
     and ``max_pixels`` the most a picture may have (width times height).
+
+    ``whisper_cli`` is the whisper.cpp program that reads sound files (a path, or a name found on
+    PATH; unset means ``whisper-cli``), and ``whisper_model`` the path of its ggml model file.
+    Without both, a sound file reaches the model as a note.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -329,6 +333,8 @@ class FileSettings(BaseModel):
     max_per_message: int = Field(default=10, ge=1)
     max_total_gb: float = Field(default=2, gt=0)
     max_pixels: int = Field(default=50_000_000, ge=1)
+    whisper_cli: str | None = Field(default=None, min_length=1)
+    whisper_model: str | None = Field(default=None, min_length=1)
 
 
 Role = Literal["titles", "summarise", "explore", "reader"]
