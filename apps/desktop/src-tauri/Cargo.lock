@@ -1446,6 +1446,7 @@ dependencies = [
 name = "golem-desktop"
 version = "0.0.0"
 dependencies = [
+ "block2",
  "core-foundation 0.10.1",
  "libc",
  "objc2",

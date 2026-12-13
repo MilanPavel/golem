@@ -26,6 +26,8 @@ import { MessageBox, type MessageBoxHandle } from "./message-box.tsx";
 import { PlusMenu, type PlusMenuData } from "./plus-menu.tsx";
 import { hasMod } from "../../ui/platform.ts";
 import { useDesktopDrop } from "./desktop-drop.ts";
+import { useDictation } from "./dictation.ts";
+import { DictationButton, DictationLine } from "./dictation-button.tsx";
 
 export const BUSY_HINT = "golem is answering. Press Esc to stop it.";
 export const FILE_FAILED_HINT = "A picture did not upload. Retry it or remove it, then send.";
@@ -165,6 +167,17 @@ export function Composer({
     setDragging,
     taken: () => setFileHint(null),
     addPaths: (paths) => draftFiles?.addPaths(paths),
+  });
+
+  // In the desktop app on a Mac the microphone button speaks into the draft at the caret.
+  const dictation = useDictation({
+    text: () => live.current.text,
+    caret: () => field.current?.selection().to ?? live.current.text.length,
+    write: (next, at) => {
+      if (at !== null) caret.current = at;
+      onEdit?.();
+      onTextChange(next);
+    },
   });
 
   const latest = useRef({ onSend, onTextChange, onEdit, onPastesChange, history });
@@ -604,6 +617,7 @@ export function Composer({
             <div className="-m-1 flex min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-hidden p-1">{barLeft}</div>
             <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-0.5">
               {barRight}
+              {dictation.enabled ? <DictationButton state={dictation.state} disabled={disabled || pending} onToggle={dictation.toggle} /> : null}
               {stopping ? (
                 <button
                   type="button"
@@ -635,6 +649,7 @@ export function Composer({
           {waitingForFiles ? "Sending as soon as the pictures are uploaded." : fileHint}
         </p>
       ) : null}
+      {dictation.enabled ? <DictationLine state={dictation.state} failure={dictation.failure} /> : null}
       {busy && hint !== null ? (
         <p role="status" className="px-1 text-xs text-muted">
           {hint}

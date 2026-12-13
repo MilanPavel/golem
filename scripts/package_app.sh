@@ -7,8 +7,8 @@
 # `sign` signs only the bundle. The golem tree inside, Contents/Resources/golem, is the
 # release tree byte for byte, so `just dist` signed it already: libraries first, then bin/golem
 # with packaging/macos/golem.entitlements. It is checked, not signed again. The app's own
-# executable is a plain Tauri shell that needs no entitlement: its web view is WebKit's,
-# in WebKit's own processes.
+# executable is a Tauri shell whose web view is WebKit's, in WebKit's own processes; its one entitlement,
+# packaging/macos/app.entitlements, is the microphone (dictation, with the usage texts in its Info.plist).
 #
 # The identity is GOLEM_SIGN_IDENTITY (default `-`, ad-hoc), narrowed to GOLEM_SIGN_KEYCHAIN.
 # With GOLEM_SIGN_HARDENED=1 (a Developer ID release) the app also gets the hardened runtime and
@@ -29,13 +29,19 @@ sign_options() {
   fi
 }
 
+# codesign_once <path> [entitlements file]
 codesign_once() {
+  if [ -n "${2:-}" ]; then
+    set -- "$1" --entitlements "$2"
+  else
+    set -- "$1"
+  fi
   if [ -n "${GOLEM_SIGN_KEYCHAIN:-}" ]; then
     # shellcheck disable=SC2046
-    codesign --force $(sign_options) --sign "$identity" --keychain "$GOLEM_SIGN_KEYCHAIN" "$1"
+    codesign --force $(sign_options) --sign "$identity" --keychain "$GOLEM_SIGN_KEYCHAIN" "$@"
   else
     # shellcheck disable=SC2046
-    codesign --force $(sign_options) --sign "$identity" "$1"
+    codesign --force $(sign_options) --sign "$identity" "$@"
   fi
 }
 
@@ -43,7 +49,7 @@ codesign_once() {
 codesign_item() {
   pause=1
   for try in 1 2 3 4 5; do
-    if err=$(codesign_once "$1" 2>&1); then
+    if err=$(codesign_once "$1" "${2:-}" 2>&1); then
       [ -z "$err" ] || printf '%s\n' "$err" >&2
       return 0
     fi
@@ -67,7 +73,7 @@ case "${1:-}" in
     # The inner tree first: it must already carry the release signatures.
     python3 "$here/sign_dist.py" check "$app/Contents/Resources/golem"
     # Then the app. No --deep: it would sign the tree again and drop its entitlements.
-    codesign_item "$app"
+    codesign_item "$app" "$here/../packaging/macos/app.entitlements"
     codesign --verify --deep --strict "$app"
     echo "signed $app"
     ;;
