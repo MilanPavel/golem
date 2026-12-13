@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createRouter, dataPath, helperPath, inspectPath, parseRoute, routineNewPath, routinePath, runPath, runsPath, workflowNewPath, workflowPath, sessionPath, settingsPath, tracePath, welcomePath } from "./router.ts";
+import { allSessionsPath, createRouter, dataPath, helperPath, inspectPath, parseRoute, routineNewPath, routinePath, runPath, runsPath, workflowNewPath, workflowPath, sessionPath, settingsPath, tracePath, welcomePath } from "./router.ts";
 
 afterEach(() => {
   history.replaceState(null, "", "/");
@@ -330,4 +330,10 @@ test("guardLeave asks before navigating, stays on no, goes on yes, and does not 
   expect(confirm).toHaveBeenCalledTimes(2);
   confirm.mockRestore();
   router.stop();
+});
+
+test("/sessions is the All sessions page, and allSessionsPath round-trips it", () => {
+  expect(parseRoute("/sessions")).toEqual({ name: "sessions" });
+  expect(parseRoute(allSessionsPath())).toEqual({ name: "sessions" });
+  expect(parseRoute("/sessions/x")).toEqual({ name: "not-found" });
 });

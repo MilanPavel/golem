@@ -6,7 +6,7 @@ import { RoutineNewScreen, RoutineScreen, RoutinesScreen } from "../routines/ind
 import { RunsScreen, WorkflowRunScreen } from "../runs/index.ts";
 import { DataScreen, DataSourceScreen } from "../data/index.ts";
 import { WorkflowNewScreen, WorkflowScreen, WorkflowsScreen } from "../workflows/index.ts";
-import { HelperChat } from "../sessions/index.ts";
+import { AllSessionsScreen, HelperChat } from "../sessions/index.ts";
 import { SettingsScreen } from "../settings/index.ts";
 import { TraceScreen } from "../trace/index.ts";
 import { SetupAtStart, WelcomeScreen } from "../welcome/index.ts";
@@ -49,6 +49,8 @@ function Content() {
           )}
         </SessionFrame>
       );
+    case "sessions":
+      return <AllSessionsScreen />;
     case "settings":
       return <SettingsScreen section={route.section} />;
     case "routines":

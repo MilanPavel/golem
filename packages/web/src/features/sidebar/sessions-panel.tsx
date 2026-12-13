@@ -15,43 +15,21 @@ import {
 import { cn } from "../../ui/cn.ts";
 import { Code } from "../../ui/code.tsx";
 import { IconButton } from "../../ui/icon-button.tsx";
-import { ChevronDownIcon, ChevronRightIcon, ClockIcon, CloseIcon, FilterIcon, FolderIcon, MoreIcon } from "../../ui/icons.tsx";
+import { ChevronDownIcon, ClockIcon, FolderIcon, MoreIcon } from "../../ui/icons.tsx";
 import { SourceIcon } from "../../ui/source-icon.tsx";
-import { ProviderIcon } from "../../ui/provider-icons.tsx";
 import { Link } from "../../ui/link.tsx";
 import { Input } from "../../ui/input.tsx";
-import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "../../ui/menu.tsx";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "../../ui/menu.tsx";
 import { HelperRowCard, SQUARE, type HelperCardActions } from "./helper-row-card.tsx";
 import { openHelper, useHelperOpen } from "../chat/index.ts";
 import { useNavigate, usePageActions, useRoute, useSessionList } from "../../store/page-context.tsx";
 import type { SessionSummary } from "../../store/session-list.ts";
-import { sessionPath } from "../../store/router.ts";
+import { allSessionsPath, sessionPath } from "../../store/router.ts";
 import { CloseSessionDialog } from "../sessions/close-dialog.tsx";
 import { claudeOf, claudeRowNote, hasClaudeSessions, type SourceFilter } from "../sessions/claude-session.ts";
 import { folderName } from "../sessions/folder.ts";
-import {
-  ACTIVITIES,
-  GROUP_BYS,
-  RECENTS_COUNTS,
-  SORT_BYS,
-  STATUSES,
-  resetSessionsPref,
-  setSessionsActivity,
-  setSessionsGroupBy,
-  setSessionsRecents,
-  setSessionsSortBy,
-  setSessionsSource,
-  setSessionsStatus,
-  useSessionRows,
-  useSessionsPrefs,
-  type ActivityFilter,
-  type GroupBy,
-  type RecentsCount,
-  type SessionRows,
-  type SessionsPrefs,
-  type SortBy,
-  type StatusFilter,
-} from "../sessions/sessions-prefs.ts";
+import { setSessionsSource, useSessionRows, useSessionsPrefs, type SessionRows, type SessionsPrefs } from "../sessions/sessions-prefs.ts";
+import { FilterChips, FilterMenuButton } from "../sessions/filter-menu.tsx";
 import { activeChips, arrangeSessions, type Chunk, type Section } from "../sessions/sessions-list.ts";
 import type { ForkRow } from "../sessions/fork-tree.ts";
 import { RenameField } from "../sessions/rename-field.tsx";
@@ -465,111 +443,6 @@ function SessionSection({
   );
 }
 
-const SOURCE_WORDS: Record<SourceFilter, string> = { all: "Everywhere", golem: "golem", "claude-code": "Claude Code" };
-const ACTIVITY_WORDS: Record<ActivityFilter, string> = { "1d": "1d", "3d": "3d", "7d": "7d", "30d": "30d", all: "All" };
-const STATUS_WORDS: Record<StatusFilter, string> = { all: "All", working: "Working", waiting: "Waiting for you" };
-const GROUP_WORDS: Record<GroupBy, string> = { none: "None", time: "Time", folder: "Folder" };
-const SORT_WORDS: Record<SortBy, string> = { activity: "Last activity", name: "Name" };
-const RECENTS_WORDS: Record<RecentsCount, string> = { "5": "5", "8": "8", "10": "10", "20": "20", all: "All" };
-
-/** A row of the filter menu that opens a submenu of radio choices; it shows the choice that holds. */
-function FilterSub<T extends string>({
-  label,
-  value,
-  words,
-  values,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  words: Record<T, string>;
-  values: readonly T[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <MenuSub>
-      <MenuSubTrigger>
-        <span className="flex-1">{label}</span>
-        <span className="text-faint">{words[value]}</span>
-        <ChevronRightIcon className="size-3 text-faint" aria-hidden="true" />
-      </MenuSubTrigger>
-      <MenuSubContent>
-        <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as T)} aria-label={label}>
-          {values.map((item) => (
-            <MenuRadioItem key={item} value={item}>
-              {item === "claude-code" ? (
-                <span className="flex items-center gap-1.5">
-                  <ProviderIcon provider="claude" width={14} height={14} className="text-claude" />
-                  {words[item]}
-                </span>
-              ) : (
-                words[item]
-              )}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </MenuSubContent>
-    </MenuSub>
-  );
-}
-
-const SOURCES: readonly SourceFilter[] = ["golem", "claude-code", "all"];
-
-/** Inside the filter field: one menu for the source, the time, the status, the groups and the order. A dot shows when a choice is not the default. */
-function FilterMenuButton({ prefs, anyClaude, changed }: { prefs: SessionsPrefs; anyClaude: boolean; changed: boolean }) {
-  return (
-    <Menu>
-      <MenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Filter options"
-          title="Filter options"
-          className={cn(
-            "absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5 rounded-sm px-1.5 py-1 text-muted outline-offset-2 outline-clay hover:bg-line hover:text-ink focus-visible:outline-2 data-[state=open]:bg-line",
-            changed && "text-ink",
-          )}
-        >
-          <FilterIcon className="size-3.5" />
-          <ChevronDownIcon className="size-3" />
-          {changed ? <span aria-hidden="true" data-testid="filter-dot" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-clay" /> : null}
-        </button>
-      </MenuTrigger>
-      <MenuContent align="end">
-        {anyClaude ? <FilterSub label="Source" value={prefs.source} words={SOURCE_WORDS} values={SOURCES} onChange={setSessionsSource} /> : null}
-        <FilterSub label="Last activity" value={prefs.activity} words={ACTIVITY_WORDS} values={ACTIVITIES} onChange={setSessionsActivity} />
-        <FilterSub label="Status" value={prefs.status} words={STATUS_WORDS} values={STATUSES} onChange={setSessionsStatus} />
-        <MenuSeparator />
-        <FilterSub label="Group by" value={prefs.groupBy} words={GROUP_WORDS} values={GROUP_BYS} onChange={setSessionsGroupBy} />
-        <FilterSub label="Sort by" value={prefs.sortBy} words={SORT_WORDS} values={SORT_BYS} onChange={setSessionsSortBy} />
-        <FilterSub label="Show in Recents" value={prefs.recents} words={RECENTS_WORDS} values={RECENTS_COUNTS} onChange={setSessionsRecents} />
-      </MenuContent>
-    </Menu>
-  );
-}
-
-/** Small chips under the field, one for each choice that is not its default; × puts it back. */
-function FilterChips({ prefs, anyClaude }: { prefs: SessionsPrefs; anyClaude: boolean }) {
-  const chips = activeChips(prefs, anyClaude);
-  if (chips.length === 0) return null;
-  return (
-    <ul aria-label="Active filters" className="flex flex-wrap gap-1">
-      {chips.map((chip) => (
-        <li key={chip.key} className="flex items-center gap-0.5 rounded-full bg-line py-px pr-0.5 pl-2 text-row-meta text-muted">
-          {chip.label}
-          <button
-            type="button"
-            aria-label={`Clear ${chip.label}`}
-            onClick={() => resetSessionsPref(chip.key)}
-            className="grid size-4 place-items-center rounded-full outline-offset-1 outline-clay hover:bg-line-strong hover:text-ink focus-visible:outline-2"
-          >
-            <CloseIcon className="size-2.5" aria-hidden="true" />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export type SessionsPanelProps = {
   sessions: readonly SessionSummary[];
   /** The session in view, if any. */
@@ -592,7 +465,6 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
   const [closing, setClosing] = useState<SessionSummary | null>(null);
   const [filter, setFilter] = useState("");
   const [folded, setFolded] = useState(false);
-  const [expanded, setExpanded] = useState(false);
   const recentsId = useId();
   const storedPrefs = useSessionsPrefs();
   const storedRows = useSessionRows();
@@ -615,9 +487,9 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
   // The lead in view, or the lead of the helper in view, shows its helpers as rows.
   const grouped = useMemo(() => groupHelpers(open, { openId: openHelperId ?? selectedId }), [open, openHelperId, selectedId]);
   const { sections, total, shown } = useMemo(
-    () => arrangeSessions(grouped.rows, { ...prefs, source: from, needle: filter, expanded }, now),
+    () => arrangeSessions(grouped.rows, { ...prefs, source: from, needle: filter, expanded: false }, now),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `prefs` is rebuilt each render; its parts are listed.
-    [grouped, prefs.activity, prefs.status, prefs.groupBy, prefs.sortBy, prefs.recents, from, filter, expanded, now],
+    [grouped, prefs.activity, prefs.status, prefs.groupBy, prefs.sortBy, prefs.recents, from, filter, now],
   );
   const changed = activeChips(prefs, anyClaude).length > 0;
   return (
@@ -680,16 +552,15 @@ export function SessionsPanel({ sessions, selectedId, openHelperId = null, now, 
                     />
                   ))}
                 </div>
-                {total > shown || expanded ? (
-                  // The All sessions page is a later step; until then View all shows the whole list here.
-                  <button
-                    type="button"
-                    onClick={() => setExpanded(!expanded)}
+                {total > shown ? (
+                  <Link
+                    href={allSessionsPath()}
+                    onNavigate={onNavigate}
                     className="flex items-center gap-1 rounded-sm px-2.5 py-1 text-left text-row-meta text-muted outline-offset-2 outline-clay hover:text-ink focus-visible:outline-2"
                   >
-                    {expanded ? "Show fewer" : "View all"}
-                    {expanded ? null : <span className="text-faint">{`· ${total}`}</span>}
-                  </button>
+                    View all
+                    <span className="text-faint">{`· ${total}`}</span>
+                  </Link>
                 ) : null}
               </>
             )}
