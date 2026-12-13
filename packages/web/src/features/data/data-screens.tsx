@@ -7,7 +7,7 @@ import { dataPath, settingsPath, type DataTab } from "../../store/router.ts";
 import { useDataDescribe, useDataList, useDataNotes, useDataProfileLoader, useDraft, useNavigate, useNewSessionFolder, usePageActions, useRoute } from "../../store/page-context.tsx";
 import { Button } from "../../ui/button.tsx";
 import { Link } from "../../ui/link.tsx";
-import { AddDialog } from "./add-dialog.tsx";
+import { AddDialog, nameFromLocation } from "./add-dialog.tsx";
 import { DataPanel } from "./data-panel.tsx";
 import { SourcePage, type NotesView } from "./source-page.tsx";
 
@@ -20,7 +20,7 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 /** The Add a source dialog on the live page: it asks the daemon through the store, and opens the new source's page. */
-export function LiveAddDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function LiveAddDialog({ open, onClose, fileName, onAdded }: { open: boolean; onClose: () => void; fileName?: string; onAdded?: (source: DataSource) => void }) {
   const actions = usePageActions();
   const navigate = useNavigate();
   const [folder] = useNewSessionFolder();
@@ -33,9 +33,16 @@ export function LiveAddDialog({ open, onClose }: { open: boolean; onClose: () =>
       onCheckUrl={actions.dataCheckUrl}
       onInstallExtension={actions.dataInstallExtension}
       onAdd={actions.dataAdd}
+      {...(fileName === undefined
+        ? {}
+        : {
+            initial: { kind: "files", step: "where", name: nameFromLocation(fileName) },
+            pathNote: `golem keeps its own copy of ${fileName}, which a source cannot read in place. Type where the file is on this computer.`,
+          })}
       onAdded={(source: DataSource) => {
         onClose();
-        navigate(dataPath(source.name, "notes"));
+        if (onAdded === undefined) navigate(dataPath(source.name, "notes"));
+        else onAdded(source);
       }}
       onCancel={onClose}
       onOpenMcp={() => {

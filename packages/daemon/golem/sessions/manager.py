@@ -49,7 +49,7 @@ from golem.graphs.pictures import picture_tokens
 from golem.graphs.recognizer import MODEL as RECOGNIZER_MODEL
 from golem.graphs.state import SCHEMA_VERSION, AgentState
 from golem.graphs.step_up import Consent, StepAsk, StepRequest, StepUp
-from golem.graphs.texts import GONE, INLINE_CHARS, NOT_TEXT, PAGES
+from golem.graphs.texts import GONE, NOT_TEXT, text_form
 from golem.graphs.tools_node import CWD_KEY, HELPERS_ASK_SOURCE, ChildScope
 from golem.memory.privacy import ChatPrivacy
 from golem.memory.project import project_key
@@ -3477,7 +3477,8 @@ class SessionManager:
         text = decode_text(data)
         if text is None:
             return "note", NOT_TEXT
-        return ("note", PAGES) if len(text) > INLINE_CHARS else ("text", None)
+        form, why = text_form(file.name, text)
+        return ("note", why) if form == "note" else ("text", None)
 
     async def look(self, session_id: str, file_id: str) -> None:
         """Send the picture ``file_id`` of the session in full on its next turn, "Look again".

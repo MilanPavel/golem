@@ -2,6 +2,7 @@ import { bytesText, fileCaption, type ChatMessage } from "@golem/view";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePageActionsOrNull } from "../../store/page-context.tsx";
 import { FileMark, MiddleName, fileKind } from "../../ui/file-kind.tsx";
+import { AddFileAsSource, isTableFile } from "../data/add-file-as-source.tsx";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../../ui/dialog.tsx";
 import { isDrawable, pictures, type PictureHold, type PictureState } from "./picture-cache.ts";
 
@@ -50,6 +51,7 @@ export function useLookAgain(send: (fileId: string) => Promise<void>): LookAgain
 /** Why a text file went as a note, as the daemon says it in `by`. */
 const NOTE_WHY: Record<string, string> = {
   pages: "too long to send whole; the model reads it in pages",
+  table: "the model got the columns and the first 20 rows; it reads the rest in pages",
   "not-text": "could not be read as text",
   gone: "no longer available",
 };
@@ -126,10 +128,11 @@ function FileRow({ file, caption, action }: { file: MessageFile; caption: string
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <MiddleName name={file.name} className="text-sm text-ink" />
         <span className="truncate text-meta text-muted">{detail}</span>
-        {caption === null && action === null ? null : (
+        {caption === null && action === null && !isTableFile(file.name) ? null : (
           <span className="flex flex-wrap items-baseline gap-x-1.5 text-meta text-muted">
             {caption === null ? null : <span>{caption}</span>}
             {action}
+            <AddFileAsSource name={file.name} />
           </span>
         )}
       </div>
