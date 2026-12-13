@@ -10,6 +10,8 @@ export type DraftFilesStore = {
   add(key: string, files: readonly File[]): void;
   /** Keeps each file at a path on this machine with `file.add_path` (the desktop app's drop): a chip all the way, and a refused path is a failed chip with the daemon's reason. Never rejects. */
   addPaths(key: string, paths: readonly string[]): void;
+  /** A large paste as a text file: a tile with the text kept for the preview, the dialog and the pencil. `language` is set for a paste from a code editor. It uploads as any file does. */
+  addPasted(key: string, text: string, language?: string): void;
   /** Uploads a failed chip again. */
   retry(key: string, id: string): void;
   /** Takes a chip out of the draft and forgets its bytes. */
@@ -30,6 +32,43 @@ export function countLines(data: Uint8Array): number | null {
   let lines = 1;
   for (const byte of data) if (byte === 10) lines += 1;
   return data[data.length - 1] === 10 ? lines - 1 : lines;
+}
+
+/** More than this many lines or characters in a paste make a tile instead of text in the box. */
+export const PASTE_TILE_LINES = 100;
+export const PASTE_TILE_CHARS = 6_000;
+
+/** Whether a pasted text is too large for the message box. Line breaks are normalised first. */
+export function isLargePaste(text: string): boolean {
+  if (text.length > PASTE_TILE_CHARS) return true;
+  let lines = 1;
+  for (const char of text.replace(/\n+$/, "")) if (char === "\n") lines += 1;
+  return lines > PASTE_TILE_LINES;
+}
+
+/** The file extension for the language a code editor named; text for anything else. */
+const EXTENSIONS: Record<string, string> = {
+  typescript: "ts", ts: "ts", typescriptreact: "tsx", tsx: "tsx", javascript: "js", js: "js", javascriptreact: "jsx", jsx: "jsx",
+  python: "py", py: "py", rust: "rs", rs: "rs", go: "go", java: "java", kotlin: "kt", swift: "swift", c: "c", cpp: "cpp", "c++": "cpp",
+  csharp: "cs", ruby: "rb", php: "php", bash: "sh", sh: "sh", shell: "sh", shellscript: "sh", zsh: "sh", sql: "sql", html: "html", css: "css",
+  json: "json", yaml: "yaml", yml: "yaml", toml: "toml", markdown: "md", md: "md", lua: "lua",
+};
+
+/** `pasted.ts`, then `pasted-2.ts`: the first free number among the names in the draft. */
+export function pastedName(taken: readonly string[], language: string | undefined): string {
+  const ext = (language === undefined ? undefined : EXTENSIONS[language.toLowerCase()]) ?? "txt";
+  const used = new Set(taken.map((name) => /^pasted(?:-(\d+))?\./i.exec(name)).flatMap((match) => (match === null ? [] : [Number(match[1] ?? "1")])));
+  let n = 1;
+  while (used.has(n)) n += 1;
+  return n === 1 ? `pasted.${ext}` : `pasted-${n}.${ext}`;
+}
+
+function decode(data: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(data);
+  } catch {
+    return undefined;
+  }
 }
 
 type Prepare = (file: File) => Promise<Prepared>;
@@ -101,10 +140,10 @@ export function createDraftFiles(client: Pick<PageClient, "uploadFile" | "addFil
     void keepPath(key, id);
   }
 
-  async function start(key: string, file: File): Promise<void> {
+  async function start(key: string, file: File, extra: Partial<DraftFile> = {}): Promise<void> {
     counter += 1;
     const id = `f${counter}`;
-    const chip: DraftFile = { id, name: file.name === "" ? (isPicture(file) ? "image" : "file") : file.name, size: file.size, dimensions: null, status: "uploading", sent: 0, total: file.size, fileId: null, reason: null, preview: null, isFile: !isPicture(file) };
+    const chip: DraftFile = { id, name: file.name === "" ? (isPicture(file) ? "image" : "file") : file.name, size: file.size, dimensions: null, status: "uploading", sent: 0, total: file.size, fileId: null, reason: null, preview: null, isFile: !isPicture(file), ...extra };
     if (files(key).length >= MAX_FILES) {
       drafts.setFiles(key, [...files(key), { ...chip, status: "failed", reason: `at most ${MAX_FILES} files in one message` }]);
       return;
@@ -121,7 +160,10 @@ export function createDraftFiles(client: Pick<PageClient, "uploadFile" | "addFil
       }
       if (!files(key).some((item) => item.id === id)) return;
       bytes.set(id, { name: chip.name, data });
-      change(key, id, { size: data.length, total: data.length, lines: countLines(data) });
+      const lines = extra.lines !== undefined ? extra.lines : countLines(data);
+      // A small text file keeps its text, so the tile can show it in a dialog without a fetch.
+      const text = extra.text ?? (lines === null ? undefined : decode(data));
+      change(key, id, { size: data.length, total: data.length, lines, ...(text === undefined ? {} : { text }) });
       await upload(key, id);
       return;
     }
@@ -148,6 +190,11 @@ export function createDraftFiles(client: Pick<PageClient, "uploadFile" | "addFil
     },
     addPaths(key, picked) {
       for (const path of picked) startPath(key, path);
+    },
+    addPasted(key, text, language) {
+      const name = pastedName(files(key).map((item) => item.name), language);
+      const lines = text.replace(/\n+$/, "").split("\n").length;
+      void start(key, new File([text], name, { type: "text/plain" }), { pasted: true, text, lines, ...(language === undefined ? {} : { fence: language }) });
     },
     retry(key, id) {
       const chip = files(key).find((file) => file.id === id);

@@ -20,7 +20,8 @@ import { NoticeLine, type CommandNotice } from "./notice-line.tsx";
 import { recall, type History, type Recall } from "./history.ts";
 import { registerComposer } from "./active-composer.ts";
 import { SuggestionList } from "./suggestion-list.tsx";
-import { codeBlocks, codeFromClipboard, enterBelongsToBlock } from "./code-blocks.ts";
+import { blockAtCaret, codeBlocks, codeFromClipboard, enterBelongsToBlock, insertCodeBlock } from "./code-blocks.ts";
+import { isLargePaste } from "../../store/draft-files.ts";
 import { MessageBox, type MessageBoxHandle } from "./message-box.tsx";
 import { PlusMenu, type PlusMenuData } from "./plus-menu.tsx";
 import { hasMod } from "../../ui/platform.ts";
@@ -415,6 +416,15 @@ export function Composer({
     if (pasted === "") {
       return;
     }
+    // A large paste is a tile above the text, a text file for the model; the pencil on it gives the text back.
+    const normal = pasted.replace(/\r\n?/g, "\n");
+    if (draftFiles !== undefined && !disabled && !pending && isLargePaste(normal)) {
+      const code = codeFromClipboard(data);
+      event.preventDefault();
+      setFileHint(null);
+      draftFiles.addPasted(code === null ? normal : code.code, code?.language);
+      return;
+    }
     // Code from an editor becomes a block in the box, not a token.
     if (codeFromClipboard(data) !== null) {
       return;
@@ -431,6 +441,27 @@ export function Composer({
     onEdit?.();
     onPastesChange(result.pastes);
     onTextChange(next);
+  }
+
+  /** The pencil on a pasted tile: the text goes back into the box at the caret, a code editor's paste as a code block, and the tile goes. It is not pasted again, so the large-paste rule does not see it. */
+  function editPasted(file: DraftFile): void {
+    if (file.text === undefined || disabled || pending) return;
+    draftFiles?.remove(file.id);
+    const { from, to } = field.current?.selection() ?? { from: text.length, to: text.length };
+    const view = field.current?.view() ?? null;
+    const inBlock = view !== null && blockAtCaret(view.state) !== null;
+    const code = file.text.replace(/\n+$/, "");
+    if (file.fence !== undefined && !inBlock) {
+      const result = insertCodeBlock(text, from, to, code, file.fence);
+      caret.current = result.caret;
+      onTextChange(result.text);
+    } else {
+      caret.current = from + file.text.length;
+      onTextChange(text.slice(0, from) + file.text + text.slice(to));
+    }
+    recalling(null);
+    onEdit?.();
+    field.current?.focus();
   }
 
   /** Writes `prefix` at the start of the draft, so the slash list or a skill command reads it. A draft that already starts with `/` is replaced. */
@@ -506,7 +537,7 @@ export function Composer({
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
         >
-          {draftFiles === undefined ? null : <FileChips files={draftFiles.files} onRemove={draftFiles.remove} onRetry={draftFiles.retry} />}
+          {draftFiles === undefined ? null : <FileChips files={draftFiles.files} onRemove={draftFiles.remove} onRetry={draftFiles.retry} onEditText={editPasted} />}
           <MessageBox
             ref={field}
             value={text}
