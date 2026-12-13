@@ -281,7 +281,7 @@ async def test_lines_for_a_tool_picture_never_say_the_user_sent_it(store: FileSt
         )
         text = body[-1].text
         assert "the user sent" not in text and "A picture was sent" not in text
-        assert "tool read" in text
+        assert "tool returned" in text
     # A user's picture keeps its wording.
     sent = [HumanMessage(content="hi", additional_kwargs=file_kwargs([FileRef("f", "a.png")]))]
     body, _ = await hydrate(sent, store, vision=False, kind=None)
@@ -294,9 +294,11 @@ async def test_a_picture_that_is_gone_or_aged_says_a_tool_read_it(store: FileSto
     assert ref.tool
     _, gone = await text_form(ref, None, None, gone_line)
     line, _ = await text_form(ref, None, None, gone_line)
-    assert gone.form == "note" and "tool read a picture" in line and "no longer available" in line
+    assert (
+        gone.form == "note" and "tool returned a picture" in line and "no longer available" in line
+    )
     aged, _ = await text_form(ref, None, None, aged_line)
-    assert "tool read a picture" in aged and "older picture" in aged
+    assert "tool returned a picture" in aged and "older picture" in aged
 
 
 # Aging and clearing

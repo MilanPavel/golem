@@ -196,6 +196,10 @@ tools = { include = ["list_*", "get_*"], exclude = ["get_secret_scanning_*"] }
 
 Both lists are patterns on the server's own tool names, such as `list_issues`, not the `mcp__github__list_issues` name the model sees. An empty `include` means every tool, and `exclude` wins. The model never sees a hidden tool, and it costs nothing in a prompt. A tool list for a server still shows hidden tools, marked as hidden.
 
+## Pictures from a tool
+
+When a tool returns a picture, such as a screenshot, golem keeps it like a picture you send (the same bytes twice are kept once, and the size limits of Settings › Chat › Pictures and files apply) and the model sees it, or gets its description or words when it cannot see. The tool's text stays in the result, in order, still marked as outside content. A result keeps up to 8 pictures. A bigger picture, one past the limit, or data that is not a real picture becomes a plain note, never an error. Sound and other files are named with their size, not played. See [Pictures](web.md).
+
 ## Per project
 
 A project's `.golem/config.toml` can add servers for chats in that folder, once you list the folder in `trusted_projects` in your own config.
