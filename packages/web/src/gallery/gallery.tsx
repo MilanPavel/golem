@@ -137,6 +137,7 @@ import { faviconHref, tabTitle } from "../features/tab-status/index.ts";
 import type { ConnectionSnapshot } from "../store/connection.ts";
 import type { SessionSummary } from "../store/session-list.ts";
 import { ThemeSwitch } from "../theme-switch.tsx";
+import { AppearanceSection } from "../features/settings/appearance-section.tsx";
 
 const SNAPSHOTS: ConnectionSnapshot[] = [
   { state: { status: "connecting" }, daemonVersion: null },
@@ -3186,6 +3187,15 @@ function PanelBody({ theme, prefix }: { theme: "slip" | "kiln"; prefix: string }
         <h3 className="mb-2 font-mono text-xs text-faint">Settings › Chat</h3>
         <div className="rounded-lg border border-line bg-bg p-4">
           <GalleryChatSettings />
+        </div>
+      </section>
+      </Only>
+
+      <Only id="settings-appearance">
+      <section className="mt-6" id={anchor("Settings appearance")}>
+        <h3 className="mb-2 font-mono text-xs text-faint">Settings › Appearance</h3>
+        <div className="rounded-lg border border-line bg-bg p-4">
+          <AppearanceSection app={null} />
         </div>
       </section>
       </Only>

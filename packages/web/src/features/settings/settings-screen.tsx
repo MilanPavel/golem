@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ThemeSwitch } from "../../theme-switch.tsx";
 import { settingsPath } from "../../store/router.ts";
 import { installOffer } from "../../store/app-install.ts";
 import { useAppInstall, useNavigate } from "../../store/page-context.tsx";
 import { Link } from "../../ui/link.tsx";
+import { AppearanceSection } from "./appearance-section.tsx";
 import { ChatSection } from "./chat-section.tsx";
 import { ClaudeCodeSection } from "./claude-code-section.tsx";
 import { ConfigSection } from "./config-section.tsx";
@@ -73,12 +73,7 @@ function Body({ section }: { section: string }) {
     case "config":
       return <ConfigSection />;
     case "appearance":
-      return (
-        <div className="flex max-w-column flex-col gap-6">
-          <ThemeSwitch />
-          <AppearanceApp />
-        </div>
-      );
+      return <AppearanceSection app={<AppearanceApp />} />;
     default:
       return null;
   }

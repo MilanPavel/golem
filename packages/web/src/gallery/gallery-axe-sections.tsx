@@ -47,6 +47,7 @@ export const GALLERY_SECTIONS = [
   "memory",
   "chat-stage",
   "settings-chat",
+  "settings-appearance",
   "mode-track",
   "settings-models",
   "routing",

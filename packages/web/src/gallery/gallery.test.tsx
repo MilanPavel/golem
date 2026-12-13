@@ -18,7 +18,8 @@ test("the gallery shows both themes, and every section has an axe test", () => {
     const ids = [...(panel?.querySelectorAll(":scope > section") ?? [])].map((section) => section.id.replace(prefix, ""));
     expect(ids.slice().sort(), theme).toEqual([...GALLERY_SECTIONS].sort());
   }
-});
+  // Draws every section twice, so it needs headroom on a slow runner.
+}, 60_000);
 
 test("the gallery's model dialog shows a download with its speed and time left, and passes axe", async () => {
   showTheme("slip");

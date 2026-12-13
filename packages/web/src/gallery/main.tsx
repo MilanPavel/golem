@@ -7,6 +7,7 @@ import "../styles/tokens.css";
 import "../styles/prose.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { applyStoredAppearance } from "../styles/fonts.ts";
 import { applyTheme, readTheme } from "../styles/theme.ts";
 import { Gallery } from "./gallery.tsx";
 
@@ -14,6 +15,7 @@ const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("The page has no #root element.");
 
 applyTheme(readTheme());
+applyStoredAppearance();
 createRoot(rootElement).render(
   <StrictMode>
     <Gallery only={new URLSearchParams(location.search).get("only") ?? undefined} />
