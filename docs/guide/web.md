@@ -132,7 +132,7 @@ You can put a picture in a message. Paste one into the message box, drop one on 
 
 A summary sees only the name of a file, not its text, and a helper sees only the files its lead hands it in a `delegate` call ([Helpers](./helpers.md#files-for-helpers)). `file.outlook` answers `text` for a small file and `note` for a big one or one that does not decode (`by` is `pages`, `table`, `not-text` or `gone`).
 
-Pictures and text files work in the web UI for now. The terminal and the iPhone app take none yet.
+Pictures and files are also taken in [the terminal](./first-chat.md#pictures-and-files-in-the-terminal), by a routine and by the serve API; the iPhone app shows them in the transcript. [Pictures and files](./pictures-and-files.md) has the whole story in one place.
 
 ## Code in your message
 

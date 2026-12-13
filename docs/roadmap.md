@@ -25,3 +25,4 @@ A phase is an issue. Its steps are its sub-issues, and each step's tickets are i
 | 11. Docs | [#264](https://github.com/MilanPavel/golem/issues/264) |
 | 12. Models | [#393](https://github.com/MilanPavel/golem/issues/393) |
 | 13. Tracing | [#532](https://github.com/MilanPavel/golem/issues/532) |
+| 27. Inputs | [#2488](https://github.com/MilanPavel/golem/issues/2488) |

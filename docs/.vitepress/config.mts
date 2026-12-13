@@ -132,6 +132,7 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "Workflows", link: "/guide/workflows" },
       { text: "Serve your agent", link: "/guide/serve" },
       { text: "The web UI", link: "/guide/web" },
+      { text: "Pictures and files", link: "/guide/pictures-and-files" },
       { text: "Settings", link: "/guide/settings" },
       { text: "Run your own relay", link: "/guide/relay" },
     ],

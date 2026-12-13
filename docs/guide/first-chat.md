@@ -110,7 +110,7 @@ The terminal takes a picture or a file as one token in your message, such as `[s
 
 Golem hands the path to the daemon, which reads the file itself; nothing is copied through the socket. This works only on the machine that runs the daemon. On a Mac, a picture the daemon refuses for its size or pixels is made smaller with `sips` and tried once more.
 
-A line under the box says what the message holds, such as `1 picture, 2 files`. A file golem could not take is named with the reason (`big.mov was not taken: the file is 90 MB, over the limit (max_file_mb)`), and the rest still go when you press Enter. In the chat, your message shows one row for each file: a mark, the name and the size. The terminal does not draw the picture itself.
+A line under the box says what the message holds, such as `1 picture, 2 files`. A file golem could not take is named with the reason (`big.mov was not taken: the file is 90 MB, over the limit (max_file_mb)`), and the rest still go when you press Enter. In the chat, your message shows one row for each file: a mark, the name and the size. The terminal does not draw the picture itself. [Pictures and files](./pictures-and-files.md) says what the model gets.
 
 ## Stop, leave, and come back
 
