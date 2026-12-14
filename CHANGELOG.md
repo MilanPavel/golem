@@ -2,6 +2,72 @@
 
 What changed in each release of golem, newest first. `just release` writes each section from the commit messages on `main` ([CONTRIBUTING.md](CONTRIBUTING.md)), and the release pull request is the place to edit it. The GitHub release shows the same section. How a release is made is in [docs/sre.md](docs/sre.md), section 5.
 
+## [0.29.0] - 2026-12-14
+
+### Features
+
+- **daemon:** a file store keeps a picture's bytes once ([#2492](https://github.com/MilanPavel/golem/pull/2492)) ([#2526](https://github.com/MilanPavel/golem/pull/2526))
+- **daemon:** oMLX models get a vision fact ([#2525](https://github.com/MilanPavel/golem/pull/2525)) ([#2527](https://github.com/MilanPavel/golem/pull/2527))
+- **protocol:** a client uploads a file and sends it with a message ([#2493](https://github.com/MilanPavel/golem/pull/2493)) ([#2528](https://github.com/MilanPavel/golem/pull/2528))
+- **web:** paste, drop and pick a picture in the composer ([#2496](https://github.com/MilanPavel/golem/pull/2496)) ([#2529](https://github.com/MilanPavel/golem/pull/2529))
+- **web:** a user message shows its pictures, and a click opens one large ([#2497](https://github.com/MilanPavel/golem/pull/2497)) ([#2530](https://github.com/MilanPavel/golem/pull/2530))
+- **protocol:** the model call carries the picture and the trace names each input ([#2494](https://github.com/MilanPavel/golem/pull/2494)) ([#2532](https://github.com/MilanPavel/golem/pull/2532))
+- **daemon:** routing knows a turn has a picture ([#2495](https://github.com/MilanPavel/golem/pull/2495)) ([#2533](https://github.com/MilanPavel/golem/pull/2533))
+- **web:** the context panel and the trace list the pictures of a call with their tokens ([#2498](https://github.com/MilanPavel/golem/pull/2498)) ([#2534](https://github.com/MilanPavel/golem/pull/2534))
+- **daemon:** a model that cannot see gets a description from the reader role ([#2500](https://github.com/MilanPavel/golem/pull/2500)) ([#2536](https://github.com/MilanPavel/golem/pull/2536))
+- **protocol:** the continue dock takes pictures, and claude.continue takes files ([#2531](https://github.com/MilanPavel/golem/pull/2531)) ([#2539](https://github.com/MilanPavel/golem/pull/2539))
+- **daemon:** a screenshot gives its words on a Mac with no vision model ([#2502](https://github.com/MilanPavel/golem/pull/2502)) ([#2540](https://github.com/MilanPavel/golem/pull/2540))
+- **protocol:** the composer says what the model will get from a picture ([#2501](https://github.com/MilanPavel/golem/pull/2501)) ([#2541](https://github.com/MilanPavel/golem/pull/2541))
+- **daemon:** old pictures are sent as text when the window is tight ([#2503](https://github.com/MilanPavel/golem/pull/2503)) ([#2542](https://github.com/MilanPavel/golem/pull/2542))
+- **web:** a picture in the message box is a tile ([#2545](https://github.com/MilanPavel/golem/pull/2545)) ([#2550](https://github.com/MilanPavel/golem/pull/2550))
+- **web:** your message draws its code as blocks ([#2546](https://github.com/MilanPavel/golem/pull/2546)) ([#2551](https://github.com/MilanPavel/golem/pull/2551))
+- **protocol:** golem checks that a model reads pictures, and Settings picks the reader ([#2504](https://github.com/MilanPavel/golem/pull/2504)) ([#2549](https://github.com/MilanPavel/golem/pull/2549))
+- **web:** the message box is an editor ([#2547](https://github.com/MilanPavel/golem/pull/2547)) ([#2553](https://github.com/MilanPavel/golem/pull/2553))
+- **web:** code shows as a block while you write ([#2548](https://github.com/MilanPavel/golem/pull/2548)) ([#2554](https://github.com/MilanPavel/golem/pull/2554))
+- **protocol:** look again sends an old picture in full for the next turn ([#2503](https://github.com/MilanPavel/golem/pull/2503)) ([#2555](https://github.com/MilanPavel/golem/pull/2555))
+- **daemon:** the read tool returns pictures to the model ([#2514](https://github.com/MilanPavel/golem/pull/2514)) ([#2557](https://github.com/MilanPavel/golem/pull/2557))
+- **daemon:** text and code files in a message, small ones as text and big ones in pages ([#2505](https://github.com/MilanPavel/golem/pull/2505)) ([#2559](https://github.com/MilanPavel/golem/pull/2559))
+- **daemon:** pictures from MCP tools reach the model like read_file pictures ([#2515](https://github.com/MilanPavel/golem/pull/2515)) ([#2560](https://github.com/MilanPavel/golem/pull/2560))
+- **web:** the + in the message box opens a menu ([#2558](https://github.com/MilanPavel/golem/pull/2558)) ([#2562](https://github.com/MilanPavel/golem/pull/2562))
+- **web:** file chips and transcript rows by kind, with mark, name, size and lines ([#2508](https://github.com/MilanPavel/golem/pull/2508)) ([#2561](https://github.com/MilanPavel/golem/pull/2561))
+- **web:** a csv or tsv goes as its columns and first rows, with Add as a data source ([#2507](https://github.com/MilanPavel/golem/pull/2507)) ([#2564](https://github.com/MilanPavel/golem/pull/2564))
+- **daemon:** serve chat API takes pictures as data: URLs, with body and user limits ([#2518](https://github.com/MilanPavel/golem/pull/2518)) ([#2565](https://github.com/MilanPavel/golem/pull/2565))
+- **daemon:** helpers get files in a brief and hand files back in a result ([#2516](https://github.com/MilanPavel/golem/pull/2516)) ([#2566](https://github.com/MilanPavel/golem/pull/2566))
+- **tui:** pictures and files in the composer as tokens, added by path ([#2509](https://github.com/MilanPavel/golem/pull/2509)) ([#2567](https://github.com/MilanPavel/golem/pull/2567))
+- **protocol:** a run starts with pictures and a routine with files ([#2519](https://github.com/MilanPavel/golem/pull/2519)) ([#2569](https://github.com/MilanPavel/golem/pull/2569))
+- **desktop:** a file dropped on the window lands in the composer by its path ([#2512](https://github.com/MilanPavel/golem/pull/2512)) ([#2568](https://github.com/MilanPavel/golem/pull/2568))
+- **client:** iPhone transcript shows the pictures and files of a message ([#2511](https://github.com/MilanPavel/golem/pull/2511)) ([#2571](https://github.com/MilanPavel/golem/pull/2571))
+- **web:** a large paste becomes a tile with a text dialog and a pencil ([#2573](https://github.com/MilanPavel/golem/pull/2573)) ([#2574](https://github.com/MilanPavel/golem/pull/2574))
+- **client:** iPhone composer takes a photo, a library picture or a file ([#2510](https://github.com/MilanPavel/golem/pull/2510)) ([#2576](https://github.com/MilanPavel/golem/pull/2576))
+- **daemon:** a sound file becomes a transcript read by a local whisper.cpp ([#2520](https://github.com/MilanPavel/golem/pull/2520)) ([#2577](https://github.com/MilanPavel/golem/pull/2577))
+- **desktop:** dictation, a microphone button in the Mac app's composer ([#2521](https://github.com/MilanPavel/golem/pull/2521)) ([#2578](https://github.com/MilanPavel/golem/pull/2578))
+- **web:** the dark theme gets the softer Ash colours ([#2581](https://github.com/MilanPavel/golem/pull/2581)) ([#2591](https://github.com/MilanPavel/golem/pull/2591))
+- **web:** a smaller type scale with three text sizes ([#2582](https://github.com/MilanPavel/golem/pull/2582)) ([#2590](https://github.com/MilanPavel/golem/pull/2590))
+- **protocol:** the daemon keeps groups of sessions, and a session is in at most one ([#2584](https://github.com/MilanPavel/golem/pull/2584)) ([#2593](https://github.com/MilanPavel/golem/pull/2593))
+- **web:** the sessions list starts with golem sessions, one line each ([#2583](https://github.com/MilanPavel/golem/pull/2583)) ([#2592](https://github.com/MilanPavel/golem/pull/2592))
+- **web:** Appearance chooses fonts, text size and session rows ([#2585](https://github.com/MilanPavel/golem/pull/2585)) ([#2594](https://github.com/MilanPavel/golem/pull/2594))
+- **web:** one filter menu and a short Recents in the sessions panel ([#2586](https://github.com/MilanPavel/golem/pull/2586)) ([#2596](https://github.com/MilanPavel/golem/pull/2596))
+- **web:** an All sessions page with search and the panel's filters ([#2588](https://github.com/MilanPavel/golem/pull/2588)) ([#2597](https://github.com/MilanPavel/golem/pull/2597))
+- **web:** your own groups in the sessions panel ([#2587](https://github.com/MilanPavel/golem/pull/2587)) ([#2598](https://github.com/MilanPavel/golem/pull/2598))
+
+### Fixes
+
+- **models:** a stale oMLX control socket no longer blocks Start oMLX ([#2484](https://github.com/MilanPavel/golem/pull/2484))
+- **web:** oMLX models can be removed from Settings › Models ([#2487](https://github.com/MilanPavel/golem/pull/2487))
+- **web:** the Models page shows a provider's models after a key is set in a terminal ([#2485](https://github.com/MilanPavel/golem/pull/2485))
+- **daemon:** a second daemon that finds the lock held exits once, not in a launchd loop ([#2483](https://github.com/MilanPavel/golem/pull/2483))
+- **daemon:** the file sweep test no longer reads the real clock ([#2537](https://github.com/MilanPavel/golem/pull/2537)) ([#2538](https://github.com/MilanPavel/golem/pull/2538))
+- **web:** pictures are drawn behind the gateway and in the desktop app ([#2543](https://github.com/MilanPavel/golem/pull/2543)) ([#2544](https://github.com/MilanPavel/golem/pull/2544))
+- **web:** + menu keeps your draft on Commands and is named Add to your message ([#2558](https://github.com/MilanPavel/golem/pull/2558)) ([#2563](https://github.com/MilanPavel/golem/pull/2563))
+
+### Docs
+
+- ADR-068, files, readings and where the bytes live ([#2490](https://github.com/MilanPavel/golem/pull/2490)) ([#2523](https://github.com/MilanPavel/golem/pull/2523))
+- **web:** a cookbook for looking at a page through a screenshot ([#2517](https://github.com/MilanPavel/golem/pull/2517)) ([#2570](https://github.com/MilanPavel/golem/pull/2570))
+- **web:** one guide page for pictures and files, with links from the other pages ([#2522](https://github.com/MilanPavel/golem/pull/2522)) ([#2575](https://github.com/MilanPavel/golem/pull/2575))
+- **web:** the pictures and files page names sound, dictation and the iPhone composer ([#2522](https://github.com/MilanPavel/golem/pull/2522)) ([#2579](https://github.com/MilanPavel/golem/pull/2579))
+- **web:** the sessions panel, Appearance and Claude Code sessions in the list ([#2589](https://github.com/MilanPavel/golem/pull/2589)) ([#2599](https://github.com/MilanPavel/golem/pull/2599))
+
 ## [0.28.0] - 2026-12-09
 
 ### Features
