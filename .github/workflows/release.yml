@@ -985,6 +985,9 @@ jobs:
     needs: [publish, relay-image]
     if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-24.04
+    # The release is out by now: a relay problem (Fly billing, an outage)
+    # shows on this job but does not fail the release run.
+    continue-on-error: true
     concurrency:
       group: relay-deploy
       cancel-in-progress: false
