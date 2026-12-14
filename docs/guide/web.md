@@ -35,7 +35,7 @@ Run `golem` again while one is running, and it opens the same server instead of 
 
 - **Choose a folder for a new session** from the folder chip: pick one of your earlier folders, or `Choose a folder…` to browse your home folder, filter it, or type a path.
 - **Choose a model for a new session** with the chip next to the folder chip on the empty screen, or with `/model`. It shows the default until you pick another. The pick is for that session only, and a refused model shows under the chips.
-- **Sessions,** grouped by folder in the sidebar, the same list as `/sessions` in the terminal.
+- **Sessions** in the panel beside the chat: your recent ones, your own groups, and a filter menu. It is the same list as `/sessions` in the terminal, and [The sessions panel](#the-sessions-panel) says how it works.
 - **Read a chat:** answers in a book serif, with highlighted code. The tools of a turn fold into one line under the answer, such as `searched the web · 3 GitHub calls, 1 failed`, with a dot for each; click it to open the steps, and each step opens into its arguments and output. A failed tool is always on that line, and a tool waiting for you keeps it open. A helper that golem started with `delegate` is one step with one line of its own, such as `explorer · qwen3:27b · read 14 files · 1m 12s · returned 620 tokens` (while it works: `explorer · qwen3:27b · reading src/router.py…`); open it to see the helper's own steps, indented, and its answer. In Quiet it is only the line. The helper's text is never a chat message: its answer is the tool's result. The Quiet, Normal and Verbose switch in the top bar (or `/detail`) sets how much shows, and Settings › Chat sets it for every chat ([below](#settings-›-chat)). The footer under the answer adds the model, `local` for a model on your machine, the tokens the run used, and golem's estimate of its cost, such as `11m 33s · 18 steps · qwen3:27b · local · 4.1K tok · $0.00`, with the helper's tokens and cost counted in and `1 helper` at the end when the turn used one; a session from before golem kept costs shows what it has. A reply that thought first has a line above it, such as `thought for 12s`, that you click to read the thinking. `/thinking` hides that line or brings it back, and the page remembers the choice; it only changes what you see, while `think` in the model dialog's Tune view is what the model is asked to do.
 - **Write:** the composer sends a message, keeps your history, takes pastes, and stops an answer.
 - **See what golem is doing:** the pixel golem's eyes, the tab's icon, and its title follow the chat's state: idle, working, waiting for you, or failed.
@@ -62,9 +62,50 @@ Run `golem` again while one is running, and it opens the same server instead of 
 - **See and change how a chat picks its model** with the route chip, left of the permission chip. It says `pinned`, `local`, or `auto` (the permission mode has its own word `balanced`; the route has none). On `auto` the model chip in the top bar reads `auto · llama3.2:3b`, the model the next turn starts on (the model that wrote the last answer once there is one); its tooltip says `golem picks the model on auto. Choose one to pin this chat.`, and choosing a model there pins the chat, so the route chip then says `pinned`. The new-chat screen shows the same on `auto`, and a model chosen there makes the new chat `pinned`. The route chip opens a popover with a three-way switch, `Pinned`, `Local only`, `Auto`, which applies from the next turn. Under it, on `auto`, `The ladder` lists one row for each tier, `local`, `budget`, and `frontier`, with the model golem uses there and `ready · free`, `ready · $0.28 / M in`, or `needs key`; a row that is not ready is grey, and a missing key has an `Add key` link to Settings. On `local` and `pinned` there is no ladder: `The model` shows one row, the local model on `local` and the chat's own model on `pinned`. Two thin bars show `Today $0.42 of $2.00` and `This session $0.03 of $0.50` against the `[budget]` caps; with no caps they show the amounts only. The spend is read when the popover opens, not while it is open. `Routing settings` opens the config file. When a turn ran on a model other than the chat's own, its footer starts with a note before the model, such as `↑ deepseek-chat · did not fit in 32K`; the arrow means a higher tier. In the trace, the run and its first model call have a `Route` block: `Route: auto · reason: fit` and a table of the models that were considered, with their tier and what happened to each. When a local model will take more than a minute to a first token, a line above the composer says so, such as `≈ 3 min to first token on qwen3:27b`; on `auto` with a ready budget model it adds how long that model would take and about what it would cost. The model dialog tags each model `local`, `budget`, or `frontier`. **Try a weak answer again on a stronger model:** on route `auto`, when the chat is idle and a ready model sits above the one that wrote the last answer, the footer of that answer ends with `↑ stronger model` (its tooltip says `Try again on deepseek-chat`; `/stronger` does the same). It sends the same question again as a new turn, one tier up, for that turn only: the old answer stays above, the chat's own model and route do not change, and the next turn is back on the local model. A paid model asks first, as it does for any paid step. The new answer's footer says `tried again on deepseek-chat`. When no stronger model may run, you see `No stronger model is ready. Add a key in Settings.` and no turn starts.
 - **See a model download** in the sidebar, above Settings, on every screen, even when the download began in the terminal. Press it to open the models.
 - **Trace a session:** read how an answer was made, model call by model call. See [Trace a session](#trace-a-session).
-- **Two themes:** slip (light) and kiln (dark). The switch at the bottom of the sidebar picks one, or follows your system.
+- **Two themes:** slip (light) and kiln (dark). The kiln colours are a warm dark grey, not near-black. The switch at the bottom of the sidebar picks one, or follows your system. Settings › Appearance also chooses the fonts, the text size and the shape of a session row ([Settings](./settings.md#appearance)).
 
 The web UI is new, and it grows step by step in [Phase 10](https://github.com/MilanPavel/golem/issues/150). **Approvals, diffs, and the todo drawer** come next. Until then, answer an approval in the terminal: run `golem tui` in the same folder, and the waiting question is there. After that come models and a command palette, then settings, a layout for phones, and installing the page as an app.
+
+## The sessions panel
+
+The panel beside the chat lists your sessions. It starts calm: golem's own sessions, one line each, with the newest on top.
+
+![The sessions panel in the slip theme: a short Recents list, with a View all row at the end](../images/web-sessions-recents-slip.png)
+
+![The same panel in the kiln theme](../images/web-sessions-recents-kiln.png)
+
+**Recents.** The list is flat, with no time headings. It shows the 8 newest sessions, and `View all · N` at the end opens the whole list. A row is the title and when it last moved. A small dot shows a session that is working or waiting for you; an idle one has none. Point at a row to see its folder, and press `⋯` for its menu. A fork stays under the session it came from, and a helper keeps its own card. The head, `Recents`, folds the list.
+
+**Claude Code sessions are hidden at first.** When you have some, a quiet line under the list says `3 Claude Code sessions hidden` with a `Show` button. Press it and they join the list with Claude's mark. [Claude Code in golem](./claude-code.md#show-its-sessions-in-the-list) has the other ways.
+
+**The filter menu.** The button at the end of the field, `Filter options`, has six rows. Each opens a short list, and each choice is kept in this browser.
+
+| Row | Choices | Starts on |
+|---|---|---|
+| Source | Everywhere, golem, Claude Code. It shows only when you have Claude Code sessions | golem |
+| Last activity | 1d, 3d, 7d, 30d, All | All |
+| Status | All, Working, Waiting for you | All |
+| Group by | None, Time, Folder | None |
+| Sort by | Last activity, Name | Last activity |
+| Show in Recents | 5, 8, 10, 20, All | 8 |
+
+A choice that is not the starting one shows as a small chip under the field, such as `7d ×` or `By folder ×`, and a dot sits on the button. Press the `×` to put that choice back. Typing in the field searches every session that passes the menu, not just the ones in Recents. `Group by Time` brings back the time headings, and `Folder` heads the list by folder.
+
+**Groups.** A group is a list of your own, above Recents. Use one to keep the sessions of a job together.
+
+![The sessions panel with two groups, one of them empty, above Recents, in the slip theme](../images/web-sessions-groups-slip.png)
+
+![The same panel in the kiln theme](../images/web-sessions-groups-kiln.png)
+
+- **Make one** with the new group icon beside `Sessions`, or `New group` in the filter menu. Type a name and press `Enter`; `Esc`, or an empty name, drops it. A name is 1 to 60 characters, and two groups cannot share a name (capitals do not count). The page says what is wrong beside the field.
+- **Put a session in one** from its menu: `Move to group` lists your groups, and `Remove from group` takes it out. Or drag the row onto a group's head. A session is in one group at most, and while it is in one it is not in Recents. A Claude Code session can be in a group too, and it shows there even when Recents hides it.
+- **Rename or delete** from the group's menu. `Delete group` keeps the sessions: they go back to Recents.
+- **Fold** a group by pressing its head. The page remembers which are folded.
+- **Order:** the groups stay in the order you made them. They cannot be moved yet.
+
+The chat's title shows the group's name as a small tag. Groups live in the daemon, so every browser sees the same ones ([ADR-069](../adr/069-session-groups.md)). A daemon older than this page shows no group controls.
+
+**All sessions.** `View all` opens `/sessions`, a page of every open session, with a search field, the same menus (without Show in Recents) and a count such as `20 of 30 sessions`. Each row has the title, the folder, `Updated 3h ago`, its status and a menu with Rename and Close. It draws 50 rows, and `Show more` adds 50. The command palette has an `All sessions` row too. When nothing matches, `Clear filters` puts the menus back.
 
 ## The composer row
 

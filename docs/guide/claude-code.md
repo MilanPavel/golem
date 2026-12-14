@@ -15,6 +15,17 @@ Sessions from Claude Code show in Sessions with Claude's mark. They are read-onl
 
 This works without any setup in Claude Code. golem needs no hooks to show a session.
 
+## Show its sessions in the list
+
+The sessions panel starts with golem's own sessions, so Claude Code sessions are hidden at first. The panel says so under the list: `3 Claude Code sessions hidden`, with a **Show** button. Press it and they join the list.
+
+You can also use the filter menu in the panel. **Source** has Everywhere, golem and Claude Code: Everywhere shows both, Claude Code shows only those. The row appears only when you have Claude Code sessions. The choice is kept in this browser. [The sessions panel](./web.md#the-sessions-panel) has the whole menu.
+
+Two other things to know:
+
+- **Show in Sessions** in Settings, then Claude Code, is the switch behind this one. When it is off, golem does not read Claude Code's transcripts at all, so there is nothing to show.
+- **A group shows them anyway.** A Claude Code session you put in a group stays visible in that group, even when the list hides the rest. Move it from its `⋯` menu, or drag it.
+
 golem looks for Claude Code's folder in this order:
 
 1. `config_dir` in the `[claude_code]` section of `config.toml`
@@ -34,7 +45,7 @@ Settings, then Claude Code, has these rows:
 
 | Row | What it does |
 |---|---|
-| Show in Sessions | Shows the Claude Code sessions in Sessions. |
+| Show in Sessions | Lets golem read the Claude Code sessions. The sessions panel still hides them until you press **Show**, or choose Source in its filter menu. |
 | Live status and questions | **Turn on** adds golem's hooks to Claude Code. |
 | Answer its questions in golem | Shows Claude Code's permission questions in golem. |
 | If nobody answers in golem | How long golem waits: 15 s, 30 s, 2 min or Never. The default is 30 s. |
