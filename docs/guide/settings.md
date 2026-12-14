@@ -63,6 +63,25 @@ Some answers in the TUI and the web UI edit `config.toml` for you. golem keeps y
 
 The web page has two forms. Settings → Routing has `[routing]`, `[routing.ladder]`, `[routing.roles]` and `[budget]`. Settings → Context has `[context]` ([the web page](./web.md)). They write the same keys, and a key set back to its default is removed from the file.
 
+## Appearance
+
+Settings › Appearance in the web UI is for how the page looks. These choices are not in `config.toml`: the page keeps them in this browser, so another browser has its own, and they apply before the first draw, so the page does not flash.
+
+| Setting | Choices | Starts on |
+|---|---|---|
+| Theme | Match system, Light (slip), Dark (kiln) | Match system |
+| Interface font | Geist, System | Geist |
+| Response font | Literata, System serif, Same as interface | Literata |
+| Text size | Small 15, Medium 16, Large 17 | Small |
+| Session rows | One line, Two lines | One line |
+
+- **Interface font** is for menus, Settings and your own messages. **Response font** is for the replies golem writes. Each choice shows its name in its own font.
+- **Text size** is the size of a reply in pixels. It changes the chat only: replies, their headings, your messages and the session rows. Menus and Settings keep their size.
+- **Session rows** is the shape of a row in the sessions panel. One line shows the title and the time. Two lines add the folder under the title. See [The sessions panel](./web.md#the-sessions-panel).
+- A small preview under the choices shows a reply with your fonts and size, so you can judge them before you leave the page.
+
+The dark theme, kiln, uses a warm dark grey. The old near-black colours are gone, and the theme keeps its name.
+
 ## Secrets stay out of the file
 
 A key named like a secret, such as `api_key`, `token`, or `password`, is refused, and the file doesn't load. Keys go in the macOS Keychain instead: `/login` in the TUI, or `golem auth set <provider>`. A provider's `api_key_env` names an environment variable to read first. An MCP server's `env` or `headers` names a stored secret as `secret:mcp/<name>`. Settings › Models shows where each provider's key is and the command to set it, but never takes a key. Settings › MCP servers does take an MCP token: it tests the token against the server, then stores it in the Keychain ([tokens in the web UI](./web.md#settings-›-mcp-servers-tokens)).
