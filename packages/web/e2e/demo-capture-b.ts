@@ -6,6 +6,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 
+import { hideTempHome } from "./demo-scenario.ts";
 import { expect } from "./fixtures.ts";
 import { railConnected } from "./stack.ts";
 
@@ -13,6 +14,7 @@ export const FRAMES = process.env.DEMO_FRAMES ?? path.resolve("test-results/demo
 
 /** Starts taking frames. The returned function stops, and writes the frames and the concat list. */
 export async function capture(page: Page, name: string): Promise<() => Promise<void>> {
+  await hideTempHome(page);
   const dir = path.join(FRAMES, name);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });

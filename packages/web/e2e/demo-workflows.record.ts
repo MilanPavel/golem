@@ -1,12 +1,12 @@
 // Records the workflows demo: `just demo-web workflows`. A monthly invoice summary: open the
-// workflow, run it, watch the steps finish, approve the note, see the finished run.
+// workflow, run it, watch the steps finish on the path, approve the note in the run, come back to the workflow.
 // The frame loop is in demo-capture.ts.
 
 import { realpathSync } from "node:fs";
 
 import { capture } from "./demo-capture.ts";
 import { demoConfig, startDemoDaemon } from "./demo-scenario.ts";
-import { INVOICES_MONTH, INVOICES_REVIEW_ASK, queueNote, writeInvoices } from "./demo-workflows-scenario.ts";
+import { INVOICES_MONTH, INVOICES_REVIEW_ASK, INVOICES_TITLE, queueNote, writeInvoices } from "./demo-workflows-scenario.ts";
 import { startFakeModel } from "./fake-model.ts";
 import { expect, test } from "./fixtures.ts";
 import { startGateway, startSecondClient, writeConfig } from "./harness.ts";
@@ -36,7 +36,7 @@ test("record the workflows demo", async ({ page, rig }) => {
 
     await page.getByRole("button", { name: "Workflows" }).click();
     await page.waitForTimeout(1200);
-    await page.getByRole("link", { name: /monthly_invoices/ }).first().click();
+    await page.getByRole("link", { name: INVOICES_TITLE }).first().click();
     await page.waitForTimeout(2600);
 
     await page.getByRole("button", { name: /^Run…/ }).first().click();
@@ -50,12 +50,21 @@ test("record the workflows demo", async ({ page, rig }) => {
     await page.waitForTimeout(800);
     await dialog.getByRole("button", { name: "Run", exact: true }).click();
 
-    // The steps tick off, then the run waits for you with its draft.
-    await expect(page.getByText(INVOICES_REVIEW_ASK).first()).toBeVisible({ timeout: 40_000 });
-    await page.waitForTimeout(3200);
+    // The steps tick off on the path, then the run waits for you with its draft.
+    const waits = page.getByText("Waits for you").first();
+    await expect(waits).toBeVisible({ timeout: 40_000 });
+    await waits.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(2400);
+    await page.getByRole("button", { name: /^Open the run/ }).click();
+    await expect(page.getByText(INVOICES_REVIEW_ASK).first()).toBeVisible();
+    await page.waitForTimeout(3000);
     await page.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(page.getByText("done", { exact: true }).first()).toBeVisible();
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(2200);
+    // Back on the workflow: every step on the path is done, next to the code it came from.
+    await page.goBack();
+    await expect(page.getByRole("button", { name: /^Run…/ }).first()).toBeVisible();
+    await page.waitForTimeout(3800);
   } finally {
     await stop();
   }
