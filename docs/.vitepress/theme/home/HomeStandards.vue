@@ -38,61 +38,6 @@ const right: Leg[] = [
 ];
 const pts = (p: Leg["p"]) => `${p[0]},${p[1]} ${p[2]},${p[3]} ${p[4]},${p[5]}`;
 
-// The standards: each links to its home. `by` is the small label under the name.
-const standards = [
-  {
-    name: "Agent Skills",
-    href: "https://agentskills.io",
-    by: "AAIF",
-    aaif: true,
-    text: "A skill is a folder with a <code>SKILL.md</code>. The skills you wrote for another agent work in golem unchanged.",
-  },
-  {
-    name: "Model Context Protocol",
-    href: "https://modelcontextprotocol.io",
-    by: "AAIF",
-    aaif: true,
-    text: "golem is an MCP client. Any MCP server gives it tools, and you sign in to a server once in the browser.",
-  },
-  {
-    name: "Agent2Agent",
-    href: "https://github.com/a2aproject/A2A",
-    by: "AAIF · in part",
-    aaif: true,
-    text: "Serve mode names the states of a run as A2A does, so an A2A front can come later. golem does not speak the A2A wire format yet.",
-  },
-  {
-    name: "Chat Completions, SSE",
-    by: "OpenAI · WHATWG",
-    text: "How golem talks to any OpenAI-compatible model endpoint, and how your app talks to <code>golem serve</code>.",
-  },
-  {
-    name: "JSON-RPC 2.0",
-    by: "jsonrpc.org",
-    text: "The messages between the daemon and the browser, the terminal, and the command line.",
-  },
-  {
-    name: "JSON Schema",
-    by: "json-schema.org",
-    text: "What every tool accepts, checked before the tool runs.",
-  },
-  {
-    name: "The serve API",
-    by: "in progress",
-    text: "One OpenAPI 3.1 document. Errors as RFC 9457 problem details, <code>Idempotency-Key</code> on retries, W3C Trace Context, an OCI image. Coming: Standard Webhooks and Prometheus metrics.",
-  },
-];
-
-const own = [
-  { name: "The agent loop", slug: "agent-loop", text: "Model, tool, model again, with every step written to disk before the next." },
-  { name: "Permissions", slug: "permissions", text: "Rules that say allow, ask, or deny for each tool call." },
-  { name: "Sandboxes", slug: "sandboxes", text: "On a Mac, the sandbox of the operating system, with golem deciding what a command may read, write, and reach." },
-  { name: "The router", slug: "models", text: "Which model gets which request, and what it may cost." },
-  { name: "Sessions", slug: "sessions", text: "A log on disk that a crash or a restart continues from." },
-  { name: "Memory", slug: "memory", text: "What golem keeps about you between chats, in files you can read and edit." },
-  { name: "Workflows and helpers", slug: "helpers", text: "Plain Python functions of saved steps, and second agents for one job." },
-];
-
 let observer: IntersectionObserver | undefined;
 
 onMounted(() => {
@@ -140,48 +85,22 @@ onUnmounted(() => observer?.disconnect());
               <circle class="ring" :cx="l.p[4]" :cy="l.p[5]" r="4.5" />
               <text x="538" :y="l.y" text-anchor="end">{{ l.t }}</text>
             </g>
-            <text class="cp" x="280" y="308" text-anchor="middle">fig. 1 — open standards on the left, golem's own parts on the right</text>
+            <text class="cp" x="280" y="308" text-anchor="middle">open standards on the left, golem's own parts on the right</text>
           </svg>
         </div>
         <div>
           <div class="eye">How it is built</div>
-          <h2>A standard where one exists.<br /><em>Its own part where none does.</em></h2>
+          <h2>Open standards where they exist.</h2>
           <p class="lede">
-            golem does not invent a format when a good open one is there. Your skills, your MCP servers, and your model endpoints work with
-            other agents too, so nothing you make for golem is locked to it. What no standard covers yet, golem builds itself, in the open,
-            and writes down why.
+            Skills, MCP servers and model endpoints follow open standards, so what you set up for golem also works with
+            other agents.
           </p>
-          <div class="key"><span>an open standard</span><span>golem's own</span></div>
-        </div>
-      </div>
-
-      <div class="std">
-        <div>
-          <h3>
-            Follows a standard
-            <small>AAIF = a project of the <a href="https://aaif.io/projects/">Agentic AI Foundation</a></small>
-          </h3>
-          <div v-for="s in standards" :key="s.name" class="r">
-            <b>
-              <a v-if="s.href" :href="s.href">{{ s.name }}</a>
-              <template v-else>{{ s.name }}</template>
-              <small :class="{ aaif: s.aaif }">{{ s.by }}</small>
-            </b>
-            <p v-html="s.text"></p>
-          </div>
-          <p class="note">
-            <b>Not yet:</b> golem does not read <code>AGENTS.md</code> into the prompt, and Open Responses is planned as a second chat
-            surface for serve mode.
+          <p class="stdline">
+            <b>Follows a standard:</b> Agent Skills, Model Context Protocol, Chat Completions, JSON-RPC 2.0, JSON
+            Schema.<br />
+            <b>golem's own:</b> the agent loop, permissions, the sandbox, the router, sessions, memory, workflows.
           </p>
-        </div>
-        <div>
-          <h3>golem's own <small>no standard to follow yet</small></h3>
-          <div v-for="o in own" :key="o.slug" class="r">
-            <b>
-              <a :href="withBase(`/architecture/${o.slug}`)">{{ o.name }}</a>
-            </b>
-            <p>{{ o.text }}</p>
-          </div>
+          <div class="cta left"><a class="btn" :href="withBase('/architecture')">How golem works →</a></div>
         </div>
       </div>
     </div>

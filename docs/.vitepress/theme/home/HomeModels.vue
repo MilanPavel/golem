@@ -25,17 +25,9 @@ const ASKS: [string, number][] = [
 const LN = ["on your computer", "hosted, small", "hosted, frontier"];
 const PRICE = [0, 0.004, 0.06];
 const COLS = [
-  { h: "On your computer", p: "An open-source model on your own hardware. Free, and nothing leaves it." },
+  { h: "On your computer", p: "An open source model on your own hardware. Free, and nothing leaves it." },
   { h: "Hosted, small", p: "A cheap hosted model, for when the local one is not enough." },
   { h: "Hosted, frontier", p: "The strongest model, for the few hard jobs. golem asks before it pays." },
-];
-const RULES = [
-  { h: "You see what every answer cost", p: "Each reply shows its model and its price. A local answer says $0.00, and means it." },
-  {
-    h: "You set how it routes",
-    p: "Keep a chat local only, pin it to one model, or let golem step up when a small model struggles. It asks before it pays.",
-  },
-  { h: "A budget it keeps to", p: "Set a daily limit. Once it is spent, golem stays on your computer, or asks you before it goes past." },
 ];
 
 const asked = ref(9); // jobs asked so far
@@ -86,11 +78,11 @@ onUnmounted(() => stop());
 <template>
   <section id="models" class="clay sec">
     <div class="wrap">
-      <div class="eye">Models and routing</div>
-      <h2>Your models.<br /><em>Open source, hosted, or both.</em></h2>
+      <div class="eye">Models</div>
+      <h2>You choose the models.</h2>
       <p class="lede">
-        The choice is yours. Run an open-source model on your own hardware, for free, with nothing leaving it. Start on a
-        hosted frontier model if you prefer. Or use both, and let routing send each job to the cheapest model that fits the job.
+        Run an open source model on your own hardware, use a hosted one, or both. With both, golem sends each job to the
+        cheapest model that can do it. Every answer shows what it cost, and you can set a daily limit.
       </p>
 
       <div ref="card" class="rt" role="group" aria-label="How golem routes jobs" aria-describedby="rt-desc">
@@ -123,15 +115,9 @@ onUnmounted(() => stop());
         </div>
       </div>
 
-      <div class="rules">
-        <div v-for="r in RULES" :key="r.h">
-          <h3>{{ r.h }}</h3>
-          <p>{{ r.p }}</p>
-        </div>
-      </div>
       <p class="mnote">
-        Works with open-source models such as Qwen, Llama, Gemma, Mistral, and DeepSeek, through Ollama or any
-        OpenAI-compatible server, and with hosted models from Anthropic, OpenAI, and Google.
+        Works with Qwen, Llama, Gemma, Mistral and DeepSeek through Ollama or any OpenAI-compatible server, and with
+        hosted models from Anthropic, OpenAI and Google.
       </p>
     </div>
   </section>

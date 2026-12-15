@@ -38,25 +38,35 @@ onUnmounted(() => clearInterval(flip));
   <div class="hin">
     <div class="hmain">
       <div class="stage">
-        <div class="cap l">Wake it with a word.<small>your computer · your models · your files</small></div>
         <div class="gol" data-gol aria-hidden="true">
           <template v-for="(c, i) in cells" :key="i">
             <i v-if="!c"></i>
             <i v-else :class="c.kind" :data-d="bits[i]"></i>
           </template>
         </div>
-        <div class="cap r">$ golem serve<small>one container · any model endpoint</small></div>
       </div>
       <component :is="tab ? 'h1' : 'div'" class="hh">
         <span class="l">Your own AI agent,<br /><em>on your computer.</em></span>
-        <span class="r">The same agent,<br /><b>behind your apps.</b></span>
+        <span class="r">The same agent,<br /><b>inside your app.</b></span>
       </component>
-      <p class="sub">
-        golem lives on your computer. It writes code, runs workflows and routines while you are away, and asks before
-        anything that matters. You choose the models: open-source ones on your own hardware, hosted frontier ones, or
-        both. Then <code>golem serve</code> puts the same agent behind your own apps.
-      </p>
-      <HomeInstall :os="os" :arch="arch" :tab="tab" />
+      <div class="hcols">
+        <div class="hcol l">
+          <p class="sub">
+            golem writes code, answers from the web and from your data, and runs jobs while you are away. It asks
+            before it changes a file or runs a command. You choose the model.
+          </p>
+          <HomeInstall :os="os" :arch="arch" :tab="tab" />
+        </div>
+        <div class="hcol r">
+          <p class="sub">
+            Building a product? <code>golem serve</code> runs the agent on your server. Your app sends it work over
+            HTTP, and your users get the result.
+          </p>
+          <div class="cta">
+            <a class="btn pri" href="#apps" :tabindex="tab ? undefined : -1">See one request, start to finish ↓</a>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>

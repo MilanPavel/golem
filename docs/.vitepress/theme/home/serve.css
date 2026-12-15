@@ -1,355 +1,314 @@
-/* The "For your apps" section (step 23.4): the workflow diagram, the API box, the cards, the badge.
-   Ported from the mock, scoped under .gh. The page looks the same in the light and the dark site theme. */
-
-.gh .serve {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
-  gap: 36px;
-  margin-top: 36px;
-  align-items: start;
+/* The serve section of the home page (step 23.7): the picture (serveScene.ts) and "One call, step by step".
+   Scoped under .gh. The page looks the same in the light and the dark site theme. */
+/* ---------- the picture (serveScene.ts), drawn like the docs figures ---------- */
+.gh .sceneframe {
+  margin-top: 56px;
+  border-radius: 22px;
+  box-shadow: 0 30px 80px -30px #000, 0 0 0 1px #d8c6a833;
 }
-.gh .cards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 30px 28px;
-}
-.gh .cards h3 {
-  margin: 0;
-  font: 700 23px/1.05 var(--disp);
-  text-transform: uppercase;
-  color: #e9fbef;
-}
-.gh .cards p {
-  margin: 10px 0 0;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--mut);
-}
-.gh .runby {
-  margin-top: 70px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 48px;
-  align-items: center;
-  border-top: 1px solid var(--g-line2);
-  padding-top: 54px;
-}
-.gh .runby h3 {
-  margin: 14px 0 0;
-  border: 0;
-  padding: 0;
-  font: 700 clamp(30px, 3.4vw, 46px) / 0.98 var(--disp);
-  text-transform: uppercase;
-  color: #e9fbef;
-}
-.gh .runby p {
-  margin: 14px 0 0;
-  color: var(--mut);
-  font-size: 14.5px;
-  max-width: 58ch;
-}
-.gh .badges {
-  display: grid;
-  gap: 22px;
-  justify-items: start;
-}
-.gh .gbadge {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 11px;
-  padding: 8px 13px 8px 11px;
-  background: #1b0c04;
-  color: #f6e7d8;
-  border: 1px solid #d8894a;
-  box-shadow: 0 0 0 1px #1b0c04, 0 0 18px #d8894a44;
-  font-family: var(--mono);
-  text-decoration: none;
-}
-.gh .gbadge::before,
-.gh .gbadge::after {
-  content: "";
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  border: 1px solid #d8894a;
-}
-.gh .gbadge::before {
-  top: -4px;
-  left: -4px;
-  border-right: 0;
-  border-bottom: 0;
-}
-.gh .gbadge::after {
-  bottom: -4px;
-  right: -4px;
-  border-left: 0;
-  border-top: 0;
-}
-.gh .gbadge small {
-  display: block;
-  font-size: 9px;
-  line-height: 1.2;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #d9b99a;
-}
-.gh .gbadge b {
-  display: block;
-  font: 800 17px/1.1 var(--mono);
-  letter-spacing: -0.02em;
-  color: #fff;
-}
-.gh .gbadge .pixel-golem {
-  flex: none;
-}
-.gh .gbadge:hover .pixel-golem {
-  animation: gh-hop 0.4s steps(3) 2;
-}
-@keyframes gh-hop {
-  50% {
-    transform: translateY(-3px);
-  }
-}
-.gh .gbadge.big {
-  transform: scale(1.7);
-  transform-origin: right center;
-  margin: 24px 0;
-}
-
-/* ---------- the live diagram ---------- */
-.gh .flow {
-  margin-top: 60px;
-  border: 1px solid var(--line2);
-  background: radial-gradient(120% 90% at 50% 0, #0a2413aa, #020603ee 70%);
-  position: relative;
-  overflow-x: auto;
-  box-shadow: 0 0 60px -20px #19f27a44;
-}
-.gh .flow svg {
+.gh .scene svg {
   display: block;
   width: 100%;
-  min-width: 800px;
   height: auto;
-  font-family: var(--mono);
 }
-.gh .flow text {
-  fill: var(--g-ink);
-  font-size: 11px;
+.gh .scene svg.tall {
+  display: none;
 }
-.gh .flow .cap {
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  fill: var(--g);
-  font-weight: 600;
-  text-align: left;
-  font-family: var(--mono);
-  font-style: normal;
-  opacity: 1;
-  text-shadow: none;
-}
-.gh .flow .dim {
-  fill: var(--g-muted);
-  font-size: 11px;
-}
-.gh .flow .ln {
-  fill: none;
-  stroke: var(--g-line2);
-  stroke-width: 1.5;
-  stroke-dasharray: 2 6;
-  animation: gh-march 1.1s linear infinite;
-  transition: stroke 0.3s;
-}
-.gh .flow .ln.on {
-  stroke: var(--g);
-  filter: drop-shadow(0 0 4px #19f27a);
-}
-.gh .flow .ln.amb.on {
-  stroke: var(--amber);
-  filter: drop-shadow(0 0 4px #ffc24d);
-}
-@keyframes gh-march {
-  to {
-    stroke-dashoffset: -8;
+@media (max-width: 760px) {
+  .gh .scene svg.wide {
+    display: none;
+  }
+  .gh .scene svg.tall {
+    display: block;
   }
 }
-.gh .flow .pk {
-  fill: #d9ffe0;
-  filter: drop-shadow(0 0 7px #19f27a);
-}
-.gh .flow .pk.amb {
-  fill: #ffe9b8;
-  filter: drop-shadow(0 0 7px #ffc24d);
-}
-.gh .flow .nd {
-  fill: #04160b;
-  stroke: var(--g-line2);
-  transition: 0.3s;
-}
-.gh .flow .m .pr {
-  fill: var(--g);
-  font-size: 14px;
-  font-weight: 700;
-}
-.gh .flow .m.paid .pr {
-  fill: var(--amber);
-}
-.gh .flow .m.on .nd {
-  stroke: var(--g);
-  fill: #07240f;
-  filter: drop-shadow(0 0 9px #19f27a77);
-}
-.gh .flow .m.paid.on .nd {
-  stroke: var(--amber);
-  fill: #241a04;
-  filter: drop-shadow(0 0 9px #ffc24d77);
-}
-.gh .flow .hull {
-  fill: #1b0c04;
-  stroke: #d8894a;
-  stroke-width: 1.5;
-  filter: drop-shadow(0 0 16px #d8894a44);
-}
-.gh .flow .brk {
-  fill: none;
-  stroke: #d8894a;
-}
-.gh .flow .gt {
-  fill: #fff;
-  font-size: 15px;
-  font-weight: 800;
-}
-.gh .flow .gs {
-  fill: #d9b99a;
-  font-size: 11px;
-}
-.gh .flow .st rect {
-  fill: #261106;
-  stroke: #5a3418;
-  transition: 0.3s;
-}
-.gh .flow .st .d {
-  fill: #8f6c50;
-  font-size: 12.5px;
-  transition: 0.3s;
-}
-.gh .flow .st .ck {
-  fill: #8f6c50;
-  font-size: 13px;
-}
-.gh .flow .st.on rect {
-  fill: #3a1c0a;
-  stroke: #e6a06a;
-  filter: drop-shadow(0 0 7px #d8894a66);
-}
-.gh .flow .st.on .d {
-  fill: #f6e7d8;
-}
-.gh .flow .st.on .ck {
-  fill: #f1b27e;
-}
-.gh .flow .st.done rect {
-  fill: #2f1608;
-  stroke: #7a4a24;
-}
-.gh .flow .st.done .d {
-  fill: #e9cdb2;
-}
-.gh .flow .st.done .ck {
-  fill: #8de08a;
-}
-.gh .flow .wall {
-  stroke: var(--amber);
-  stroke-width: 2;
-  stroke-dasharray: 6 6;
-}
-.gh .flow .wt {
-  fill: var(--amber);
-  font-size: 10px;
-  letter-spacing: 0.22em;
-}
-.gh .flow .wf {
-  fill: #e6a06a;
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  font-weight: 600;
-}
-.gh .flow .b {
-  fill: #d8894a;
-}
-.gh .flow .e {
-  fill: #1b0c04;
-}
-.gh .flow .app .win {
-  fill: #f4ebdd;
-  stroke: #d8c6a8;
-  stroke-width: 1.5;
-}
-.gh .flow .app circle {
-  fill: #d8c6a8;
-}
-.gh .flow .app .hd {
-  fill: #2a1408;
-  font: 600 20px var(--serif);
-}
-.gh .flow .app .sb {
-  fill: #7a614a;
-  font: italic 400 13px var(--serif);
-}
-.gh .flow .job {
+.gh .scene .gone {
   opacity: 0;
-  transform: translateY(6px);
-  transition: 0.45s;
 }
-.gh .flow .job.show {
+.gh .scene .star {
+  animation: gh-star 3.2s ease-in-out infinite;
+}
+@keyframes gh-star {
+  50% {
+    opacity: 0.25;
+  }
+}
+.gh .scene .nm {
+  font-family: var(--mono);
+}
+.gh .scene .arm,
+.gh .scene .fly,
+.gh .scene .ptr {
+  transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s;
+}
+.gh .scene .arm {
+  transition-duration: 0.2s;
+}
+.gh .scene [data-k="armR"].up {
+  transform: translateY(-20px);
+}
+.gh .scene .ptr {
+  transition-duration: 0.9s, 0.3s;
+}
+.gh .scene .fly.jump,
+.gh .scene .ptr.jump {
+  transition: none;
+}
+.gh .scene .btn2.down rect {
+  fill: #1a2f9e;
+}
+/* a row and a pin, before and after its run */
+.gh .scene .row .score,
+.gh .scene .row.scored .none,
+.gh .scene .pin .p-on,
+.gh .scene .pin.scored .p-off {
+  opacity: 0;
+}
+.gh .scene .row.scored .score,
+.gh .scene .pin.scored .p-on {
   opacity: 1;
-  transform: none;
 }
-.gh .flow .job rect {
-  fill: #fff8ea;
-  stroke: #d8c6a8;
+.gh .scene .row .box {
+  stroke: #a4a49d;
 }
-.gh .flow .job .jt {
-  fill: #2a1408;
-  font: 600 12.5px var(--ui);
+.gh .scene .row.scored .box {
+  stroke: #2747e6;
 }
-.gh .flow .job .jc {
-  fill: #7a614a;
-  font: 400 10.5px var(--ui);
+.gh .scene .row.scored .score {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gh-pop 0.35s ease-out;
 }
-.gh .flow .job .jm {
-  fill: #8a4b1c;
-  font: 700 15px var(--serif);
-}
-
-@media (max-width: 920px) {
-  .gh .serve,
-  .gh .runby {
-    grid-template-columns: minmax(0, 1fr);
+@keyframes gh-pop {
+  0% {
+    transform: scale(0.4);
   }
-  .gh .gbadge.big {
-    transform-origin: left center;
+  60% {
+    transform: scale(1.2);
   }
 }
-@media (max-width: 560px) {
-  .gh .cards {
-    grid-template-columns: minmax(0, 1fr);
+.gh .scene .row .work {
+  transition: opacity 0.2s;
+}
+.gh .scene .row.working .work {
+  opacity: 0.1;
+}
+/* asleep until the first scroll */
+.gh .scene [data-k="eyes"] .open,
+.gh .scene.awake [data-k="eyes"] .shut {
+  opacity: 0;
+}
+.gh .scene.awake [data-k="eyes"] .open {
+  opacity: 1;
+  animation: gh-blink 4.6s steps(1) infinite;
+}
+@keyframes gh-blink {
+  0%,
+  95% {
+    opacity: 1;
   }
-  .gh .gbadge.big {
-    transform: scale(1.3);
+  96%,
+  100% {
+    opacity: 0.25;
   }
+}
+/* the screen */
+.gh .scene .ln {
+  font: 500 13px var(--mono);
+  fill: #cff5d8;
+}
+.gh .scene .ln.title {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  fill: #3e9e73;
+}
+.gh .scene .ln.dim {
+  fill: #5fae86;
+}
+.gh .scene .ln.hi {
+  fill: #fff;
+}
+.gh .scene .ln.on {
+  fill: #7cf2b0;
+}
+.gh .scene .ln.amber {
+  fill: #ffc24d;
+}
+.gh .scene .prompt {
+  font: 600 30px var(--mono);
+  fill: #7cf2b0;
+  filter: drop-shadow(0 0 8px #19f27a88);
+}
+.gh .scene .cursor {
+  animation: gh-cursor 1.1s steps(1) infinite;
+}
+@keyframes gh-cursor {
+  50% {
+    opacity: 0;
+  }
+}
+.gh .scene .rain2 {
+  font: 17px var(--mono);
+  fill: #3e9e73;
+  opacity: 0;
+  animation: gh-fall 7s linear infinite;
+}
+@keyframes gh-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  20%,
+  70% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+.gh #apps .cta.left {
+  justify-content: flex-start;
+  margin-top: 44px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .gh .flow .ln {
-    animation: none;
+  .gh .scene * {
+    animation: none !important;
+    transition: none !important;
   }
-  .gh .flow .job,
-  .gh .flow .nd,
-  .gh .flow .st rect,
-  .gh .flow .st .d {
-    transition: none;
+}
+/* ---------- one call, step by step: the call, the workflow, the model, the answer ---------- */
+.gh .flow {
+  margin-top: 84px;
+}
+.gh .flow h3 {
+  margin: 0 0 26px;
+  border: 0;
+  padding: 0;
+  font: 700 34px/1 var(--disp);
+  text-transform: uppercase;
+  color: #e9fbef;
+}
+.gh .flow .steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1.25fr) 34px minmax(0, 1fr);
+  align-items: start;
+}
+.gh .flow .step {
+  border: 1px solid #1d3a2e;
+  background: #07100c;
+  padding: 18px 18px 16px;
+  min-width: 0;
+}
+.gh .flow .step.mid {
+  border-color: #2f6b4f;
+}
+.gh .flow .sh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 13.5px/1.3 var(--mono);
+  color: #e9fbef;
+}
+.gh .flow .sh i {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  font: 700 12px/1 var(--mono);
+  color: #07100c;
+  background: #7cf2b0;
+}
+.gh .flow pre {
+  margin: 14px 0 0;
+  padding: 0;
+  font: 500 12px/1.7 var(--mono);
+  color: #cff5d8;
+  overflow-x: auto;
+  white-space: pre;
+  background: none;
+}
+.gh .flow pre .c {
+  color: #5fae86;
+  font-style: italic;
+}
+.gh .flow pre .k {
+  color: #7cf2b0;
+}
+.gh .flow pre .s {
+  color: #ffc24d;
+}
+.gh .flow pre mark {
+  background: #1d3a2e;
+  color: #e9fbef;
+  padding: 1px 0;
+}
+.gh .flow .step p {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #1d3a2e;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--mut);
+}
+.gh .flow .step p code {
+  font: 500 12px var(--mono);
+  color: #cff5d8;
+  background: none;
+  padding: 0;
+}
+/* the arrows between the steps */
+.gh .flow .arrow {
+  position: relative;
+  height: 2px;
+  margin-top: 28px;
+  background: #2f6b4f;
+}
+.gh .flow .arrow::after,
+.gh .flow .down::after {
+  content: "";
+  position: absolute;
+  border: 5px solid transparent;
+}
+.gh .flow .arrow::after {
+  right: -1px;
+  top: -4px;
+  border-left-color: #7cf2b0;
+  border-right-width: 0;
+}
+.gh .flow .down {
+  position: relative;
+  width: 2px;
+  height: 26px;
+  margin: 12px 0 12px 10px;
+  background: #2f6b4f;
+}
+.gh .flow .down::after {
+  left: -4px;
+  bottom: -1px;
+  border-top-color: #7cf2b0;
+  border-bottom-width: 0;
+}
+@media (max-width: 920px) {
+  .gh .flow .steps {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .gh .gbadge:hover .pixel-golem {
-    animation: none;
+  .gh .flow .arrow {
+    width: 2px;
+    height: 26px;
+    margin: 0 0 0 28px;
+  }
+  .gh .flow .arrow::after {
+    right: auto;
+    top: auto;
+    left: -4px;
+    bottom: -1px;
+    border: 5px solid transparent;
+    border-top-color: #7cf2b0;
+    border-bottom-width: 0;
+  }
+  .gh .flow pre {
+    font-size: 10.8px;
   }
 }
