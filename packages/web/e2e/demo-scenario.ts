@@ -13,12 +13,14 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import type { Page } from "@playwright/test";
+
 import type { SecondClient } from "./harness.ts";
 import type { FakeModel } from "./fake-model.ts";
 import { REPO, startDaemon, type Daemon } from "./harness.ts";
 
 /** The version every recording shows, for the TUI and for the daemon: the latest release. */
-export const DEMO_VERSION = "0.21.0";
+export const DEMO_VERSION = "0.29.0";
 
 /**
  * Starts the daemon reporting DEMO_VERSION. It reads its version from golem/_build.py once, at
@@ -51,6 +53,10 @@ export function demoConfig(model: Pick<FakeModel, "baseUrl">, name = "qwen3:30b"
     `model_name = "${name}"`,
     `model_base_url = "${model.baseUrl}"`,
     ...extra,
+    // The list must not count the Claude Code sessions of the machine that records.
+    "",
+    "[claude_code]",
+    "show_sessions = false",
   ];
 }
 
@@ -139,6 +145,8 @@ export function cargoEnv(): Record<string, string> {
     PATH: `${path.join(real, ".cargo/bin")}:${process.env["PATH"] ?? "/usr/bin:/bin"}`,
     CARGO_HOME: path.join(real, ".cargo"),
     RUSTUP_HOME: path.join(real, ".rustup"),
+    // Quiet: cargo prints "Compiling rust-hello (/private/tmp/ge.XXXX/...)", a folder of this computer.
+    CARGO_TERM_QUIET: "true",
   };
 }
 
@@ -224,4 +232,49 @@ export function dropReceipt(dir: string, name = "bakery-1118.pdf"): void {
   const pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n" +
     "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
   writeFileSync(path.join(dir, name), pdf);
+}
+
+/**
+ * Shows the recording's temp home (/tmp/ge.XXXXXX, /private/tmp/ge.XXXXXX) as `~` on the page, so a
+ * clip never shows a folder of the computer it is made on. It only rewrites what the page draws
+ * (text, title, placeholder, aria-label, field values); what goes to the daemon is not touched.
+ * It runs on the open page and on every later load.
+ */
+export async function hideTempHome(page: Page): Promise<void> {
+  const script = () => {
+    const re = /(?:\/private)?\/tmp\/ge\.[A-Za-z0-9]+/g;
+    const attrs = ["title", "placeholder", "aria-label"];
+    const fix = (root: Node): void => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      for (let n: Node | null = walker.currentNode; n; n = walker.nextNode()) {
+        if (n.nodeType === Node.TEXT_NODE) {
+          const text = n.nodeValue ?? "";
+          if (re.test(text)) n.nodeValue = text.replace(re, "~");
+          re.lastIndex = 0;
+        } else if (n instanceof Element) {
+          for (const a of attrs) {
+            const v = n.getAttribute(a);
+            if (v !== null && re.test(v)) n.setAttribute(a, v.replace(re, "~"));
+            re.lastIndex = 0;
+          }
+          if ((n instanceof HTMLInputElement || n instanceof HTMLTextAreaElement) && re.test(n.value)) n.value = n.value.replace(re, "~");
+          re.lastIndex = 0;
+        }
+      }
+    };
+    const start = (): void => {
+      fix(document.documentElement);
+      new MutationObserver(() => fix(document.documentElement)).observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: attrs,
+      });
+    };
+    if (document.documentElement) start();
+    else document.addEventListener("DOMContentLoaded", start);
+  };
+  await page.addInitScript(script);
+  await page.evaluate(script);
 }

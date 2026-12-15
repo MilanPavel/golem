@@ -50,6 +50,12 @@ Type "a"
 Wait+Screen@60s /Hello, world!/
 Sleep 1.2s
 
+# golem offers to run the project's checks after its edits: not in this chat.
+Wait+Screen@20s /Run checks after/
+Sleep 1.2s
+Type "n"
+Sleep 600ms
+
 # A receipt lands in a watched folder, and its routine stops to ask: the banner says so.
 Wait+Screen@60s /needs you/
 Sleep 2s
