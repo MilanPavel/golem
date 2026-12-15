@@ -102,21 +102,6 @@
   color: var(--fg);
   font-weight: 600;
 }
-.gh .rules {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 28px;
-  margin-top: 54px;
-}
-.gh .rules h3 {
-  margin: 0;
-  font: 600 19px/1.25 var(--serif);
-}
-.gh .rules p {
-  margin: 8px 0 0;
-  font: 400 15.5px/1.55 var(--serif);
-  color: var(--mut);
-}
 .gh .mnote {
   margin: 44px 0 0;
   max-width: 70ch;
@@ -132,7 +117,6 @@
   white-space: nowrap;
 }
 @media (max-width: 920px) {
-  .gh .rules,
   .gh .rt-cols {
     grid-template-columns: 1fr;
   }
@@ -146,8 +130,8 @@
 }
 @media (max-width: 520px) {
   .gh .rt-ask,
-  .gh .rt-c,
-  .gh .rt-sum {
+.gh .rt-c,
+.gh .rt-sum {
     padding-left: 20px;
     padding-right: 20px;
   }

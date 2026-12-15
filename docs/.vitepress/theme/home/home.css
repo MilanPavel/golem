@@ -2,7 +2,6 @@
    so the rest of the docs site is untouched. Two worlds: clay is the parchment of the docs figures,
    for what is yours; code is the matrix, for what runs by itself. The page looks the same in the
    light and the dark site theme. */
-
 /* The page draws edge to edge, under the site's nav bar. */
 .golem-home .VPLocalNav {
   display: none;
@@ -15,7 +14,6 @@
     scroll-behavior: smooth;
   }
 }
-
 .gh {
   --paper: #efe4ce;
   --paper2: #e7dac0;
@@ -79,7 +77,6 @@
   position: relative;
   scroll-margin-top: var(--vp-nav-height);
 }
-
 /* a section picks its world; shared parts read these */
 .gh .clay {
   --bg: var(--paper);
@@ -117,7 +114,6 @@
   height: 100%;
   pointer-events: none;
 }
-
 /* ---------- hero: one page, torn in two ---------- */
 .gh .hero {
   position: relative;
@@ -184,7 +180,6 @@
   stroke-width: 2;
   stroke-linejoin: round;
 }
-
 .gh .btn {
   display: inline-flex;
   align-items: center;
@@ -216,7 +211,6 @@
   border-color: var(--g);
   box-shadow: 0 0 18px #19f27a55;
 }
-
 .gh .hmain {
   flex: 1;
   display: flex;
@@ -234,41 +228,6 @@
   width: 100%;
   max-width: 1180px;
 }
-.gh .cap {
-  font-size: clamp(17px, 1.9vw, 25px);
-}
-.gh .cap.l {
-  text-align: right;
-  font-family: var(--serif);
-  font-style: italic;
-  font-weight: 500;
-}
-.gh .cap.r {
-  text-align: left;
-  font-family: var(--mono);
-  font-weight: 500;
-}
-.gh .clay .cap.r {
-  opacity: 0.85;
-}
-.gh .code .cap.l {
-  color: #e9dcc4;
-  opacity: 0.6;
-}
-.gh .code .cap.r {
-  color: var(--g);
-  text-shadow: 0 0 12px #19f27a88;
-}
-.gh .cap small {
-  display: block;
-  font: 500 12px/1.5 var(--mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  font-style: normal;
-  opacity: 0.85;
-  margin-top: 8px;
-}
-
 .gh .gol {
   --c: clamp(22px, 3.1vw, 38px);
   display: grid;
@@ -312,7 +271,6 @@
   margin: 1px;
   box-shadow: 0 0 22px #9dffb8;
 }
-
 .gh .hh {
   margin: 76px 0 0;
   display: grid;
@@ -546,7 +504,6 @@
   pointer-events: none;
   opacity: 0.5;
 }
-
 /* ---------- shared section type ---------- */
 .gh .sec {
   padding: 110px 0 120px;
@@ -560,26 +517,11 @@
   align-items: center;
   gap: 10px;
 }
-.gh .eye.center {
-  justify-content: center;
-}
 .gh .eye::before {
   content: "";
   width: 9px;
   height: 9px;
   background: var(--acc);
-}
-.gh .chip {
-  font: 600 10.5px/1 var(--mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  padding: 4px 7px;
-  border: 1px solid var(--line2);
-  color: var(--mut);
-}
-.gh .chip.now {
-  border-color: var(--amber);
-  color: var(--amber);
 }
 .gh .clay h2 {
   font: 600 clamp(34px, 4.4vw, 60px) / 1.05 var(--serif);
@@ -613,7 +555,6 @@
 .gh .code .lede {
   font-size: 16px;
 }
-
 .gh .box {
   border: 1px solid var(--line2);
   background: var(--card);
@@ -652,7 +593,6 @@
   color: var(--g-faint);
   font-style: italic;
 }
-
 /* ---------- torn edges between sections ---------- */
 .gh .htear {
   position: absolute;
@@ -686,7 +626,6 @@
 .gh .vtear .t1 {
   stroke-width: 5;
 }
-
 /* ---------- start ---------- */
 .gh .start {
   text-align: center;
@@ -696,13 +635,6 @@
 .gh .start h2 {
   margin-inline: auto;
   max-width: none;
-}
-.gh .term {
-  max-width: 680px;
-  margin: 44px auto 0;
-  text-align: left;
-  position: relative;
-  z-index: 1;
 }
 .gh .start .cta {
   margin-top: 34px;
@@ -749,16 +681,12 @@
 .gh .code .pixel-golem .eye {
   fill: #1b0c04;
 }
-
 @media (max-width: 920px) {
   .gh .hh span {
     white-space: normal;
   }
   .gh .stage {
     grid-template-columns: 1fr;
-  }
-  .gh .cap {
-    display: none;
   }
   .gh .gol {
     margin: auto;
@@ -769,7 +697,7 @@
     margin-top: 44px;
   }
   .gh .hh .l,
-  .gh .hh .r {
+.gh .hh .r {
     text-align: center;
   }
   .gh .more {
@@ -801,24 +729,21 @@
     transition: none;
   }
 }
-
 /* Focus: a two-tone ring (white inside, dark outside), visible on parchment and on black alike. */
 .gh :focus-visible {
   outline: 2px solid transparent;
   box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2a1408;
 }
-
 /* Reduced motion: nothing moves. The scripts draw the final state; this stops what CSS animates. */
 @media (prefers-reduced-motion: reduce) {
   .gh *,
-  .gh *::before,
-  .gh *::after {
+.gh *::before,
+.gh *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
   }
 }
-
 /* ---------- the install area (ticket 25.18, from the mock's home-install.html) ---------- */
 .gh .easy {
   margin-top: 14px;
@@ -882,23 +807,6 @@
 .gh .orbrew + .inst {
   margin-top: 10px;
 }
-.gh .soonchip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 10px;
-  border: 1px dashed;
-  border-radius: 999px;
-  font: 600 11px/1 var(--mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-.gh .clay .soonchip {
-  color: var(--clay-ink);
-}
-.gh .code .soonchip {
-  color: var(--amber);
-}
 .gh .dl.ghost {
   background: transparent !important;
   box-shadow: none !important;
@@ -923,87 +831,67 @@
   width: 20px;
   height: 20px;
 }
-
 /* get started, per computer */
-.gh .three {
+/* ---------- hero, two halves (home page v2): the personal agent left of the tear, serve mode right ---------- */
+.gh .stage {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.gh .hh {
+  margin-top: 56px;
+}
+.gh .hcols {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  max-width: 900px;
-  margin: 44px auto 0;
-  text-align: left;
-  position: relative;
-  z-index: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(20px, 3vw, 48px);
+  width: 100%;
+  max-width: 1180px;
 }
-.gh .three .box {
-  padding: 22px 20px 20px;
-}
-.gh .three .n {
-  font: 400 12px/1 var(--pixel);
-  color: var(--g);
-  letter-spacing: 0.08em;
-}
-.gh .three h3 {
-  margin: 12px 0 6px;
-  font: 700 26px/1 var(--disp);
-  text-transform: uppercase;
-  color: #e9fbef;
-}
-.gh .three p {
-  margin: 0;
-  font: 13.5px/1.55 var(--mono);
-  color: var(--g-muted);
-}
-.gh .three .vis {
-  height: 76px;
+.gh .hcol {
   display: flex;
-  align-items: center;
-  margin-top: 16px;
+  flex-direction: column;
 }
-.gh .three .vis .appicon {
-  filter: drop-shadow(0 0 18px #19f27a33);
+.gh .hcol.l {
+  align-items: flex-end;
+  text-align: right;
 }
-.gh .term.small {
-  max-width: 900px;
-  margin-top: 18px;
+.gh .hcol.r {
+  align-items: flex-start;
+  text-align: left;
 }
-.gh .kbdhint {
-  display: inline-block;
-  padding: 3px 7px;
-  border: 1px solid var(--g-line2);
-  border-radius: 4px;
-  color: var(--g);
-  font-size: 12px;
+.gh .hcol .sub {
+  max-width: 30em;
+  margin: 26px 0 0;
 }
-.gh .term .cp {
-  position: absolute;
-  right: 12px;
-  top: 12px;
-  background: #04160b;
-  border: 1px solid var(--g-line2);
-  color: var(--g);
-  font: 600 11px/1 var(--mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 6px 9px;
-  border-radius: 3px;
-  cursor: pointer;
+.gh .hcol.l .sub {
+  font-family: var(--serif);
 }
-.gh .soonbig {
-  max-width: 680px;
-  margin: 40px auto 0;
-  position: relative;
-  z-index: 1;
-  font: 15px/1.6 var(--mono);
-  color: #bfe8cb;
+.gh .hcol.r .sub {
+  font-family: var(--mono);
+  font-size: clamp(14px, 1.15vw, 16px);
+  line-height: 1.7;
 }
-.gh .soonbig.small {
-  margin-top: 14px;
-  font-size: 12.5px;
-  color: var(--g-muted);
+.gh .hcol.l .cta {
+  justify-content: flex-end;
 }
-@media (max-width: 760px) {
-  .gh .three {
-    grid-template-columns: 1fr;
+.gh .hcol.r .cta {
+  justify-content: flex-start;
+}
+.gh .hcol .btn.pri {
+  font-family: var(--mono);
+  padding: 15px 20px;
+}
+@media (max-width: 920px) {
+  .gh .hcols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gh .hcol.l,
+.gh .hcol.r {
+    align-items: center;
+    text-align: center;
+  }
+  .gh .hcol.l .cta,
+.gh .hcol.r .cta {
+    justify-content: center;
   }
 }
